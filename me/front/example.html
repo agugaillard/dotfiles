@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Lista de tareas de muestra con secciones de trabajo y personales."
+    />
+    <title>sb-viewer</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script>
+      // Aplica el tema del sistema antes de pintar para evitar el destello de tema incorrecto
+      (() => {
+        const stored = localStorage.getItem("theme");
+        const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.setAttribute(
+          "data-bs-theme",
+          stored ?? (prefersDark ? "dark" : "light"),
+        );
+      })();
+    </script>
+  </head>
+  <body>
+    <main class="container-fluid px-3 px-lg-4 py-4">
+      <div class="app">
+        <!-- Cabecera -->
+        <header class="mb-4">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-3">
+              <h1 class="h4 fw-bold mb-0" id="today-label">Hoy</h1>
+              <div class="weather d-flex align-items-center gap-2" aria-live="polite">
+                <i class="bi bi-cloud-sun-fill fs-5 text-primary weather-icon" aria-hidden="true"></i>
+                <div class="small lh-sm">
+                  <div class="fw-semibold" id="weather-label">Cargando clima…</div>
+                  <div class="text-body-secondary">
+                    <span id="weather-place"></span>
+                    <span id="weather-temps"></span>
+                    <span id="weather-rain-wrap" hidden>· <i class="bi bi-umbrella" aria-hidden="true"></i> <span id="weather-rain"></span></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="d-flex align-items-center gap-3">
+              <div class="small text-body-secondary">
+                <strong class="text-body" id="pending-total">0</strong> pendientes ·
+                <span id="done-total">0 completadas</span>
+              </div>
+              <button
+                id="theme-toggle"
+                class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2 text-nowrap"
+                type="button"
+                aria-pressed="false"
+              >
+                <i class="bi bi-moon-stars-fill"></i>
+                <span class="theme-label">Modo oscuro</span>
+              </button>
+            </div>
+          </div>
+
+          <div
+            class="progress mt-3"
+            role="progressbar"
+            aria-label="Progreso de todas las tareas"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+            id="total-progress-wrap"
+            style="height: 0.4rem"
+          >
+            <div class="progress-bar" id="total-progress" style="width: 0%"></div>
+          </div>
+        </header>
+
+        <div class="row g-4">
+          <div class="col-xl-8">
+            <!-- Barra de herramientas -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+              <h2 class="h4 mb-0">Tablón de tareas</h2>
+              <div class="d-flex flex-wrap align-items-center gap-3">
+                <div
+                  id="status-filter"
+                  class="d-flex flex-wrap align-items-center gap-1"
+                  role="group"
+                  aria-label="Filtrar tickets por estado"
+                ></div>
+                <div class="form-check form-switch mb-0">
+                  <input class="form-check-input" type="checkbox" role="switch" id="hide-done" />
+                  <label class="form-check-label small" for="hide-done">Ocultar completadas</label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Secciones -->
+            <div class="row g-4" id="board">
+              <noscript>
+                <p class="text-body-secondary">Activa JavaScript para ver la lista de tareas.</p>
+              </noscript>
+            </div>
+          </div>
+
+          <div class="col-xl-4">
+            <aside class="sidebar d-flex flex-column gap-4">
+              <!-- Prompt al server de OpenCode -->
+              <section class="card border-0 shadow-sm" aria-labelledby="prompt-title">
+                <div class="card-body p-4">
+                  <h2 class="h5 mb-3" id="prompt-title">
+                    <i class="bi bi-stars me-2"></i>Prompt
+                  </h2>
+
+                  <form id="prompt-form" class="d-flex flex-column gap-2">
+                    <label class="visually-hidden" for="prompt-input">Prompt</label>
+                    <textarea
+                      id="prompt-input"
+                      class="form-control"
+                      rows="2"
+                      placeholder="Escribí un prompt…"
+                      required
+                    ></textarea>
+                    <div class="d-flex align-items-center justify-content-between gap-2">
+                      <span class="small text-body-secondary" id="prompt-status" aria-live="polite"></span>
+                      <button class="btn btn-sm btn-primary" type="submit" id="prompt-send">
+                        <i class="bi bi-send me-1" aria-hidden="true"></i>Enviar
+                      </button>
+                    </div>
+                  </form>
+
+                  <div id="prompt-response" class="prompt-response mt-3" aria-live="polite" hidden></div>
+                </div>
+              </section>
+
+              <!-- Calendario -->
+              <section class="card border-0 shadow-sm" aria-labelledby="calendar-title">
+                <div class="card-body p-4">
+                  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <h2 class="h5 mb-0" id="calendar-title">
+                      <i class="bi bi-calendar3 me-2"></i>Calendario
+                    </h2>
+                    <span class="small text-body-secondary" id="calendar-caption"></span>
+                  </div>
+
+                  <table class="table table-bordered text-center calendar mb-3">
+                    <thead>
+                      <tr>
+                        <th scope="col">Lun</th>
+                        <th scope="col">Mar</th>
+                        <th scope="col">Mié</th>
+                        <th scope="col">Jue</th>
+                        <th scope="col">Vie</th>
+                        <th scope="col">Sáb</th>
+                        <th scope="col">Dom</th>
+                      </tr>
+                    </thead>
+                    <tbody id="calendar-body"></tbody>
+                  </table>
+
+                  <div class="d-flex flex-wrap gap-3 small text-body-secondary">
+                    <span><span class="calendar-dot dot-primary"></span> Días con tareas</span>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Próximos eventos -->
+              <section class="card border-0 shadow-sm" aria-labelledby="upcoming-title">
+                <div class="card-body p-4">
+                  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <h2 class="h5 mb-0" id="upcoming-title">Próximos eventos</h2>
+                    <span class="small text-body-secondary" id="upcoming-count"></span>
+                  </div>
+                  <ul class="list-group list-group-flush upcoming-list" id="upcoming"></ul>
+                </div>
+              </section>
+            </aside>
+          </div>
+        </div>
+
+      </div>
+    </main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

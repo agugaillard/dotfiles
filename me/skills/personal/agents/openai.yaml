@@ -1,0 +1,6 @@
+interface:
+  display_name: "Personal"
+  short_description: "Personal tasks and requested daily work summaries"
+  default_prompt: "Use $personal to update my personal tasks and publish the updated overview to ~/.me/Personal/index.html following front/AGENTS.md."
+policy:
+  allow_implicit_invocation: true

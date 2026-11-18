@@ -1,0 +1,34 @@
+# ngrok Traffic Policy for the static daily-summary viewer.
+#
+# ngrok authenticates visitors with Google before any request reaches the
+# Raspberry Pi, so the front stays a plain static site with no login code.
+#
+# Replace you@example.com with the only Google account allowed to enter, and
+# the shortcut credentials with a long random password.
+on_http_request:
+  # 1. Shortcut endpoints: their HTTP client cannot complete a Google login,
+  #    so /api/*, /transcribe and /merge use shared basic-auth credentials.
+  - expressions:
+      - "req.url.path.startsWith('/api/') || req.url.path == '/transcribe' || req.url.path == '/merge'"
+    actions:
+      - type: basic-auth
+        config:
+          realm: sb-capture
+          credentials:
+            - "shortcut:change-me-to-a-long-random-password"
+
+  # 2. Everything else goes through Google OAuth.
+  - expressions:
+      - "!(req.url.path.startsWith('/api/') || req.url.path == '/transcribe' || req.url.path == '/merge')"
+    actions:
+      - type: oauth
+        config:
+          provider: google
+
+  # 3. Reject any authenticated account that is not the allowlisted one.
+  - expressions:
+      - "!(req.url.path.startsWith('/api/') || req.url.path == '/transcribe' || req.url.path == '/merge') && !(actions.ngrok.oauth.identity.email in ['you@example.com'])"
+    actions:
+      - type: deny
+        config:
+          status_code: 403

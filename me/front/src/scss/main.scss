@@ -1,0 +1,389 @@
+// Variables propias
+@use "variables" as v;
+
+// Bootstrap completo, configurado con nuestras variables
+@use "bootstrap/scss/bootstrap" with (
+  $font-family-sans-serif: v.$font-family-sans-serif,
+  $primary: v.$primary,
+  $secondary: v.$secondary,
+  $enable-shadows: v.$enable-shadows,
+  $enable-gradients: v.$enable-gradients,
+  $border-radius: v.$border-radius,
+  $border-radius-lg: v.$border-radius-lg
+);
+
+// ---------------------------------------------------------------------------
+// Fondo general por tema (las tarjetas mantienen su propio color)
+// ---------------------------------------------------------------------------
+[data-bs-theme="light"] body {
+  background-color: #f1f3f6;
+}
+
+[data-bs-theme="dark"] body {
+  background-color: #16181b;
+}
+
+// ---------------------------------------------------------------------------
+// Tarjetas de sección
+// ---------------------------------------------------------------------------
+.section-card {
+  overflow: hidden;
+
+  .section-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    font-size: 1.15rem;
+    border-radius: 0.65rem;
+  }
+
+  .section-count {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  // El color primario se usa en todas las secciones
+  .section-icon,
+  .section-count {
+    color: var(--bs-primary);
+    background-color: rgba(var(--bs-primary-rgb), 0.15);
+  }
+
+  .section-progress .progress-bar {
+    background-color: var(--bs-primary);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tareas
+// ---------------------------------------------------------------------------
+.task-group-title {
+  margin: 0;
+  padding: 0.9rem 1rem 0.15rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--bs-secondary-color);
+  text-transform: uppercase;
+}
+
+.task {
+  padding: 0.8rem 1rem;
+
+  &:hover {
+    background-color: var(--bs-tertiary-bg);
+  }
+
+  .task-title {
+    font-weight: 600;
+  }
+
+  .task-meta {
+    font-size: 0.8125rem;
+    color: var(--bs-secondary-color);
+  }
+
+  .task-meta .bi {
+    font-size: 0.875em;
+  }
+
+  &.done .task-title {
+    font-weight: 500;
+    color: var(--bs-secondary-color);
+    text-decoration: line-through;
+  }
+}
+
+// Tickets repetidos: cabecera de grupo y tareas anidadas
+.ticket-group {
+  > .list-group {
+    margin-left: 1rem;
+    border-left: 2px solid rgba(var(--bs-primary-rgb), 0.18);
+
+    > .list-group-item:last-child {
+      border-bottom: 0;
+    }
+  }
+}
+
+.ticket-head {
+  padding: 0.7rem 1rem 0.6rem;
+  background-color: var(--bs-tertiary-bg);
+
+  .ticket-ref {
+    margin-bottom: 0;
+  }
+}
+
+.ticket-group-note {
+  margin: 0.3rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--bs-secondary-color);
+}
+
+// Los eventos de la agenda no llevan casilla
+.task-event-icon {
+  font-size: 0.95rem;
+  color: var(--bs-primary);
+}
+
+// Clave de ticket de Jira
+.ticket-ref {
+  display: block;
+  margin-bottom: 0.1rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--bs-primary-text-emphasis);
+}
+
+.ticket-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.1rem;
+
+  .ticket-ref {
+    margin-bottom: 0;
+  }
+}
+
+// Título del ticket de Jira
+.ticket-name {
+  font-size: 0.8rem;
+  color: var(--bs-secondary-color);
+}
+
+.ticket-name-group {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--bs-body-color);
+}
+
+// Estado del ticket
+.ticket-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  border-radius: 999px;
+
+  &::before {
+    width: 0.4rem;
+    height: 0.4rem;
+    content: "";
+    background-color: currentColor;
+    border-radius: 50%;
+  }
+}
+
+.status-todo {
+  color: var(--bs-secondary-text-emphasis);
+  background-color: var(--bs-secondary-bg);
+  border: 1px solid var(--bs-border-color);
+}
+
+.status-progress {
+  color: var(--bs-primary-text-emphasis);
+  background-color: var(--bs-primary-bg-subtle);
+}
+
+.status-review {
+  color: var(--bs-info-text-emphasis);
+  background-color: var(--bs-info-bg-subtle);
+}
+
+.status-deploy {
+  color: var(--bs-warning-text-emphasis);
+  background-color: var(--bs-warning-bg-subtle);
+}
+
+// Filtro por estado de ticket
+#status-filter .filter-btn.active {
+  color: #fff;
+  background-color: var(--bs-primary);
+  border-color: var(--bs-primary);
+}
+
+// Nota o descripción del ticket
+.task-note {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.8125rem;
+  color: var(--bs-secondary-color);
+}
+
+// Las secciones con varios grupos (Personal) se dividen en columnas
+@media (min-width: 992px) {
+  .task-groups-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+
+    // Con tres grupos, Compras ocupa las dos filas de la izquierda y
+    // TODO/Agenda se apilan a la derecha.
+    .task-group:first-child:nth-last-child(3) {
+      grid-row: 1 / span 2;
+    }
+
+    .task-group:nth-child(2),
+    .task-group:nth-child(3) {
+      border-left: 1px solid var(--bs-border-color);
+    }
+
+    .task-group:nth-child(3) {
+      border-top: 1px solid var(--bs-border-color);
+    }
+  }
+}
+
+// Interruptor "Ocultar completadas"
+.hide-done .task.done {
+  display: none;
+}
+
+// ---------------------------------------------------------------------------
+// Calendario
+// ---------------------------------------------------------------------------
+.calendar {
+  th {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--bs-secondary-color);
+    text-transform: uppercase;
+  }
+
+  td {
+    width: calc(100% / 7);
+    height: 3.25rem;
+    vertical-align: middle;
+  }
+
+  .day-number {
+    display: block;
+    font-size: 0.85rem;
+    line-height: 1;
+  }
+
+  .badge {
+    font-size: 0.8rem;
+  }
+
+  .other-month {
+    color: var(--bs-tertiary-color);
+  }
+
+  .today {
+    background-color: var(--bs-primary-bg-subtle);
+  }
+}
+
+.calendar-dots {
+  display: flex;
+  gap: 2px;
+  justify-content: center;
+  align-items: center;
+  height: 0.4rem;
+  margin-top: 2px;
+
+  .calendar-dot {
+    width: 0.3rem;
+    height: 0.3rem;
+  }
+}
+
+.calendar-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+}
+
+.dot-primary {
+  background-color: var(--bs-primary);
+}
+
+// ---------------------------------------------------------------------------
+// Prompt al server de OpenCode
+// ---------------------------------------------------------------------------
+.prompt-response {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 18rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.prompt-turn {
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.5rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.prompt-user {
+  background-color: rgba(var(--bs-primary-rgb), 0.1);
+}
+
+.prompt-assistant {
+  background-color: var(--bs-tertiary-bg);
+}
+
+// ---------------------------------------------------------------------------
+// Lista de próximos eventos
+// ---------------------------------------------------------------------------
+// La lista crece con scroll propio para que la tarjeta no empuje el sidebar
+// cuando hay muchos eventos.
+.upcoming-list {
+  max-height: 24rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  padding-right: 0.35rem;
+
+  &::-webkit-scrollbar {
+    width: 0.4rem;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    border-radius: 1rem;
+    background-color: var(--bs-secondary-bg);
+  }
+
+  &:hover::-webkit-scrollbar-thumb {
+    background-color: var(--bs-secondary-color);
+  }
+
+  .list-group-item {
+    border-color: var(--bs-border-color-translucent);
+  }
+
+  .upcoming-text {
+    min-width: 0;
+  }
+
+  .upcoming-title {
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (min-width: 1200px) {
+  .upcoming-list {
+    max-height: min(60vh, 30rem);
+  }
+}

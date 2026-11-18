@@ -1,0 +1,6 @@
+interface:
+  display_name: "LLM Wiki"
+  short_description: "Current project and ticket knowledge in Obsidian"
+  default_prompt: "Use $llmwiki to identify the current project or ticket and maintain a concise snapshot of the useful knowledge needed to resume work."
+policy:
+  allow_implicit_invocation: true
