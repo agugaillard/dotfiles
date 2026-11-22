@@ -11,7 +11,8 @@ export type IconName =
   | 'system'
   | 'settings'
   | 'terminal'
-  | 'search';
+  | 'search'
+  | 'note';
 
 type IconProps = SVGProps<SVGSVGElement> & { name: IconName };
 
@@ -105,6 +106,14 @@ export function Icon({ name, ...props }: IconProps) {
         <svg {...stroke}>
           <circle cx="11" cy="11" r="7" />
           <path d="m20 20-3.5-3.5" />
+        </svg>
+      );
+    case 'note':
+      return (
+        <svg {...stroke}>
+          <path d="M5 3h9l5 5v13H5z" />
+          <path d="M14 3v5h5" />
+          <path d="M8 13h8M8 17h5" />
         </svg>
       );
   }

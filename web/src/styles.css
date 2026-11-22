@@ -1596,6 +1596,73 @@ code {
   font-style: italic;
 }
 
+/* Scratchpad ---------------------------------------------------------- */
+
+.scratchpad-page {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 88px);
+  height: calc(100dvh - 88px);
+  min-height: 520px;
+}
+
+.scratchpad-page .page-header {
+  flex-shrink: 0;
+}
+
+.scratchpad-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.scratchpad-editor {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  padding: 24px;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.8;
+}
+
+.scratchpad-editor::placeholder {
+  color: var(--text-dim);
+}
+
+.scratchpad-editor:disabled {
+  opacity: 0.7;
+}
+
+.scratchpad-footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  color: var(--text-dim);
+  font-size: 12.5px;
+}
+
+.scratchpad-status {
+  color: var(--text-dim);
+  font-size: 12.5px;
+}
+
+.scratchpad-status.is-error {
+  color: var(--danger-text);
+}
+
 /* Responsive ---------------------------------------------------------- */
 
 @media (max-width: 1120px) {
@@ -1693,6 +1760,17 @@ code {
 
   .palette-backdrop {
     padding: 8vh 12px 12px;
+  }
+
+  .scratchpad-page {
+    height: calc(100vh - 70px);
+    height: calc(100dvh - 70px);
+    min-height: 460px;
+  }
+
+  .scratchpad-editor {
+    padding: 16px;
+    font-size: 15.5px;
   }
 
   .sql-actions {

@@ -8,6 +8,7 @@ import Aws from './pages/Aws';
 import Github from './pages/Github';
 import Sql from './pages/Sql';
 import Settings from './pages/Settings';
+import Scratchpad from './pages/Scratchpad';
 
 const TerminalPage = lazy(() => import('./pages/Terminal'));
 
@@ -25,6 +26,7 @@ const navItems: NavItem[] = [
   { to: '/kubernetes', label: 'Kubernetes', icon: 'kubernetes' },
   { to: '/aws', label: 'AWS', icon: 'cloud' },
   { to: '/sql', label: 'SQL', icon: 'database' },
+  { to: '/scratchpad', label: 'Scratchpad', icon: 'note' },
 ];
 
 function Shell({ children }: { children: ReactNode }) {
@@ -107,6 +109,7 @@ export default function App() {
             <Route path="/aws" element={<Aws />} />
             <Route path="/github" element={<Github />} />
             <Route path="/sql" element={<Sql />} />
+            <Route path="/scratchpad" element={<Scratchpad />} />
             <Route path="/terminal" element={<TerminalPage />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />

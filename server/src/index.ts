@@ -18,8 +18,10 @@ import {
   ConfigError,
   createConnection,
   deleteConnection,
+  getScratchpad,
   getStorageInfo,
   listConnections,
+  saveScratchpad,
   updateConnection,
 } from './db.js';
 import {
@@ -130,6 +132,15 @@ app.delete('/api/settings/connections/:id', (req, res) =>
   settingsRoute(res, () => {
     deleteConnection(connectionId(req));
     return { ok: true };
+  }),
+);
+
+app.get('/api/scratchpad', (_req, res) => settingsRoute(res, () => getScratchpad()));
+
+app.put('/api/scratchpad', (req, res) =>
+  settingsRoute(res, () => {
+    const body = (req.body ?? {}) as { content?: unknown };
+    return saveScratchpad(body.content);
   }),
 );
 

@@ -35,7 +35,11 @@ async function getJson<T>(url: string): Promise<T> {
   return requestJson<T>(url);
 }
 
-function sendJson<T>(url: string, method: 'POST' | 'PATCH', body: unknown): Promise<T> {
+function sendJson<T>(
+  url: string,
+  method: 'POST' | 'PATCH' | 'PUT',
+  body: unknown,
+): Promise<T> {
   return requestJson<T>(url, {
     method,
     headers: { 'Content-Type': 'application/json' },
@@ -280,6 +284,11 @@ export type SqliteQueryResult = {
   elapsedMs: number;
 };
 
+export type Scratchpad = {
+  content: string;
+  updatedAt: string;
+};
+
 export const api = {
   health: () => getJson<Health>('/api/health'),
   stats: () => getJson<Stats>('/api/stats'),
@@ -332,6 +341,10 @@ export const api = {
     config: () => getJson<SqliteConfigInfo>('/api/sql/config'),
     query: (sql: string, limit: number) =>
       sendJson<SqliteQueryResult>('/api/sql/config/query', 'POST', { sql, limit }),
+  },
+  scratchpad: {
+    get: () => getJson<Scratchpad>('/api/scratchpad'),
+    save: (content: string) => sendJson<Scratchpad>('/api/scratchpad', 'PUT', { content }),
   },
 };
 

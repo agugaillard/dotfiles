@@ -27,7 +27,7 @@ xj/
 ├── data/            # archivo SQLite local (ignorado por git)
 ├── web/             # SPA Vite
 │   └── src/
-│       ├── pages/   # Resumen, Terminal, GitHub, Kubernetes, AWS, SQL, Ajustes
+│       ├── pages/   # Resumen, Terminal, GitHub, Kubernetes, AWS, SQL, Scratchpad, Ajustes
 │       ├── lib/     # cliente de API y helpers
 │       └── components.tsx
 └── package.json     # workspaces + scripts raíz
@@ -97,6 +97,7 @@ Tablas:
 - `db_connections`: conexiones SQL con `name`, `driver`
   (`postgres`/`mysql`/`sqlite`), host, puerto, base, usuario, contraseña, SSL y
   ruta de archivo para SQLite.
+- `scratchpad`: una única nota de texto libre con autosave.
 
 Endpoints:
 
@@ -106,6 +107,8 @@ GET    /api/settings/connections
 POST   /api/settings/connections
 PATCH  /api/settings/connections/:id
 DELETE /api/settings/connections/:id
+GET    /api/scratchpad
+PUT    /api/scratchpad
 ```
 
 Las contraseñas se guardan en texto plano dentro del archivo, que se crea con
@@ -285,6 +288,16 @@ POST /api/sql/config/query   { "sql": "...", "limit": 200 }
 
 Las conexiones a Postgres/MySQL/SQLite se administran en Ajustes; ejecutar
 queries contra ellas queda para la próxima iteración.
+
+## Scratchpad
+
+`/scratchpad` es una nota única de texto libre, guardada en SQLite:
+
+- Autosave con debounce de 700 ms; también guarda al perder foco.
+- Indicador de “Guardando… / Guardado HH:MM”.
+- Contador de palabras y caracteres, y botón para vaciar con confirmación.
+- Límite de 1 MB.
+- Endpoints `GET /api/scratchpad` y `PUT /api/scratchpad { "content": "..." }`.
 
 ## Ajustes
 

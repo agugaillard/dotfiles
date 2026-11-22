@@ -44,6 +44,7 @@ export default function CommandPalette({
       go('/kubernetes', 'Ir a Kubernetes', 'kubernetes'),
       go('/aws', 'Ir a AWS', 'cloud'),
       go('/sql', 'Ir a SQL', 'database'),
+      go('/scratchpad', 'Ir a Scratchpad', 'note'),
       go('/settings', 'Ir a Ajustes', 'settings'),
       {
         id: 'theme-system',

@@ -41,10 +41,20 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
+
+  CREATE TABLE IF NOT EXISTS scratchpad (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    content TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
 `);
 
 db.prepare(
   "INSERT INTO app_settings (key, value) VALUES ('schema_version', '1') ON CONFLICT(key) DO NOTHING",
+).run();
+
+db.prepare(
+  "INSERT INTO scratchpad (id, content) VALUES (1, '') ON CONFLICT(id) DO NOTHING",
 ).run();
 
 // El archivo contiene contraseñas de conexiones: solo el dueño debe leerlo.
@@ -298,4 +308,34 @@ export function getStorageInfo(): { databasePath: string; connections: number } 
     | { total: number | bigint }
     | undefined;
   return { databasePath, connections: Number(row?.total ?? 0) };
+}
+
+export type Scratchpad = {
+  content: string;
+  updatedAt: string;
+};
+
+export function getScratchpad(): Scratchpad {
+  const row = db.prepare('SELECT content, updated_at FROM scratchpad WHERE id = 1').get() as
+    | { content: string; updated_at: string }
+    | undefined;
+  return {
+    content: row?.content ?? '',
+    updatedAt: row?.updated_at ?? new Date().toISOString(),
+  };
+}
+
+export function saveScratchpad(raw: unknown): Scratchpad {
+  if (typeof raw !== 'string') throw new ConfigError('El contenido debe ser texto.');
+  if (raw.length > 1_000_000) throw new ConfigError('El scratchpad no puede superar 1 MB.');
+
+  db.prepare(
+    `INSERT INTO scratchpad (id, content, updated_at)
+     VALUES (1, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+     ON CONFLICT(id) DO UPDATE SET
+       content = excluded.content,
+       updated_at = excluded.updated_at`,
+  ).run(raw);
+
+  return getScratchpad();
 }
