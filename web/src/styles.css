@@ -233,25 +233,13 @@ code {
   color: var(--text-muted);
 }
 
-.sidebar-footer {
+.sidebar-bottom {
   margin-top: auto;
   display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 8px 2px;
-  color: var(--text-dim);
-  font-size: 11px;
-}
-
-.dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  display: inline-block;
-}
-
-.dot-live {
-  background: #3fa34d;
+  flex-direction: column;
+  gap: 1px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft);
 }
 
 .content {
@@ -1240,8 +1228,7 @@ code {
   }
 
   .brand-text small,
-  .nav-label,
-  .sidebar-footer {
+  .nav-label {
     display: none;
   }
 
@@ -1257,6 +1244,14 @@ code {
     white-space: nowrap;
     padding: 5px 7px;
     font-size: 13px;
+  }
+
+  .sidebar-bottom {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+    order: 3;
+    flex-basis: 100%;
   }
 
   .theme-options {

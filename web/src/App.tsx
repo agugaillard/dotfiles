@@ -21,7 +21,6 @@ const navItems: NavItem[] = [
   { to: '/aws', label: 'AWS', icon: 'cloud' },
   { to: '/github', label: 'GitHub', icon: 'github' },
   { to: '/sql', label: 'SQL', icon: 'database' },
-  { to: '/settings', label: 'Ajustes', icon: 'settings' },
 ];
 
 function Shell({ children }: { children: ReactNode }) {
@@ -54,9 +53,16 @@ function Shell({ children }: { children: ReactNode }) {
           ))}
         </nav>
 
-        <div className="sidebar-footer">
-          <span className="dot dot-live" />
-          Todo local
+        <div className="sidebar-bottom">
+          <NavLink
+            to="/settings"
+            className={({ isActive }) => `nav-link${isActive ? ' is-active' : ''}`}
+          >
+            <span className="nav-icon">
+              <Icon name="settings" />
+            </span>
+            Ajustes
+          </NavLink>
         </div>
       </aside>
 
