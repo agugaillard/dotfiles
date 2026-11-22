@@ -26,7 +26,7 @@ const navItems: NavItem[] = [
   { to: '/github', label: 'GitHub', icon: 'github' },
   { to: '/jira', label: 'Jira', icon: 'jira' },
   { to: '/kubernetes', label: 'Kubernetes', icon: 'kubernetes' },
-  { to: '/aws', label: 'AWS', icon: 'cloud' },
+  { to: '/aws', label: 'AWS', icon: 'aws' },
   { to: '/sql', label: 'SQL', icon: 'database' },
   { to: '/scratchpad', label: 'Scratchpad', icon: 'note' },
 ];

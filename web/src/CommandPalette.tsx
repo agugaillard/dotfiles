@@ -43,7 +43,7 @@ export default function CommandPalette({
       go('/github', 'Ir a GitHub', 'github'),
       go('/jira', 'Ir a Jira', 'jira'),
       go('/kubernetes', 'Ir a Kubernetes', 'kubernetes'),
-      go('/aws', 'Ir a AWS', 'cloud'),
+      go('/aws', 'Ir a AWS', 'aws'),
       go('/sql', 'Ir a SQL', 'database'),
       go('/scratchpad', 'Ir a Scratchpad', 'note'),
       go('/settings', 'Ir a Ajustes', 'settings'),
