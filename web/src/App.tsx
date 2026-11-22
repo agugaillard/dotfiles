@@ -3,6 +3,7 @@ import { NavLink, Route, Routes } from 'react-router-dom';
 import Overview from './pages/Overview';
 import Kubernetes from './pages/Kubernetes';
 import Aws from './pages/Aws';
+import Github from './pages/Github';
 import Sql from './pages/Sql';
 import System from './pages/System';
 
@@ -17,6 +18,7 @@ const navItems: NavItem[] = [
   { to: '/', label: 'Resumen', icon: '◈', end: true },
   { to: '/kubernetes', label: 'Kubernetes', icon: '⎈' },
   { to: '/aws', label: 'AWS', icon: '☁' },
+  { to: '/github', label: 'GitHub', icon: '◉' },
   { to: '/sql', label: 'SQL', icon: '⌗' },
   { to: '/sistema', label: 'Sistema', icon: '▤' },
 ];
@@ -62,6 +64,7 @@ export default function App() {
         <Route path="/" element={<Overview />} />
         <Route path="/kubernetes" element={<Kubernetes />} />
         <Route path="/aws" element={<Aws />} />
+        <Route path="/github" element={<Github />} />
         <Route path="/sql" element={<Sql />} />
         <Route path="/sistema" element={<System />} />
       </Routes>

@@ -13,6 +13,7 @@ import {
   toKubeError,
 } from './k8s.js';
 import { getAwsResources, getAwsStatus } from './aws.js';
+import { getGithubOverview, getGithubStatus } from './github.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -140,7 +141,7 @@ app.get('/api/k8s/pods/:namespace/:name/logs', (req, res) =>
 
 // ---------------------------------------------------------------------- AWS
 
-async function awsRoute(res: Response, fn: () => Promise<unknown>) {
+async function serviceRoute(res: Response, fn: () => Promise<unknown>) {
   res.set('Cache-Control', 'no-store');
   try {
     res.json(await fn());
@@ -150,14 +151,20 @@ async function awsRoute(res: Response, fn: () => Promise<unknown>) {
 }
 
 app.get('/api/aws/status', (req, res) =>
-  awsRoute(res, () => getAwsStatus(queryString(req, 'profile'), queryString(req, 'region'))),
+  serviceRoute(res, () => getAwsStatus(queryString(req, 'profile'), queryString(req, 'region'))),
 );
 
 app.get('/api/aws/resources', (req, res) =>
-  awsRoute(res, () =>
+  serviceRoute(res, () =>
     getAwsResources(queryString(req, 'profile'), queryString(req, 'region')),
   ),
 );
+
+// ------------------------------------------------------------------- GitHub
+
+app.get('/api/github/status', (_req, res) => serviceRoute(res, () => getGithubStatus()));
+
+app.get('/api/github/overview', (_req, res) => serviceRoute(res, () => getGithubOverview()));
 
 // En producción el backend sirve el build del frontend.
 const webDist = path.resolve(__dirname, '../../web/dist');

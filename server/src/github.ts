@@ -1,0 +1,462 @@
+const DEFAULT_API = 'https://api.github.com';
+const REQUEST_TIMEOUT_MS = 15_000;
+
+export type GithubRate = {
+  remaining: number;
+  limit: number;
+  resetAt: string | null;
+};
+
+export type GithubStatus = {
+  configured: boolean;
+  reachable: boolean;
+  login: string | null;
+  name: string | null;
+  avatarUrl: string | null;
+  scopes: string[];
+  repos: string[];
+  rate: GithubRate | null;
+  error?: string;
+};
+
+export type GithubPullRequest = {
+  id: string;
+  number: number;
+  title: string;
+  url: string;
+  repo: string;
+  author: string;
+  isDraft: boolean;
+  reviewDecision: string | null;
+  checks: string | null;
+  reason: 'review' | 'author';
+  updatedAt: string;
+};
+
+export type GithubRun = {
+  id: number;
+  name: string;
+  title: string;
+  repo: string;
+  branch: string;
+  event: string;
+  status: string;
+  conclusion: string | null;
+  url: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type GithubOverview = {
+  repos: string[];
+  pullRequests: GithubPullRequest[];
+  runs: GithubRun[];
+  rate: GithubRate | null;
+  errors: {
+    pullRequests?: string;
+    runs?: string;
+  };
+};
+
+export class GithubError extends Error {
+  status?: number;
+  constructor(message: string, status?: number) {
+    super(message);
+    this.name = 'GithubError';
+    this.status = status;
+  }
+}
+
+function apiBase(): string {
+  return (process.env.GITHUB_API_URL ?? DEFAULT_API).replace(/\/+$/, '');
+}
+
+function graphqlUrl(): string {
+  return process.env.GITHUB_GRAPHQL_URL ?? `${apiBase()}/graphql`;
+}
+
+function getToken(): string {
+  return process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN ?? '';
+}
+
+export function isConfigured(): boolean {
+  return getToken().length > 0;
+}
+
+export function configuredRepos(): string[] {
+  return (process.env.GITHUB_REPOS ?? '')
+    .split(',')
+    .map((repo) => repo.trim())
+    .filter((repo) => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo));
+}
+
+function repoLimit(): number {
+  const value = Number(process.env.GITHUB_REPO_LIMIT ?? 5);
+  return Number.isFinite(value) ? Math.min(Math.max(Math.trunc(value), 1), 20) : 5;
+}
+
+function friendlyError(err: unknown): GithubError {
+  if (err instanceof GithubError) return err;
+  const raw = err as { name?: string; message?: string };
+  if (raw?.name === 'TimeoutError' || raw?.name === 'AbortError') {
+    return new GithubError(`GitHub no respondió en ${REQUEST_TIMEOUT_MS / 1000}s`);
+  }
+  return new GithubError(raw?.message ?? 'Error desconocido hablando con GitHub');
+}
+
+function rateFromHeaders(headers: Headers): GithubRate | null {
+  const limit = Number(headers.get('x-ratelimit-limit') ?? 0);
+  const remaining = Number(headers.get('x-ratelimit-remaining') ?? 0);
+  const reset = Number(headers.get('x-ratelimit-reset') ?? 0);
+  if (!limit) return null;
+  return {
+    remaining,
+    limit,
+    resetAt: reset ? new Date(reset * 1000).toISOString() : null,
+  };
+}
+
+async function githubFetch<T>(
+  path: string,
+  init?: RequestInit,
+): Promise<{ data: T; headers: Headers }> {
+  const headers = new Headers(init?.headers);
+  headers.set('Authorization', `Bearer ${getToken()}`);
+  headers.set('Accept', 'application/vnd.github+json');
+  headers.set('X-GitHub-Api-Version', '2022-11-28');
+  headers.set('User-Agent', 'xj-dashboard');
+
+  let response: Response;
+  try {
+    response = await fetch(`${apiBase()}${path}`, {
+      ...init,
+      headers,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw friendlyError(err);
+  }
+
+  if (!response.ok) {
+    let detail = `${response.status} ${response.statusText}`;
+    try {
+      const body = (await response.json()) as { message?: string };
+      if (body.message) detail = body.message;
+    } catch {
+      // respuesta sin JSON
+    }
+
+    if (response.status === 401) {
+      detail = 'Token de GitHub inválido, vencido o sin acceso. Revisá GITHUB_TOKEN.';
+    } else if (
+      (response.status === 403 || response.status === 429) &&
+      response.headers.get('x-ratelimit-remaining') === '0'
+    ) {
+      const reset = Number(response.headers.get('x-ratelimit-reset') ?? 0);
+      const when = reset ? new Date(reset * 1000).toLocaleTimeString('es-AR') : 'más tarde';
+      detail = `Rate limit de GitHub agotado. Se renueva a las ${when}.`;
+    }
+
+    throw new GithubError(detail, response.status);
+  }
+
+  return { data: (await response.json()) as T, headers: response.headers };
+}
+
+async function githubGraphql<T>(query: string): Promise<{ data: T; headers: Headers }> {
+  const headers = new Headers();
+  headers.set('Authorization', `Bearer ${getToken()}`);
+  headers.set('Content-Type', 'application/json');
+  headers.set('User-Agent', 'xj-dashboard');
+
+  let response: Response;
+  try {
+    response = await fetch(graphqlUrl(), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ query }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw friendlyError(err);
+  }
+
+  const payload = (await response.json().catch(() => null)) as {
+    data?: T;
+    errors?: { message?: string }[];
+  } | null;
+
+  if (!response.ok || !payload?.data) {
+    const detail =
+      payload?.errors?.map((item) => item.message).filter(Boolean).join('; ') ||
+      `${response.status} ${response.statusText}`;
+    if (response.status === 401) {
+      throw new GithubError('Token de GitHub inválido, vencido o sin acceso.', 401);
+    }
+    throw new GithubError(detail, response.status);
+  }
+
+  if (payload.errors?.length) {
+    throw new GithubError(payload.errors.map((item) => item.message).join('; '));
+  }
+
+  return { data: payload.data, headers: response.headers };
+}
+
+export async function getGithubStatus(): Promise<GithubStatus> {
+  const base: GithubStatus = {
+    configured: isConfigured(),
+    reachable: false,
+    login: null,
+    name: null,
+    avatarUrl: null,
+    scopes: [],
+    repos: configuredRepos(),
+    rate: null,
+  };
+
+  if (!base.configured) {
+    return {
+      ...base,
+      error:
+        'No hay token de GitHub. Creá un token fine-grained de solo lectura y ponelo en GITHUB_TOKEN dentro de .env.',
+    };
+  }
+
+  try {
+    const [user, rate] = await Promise.all([
+      githubFetch<{ login: string; name: string | null; avatar_url: string | null }>('/user'),
+      githubFetch<unknown>('/rate_limit').catch(() => null),
+    ]);
+
+    const scopes = (user.headers.get('x-oauth-scopes') ?? '')
+      .split(',')
+      .map((scope) => scope.trim())
+      .filter(Boolean);
+
+    let parsedRate: GithubRate | null = null;
+    if (rate) {
+      const resources = (rate.data as { resources?: { core?: { limit: number; remaining: number; reset: number } } })
+        .resources;
+      const core = resources?.core;
+      if (core) {
+        parsedRate = {
+          remaining: core.remaining,
+          limit: core.limit,
+          resetAt: core.reset ? new Date(core.reset * 1000).toISOString() : null,
+        };
+      }
+    }
+
+    return {
+      ...base,
+      reachable: true,
+      login: user.data.login,
+      name: user.data.name,
+      avatarUrl: user.data.avatar_url,
+      scopes,
+      rate: parsedRate ?? rateFromHeaders(user.headers),
+    };
+  } catch (err) {
+    return { ...base, error: friendlyError(err).message };
+  }
+}
+
+type GqlPullRequest = {
+  number: number;
+  title: string;
+  url: string;
+  isDraft: boolean;
+  reviewDecision: string | null;
+  updatedAt: string;
+  repository: { nameWithOwner: string };
+  author: { login: string } | null;
+  commits: {
+    nodes: { commit: { statusCheckRollup: { state: string } | null } }[];
+  };
+};
+
+type PullRequestsQuery = {
+  rateLimit: { remaining: number; limit: number; resetAt: string } | null;
+  mine: { nodes: (GqlPullRequest | null)[] };
+  review: { nodes: (GqlPullRequest | null)[] };
+};
+
+const PR_FRAGMENT = `
+  fragment PrFields on PullRequest {
+    number
+    title
+    url
+    isDraft
+    reviewDecision
+    updatedAt
+    repository { nameWithOwner }
+    author { login }
+    commits(last: 1) {
+      nodes { commit { statusCheckRollup { state } } }
+    }
+  }
+`;
+
+const PULL_REQUESTS_QUERY = `
+  query DashboardPullRequests {
+    rateLimit { remaining limit resetAt }
+    mine: search(query: "is:open is:pr author:@me archived:false", type: ISSUE, first: 50) {
+      nodes { ... on PullRequest { ...PrFields } }
+    }
+    review: search(query: "is:open is:pr review-requested:@me archived:false", type: ISSUE, first: 50) {
+      nodes { ... on PullRequest { ...PrFields } }
+    }
+  }
+  ${PR_FRAGMENT}
+`;
+
+function toPullRequest(pr: GqlPullRequest, reason: 'review' | 'author'): GithubPullRequest {
+  return {
+    id: `${pr.repository.nameWithOwner}#${pr.number}`,
+    number: pr.number,
+    title: pr.title,
+    url: pr.url,
+    repo: pr.repository.nameWithOwner,
+    author: pr.author?.login ?? '—',
+    isDraft: pr.isDraft,
+    reviewDecision: pr.reviewDecision,
+    checks: pr.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null,
+    reason,
+    updatedAt: pr.updatedAt,
+  };
+}
+
+async function fetchPullRequests(): Promise<{ items: GithubPullRequest[]; rate: GithubRate | null }> {
+  const { data } = await githubGraphql<PullRequestsQuery>(PULL_REQUESTS_QUERY);
+  const merged = new Map<string, GithubPullRequest>();
+
+  for (const pr of data.review.nodes ?? []) {
+    if (!pr) continue;
+    merged.set(`${pr.repository.nameWithOwner}#${pr.number}`, toPullRequest(pr, 'review'));
+  }
+  for (const pr of data.mine.nodes ?? []) {
+    if (!pr) continue;
+    const key = `${pr.repository.nameWithOwner}#${pr.number}`;
+    if (!merged.has(key)) merged.set(key, toPullRequest(pr, 'author'));
+  }
+
+  return {
+    items: [...merged.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    rate: data.rateLimit
+      ? {
+          remaining: data.rateLimit.remaining,
+          limit: data.rateLimit.limit,
+          resetAt: data.rateLimit.resetAt,
+        }
+      : null,
+  };
+}
+
+async function discoverRepos(): Promise<string[]> {
+  const configured = configuredRepos();
+  if (configured.length > 0) return configured;
+
+  const { data } = await githubFetch<{ full_name: string }[]>(
+    `/user/repos?affiliation=owner,collaborator,organization_member&sort=updated&per_page=${repoLimit()}`,
+  );
+  return data.map((repo) => repo.full_name).filter(Boolean);
+}
+
+type RestRun = {
+  id: number;
+  name: string | null;
+  display_title: string | null;
+  head_branch: string | null;
+  event: string | null;
+  status: string | null;
+  conclusion: string | null;
+  html_url: string;
+  created_at: string;
+  updated_at: string;
+};
+
+async function fetchRuns(): Promise<{ repos: string[]; items: GithubRun[]; error?: string }> {
+  let repos: string[] = [];
+  try {
+    repos = await discoverRepos();
+  } catch (err) {
+    return { repos: [], items: [], error: friendlyError(err).message };
+  }
+
+  if (repos.length === 0) {
+    return { repos: [], items: [], error: 'No encontré repositorios para consultar Actions.' };
+  }
+
+  const results = await Promise.allSettled(
+    repos.map(async (repo) => {
+      const { data } = await githubFetch<{ workflow_runs: RestRun[] }>(
+        `/repos/${repo}/actions/runs?per_page=10`,
+      );
+      return (data.workflow_runs ?? []).map(
+        (run): GithubRun => ({
+          id: run.id,
+          name: run.name ?? 'workflow',
+          title: run.display_title ?? '',
+          repo,
+          branch: run.head_branch ?? '—',
+          event: run.event ?? '—',
+          status: run.status ?? 'unknown',
+          conclusion: run.conclusion,
+          url: run.html_url,
+          createdAt: run.created_at,
+          updatedAt: run.updated_at,
+        }),
+      );
+    }),
+  );
+
+  const items: GithubRun[] = [];
+  const failures: string[] = [];
+  results.forEach((result, index) => {
+    if (result.status === 'fulfilled') items.push(...result.value);
+    else failures.push(`${repos[index]}: ${friendlyError(result.reason).message}`);
+  });
+
+  items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+  return {
+    repos,
+    items: items.slice(0, 50),
+    ...(failures.length > 0 ? { error: failures.join(' · ') } : {}),
+  };
+}
+
+export async function getGithubOverview(): Promise<GithubOverview> {
+  if (!isConfigured()) {
+    return {
+      repos: [],
+      pullRequests: [],
+      runs: [],
+      rate: null,
+      errors: {
+        pullRequests: 'Falta GITHUB_TOKEN.',
+        runs: 'Falta GITHUB_TOKEN.',
+      },
+    };
+  }
+
+  const [pulls, runs] = await Promise.allSettled([fetchPullRequests(), fetchRuns()]);
+
+  return {
+    repos: runs.status === 'fulfilled' ? runs.value.repos : configuredRepos(),
+    pullRequests: pulls.status === 'fulfilled' ? pulls.value.items : [],
+    runs: runs.status === 'fulfilled' ? runs.value.items : [],
+    rate: pulls.status === 'fulfilled' ? pulls.value.rate : null,
+    errors: {
+      ...(pulls.status === 'rejected'
+        ? { pullRequests: friendlyError(pulls.reason).message }
+        : {}),
+      ...(runs.status === 'rejected'
+        ? { runs: friendlyError(runs.reason).message }
+        : runs.status === 'fulfilled' && runs.value.error
+          ? { runs: runs.value.error }
+          : {}),
+    },
+  };
+}

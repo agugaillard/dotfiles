@@ -6,6 +6,7 @@ import { api, formatBytes, formatDuration, type Health, type Stats } from '../li
 const shortcuts = [
   { label: 'Kubernetes', detail: 'Pods, deployments y logs', to: '/kubernetes' },
   { label: 'AWS', detail: 'EC2, S3, Lambda y alarmas', to: '/aws' },
+  { label: 'GitHub', detail: 'PRs abiertos y Actions', to: '/github' },
   { label: 'SQL', detail: 'Correr queries contra tus conexiones', to: '/sql' },
   { label: 'Sistema', detail: 'Host, CPU, memoria y disco', to: '/sistema' },
 ];

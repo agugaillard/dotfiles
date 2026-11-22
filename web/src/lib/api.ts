@@ -151,6 +151,56 @@ export type AwsResources = {
   alarms: AwsSection<AwsAlarm>;
 };
 
+export type GithubRate = { remaining: number; limit: number; resetAt: string | null };
+
+export type GithubStatus = {
+  configured: boolean;
+  reachable: boolean;
+  login: string | null;
+  name: string | null;
+  avatarUrl: string | null;
+  scopes: string[];
+  repos: string[];
+  rate: GithubRate | null;
+  error?: string;
+};
+
+export type GithubPullRequest = {
+  id: string;
+  number: number;
+  title: string;
+  url: string;
+  repo: string;
+  author: string;
+  isDraft: boolean;
+  reviewDecision: string | null;
+  checks: string | null;
+  reason: 'review' | 'author';
+  updatedAt: string;
+};
+
+export type GithubRun = {
+  id: number;
+  name: string;
+  title: string;
+  repo: string;
+  branch: string;
+  event: string;
+  status: string;
+  conclusion: string | null;
+  url: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type GithubOverview = {
+  repos: string[];
+  pullRequests: GithubPullRequest[];
+  runs: GithubRun[];
+  rate: GithubRate | null;
+  errors: { pullRequests?: string; runs?: string };
+};
+
 export const api = {
   health: () => getJson<Health>('/api/health'),
   stats: () => getJson<Stats>('/api/stats'),
@@ -179,6 +229,10 @@ export const api = {
       getJson<AwsStatus>(`/api/aws/status${query({ profile, region })}`),
     resources: (profile?: string, region?: string) =>
       getJson<AwsResources>(`/api/aws/resources${query({ profile, region })}`),
+  },
+  github: {
+    status: () => getJson<GithubStatus>('/api/github/status'),
+    overview: () => getJson<GithubOverview>('/api/github/overview'),
   },
 };
 

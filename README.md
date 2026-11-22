@@ -36,17 +36,17 @@ npm run dev
 
 Vite proxya `/api` al backend, así que no hay que configurar CORS.
 
-### Previsualizar la sección AWS sin credenciales
+### Previsualizar AWS o GitHub sin credenciales
 
 ```bash
-npm run demo:aws
+npm run demo:aws      # http://localhost:5175/aws
+npm run demo:github   # http://localhost:5185/github
 ```
 
-Levanta el dashboard con un fake local de STS, EC2, S3, Lambda y CloudWatch.
-Usa puertos propios (por defecto backend `3010`, web `5175`, fake `3998`) y, si
-están ocupados, elige los siguientes libres. La URL exacta se imprime en la
-consola; abrí, por ejemplo, http://localhost:5175/aws. Los datos son de mentira:
-sirve para ver la UI sin credenciales.
+Levantan un fake local de cada servicio en puertos propios (por defecto AWS
+`3998`/`3010`/`5175`, GitHub `3997`/`3020`/`5185`). Si están ocupados, eligen
+los siguientes libres y la URL exacta se imprime en la consola. Los datos son de
+mentira; sirven para ver la UI sin configurar credenciales.
 
 ## Producción
 
@@ -67,6 +67,9 @@ Copiar `.env.example` a `.env`:
 | `K8S_CONTEXT`     | contexto actual          | contexto por defecto                                 |
 | `AWS_PROFILE`     | perfil `default`         | perfil de AWS a usar                                 |
 | `AWS_REGION`      | región del perfil        | región por defecto de AWS                            |
+| `GITHUB_TOKEN`    | —                        | PAT de GitHub (solo lectura)                          |
+| `GITHUB_REPOS`    | autodetecta por actividad | lista `owner/repo,owner/repo`                        |
+| `GITHUB_REPO_LIMIT` | `5`                    | repos recientes a consultar si no hay `GITHUB_REPOS` |
 
 ## Varios clusters
 
@@ -148,11 +151,42 @@ Para apuntar el SDK a un endpoint alternativo (LocalStack, pruebas):
 AWS_ENDPOINT_URL=http://localhost:4566 npm run dev
 ```
 
+## GitHub
+
+No usa el CLI `gh`: habla con la API REST y GraphQL usando un token de solo
+lectura en `GITHUB_TOKEN` (o `GH_TOKEN`). El token queda en el backend y nunca
+llega al navegador.
+
+- `GET /api/github/status` — usuario, scopes, repos configurados y rate limit.
+- `GET /api/github/overview` — PRs abiertos y runs de Actions.
+
+PRs que muestra:
+
+- Donde te pidieron review (`review-requested:@me`).
+- Abiertos por vos (`author:@me`).
+- Con estado de checks, review, draft y motivo (`review` / `mine`).
+
+Actions:
+
+- Si definís `GITHUB_REPOS=owner/repo,...`, consulta esos repos.
+- Si no, toma los `GITHUB_REPO_LIMIT` (5 por defecto) repos más recientes donde
+  tengas actividad y trae los últimos runs de cada uno.
+- Filtros de todos / fallando / en curso, por repo y búsqueda.
+
+Permisos del token fine-grained: Metadata, Contents, Issues, Pull requests,
+Actions y Checks (read). Para GitHub Enterprise, `GITHUB_API_URL` y
+`GITHUB_GRAPHQL_URL` permiten apuntar a otra API.
+
+Los datos se refrescan cada 60 s. Para no gastar cuota, el overview usa una sola
+query GraphQL para PRs y consulta Actions solo de los repos elegidos.
+
 ## Próximos pasos
 
 - **Kubernetes**: acciones de escritura (restart, scale), métricas de CPU/memoria
   y más filtros.
 - **AWS**: ECS, RDS, ECR, costos y alarmas compuestas.
+- **GitHub**: notificaciones, issues asignadas, detalle de jobs por run y
+  acciones de escritura (comentar/aprobar).
 - **SQL**: conexiones locales (Postgres/MySQL/SQLite), editor con Ctrl+Enter,
   historial y queries guardadas.
 - **Sistema**: procesos, docker y métricas históricas.

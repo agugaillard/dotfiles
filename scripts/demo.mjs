@@ -1,7 +1,40 @@
-// Levanta el dashboard con un fake de AWS para previsualizar la sección /aws.
-// Elige puertos libres para no chocar con `npm run dev` ni con otro demo.
+// Levanta el dashboard con un fake local para previsualizar AWS o GitHub.
+// Uso: node scripts/demo.mjs aws | github
 import { spawn } from 'node:child_process';
 import net from 'node:net';
+
+const modeName = process.argv[2] ?? 'aws';
+
+const modes = {
+  aws: {
+    label: 'AWS',
+    fake: 'scripts/fake-aws.mjs',
+    path: '/aws',
+    preferred: { fake: 3998, api: 3010, web: 5175 },
+    env: (fakePort) => ({
+      AWS_ACCESS_KEY_ID: 'demo',
+      AWS_SECRET_ACCESS_KEY: 'demo',
+      AWS_REGION: 'us-east-1',
+      AWS_ENDPOINT_URL: `http://127.0.0.1:${fakePort}`,
+    }),
+  },
+  github: {
+    label: 'GitHub',
+    fake: 'scripts/fake-github.mjs',
+    path: '/github',
+    preferred: { fake: 3997, api: 3020, web: 5185 },
+    env: (fakePort) => ({
+      GITHUB_TOKEN: 'demo',
+      GITHUB_API_URL: `http://127.0.0.1:${fakePort}`,
+    }),
+  },
+};
+
+const mode = modes[modeName];
+if (!mode) {
+  console.error(`[demo] modo desconocido: ${modeName}. Usá "aws" o "github".`);
+  process.exit(1);
+}
 
 async function isFree(port) {
   return new Promise((resolve) => {
@@ -13,26 +46,27 @@ async function isFree(port) {
   });
 }
 
-async function pickFree(preferred) {
+async function pickFree(preferred, envName) {
+  const explicit = process.env[envName];
+  if (explicit) {
+    const port = Number(explicit);
+    if (!(await isFree(port))) throw new Error(`El puerto ${port} de ${envName} está ocupado`);
+    return port;
+  }
   for (let port = preferred; port < preferred + 50; port += 1) {
     if (await isFree(port)) return port;
   }
   throw new Error(`No encontré un puerto libre a partir de ${preferred}`);
 }
 
-const awsPort = process.env.DEMO_AWS_PORT
-  ? Number(process.env.DEMO_AWS_PORT)
-  : await pickFree(3998);
-const apiPort = process.env.DEMO_API_PORT ? Number(process.env.DEMO_API_PORT) : await pickFree(3010);
-const webPort = process.env.DEMO_WEB_PORT ? Number(process.env.DEMO_WEB_PORT) : await pickFree(5175);
+const fakePort = await pickFree(mode.preferred.fake, 'DEMO_FAKE_PORT');
+const apiPort = await pickFree(mode.preferred.api, 'DEMO_API_PORT');
+const webPort = await pickFree(mode.preferred.web, 'DEMO_WEB_PORT');
 
 const env = {
   ...process.env,
-  AWS_ACCESS_KEY_ID: 'demo',
-  AWS_SECRET_ACCESS_KEY: 'demo',
-  AWS_REGION: 'us-east-1',
-  AWS_ENDPOINT_URL: `http://127.0.0.1:${awsPort}`,
-  DEMO_AWS_PORT: String(awsPort),
+  ...mode.env(fakePort),
+  DEMO_FAKE_PORT: String(fakePort),
   PORT: String(apiPort),
   VITE_API_TARGET: `http://127.0.0.1:${apiPort}`,
 };
@@ -46,12 +80,12 @@ function run(command, args) {
 }
 
 const children = [
-  run(process.execPath, ['scripts/fake-aws.mjs']),
+  run(process.execPath, [mode.fake]),
   run('npm', ['run', 'dev', '-w', 'server']),
   run('npm', ['run', 'dev', '-w', 'web', '--', '--port', String(webPort), '--strictPort']),
 ];
 
-console.log(`\n[demo] Dashboard con datos falsos: http://localhost:${webPort}/aws`);
+console.log(`\n[demo] ${mode.label} con datos falsos: http://localhost:${webPort}${mode.path}`);
 console.log('[demo] Ctrl+C para cortar.\n');
 
 let stopping = false;
