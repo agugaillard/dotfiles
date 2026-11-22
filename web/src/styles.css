@@ -1784,6 +1784,10 @@ code {
   width: 200px;
 }
 
+.scratchpad-title-row .scratchpad-language-select {
+  width: 160px;
+}
+
 .scratchpad-editor-wrap {
   flex: 1;
   min-height: 0;
@@ -2467,7 +2471,8 @@ code {
     font-size: 20px;
   }
 
-  .scratchpad-title-row .http-folder-select {
+  .scratchpad-title-row .http-folder-select,
+  .scratchpad-title-row .scratchpad-language-select {
     width: 100%;
   }
 

@@ -3,7 +3,14 @@ import { basicSetup } from 'codemirror';
 import { sql } from '@codemirror/lang-sql';
 import { json } from '@codemirror/lang-json';
 import { markdown } from '@codemirror/lang-markdown';
-import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+import { javascript } from '@codemirror/lang-javascript';
+import { python } from '@codemirror/lang-python';
+import { html } from '@codemirror/lang-html';
+import { css } from '@codemirror/lang-css';
+import { yaml } from '@codemirror/lang-yaml';
+import { shell } from '@codemirror/legacy-modes/mode/shell';
+import type { Extension } from '@codemirror/state';
+import { HighlightStyle, StreamLanguage, syntaxHighlighting } from '@codemirror/language';
 import { EditorView, keymap, placeholder } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 
@@ -74,6 +81,46 @@ const highlightStyle = HighlightStyle.define([
   { tag: tags.quote, color: 'var(--text-dim)', fontStyle: 'italic' },
 ]);
 
+export type CodeLanguage =
+  | 'markdown'
+  | 'text'
+  | 'javascript'
+  | 'typescript'
+  | 'python'
+  | 'sql'
+  | 'json'
+  | 'html'
+  | 'css'
+  | 'yaml'
+  | 'bash';
+
+function languageExtension(language: CodeLanguage): Extension {
+  switch (language) {
+    case 'javascript':
+      return javascript();
+    case 'typescript':
+      return javascript({ typescript: true });
+    case 'python':
+      return python();
+    case 'sql':
+      return sql();
+    case 'json':
+      return json();
+    case 'html':
+      return html();
+    case 'css':
+      return css();
+    case 'yaml':
+      return yaml();
+    case 'bash':
+      return StreamLanguage.define(shell);
+    case 'markdown':
+      return markdown();
+    case 'text':
+      return [];
+  }
+}
+
 export default function CodeEditor({
   value,
   onChange,
@@ -85,7 +132,7 @@ export default function CodeEditor({
   value: string;
   onChange: (value: string) => void;
   onRun?: () => void;
-  language: 'sql' | 'json' | 'markdown';
+  language: CodeLanguage;
   height?: string;
   placeholderText?: string;
 }) {
@@ -106,13 +153,13 @@ export default function CodeEditor({
       parent: host,
       extensions: [
         basicSetup,
-        language === 'json' ? json() : language === 'markdown' ? markdown() : sql(),
+        languageExtension(language),
         editorTheme,
         syntaxHighlighting(highlightStyle),
         EditorView.lineWrapping,
         placeholder(
           placeholderText ??
-            (language === 'json' ? '{ }' : language === 'markdown' ? 'Escribí acá…' : 'SELECT ...'),
+            (language === 'json' ? '{ }' : language === 'sql' ? 'SELECT ...' : 'Escribí acá…'),
         ),
         keymap.of([
           {

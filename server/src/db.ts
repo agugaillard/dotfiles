@@ -54,6 +54,7 @@ db.exec(`
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL DEFAULT '',
     content TEXT NOT NULL DEFAULT '',
+    language TEXT NOT NULL DEFAULT 'markdown',
     folder_id INTEGER,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
@@ -136,6 +137,9 @@ const noteColumns = db.prepare('PRAGMA table_info(scratchpad_notes)').all() as u
 }[];
 if (!noteColumns.some((column) => column.name === 'folder_id')) {
   db.exec('ALTER TABLE scratchpad_notes ADD COLUMN folder_id INTEGER');
+}
+if (!noteColumns.some((column) => column.name === 'language')) {
+  db.exec("ALTER TABLE scratchpad_notes ADD COLUMN language TEXT NOT NULL DEFAULT 'markdown'");
 }
 
 // Migración para bases existentes: columna folder_id en http_requests.
@@ -417,6 +421,7 @@ export type ScratchpadNote = {
   id: number;
   title: string;
   preview: string;
+  language: string;
   folderId: number | null;
   createdAt: string;
   updatedAt: string;
@@ -438,6 +443,7 @@ type ScratchpadRow = {
   id: number;
   title: string;
   preview: string;
+  language: string;
   folder_id: number | null;
   created_at: string;
   updated_at: string;
@@ -548,6 +554,7 @@ function toNote(row: ScratchpadRow): ScratchpadNote {
     id: row.id,
     title: row.title,
     preview: row.preview.replace(/\s+/g, ' ').trim(),
+    language: row.language,
     folderId: row.folder_id,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -559,7 +566,7 @@ function toNoteDetail(row: ScratchpadDetailRow): ScratchpadNoteDetail {
 }
 
 const noteListSelect = `
-  id, title, substr(content, 1, 240) AS preview, folder_id, created_at, updated_at
+  id, title, substr(content, 1, 240) AS preview, language, folder_id, created_at, updated_at
 `;
 
 export function listScratchpadNotes(): ScratchpadNote[] {
@@ -575,7 +582,7 @@ export function getScratchpadNote(id: number): ScratchpadNoteDetail {
   const row = db
     .prepare(
       `SELECT id, title, content, substr(content, 1, 240) AS preview,
-              folder_id, created_at, updated_at
+              language, folder_id, created_at, updated_at
        FROM scratchpad_notes WHERE id = ?`,
     )
     .get(id) as ScratchpadDetailRow | undefined;
@@ -583,27 +590,58 @@ export function getScratchpadNote(id: number): ScratchpadNoteDetail {
   return toNoteDetail(row);
 }
 
+const NOTE_LANGUAGES = [
+  'markdown',
+  'text',
+  'javascript',
+  'typescript',
+  'python',
+  'sql',
+  'json',
+  'html',
+  'css',
+  'yaml',
+  'bash',
+];
+
 function validateNoteInput(
   title: unknown,
   content: unknown,
   rawFolderId: unknown,
-): { title: string; content: string; folderId: number | null } {
+  rawLanguage: unknown,
+): { title: string; content: string; folderId: number | null; language: string } {
   if (typeof title !== 'string') throw new ConfigError('El título debe ser texto.');
   if (typeof content !== 'string') throw new ConfigError('El contenido debe ser texto.');
   if (title.length > 200) throw new ConfigError('El título no puede superar 200 caracteres.');
   if (content.length > 1_000_000) throw new ConfigError('La nota no puede superar 1 MB.');
-  return { title, content, folderId: scratchpadFolderParent(rawFolderId) };
+  const language = typeof rawLanguage === 'string' && NOTE_LANGUAGES.includes(rawLanguage)
+    ? rawLanguage
+    : 'markdown';
+  return {
+    title,
+    content,
+    folderId: scratchpadFolderParent(rawFolderId),
+    language,
+  };
 }
 
 export function createScratchpadNote(
   rawTitle: unknown = '',
   rawContent: unknown = '',
   rawFolderId: unknown = null,
+  rawLanguage: unknown = 'markdown',
 ): ScratchpadNoteDetail {
-  const { title, content, folderId } = validateNoteInput(rawTitle, rawContent, rawFolderId);
+  const { title, content, folderId, language } = validateNoteInput(
+    rawTitle,
+    rawContent,
+    rawFolderId,
+    rawLanguage,
+  );
   const result = db
-    .prepare('INSERT INTO scratchpad_notes (title, content, folder_id) VALUES (?, ?, ?)')
-    .run(title, content, folderId);
+    .prepare(
+      'INSERT INTO scratchpad_notes (title, content, folder_id, language) VALUES (?, ?, ?, ?)',
+    )
+    .run(title, content, folderId, language);
   return getScratchpadNote(Number(result.lastInsertRowid));
 }
 
@@ -612,15 +650,21 @@ export function updateScratchpadNote(
   rawTitle: unknown,
   rawContent: unknown,
   rawFolderId: unknown = null,
+  rawLanguage: unknown = 'markdown',
 ): ScratchpadNoteDetail {
   getScratchpadNote(id);
-  const { title, content, folderId } = validateNoteInput(rawTitle, rawContent, rawFolderId);
+  const { title, content, folderId, language } = validateNoteInput(
+    rawTitle,
+    rawContent,
+    rawFolderId,
+    rawLanguage,
+  );
   db.prepare(
     `UPDATE scratchpad_notes SET
-       title = ?, content = ?, folder_id = ?,
+       title = ?, content = ?, folder_id = ?, language = ?,
        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
      WHERE id = ?`,
-  ).run(title, content, folderId, id);
+  ).run(title, content, folderId, language, id);
   return getScratchpadNote(id);
 }
 

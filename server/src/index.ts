@@ -235,8 +235,18 @@ app.get('/api/scratchpad/notes', (_req, res) =>
 
 app.post('/api/scratchpad/notes', (req, res) =>
   settingsRoute(res, () => {
-    const body = (req.body ?? {}) as { title?: unknown; content?: unknown; folderId?: unknown };
-    return createScratchpadNote(body.title ?? '', body.content ?? '', body.folderId ?? null);
+    const body = (req.body ?? {}) as {
+      title?: unknown;
+      content?: unknown;
+      folderId?: unknown;
+      language?: unknown;
+    };
+    return createScratchpadNote(
+      body.title ?? '',
+      body.content ?? '',
+      body.folderId ?? null,
+      body.language ?? 'markdown',
+    );
   }),
 );
 
@@ -246,8 +256,19 @@ app.get('/api/scratchpad/notes/:id', (req, res) =>
 
 app.put('/api/scratchpad/notes/:id', (req, res) =>
   settingsRoute(res, () => {
-    const body = (req.body ?? {}) as { title?: unknown; content?: unknown; folderId?: unknown };
-    return updateScratchpadNote(noteId(req), body.title, body.content, body.folderId ?? null);
+    const body = (req.body ?? {}) as {
+      title?: unknown;
+      content?: unknown;
+      folderId?: unknown;
+      language?: unknown;
+    };
+    return updateScratchpadNote(
+      noteId(req),
+      body.title,
+      body.content,
+      body.folderId ?? null,
+      body.language ?? 'markdown',
+    );
   }),
 );
 

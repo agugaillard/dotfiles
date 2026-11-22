@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { PageHeader } from '../components';
-import CodeEditor from '../CodeEditor';
+import CodeEditor, { type CodeLanguage } from '../CodeEditor';
 import {
   api,
   type ScratchpadFolder,
@@ -9,6 +9,20 @@ import {
 } from '../lib/api';
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+
+const LANGUAGES: { value: CodeLanguage; label: string }[] = [
+  { value: 'markdown', label: 'Markdown' },
+  { value: 'text', label: 'Texto' },
+  { value: 'javascript', label: 'JavaScript' },
+  { value: 'typescript', label: 'TypeScript' },
+  { value: 'python', label: 'Python' },
+  { value: 'sql', label: 'SQL' },
+  { value: 'json', label: 'JSON' },
+  { value: 'html', label: 'HTML' },
+  { value: 'css', label: 'CSS' },
+  { value: 'yaml', label: 'YAML' },
+  { value: 'bash', label: 'Bash' },
+];
 
 function wordsIn(text: string): number {
   const trimmed = text.trim();
@@ -26,6 +40,7 @@ export default function Scratchpad() {
   const [activeFolderId, setActiveFolderId] = useState<number | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [folderId, setFolderId] = useState<number | null>(null);
+  const [language, setLanguage] = useState<CodeLanguage>('markdown');
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [loaded, setLoaded] = useState(false);
@@ -36,6 +51,7 @@ export default function Scratchpad() {
   const latestTitle = useRef('');
   const latestContent = useRef('');
   const latestFolder = useRef<number | null>(null);
+  const latestLanguage = useRef<CodeLanguage>('markdown');
   const selectedRef = useRef<number | null>(null);
   const dirty = useRef(false);
   const skipNext = useRef(true);
@@ -54,9 +70,11 @@ export default function Scratchpad() {
     setContent(detail.content);
     setFolderId(detail.folderId);
     setActiveFolderId(detail.folderId);
+    setLanguage((detail.language as CodeLanguage) || 'markdown');
     latestTitle.current = detail.title;
     latestContent.current = detail.content;
     latestFolder.current = detail.folderId;
+    latestLanguage.current = (detail.language as CodeLanguage) || 'markdown';
     selectedRef.current = detail.id;
     setSelectedId(detail.id);
     setSavedAt(detail.updatedAt);
@@ -71,10 +89,17 @@ export default function Scratchpad() {
     nextTitle: string,
     nextContent: string,
     nextFolderId: number | null,
+    nextLanguage: CodeLanguage,
   ) => {
     setStatus('saving');
     try {
-      const data = await api.scratchpad.update(id, nextTitle, nextContent, nextFolderId);
+      const data = await api.scratchpad.update(
+        id,
+        nextTitle,
+        nextContent,
+        nextFolderId,
+        nextLanguage,
+      );
       setSavedAt(data.updatedAt);
       setStatus('saved');
       setError(null);
@@ -86,6 +111,7 @@ export default function Scratchpad() {
                 title: data.title,
                 preview: data.preview,
                 folderId: data.folderId,
+                language: data.language,
                 updatedAt: data.updatedAt,
               }
             : note,
@@ -95,7 +121,8 @@ export default function Scratchpad() {
         id === selectedRef.current &&
         nextTitle === latestTitle.current &&
         nextContent === latestContent.current &&
-        nextFolderId === latestFolder.current
+        nextFolderId === latestFolder.current &&
+        nextLanguage === latestLanguage.current
       ) {
         dirty.current = false;
       }
@@ -109,7 +136,13 @@ export default function Scratchpad() {
     const id = selectedRef.current;
     if (!id || !dirty.current) return;
     clearTimer();
-    await saveNote(id, latestTitle.current, latestContent.current, latestFolder.current);
+    await saveNote(
+      id,
+      latestTitle.current,
+      latestContent.current,
+      latestFolder.current,
+      latestLanguage.current,
+    );
   };
 
   const refreshLists = async () => {
@@ -170,6 +203,10 @@ export default function Scratchpad() {
   }, [folderId]);
 
   useEffect(() => {
+    latestLanguage.current = language;
+  }, [language]);
+
+  useEffect(() => {
     if (!loaded || !selectedId) return;
     if (skipNext.current) {
       skipNext.current = false;
@@ -179,18 +216,24 @@ export default function Scratchpad() {
     setStatus('saving');
     saveTimer.current = window.setTimeout(() => {
       saveTimer.current = null;
-      void saveNote(selectedId, title, content, folderId);
+      void saveNote(selectedId, title, content, folderId, language);
     }, 700);
     return clearTimer;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, content, folderId, loaded, selectedId]);
+  }, [title, content, folderId, language, loaded, selectedId]);
 
   useEffect(() => {
     return () => {
       const id = selectedRef.current;
       if (id && dirty.current) {
         void api.scratchpad
-          .update(id, latestTitle.current, latestContent.current, latestFolder.current)
+          .update(
+            id,
+            latestTitle.current,
+            latestContent.current,
+            latestFolder.current,
+            latestLanguage.current,
+          )
           .catch(() => {});
       }
     };
@@ -214,7 +257,7 @@ export default function Scratchpad() {
     clearTimer();
     await flushCurrent();
     try {
-      const detail = await api.scratchpad.create('', '', activeFolderId);
+      const detail = await api.scratchpad.create('', '', activeFolderId, language);
       setNotes((current) => [detail, ...current]);
       applyDetail(detail);
       window.setTimeout(() => titleRef.current?.focus(), 0);
@@ -422,7 +465,7 @@ export default function Scratchpad() {
       <PageHeader
         icon="note"
         title="Scratchpad"
-        subtitle="Tus notas, con carpetas y Markdown."
+        subtitle="Tus notas, con carpetas y resaltado por lenguaje."
         actions={
           <span className={`scratchpad-status${status === 'error' ? ' is-error' : ''}`}>
             {statusText}
@@ -464,6 +507,19 @@ export default function Scratchpad() {
                 onBlur={() => void flushCurrent()}
               />
               <select
+                className="http-folder-select scratchpad-language-select"
+                value={language}
+                title="Lenguaje"
+                disabled={!loaded}
+                onChange={(event) => setLanguage(event.target.value as CodeLanguage)}
+              >
+                {LANGUAGES.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+              <select
                 className="http-folder-select"
                 value={folderId ?? ''}
                 title="Carpeta"
@@ -485,7 +541,8 @@ export default function Scratchpad() {
             </div>
             <div className="scratchpad-editor-wrap">
               <CodeEditor
-                language="markdown"
+                key={`${selectedId ?? 'new'}-${language}`}
+                language={language}
                 height="100%"
                 value={content}
                 onChange={setContent}

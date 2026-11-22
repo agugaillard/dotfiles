@@ -397,6 +397,7 @@ export type ScratchpadNote = {
   id: number;
   title: string;
   preview: string;
+  language: string;
   folderId: number | null;
   createdAt: string;
   updatedAt: string;
@@ -544,17 +545,30 @@ export const api = {
   scratchpad: {
     list: () => getJson<ScratchpadNote[]>('/api/scratchpad/notes'),
     get: (id: number) => getJson<ScratchpadNoteDetail>(`/api/scratchpad/notes/${id}`),
-    create: (title = '', content = '', folderId: number | null = null) =>
+    create: (
+      title = '',
+      content = '',
+      folderId: number | null = null,
+      language = 'markdown',
+    ) =>
       sendJson<ScratchpadNoteDetail>('/api/scratchpad/notes', 'POST', {
         title,
         content,
         folderId,
+        language,
       }),
-    update: (id: number, title: string, content: string, folderId: number | null) =>
+    update: (
+      id: number,
+      title: string,
+      content: string,
+      folderId: number | null,
+      language: string,
+    ) =>
       sendJson<ScratchpadNoteDetail>(`/api/scratchpad/notes/${id}`, 'PUT', {
         title,
         content,
         folderId,
+        language,
       }),
     remove: (id: number) =>
       requestJson<{ ok: boolean }>(`/api/scratchpad/notes/${id}`, { method: 'DELETE' }),

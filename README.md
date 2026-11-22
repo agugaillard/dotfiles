@@ -357,7 +357,9 @@ POST                /api/http/send
 - Crear, abrir y eliminar notas desde la lista lateral.
 - Carpetas anidadas: crear, renombrar, eliminar (con sus notas) y asignar cada
   nota a una carpeta.
-- Título editable y contenido libre con resaltado **Markdown** en CodeMirror.
+- Título editable y contenido libre.
+- Selector de lenguaje por nota: Markdown, texto, JavaScript, TypeScript,
+  Python, SQL, JSON, HTML, CSS, YAML o Bash, con resaltado en CodeMirror.
 - Autosave con debounce de 700 ms; también guarda al perder foco o cambiar de nota.
 - Indicador de “Guardando… / Guardado HH:MM”.
 - Contador de palabras y caracteres.
