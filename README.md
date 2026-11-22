@@ -104,7 +104,8 @@ Tablas:
 - `db_connections`: conexiones SQL con `name`, `driver`
   (`postgres`/`mysql`/`sqlite`), host, puerto, base, usuario, contraseña, SSL y
   ruta de archivo para SQLite.
-- `scratchpad_notes`: notas de texto libre con título, contenido y autosave.
+- `scratchpad_folders`: carpetas anidadas para las notas.
+- `scratchpad_notes`: notas con título, contenido Markdown, carpeta y autosave.
 - `http_folders`: carpetas anidadas para organizar requests.
 - `http_requests`: requests HTTP guardadas (método, URL, headers JSON, body y
   carpeta).
@@ -117,11 +118,10 @@ GET    /api/settings/connections
 POST   /api/settings/connections
 PATCH  /api/settings/connections/:id
 DELETE /api/settings/connections/:id
-GET    /api/scratchpad/notes
-POST   /api/scratchpad/notes
-GET    /api/scratchpad/notes/:id
-PUT    /api/scratchpad/notes/:id
-DELETE /api/scratchpad/notes/:id
+GET/POST            /api/scratchpad/folders
+PUT/DELETE          /api/scratchpad/folders/:id
+GET/POST            /api/scratchpad/notes
+GET/PUT/DELETE      /api/scratchpad/notes/:id
 GET/POST            /api/http/folders
 PUT/DELETE          /api/http/folders/:id
 POST                /api/http/folders/:id/duplicate
@@ -353,7 +353,9 @@ POST                /api/http/send
 `/scratchpad` es una lista de notas guardadas en SQLite:
 
 - Crear, abrir y eliminar notas desde la lista lateral.
-- Título editable y contenido libre.
+- Carpetas anidadas: crear, renombrar, eliminar (con sus notas) y asignar cada
+  nota a una carpeta.
+- Título editable y contenido libre con resaltado **Markdown** en CodeMirror.
 - Autosave con debounce de 700 ms; también guarda al perder foco o cambiar de nota.
 - Indicador de “Guardando… / Guardado HH:MM”.
 - Contador de palabras y caracteres.

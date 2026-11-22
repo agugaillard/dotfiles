@@ -385,10 +385,19 @@ export type SavedSqlQuery = SavedSqlQuerySummary & {
   createdAt: string;
 };
 
+export type ScratchpadFolder = {
+  id: number;
+  name: string;
+  parentId: number | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type ScratchpadNote = {
   id: number;
   title: string;
   preview: string;
+  folderId: number | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -535,12 +544,29 @@ export const api = {
   scratchpad: {
     list: () => getJson<ScratchpadNote[]>('/api/scratchpad/notes'),
     get: (id: number) => getJson<ScratchpadNoteDetail>(`/api/scratchpad/notes/${id}`),
-    create: (title = '', content = '') =>
-      sendJson<ScratchpadNoteDetail>('/api/scratchpad/notes', 'POST', { title, content }),
-    update: (id: number, title: string, content: string) =>
-      sendJson<ScratchpadNoteDetail>(`/api/scratchpad/notes/${id}`, 'PUT', { title, content }),
+    create: (title = '', content = '', folderId: number | null = null) =>
+      sendJson<ScratchpadNoteDetail>('/api/scratchpad/notes', 'POST', {
+        title,
+        content,
+        folderId,
+      }),
+    update: (id: number, title: string, content: string, folderId: number | null) =>
+      sendJson<ScratchpadNoteDetail>(`/api/scratchpad/notes/${id}`, 'PUT', {
+        title,
+        content,
+        folderId,
+      }),
     remove: (id: number) =>
       requestJson<{ ok: boolean }>(`/api/scratchpad/notes/${id}`, { method: 'DELETE' }),
+    folders: {
+      list: () => getJson<ScratchpadFolder[]>('/api/scratchpad/folders'),
+      create: (name: string, parentId: number | null) =>
+        sendJson<ScratchpadFolder>('/api/scratchpad/folders', 'POST', { name, parentId }),
+      update: (id: number, name: string) =>
+        sendJson<ScratchpadFolder>(`/api/scratchpad/folders/${id}`, 'PUT', { name }),
+      remove: (id: number) =>
+        requestJson<{ ok: boolean }>(`/api/scratchpad/folders/${id}`, { method: 'DELETE' }),
+    },
   },
 };
 

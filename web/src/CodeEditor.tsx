@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { basicSetup } from 'codemirror';
 import { sql } from '@codemirror/lang-sql';
 import { json } from '@codemirror/lang-json';
+import { markdown } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { EditorView, keymap, placeholder } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
@@ -65,6 +66,12 @@ const highlightStyle = HighlightStyle.define([
   { tag: [tags.variableName, tags.propertyName], color: 'var(--text)' },
   { tag: [tags.typeName, tags.className], color: 'var(--text-muted)' },
   { tag: tags.bool, color: 'var(--warn-text)' },
+  { tag: tags.heading, color: 'var(--text)', fontWeight: '700' },
+  { tag: [tags.emphasis, tags.strong], color: 'var(--text)' },
+  { tag: tags.link, color: 'var(--accent-strong)', textDecoration: 'underline' },
+  { tag: tags.url, color: 'var(--text-muted)' },
+  { tag: tags.monospace, color: 'var(--ok-text)' },
+  { tag: tags.quote, color: 'var(--text-dim)', fontStyle: 'italic' },
 ]);
 
 export default function CodeEditor({
@@ -78,7 +85,7 @@ export default function CodeEditor({
   value: string;
   onChange: (value: string) => void;
   onRun?: () => void;
-  language: 'sql' | 'json';
+  language: 'sql' | 'json' | 'markdown';
   height?: string;
   placeholderText?: string;
 }) {
@@ -99,11 +106,14 @@ export default function CodeEditor({
       parent: host,
       extensions: [
         basicSetup,
-        language === 'json' ? json() : sql(),
+        language === 'json' ? json() : language === 'markdown' ? markdown() : sql(),
         editorTheme,
         syntaxHighlighting(highlightStyle),
         EditorView.lineWrapping,
-        placeholder(placeholderText ?? (language === 'json' ? '{ }' : 'SELECT ...')),
+        placeholder(
+          placeholderText ??
+            (language === 'json' ? '{ }' : language === 'markdown' ? 'Escribí acá…' : 'SELECT ...'),
+        ),
         keymap.of([
           {
             key: 'Mod-Enter',

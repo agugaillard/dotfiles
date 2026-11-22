@@ -1727,6 +1727,7 @@ code {
 }
 
 .scratchpad-card {
+  flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -1736,8 +1737,37 @@ code {
   overflow: hidden;
 }
 
+.scratchpad-page .http-layout {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+
+.scratchpad-page .http-list,
+.scratchpad-page .http-main {
+  height: 100%;
+  min-height: 0;
+}
+
+.scratchpad-layout .http-saved-list {
+  flex: 1;
+  max-height: none;
+}
+
+.scratchpad-page .http-main {
+  min-height: 0;
+}
+
+.scratchpad-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 24px 8px;
+}
+
 .scratchpad-title {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   border: none;
   outline: none;
   background: transparent;
@@ -1746,7 +1776,24 @@ code {
   font-size: 22px;
   font-weight: 600;
   letter-spacing: -0.02em;
-  padding: 20px 24px 8px;
+  padding: 0;
+}
+
+.scratchpad-title-row .http-folder-select {
+  flex-shrink: 0;
+  width: 200px;
+}
+
+.scratchpad-editor-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: 0 24px 24px;
+}
+
+.scratchpad-editor-wrap > .code-editor {
+  flex: 1;
+  width: 100%;
 }
 
 .scratchpad-title::placeholder {
@@ -2410,14 +2457,22 @@ code {
     gap: 2px;
   }
 
-  .scratchpad-title {
+  .scratchpad-title-row {
+    flex-direction: column;
+    align-items: stretch;
     padding: 14px 16px 6px;
+  }
+
+  .scratchpad-title {
     font-size: 20px;
   }
 
-  .scratchpad-editor {
+  .scratchpad-title-row .http-folder-select {
+    width: 100%;
+  }
+
+  .scratchpad-editor-wrap {
     padding: 0 16px 16px;
-    font-size: 15.5px;
   }
 
   .sql-actions {

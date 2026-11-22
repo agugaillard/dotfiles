@@ -42,10 +42,19 @@ db.exec(`
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
+  CREATE TABLE IF NOT EXISTS scratchpad_folders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    parent_id INTEGER,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+
   CREATE TABLE IF NOT EXISTS scratchpad_notes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL DEFAULT '',
     content TEXT NOT NULL DEFAULT '',
+    folder_id INTEGER,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   );
@@ -119,6 +128,14 @@ if (legacyScratchpad) {
 
 if (countNotes() === 0) {
   db.prepare('INSERT INTO scratchpad_notes (title, content) VALUES (?, ?)').run('', '');
+}
+
+// Migración para bases existentes: columna folder_id en scratchpad_notes.
+const noteColumns = db.prepare('PRAGMA table_info(scratchpad_notes)').all() as unknown as {
+  name: string;
+}[];
+if (!noteColumns.some((column) => column.name === 'folder_id')) {
+  db.exec('ALTER TABLE scratchpad_notes ADD COLUMN folder_id INTEGER');
 }
 
 // Migración para bases existentes: columna folder_id en http_requests.
@@ -388,10 +405,19 @@ export function getStorageInfo(): { databasePath: string; connections: number } 
   return { databasePath, connections: Number(row?.total ?? 0) };
 }
 
+export type ScratchpadFolder = {
+  id: number;
+  name: string;
+  parentId: number | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type ScratchpadNote = {
   id: number;
   title: string;
   preview: string;
+  folderId: number | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -400,21 +426,129 @@ export type ScratchpadNoteDetail = ScratchpadNote & {
   content: string;
 };
 
+type ScratchpadFolderRow = {
+  id: number;
+  name: string;
+  parent_id: number | null;
+  created_at: string;
+  updated_at: string;
+};
+
 type ScratchpadRow = {
   id: number;
   title: string;
   preview: string;
+  folder_id: number | null;
   created_at: string;
   updated_at: string;
 };
 
 type ScratchpadDetailRow = ScratchpadRow & { content: string };
 
+function toScratchpadFolder(row: ScratchpadFolderRow): ScratchpadFolder {
+  return {
+    id: row.id,
+    name: row.name,
+    parentId: row.parent_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function getScratchpadFolderRow(id: number): ScratchpadFolderRow | undefined {
+  return db
+    .prepare(
+      'SELECT id, name, parent_id, created_at, updated_at FROM scratchpad_folders WHERE id = ?',
+    )
+    .get(id) as ScratchpadFolderRow | undefined;
+}
+
+export function listScratchpadFolders(): ScratchpadFolder[] {
+  const rows = db
+    .prepare(
+      'SELECT id, name, parent_id, created_at, updated_at FROM scratchpad_folders ORDER BY name COLLATE NOCASE, id',
+    )
+    .all() as unknown as ScratchpadFolderRow[];
+  return rows.map(toScratchpadFolder);
+}
+
+function scratchpadFolderParent(raw: unknown): number | null {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const id = Number(raw);
+  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Carpeta inválida.');
+  if (!getScratchpadFolderRow(id)) throw new ConfigError('La carpeta no existe.', 404);
+  return id;
+}
+
+function scratchpadFolderName(raw: unknown): string {
+  const name = typeof raw === 'string' ? raw.trim() : '';
+  if (!name) throw new ConfigError('El nombre de la carpeta es obligatorio.');
+  return name.slice(0, 100);
+}
+
+function scratchpadDescendantIds(id: number): Set<number> {
+  const folders = listScratchpadFolders();
+  const ids = new Set<number>([id]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const folder of folders) {
+      if (folder.parentId !== null && ids.has(folder.parentId) && !ids.has(folder.id)) {
+        ids.add(folder.id);
+        changed = true;
+      }
+    }
+  }
+  return ids;
+}
+
+export function createScratchpadFolder(raw: Record<string, unknown>): ScratchpadFolder {
+  const name = scratchpadFolderName(raw.name);
+  const parentId = scratchpadFolderParent(raw.parentId);
+  const result = db
+    .prepare('INSERT INTO scratchpad_folders (name, parent_id) VALUES (?, ?)')
+    .run(name, parentId);
+  const row = getScratchpadFolderRow(Number(result.lastInsertRowid));
+  if (!row) throw new ConfigError('No pude leer la carpeta creada.', 500);
+  return toScratchpadFolder(row);
+}
+
+export function updateScratchpadFolder(
+  id: number,
+  raw: Record<string, unknown>,
+): ScratchpadFolder {
+  const existing = getScratchpadFolderRow(id);
+  if (!existing) throw new ConfigError('La carpeta no existe.', 404);
+  const name = raw.name === undefined ? existing.name : scratchpadFolderName(raw.name);
+  const parentId =
+    raw.parentId === undefined ? existing.parent_id : scratchpadFolderParent(raw.parentId);
+  if (parentId !== null && (parentId === id || scratchpadDescendantIds(id).has(parentId))) {
+    throw new ConfigError('No podés mover una carpeta dentro de sí misma.');
+  }
+  db.prepare(
+    `UPDATE scratchpad_folders SET name = ?, parent_id = ?,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     WHERE id = ?`,
+  ).run(name, parentId, id);
+  const row = getScratchpadFolderRow(id);
+  if (!row) throw new ConfigError('No pude leer la carpeta actualizada.', 500);
+  return toScratchpadFolder(row);
+}
+
+export function deleteScratchpadFolder(id: number): void {
+  if (!getScratchpadFolderRow(id)) throw new ConfigError('La carpeta no existe.', 404);
+  const ids = [...scratchpadDescendantIds(id)];
+  const placeholders = ids.map(() => '?').join(', ');
+  db.prepare(`DELETE FROM scratchpad_notes WHERE folder_id IN (${placeholders})`).run(...ids);
+  db.prepare(`DELETE FROM scratchpad_folders WHERE id IN (${placeholders})`).run(...ids);
+}
+
 function toNote(row: ScratchpadRow): ScratchpadNote {
   return {
     id: row.id,
     title: row.title,
     preview: row.preview.replace(/\s+/g, ' ').trim(),
+    folderId: row.folder_id,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -425,7 +559,7 @@ function toNoteDetail(row: ScratchpadDetailRow): ScratchpadNoteDetail {
 }
 
 const noteListSelect = `
-  id, title, substr(content, 1, 240) AS preview, created_at, updated_at
+  id, title, substr(content, 1, 240) AS preview, folder_id, created_at, updated_at
 `;
 
 export function listScratchpadNotes(): ScratchpadNote[] {
@@ -441,7 +575,7 @@ export function getScratchpadNote(id: number): ScratchpadNoteDetail {
   const row = db
     .prepare(
       `SELECT id, title, content, substr(content, 1, 240) AS preview,
-              created_at, updated_at
+              folder_id, created_at, updated_at
        FROM scratchpad_notes WHERE id = ?`,
     )
     .get(id) as ScratchpadDetailRow | undefined;
@@ -449,22 +583,27 @@ export function getScratchpadNote(id: number): ScratchpadNoteDetail {
   return toNoteDetail(row);
 }
 
-function validateNoteInput(title: unknown, content: unknown): { title: string; content: string } {
+function validateNoteInput(
+  title: unknown,
+  content: unknown,
+  rawFolderId: unknown,
+): { title: string; content: string; folderId: number | null } {
   if (typeof title !== 'string') throw new ConfigError('El título debe ser texto.');
   if (typeof content !== 'string') throw new ConfigError('El contenido debe ser texto.');
   if (title.length > 200) throw new ConfigError('El título no puede superar 200 caracteres.');
   if (content.length > 1_000_000) throw new ConfigError('La nota no puede superar 1 MB.');
-  return { title, content };
+  return { title, content, folderId: scratchpadFolderParent(rawFolderId) };
 }
 
 export function createScratchpadNote(
   rawTitle: unknown = '',
   rawContent: unknown = '',
+  rawFolderId: unknown = null,
 ): ScratchpadNoteDetail {
-  const { title, content } = validateNoteInput(rawTitle, rawContent);
+  const { title, content, folderId } = validateNoteInput(rawTitle, rawContent, rawFolderId);
   const result = db
-    .prepare('INSERT INTO scratchpad_notes (title, content) VALUES (?, ?)')
-    .run(title, content);
+    .prepare('INSERT INTO scratchpad_notes (title, content, folder_id) VALUES (?, ?, ?)')
+    .run(title, content, folderId);
   return getScratchpadNote(Number(result.lastInsertRowid));
 }
 
@@ -472,14 +611,16 @@ export function updateScratchpadNote(
   id: number,
   rawTitle: unknown,
   rawContent: unknown,
+  rawFolderId: unknown = null,
 ): ScratchpadNoteDetail {
   getScratchpadNote(id);
-  const { title, content } = validateNoteInput(rawTitle, rawContent);
+  const { title, content, folderId } = validateNoteInput(rawTitle, rawContent, rawFolderId);
   db.prepare(
     `UPDATE scratchpad_notes SET
-       title = ?, content = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       title = ?, content = ?, folder_id = ?,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
      WHERE id = ?`,
-  ).run(title, content, id);
+  ).run(title, content, folderId, id);
   return getScratchpadNote(id);
 }
 
@@ -487,7 +628,6 @@ export function deleteScratchpadNote(id: number): void {
   const result = db.prepare('DELETE FROM scratchpad_notes WHERE id = ?').run(id);
   if (Number(result.changes) === 0) throw new ConfigError('La nota no existe.', 404);
 }
-
 
 export type HttpHeader = { key: string; value: string };
 

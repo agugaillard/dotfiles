@@ -8,11 +8,11 @@ import Aws from './pages/Aws';
 import Github from './pages/Github';
 import Jira from './pages/Jira';
 import Settings from './pages/Settings';
-import Scratchpad from './pages/Scratchpad';
 
 const TerminalPage = lazy(() => import('./pages/Terminal'));
 const Sql = lazy(() => import('./pages/Sql'));
 const Http = lazy(() => import('./pages/Http'));
+const Scratchpad = lazy(() => import('./pages/Scratchpad'));
 
 type NavItem = {
   to: string;

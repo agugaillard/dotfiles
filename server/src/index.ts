@@ -20,12 +20,14 @@ import {
   createConnection,
   createHttpFolder,
   createHttpRequest,
+  createScratchpadFolder,
   createScratchpadNote,
   createSqlQuery,
   createSqlQueryFolder,
   deleteConnection,
   deleteHttpFolder,
   deleteHttpRequest,
+  deleteScratchpadFolder,
   deleteScratchpadNote,
   deleteSqlQuery,
   deleteSqlQueryFolder,
@@ -40,12 +42,14 @@ import {
   listConnections,
   listHttpFolders,
   listHttpRequests,
+  listScratchpadFolders,
   listScratchpadNotes,
   listSqlQueries,
   listSqlQueryFolders,
   updateConnection,
   updateHttpFolder,
   updateHttpRequest,
+  updateScratchpadFolder,
   updateScratchpadNote,
   updateSqlQuery,
   updateSqlQueryFolder,
@@ -157,6 +161,12 @@ function httpFolderId(req: Request): number {
   return id;
 }
 
+function scratchpadFolderId(req: Request): number {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Id inválido.');
+  return id;
+}
+
 function sqlQueryId(req: Request): number {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id < 1) throw new ConfigError('Id inválido.');
@@ -193,14 +203,40 @@ app.delete('/api/settings/connections/:id', (req, res) =>
   }),
 );
 
+app.get('/api/scratchpad/folders', (_req, res) =>
+  settingsRoute(res, () => listScratchpadFolders()),
+);
+
+app.post('/api/scratchpad/folders', (req, res) =>
+  settingsRoute(res, () =>
+    createScratchpadFolder((req.body ?? {}) as Record<string, unknown>),
+  ),
+);
+
+app.put('/api/scratchpad/folders/:id', (req, res) =>
+  settingsRoute(res, () =>
+    updateScratchpadFolder(
+      scratchpadFolderId(req),
+      (req.body ?? {}) as Record<string, unknown>,
+    ),
+  ),
+);
+
+app.delete('/api/scratchpad/folders/:id', (req, res) =>
+  settingsRoute(res, () => {
+    deleteScratchpadFolder(scratchpadFolderId(req));
+    return { ok: true };
+  }),
+);
+
 app.get('/api/scratchpad/notes', (_req, res) =>
   settingsRoute(res, () => listScratchpadNotes()),
 );
 
 app.post('/api/scratchpad/notes', (req, res) =>
   settingsRoute(res, () => {
-    const body = (req.body ?? {}) as { title?: unknown; content?: unknown };
-    return createScratchpadNote(body.title ?? '', body.content ?? '');
+    const body = (req.body ?? {}) as { title?: unknown; content?: unknown; folderId?: unknown };
+    return createScratchpadNote(body.title ?? '', body.content ?? '', body.folderId ?? null);
   }),
 );
 
@@ -210,8 +246,8 @@ app.get('/api/scratchpad/notes/:id', (req, res) =>
 
 app.put('/api/scratchpad/notes/:id', (req, res) =>
   settingsRoute(res, () => {
-    const body = (req.body ?? {}) as { title?: unknown; content?: unknown };
-    return updateScratchpadNote(noteId(req), body.title, body.content);
+    const body = (req.body ?? {}) as { title?: unknown; content?: unknown; folderId?: unknown };
+    return updateScratchpadNote(noteId(req), body.title, body.content, body.folderId ?? null);
   }),
 );
 
