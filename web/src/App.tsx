@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import { Icon, type IconName } from './icons';
 import { ThemeToggle, useTheme, type ThemeMode } from './theme';
 import Overview from './pages/Overview';
@@ -7,8 +7,6 @@ import Kubernetes from './pages/Kubernetes';
 import Aws from './pages/Aws';
 import Github from './pages/Github';
 import Sql from './pages/Sql';
-
-type Section = 'overview' | 'kubernetes' | 'aws' | 'github' | 'sql';
 
 type NavItem = {
   to: string;
@@ -25,22 +23,12 @@ const navItems: NavItem[] = [
   { to: '/sql', label: 'SQL', icon: 'database' },
 ];
 
-function sectionFor(pathname: string): Section {
-  if (pathname.startsWith('/kubernetes')) return 'kubernetes';
-  if (pathname.startsWith('/aws')) return 'aws';
-  if (pathname.startsWith('/github')) return 'github';
-  if (pathname.startsWith('/sql')) return 'sql';
-  return 'overview';
-}
-
 function Shell({
   children,
-  section,
   themeMode,
   onThemeChange,
 }: {
   children: ReactNode;
-  section: Section;
   themeMode: ThemeMode;
   onThemeChange: (mode: ThemeMode) => void;
 }) {
@@ -81,19 +69,16 @@ function Shell({
         </div>
       </aside>
 
-      <main className="content" data-section={section}>
-        {children}
-      </main>
+      <main className="content">{children}</main>
     </div>
   );
 }
 
 export default function App() {
-  const location = useLocation();
   const { mode, setMode } = useTheme();
 
   return (
-    <Shell section={sectionFor(location.pathname)} themeMode={mode} onThemeChange={setMode}>
+    <Shell themeMode={mode} onThemeChange={setMode}>
       <Routes>
         <Route path="/" element={<Overview />} />
         <Route path="/kubernetes" element={<Kubernetes />} />
