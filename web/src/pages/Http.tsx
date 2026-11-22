@@ -264,6 +264,43 @@ export default function Http() {
     }
   };
 
+  const duplicateRequest = async (item: SavedHttpRequestSummary) => {
+    try {
+      const data = await api.http.requests.duplicate(item.id);
+      setSaved((current) => [
+        {
+          id: data.id,
+          name: data.name,
+          method: data.method,
+          url: data.url,
+          folderId: data.folderId,
+          updatedAt: data.updatedAt,
+        },
+        ...current,
+      ]);
+      await loadRequest(data.id);
+      setSaveMessage('Duplicado');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No pude duplicar el request');
+    }
+  };
+
+  const duplicateFolder = async (folder: HttpFolder) => {
+    try {
+      const copy = await api.http.folders.duplicate(folder.id);
+      setExpanded((current) => {
+        const next = new Set(current);
+        next.add(copy.id);
+        if (copy.parentId) next.add(copy.parentId);
+        return next;
+      });
+      setActiveFolderId(copy.id);
+      await refreshLists();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No pude duplicar la carpeta');
+    }
+  };
+
   const remove = async (item: SavedHttpRequestSummary) => {
     if (!window.confirm(`¿Eliminar "${item.name}"?`)) return;
     try {
@@ -320,6 +357,14 @@ export default function Http() {
         </span>
       </button>
       <button
+        className="http-saved-duplicate"
+        type="button"
+        title="Duplicar request"
+        onClick={() => void duplicateRequest(item)}
+      >
+        ⧉
+      </button>
+      <button
         className="http-saved-delete"
         type="button"
         title="Eliminar request"
@@ -368,6 +413,13 @@ export default function Http() {
                     onClick={() => void createFolder(folder.id)}
                   >
                     +
+                  </button>
+                  <button
+                    type="button"
+                    title="Duplicar carpeta"
+                    onClick={() => void duplicateFolder(folder)}
+                  >
+                    ⧉
                   </button>
                   <button type="button" title="Renombrar" onClick={() => void renameFolder(folder)}>
                     ✎

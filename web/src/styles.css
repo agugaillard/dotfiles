@@ -1962,9 +1962,10 @@ code {
   white-space: nowrap;
 }
 
-.http-saved-delete {
+.http-saved-delete,
+.http-saved-duplicate {
   flex-shrink: 0;
-  width: 26px;
+  width: 24px;
   border: none;
   border-radius: 4px;
   background: transparent;
@@ -1974,8 +1975,14 @@ code {
   opacity: 0;
 }
 
-.http-saved:hover .http-saved-delete {
+.http-saved:hover .http-saved-delete,
+.http-saved:hover .http-saved-duplicate {
   opacity: 1;
+}
+
+.http-saved-duplicate:hover {
+  background: var(--bg-panel);
+  color: var(--text);
 }
 
 .http-saved-delete:hover {
@@ -2331,6 +2338,7 @@ code {
   }
 
   .http-saved-delete,
+  .http-saved-duplicate,
   .http-folder-actions {
     opacity: 1;
   }

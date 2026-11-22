@@ -444,6 +444,8 @@ export const api = {
       ) => sendJson<SavedHttpRequest>(`/api/http/requests/${id}`, 'PUT', input),
       remove: (id: number) =>
         requestJson<{ ok: boolean }>(`/api/http/requests/${id}`, { method: 'DELETE' }),
+      duplicate: (id: number) =>
+        sendJson<SavedHttpRequest>(`/api/http/requests/${id}/duplicate`, 'POST', {}),
     },
     folders: {
       list: () => getJson<HttpFolder[]>('/api/http/folders'),
@@ -453,6 +455,8 @@ export const api = {
         sendJson<HttpFolder>(`/api/http/folders/${id}`, 'PUT', { name }),
       remove: (id: number) =>
         requestJson<{ ok: boolean }>(`/api/http/folders/${id}`, { method: 'DELETE' }),
+      duplicate: (id: number) =>
+        sendJson<HttpFolder>(`/api/http/folders/${id}/duplicate`, 'POST', {}),
     },
   },
   settings: {

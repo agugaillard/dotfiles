@@ -124,8 +124,10 @@ PUT    /api/scratchpad/notes/:id
 DELETE /api/scratchpad/notes/:id
 GET/POST            /api/http/folders
 PUT/DELETE          /api/http/folders/:id
+POST                /api/http/folders/:id/duplicate
 GET/POST            /api/http/requests
 GET/PUT/DELETE      /api/http/requests/:id
+POST                /api/http/requests/:id/duplicate
 POST                /api/http/send
 ```
 
@@ -324,8 +326,9 @@ real.
   2 MB.
 - Respuesta con estado, tiempo, tamaño, headers y body; intenta formatear JSON.
 - Guardar, editar y eliminar requests en SQLite para reutilizarlas.
-- Carpetas anidadas: crear, renombrar, eliminar (con su contenido) y asignar
-  cada request a una carpeta.
+- Carpetas anidadas: crear, renombrar, eliminar (con su contenido), duplicar y
+  asignar cada request a una carpeta.
+- Duplicar un request o una carpeta completa con todo su contenido.
 - Árbol lateral con carpetas y requests; el botón “+ Request” usa la carpeta
   seleccionada.
 - Solo se permiten URLs `http`/`https`; el host de metadata cloud está bloqueado.

@@ -25,6 +25,8 @@ import {
   deleteHttpFolder,
   deleteHttpRequest,
   deleteScratchpadNote,
+  duplicateHttpFolder,
+  duplicateHttpRequest,
   getHttpRequest,
   getScratchpadNote,
   getStorageInfo,
@@ -240,6 +242,10 @@ app.delete('/api/http/folders/:id', (req, res) =>
   }),
 );
 
+app.post('/api/http/folders/:id/duplicate', (req, res) =>
+  settingsRoute(res, () => duplicateHttpFolder(httpFolderId(req))),
+);
+
 app.get('/api/http/requests', (_req, res) => settingsRoute(res, () => listHttpRequests()));
 
 app.post('/api/http/requests', (req, res) =>
@@ -261,6 +267,10 @@ app.delete('/api/http/requests/:id', (req, res) =>
     deleteHttpRequest(httpRequestId(req));
     return { ok: true };
   }),
+);
+
+app.post('/api/http/requests/:id/duplicate', (req, res) =>
+  settingsRoute(res, () => duplicateHttpRequest(httpRequestId(req))),
 );
 
 app.post('/api/http/send', (req, res) =>

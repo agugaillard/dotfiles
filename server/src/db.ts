@@ -619,6 +619,65 @@ export function deleteHttpFolder(id: number): void {
   db.prepare(`DELETE FROM http_folders WHERE id IN (${placeholders})`).run(...ids);
 }
 
+export function duplicateHttpFolder(id: number): HttpFolder {
+  const source = getFolderRow(id);
+  if (!source) throw new ConfigError('La carpeta no existe.', 404);
+
+  const allFolders = db
+    .prepare('SELECT id, name, parent_id, created_at, updated_at FROM http_folders')
+    .all() as unknown as HttpFolderRow[];
+  const allRequests = db
+    .prepare('SELECT id, name, method, url, headers, body, folder_id, created_at, updated_at FROM http_requests')
+    .all() as unknown as HttpRequestRow[];
+
+  const insertFolder = db.prepare('INSERT INTO http_folders (name, parent_id) VALUES (?, ?)');
+  const insertRequest = db.prepare(
+    'INSERT INTO http_requests (name, method, url, headers, body, folder_id) VALUES (?, ?, ?, ?, ?, ?)',
+  );
+
+  const clone = (folderId: number, parentId: number | null, root: boolean): number => {
+    const folder = allFolders.find((item) => item.id === folderId);
+    if (!folder) throw new ConfigError('La carpeta no existe.', 404);
+    const name = root ? `${folder.name} (copia)`.slice(0, 100) : folder.name;
+    const result = insertFolder.run(name, parentId);
+    const newId = Number(result.lastInsertRowid);
+
+    for (const request of allRequests.filter((item) => item.folder_id === folderId)) {
+      insertRequest.run(
+        request.name,
+        request.method,
+        request.url,
+        request.headers,
+        request.body,
+        newId,
+      );
+    }
+
+    for (const child of allFolders.filter((item) => item.parent_id === folderId)) {
+      clone(child.id, newId, false);
+    }
+    return newId;
+  };
+
+  let newId: number;
+  try {
+    db.exec('BEGIN');
+    newId = clone(id, source.parent_id, true);
+    db.exec('COMMIT');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // la transacción ya se cerró
+    }
+    throw err;
+  }
+
+  const created = getFolderRow(newId);
+  if (!created) throw new ConfigError('No pude leer la carpeta duplicada.', 500);
+  return toFolder(created);
+}
+
 function parseStoredHeaders(raw: string): HttpHeader[] {
   try {
     const parsed = JSON.parse(raw) as unknown;
@@ -759,4 +818,16 @@ export function updateHttpRequest(id: number, raw: Record<string, unknown>): Sav
 export function deleteHttpRequest(id: number): void {
   const result = db.prepare('DELETE FROM http_requests WHERE id = ?').run(id);
   if (Number(result.changes) === 0) throw new ConfigError('El request no existe.', 404);
+}
+
+export function duplicateHttpRequest(id: number): SavedHttpRequest {
+  const source = getHttpRequest(id);
+  return createHttpRequest({
+    name: `${source.name} (copia)`.slice(0, 200),
+    method: source.method,
+    url: source.url,
+    headers: source.headers,
+    body: source.body,
+    folderId: source.folderId,
+  });
 }
