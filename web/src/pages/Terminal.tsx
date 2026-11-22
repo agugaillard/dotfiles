@@ -1,12 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { PageHeader } from '../components';
 import { useTheme } from '../theme';
 import { api, type TerminalStatus } from '../lib/api';
-
-type ConnectionState = 'loading' | 'connecting' | 'connected' | 'closed' | 'error';
 
 const TERMINAL_FONT =
   '"JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace';
@@ -80,12 +78,10 @@ function terminalTheme(mode: 'light' | 'dark') {
 function TerminalSession({
   info,
   resolved,
-  onState,
   onReconnect,
 }: {
   info: TerminalStatus;
   resolved: 'light' | 'dark';
-  onState: (state: ConnectionState) => void;
   onReconnect: () => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -133,8 +129,6 @@ function TerminalSession({
     socketRef.current = socket;
     let disposed = false;
 
-    onState('connecting');
-
     const sendResize = () => {
       if (socket.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
@@ -143,7 +137,6 @@ function TerminalSession({
 
     socket.onopen = () => {
       if (disposed) return;
-      onState('connected');
       fitNow();
       sendResize();
       term.focus();
@@ -153,13 +146,8 @@ function TerminalSession({
       if (typeof event.data === 'string') term.write(event.data);
     };
 
-    socket.onerror = () => {
-      if (!disposed) onState('error');
-    };
-
     socket.onclose = (event) => {
       if (disposed) return;
-      onState('closed');
       const detail = event.reason ? `: ${event.reason}` : '';
       term.write(`\r\n\x1b[2m[conexión cerrada${detail}]\x1b[0m\r\n`);
     };
@@ -192,7 +180,7 @@ function TerminalSession({
       term.dispose();
       terminalRef.current = null;
     };
-  }, [onState]);
+  }, []);
 
   const clear = () => {
     if (socketRef.current?.readyState === WebSocket.OPEN) {
@@ -230,7 +218,6 @@ export default function TerminalPage() {
   const { resolved } = useTheme();
   const [info, setInfo] = useState<TerminalStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [state, setState] = useState<ConnectionState>('loading');
   const [sessionKey, setSessionKey] = useState(0);
 
   useEffect(() => {
@@ -248,28 +235,11 @@ export default function TerminalPage() {
     };
   }, []);
 
-  const handleState = useCallback((next: ConnectionState) => setState(next), []);
-
-  const pillClass =
-    state === 'connected'
-      ? 'pill-ok'
-      : state === 'error' || state === 'closed'
-        ? 'pill-bad'
-        : 'pill-muted';
-
-  const pillLabel =
-    state === 'connected'
-      ? 'conectada'
-      : state === 'connecting' || state === 'loading'
-        ? 'conectando'
-        : state === 'closed'
-          ? 'cerrada'
-          : 'error';
 
   if (!info && !error) {
     return (
       <>
-        <PageHeader icon="terminal" title="Terminal" subtitle="Cargando…" />
+        <PageHeader icon="terminal" title="Terminal" />
         <p className="connection-empty">Consultando el estado de la terminal…</p>
       </>
     );
@@ -278,11 +248,7 @@ export default function TerminalPage() {
   if (error) {
     return (
       <>
-        <PageHeader
-          icon="terminal"
-          title="Terminal"
-          actions={<span className="pill pill-bad">error</span>}
-        />
+        <PageHeader icon="terminal" title="Terminal" />
         <div className="alert">{error}</div>
       </>
     );
@@ -291,12 +257,7 @@ export default function TerminalPage() {
   if (info && !info.enabled) {
     return (
       <>
-        <PageHeader
-          icon="terminal"
-          title="Terminal"
-          subtitle="Shell local embebida."
-          actions={<span className="pill pill-muted">deshabilitada</span>}
-        />
+        <PageHeader icon="terminal" title="Terminal" />
         <section className="placeholder">
           <p>
             La terminal está deshabilitada. Para activarla, iniciá el backend con{' '}
@@ -309,12 +270,7 @@ export default function TerminalPage() {
 
   return (
     <div className="terminal-page">
-      <PageHeader
-        icon="terminal"
-        title="Terminal"
-        subtitle={`Shell local · ${info?.shell ?? ''}`}
-        actions={<span className={`pill ${pillClass}`}>{pillLabel}</span>}
-      />
+      <PageHeader icon="terminal" title="Terminal" />
 
       {info && !info.loopback && (
         <div className="alert">
@@ -328,7 +284,6 @@ export default function TerminalPage() {
           key={sessionKey}
           info={info}
           resolved={resolved}
-          onState={handleState}
           onReconnect={() => setSessionKey((value) => value + 1)}
         />
       )}
