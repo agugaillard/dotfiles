@@ -21,23 +21,34 @@ import {
   createHttpFolder,
   createHttpRequest,
   createScratchpadNote,
+  createSqlQuery,
+  createSqlQueryFolder,
   deleteConnection,
   deleteHttpFolder,
   deleteHttpRequest,
   deleteScratchpadNote,
+  deleteSqlQuery,
+  deleteSqlQueryFolder,
   duplicateHttpFolder,
   duplicateHttpRequest,
+  duplicateSqlQuery,
+  duplicateSqlQueryFolder,
   getHttpRequest,
   getScratchpadNote,
+  getSqlQuery,
   getStorageInfo,
   listConnections,
   listHttpFolders,
   listHttpRequests,
   listScratchpadNotes,
+  listSqlQueries,
+  listSqlQueryFolders,
   updateConnection,
   updateHttpFolder,
   updateHttpRequest,
   updateScratchpadNote,
+  updateSqlQuery,
+  updateSqlQueryFolder,
 } from './db.js';
 import {
   attachTerminal,
@@ -146,6 +157,18 @@ function httpFolderId(req: Request): number {
   return id;
 }
 
+function sqlQueryId(req: Request): number {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Id inválido.');
+  return id;
+}
+
+function sqlFolderId(req: Request): number {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Id inválido.');
+  return id;
+}
+
 app.get('/api/settings', (_req, res) => settingsRoute(res, () => getStorageInfo()));
 
 app.get('/api/settings/connections', (_req, res) =>
@@ -200,6 +223,56 @@ app.delete('/api/scratchpad/notes/:id', (req, res) =>
 );
 
 // ------------------------------------------------------------- SQLite local
+
+app.get('/api/sql/queries', (_req, res) => settingsRoute(res, () => listSqlQueries()));
+
+app.post('/api/sql/queries', (req, res) =>
+  settingsRoute(res, () => createSqlQuery((req.body ?? {}) as Record<string, unknown>)),
+);
+
+app.get('/api/sql/queries/:id', (req, res) =>
+  settingsRoute(res, () => getSqlQuery(sqlQueryId(req))),
+);
+
+app.put('/api/sql/queries/:id', (req, res) =>
+  settingsRoute(res, () =>
+    updateSqlQuery(sqlQueryId(req), (req.body ?? {}) as Record<string, unknown>),
+  ),
+);
+
+app.delete('/api/sql/queries/:id', (req, res) =>
+  settingsRoute(res, () => {
+    deleteSqlQuery(sqlQueryId(req));
+    return { ok: true };
+  }),
+);
+
+app.post('/api/sql/queries/:id/duplicate', (req, res) =>
+  settingsRoute(res, () => duplicateSqlQuery(sqlQueryId(req))),
+);
+
+app.get('/api/sql/folders', (_req, res) => settingsRoute(res, () => listSqlQueryFolders()));
+
+app.post('/api/sql/folders', (req, res) =>
+  settingsRoute(res, () => createSqlQueryFolder((req.body ?? {}) as Record<string, unknown>)),
+);
+
+app.put('/api/sql/folders/:id', (req, res) =>
+  settingsRoute(res, () =>
+    updateSqlQueryFolder(sqlFolderId(req), (req.body ?? {}) as Record<string, unknown>),
+  ),
+);
+
+app.delete('/api/sql/folders/:id', (req, res) =>
+  settingsRoute(res, () => {
+    deleteSqlQueryFolder(sqlFolderId(req));
+    return { ok: true };
+  }),
+);
+
+app.post('/api/sql/folders/:id/duplicate', (req, res) =>
+  settingsRoute(res, () => duplicateSqlQueryFolder(sqlFolderId(req))),
+);
 
 app.get('/api/sql/config', (_req, res) => settingsRoute(res, () => getConfigDatabaseInfo()));
 

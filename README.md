@@ -311,6 +311,12 @@ GET  /api/sql/config
 POST /api/sql/config/query
 GET  /api/sql/connections/:id/schema
 POST /api/sql/connections/:id/query   { "sql": "...", "limit": 200 }
+GET/POST            /api/sql/folders
+PUT/DELETE          /api/sql/folders/:id
+POST                /api/sql/folders/:id/duplicate
+GET/POST            /api/sql/queries
+GET/PUT/DELETE      /api/sql/queries/:id
+POST                /api/sql/queries/:id/duplicate
 ```
 
 Las conexiones se administran en Ajustes. Postgres está verificado contra un

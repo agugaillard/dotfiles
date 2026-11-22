@@ -364,6 +364,27 @@ export type SqliteQueryResult = {
   elapsedMs: number;
 };
 
+export type SqlQueryFolder = {
+  id: number;
+  name: string;
+  parentId: number | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type SavedSqlQuerySummary = {
+  id: number;
+  name: string;
+  connectionKey: string;
+  folderId: number | null;
+  updatedAt: string;
+};
+
+export type SavedSqlQuery = SavedSqlQuerySummary & {
+  query: string;
+  createdAt: string;
+};
+
 export type ScratchpadNote = {
   id: number;
   title: string;
@@ -481,6 +502,35 @@ export const api = {
     connectionSchema: (id: number) => getJson<SqlSchema>(`/api/sql/connections/${id}/schema`),
     connectionQuery: (id: number, sql: string, limit: number) =>
       sendJson<SqliteQueryResult>(`/api/sql/connections/${id}/query`, 'POST', { sql, limit }),
+    queries: {
+      list: () => getJson<SavedSqlQuerySummary[]>('/api/sql/queries'),
+      get: (id: number) => getJson<SavedSqlQuery>(`/api/sql/queries/${id}`),
+      create: (input: {
+        name: string;
+        query: string;
+        connectionKey: string;
+        folderId: number | null;
+      }) => sendJson<SavedSqlQuery>('/api/sql/queries', 'POST', input),
+      update: (
+        id: number,
+        input: { name: string; query: string; connectionKey: string; folderId: number | null },
+      ) => sendJson<SavedSqlQuery>(`/api/sql/queries/${id}`, 'PUT', input),
+      remove: (id: number) =>
+        requestJson<{ ok: boolean }>(`/api/sql/queries/${id}`, { method: 'DELETE' }),
+      duplicate: (id: number) =>
+        sendJson<SavedSqlQuery>(`/api/sql/queries/${id}/duplicate`, 'POST', {}),
+    },
+    folders: {
+      list: () => getJson<SqlQueryFolder[]>('/api/sql/folders'),
+      create: (name: string, parentId: number | null) =>
+        sendJson<SqlQueryFolder>('/api/sql/folders', 'POST', { name, parentId }),
+      update: (id: number, name: string) =>
+        sendJson<SqlQueryFolder>(`/api/sql/folders/${id}`, 'PUT', { name }),
+      remove: (id: number) =>
+        requestJson<{ ok: boolean }>(`/api/sql/folders/${id}`, { method: 'DELETE' }),
+      duplicate: (id: number) =>
+        sendJson<SqlQueryFolder>(`/api/sql/folders/${id}/duplicate`, 'POST', {}),
+    },
   },
   scratchpad: {
     list: () => getJson<ScratchpadNote[]>('/api/scratchpad/notes'),

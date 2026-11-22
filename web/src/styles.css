@@ -1507,6 +1507,21 @@ code {
   max-width: 380px;
 }
 
+.sql-save-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.sql-save-row .http-name {
+  flex: 1;
+}
+
+.sql-save-row .http-folder-select {
+  flex-shrink: 0;
+}
+
 
 .sql-table-count {
   margin-left: 6px;
@@ -2357,7 +2372,8 @@ code {
     opacity: 1;
   }
 
-  .http-name-row {
+  .http-name-row,
+  .sql-save-row {
     flex-direction: column;
     align-items: stretch;
   }

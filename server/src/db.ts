@@ -58,6 +58,24 @@ db.exec(`
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   );
 
+  CREATE TABLE IF NOT EXISTS sql_query_folders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    parent_id INTEGER,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS sql_queries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL DEFAULT '',
+    query TEXT NOT NULL DEFAULT '',
+    connection_key TEXT NOT NULL DEFAULT 'config',
+    folder_id INTEGER,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+
   CREATE TABLE IF NOT EXISTS http_requests (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL DEFAULT '',
@@ -828,6 +846,271 @@ export function duplicateHttpRequest(id: number): SavedHttpRequest {
     url: source.url,
     headers: source.headers,
     body: source.body,
+    folderId: source.folderId,
+  });
+}
+
+
+export type SqlQueryFolder = {
+  id: number;
+  name: string;
+  parentId: number | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type SavedSqlQuerySummary = {
+  id: number;
+  name: string;
+  connectionKey: string;
+  folderId: number | null;
+  updatedAt: string;
+};
+
+export type SavedSqlQuery = SavedSqlQuerySummary & {
+  query: string;
+  createdAt: string;
+};
+
+type SqlQueryFolderRow = {
+  id: number;
+  name: string;
+  parent_id: number | null;
+  created_at: string;
+  updated_at: string;
+};
+
+type SqlQueryRow = {
+  id: number;
+  name: string;
+  query: string;
+  connection_key: string;
+  folder_id: number | null;
+  created_at: string;
+  updated_at: string;
+};
+
+function toSqlFolder(row: SqlQueryFolderRow): SqlQueryFolder {
+  return {
+    id: row.id,
+    name: row.name,
+    parentId: row.parent_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function getSqlFolderRow(id: number): SqlQueryFolderRow | undefined {
+  return db
+    .prepare(
+      'SELECT id, name, parent_id, created_at, updated_at FROM sql_query_folders WHERE id = ?',
+    )
+    .get(id) as SqlQueryFolderRow | undefined;
+}
+
+export function listSqlQueryFolders(): SqlQueryFolder[] {
+  const rows = db
+    .prepare(
+      'SELECT id, name, parent_id, created_at, updated_at FROM sql_query_folders ORDER BY name COLLATE NOCASE, id',
+    )
+    .all() as unknown as SqlQueryFolderRow[];
+  return rows.map(toSqlFolder);
+}
+
+function sqlFolderParent(raw: unknown): number | null {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const id = Number(raw);
+  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Carpeta inválida.');
+  if (!getSqlFolderRow(id)) throw new ConfigError('La carpeta no existe.', 404);
+  return id;
+}
+
+function sqlFolderName(raw: unknown): string {
+  const name = typeof raw === 'string' ? raw.trim() : '';
+  if (!name) throw new ConfigError('El nombre de la carpeta es obligatorio.');
+  return name.slice(0, 100);
+}
+
+function sqlDescendantIds(id: number): Set<number> {
+  const folders = listSqlQueryFolders();
+  const ids = new Set<number>([id]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const folder of folders) {
+      if (folder.parentId !== null && ids.has(folder.parentId) && !ids.has(folder.id)) {
+        ids.add(folder.id);
+        changed = true;
+      }
+    }
+  }
+  return ids;
+}
+
+export function createSqlQueryFolder(raw: Record<string, unknown>): SqlQueryFolder {
+  const name = sqlFolderName(raw.name);
+  const parentId = sqlFolderParent(raw.parentId);
+  const result = db
+    .prepare('INSERT INTO sql_query_folders (name, parent_id) VALUES (?, ?)')
+    .run(name, parentId);
+  const row = getSqlFolderRow(Number(result.lastInsertRowid));
+  if (!row) throw new ConfigError('No pude leer la carpeta creada.', 500);
+  return toSqlFolder(row);
+}
+
+export function updateSqlQueryFolder(id: number, raw: Record<string, unknown>): SqlQueryFolder {
+  const existing = getSqlFolderRow(id);
+  if (!existing) throw new ConfigError('La carpeta no existe.', 404);
+  const name = raw.name === undefined ? existing.name : sqlFolderName(raw.name);
+  const parentId = raw.parentId === undefined ? existing.parent_id : sqlFolderParent(raw.parentId);
+  if (parentId !== null && (parentId === id || sqlDescendantIds(id).has(parentId))) {
+    throw new ConfigError('No podés mover una carpeta dentro de sí misma.');
+  }
+  db.prepare(
+    `UPDATE sql_query_folders SET name = ?, parent_id = ?,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     WHERE id = ?`,
+  ).run(name, parentId, id);
+  const row = getSqlFolderRow(id);
+  if (!row) throw new ConfigError('No pude leer la carpeta actualizada.', 500);
+  return toSqlFolder(row);
+}
+
+export function deleteSqlQueryFolder(id: number): void {
+  if (!getSqlFolderRow(id)) throw new ConfigError('La carpeta no existe.', 404);
+  const ids = [...sqlDescendantIds(id)];
+  const placeholders = ids.map(() => '?').join(', ');
+  db.prepare(`DELETE FROM sql_queries WHERE folder_id IN (${placeholders})`).run(...ids);
+  db.prepare(`DELETE FROM sql_query_folders WHERE id IN (${placeholders})`).run(...ids);
+}
+
+export function duplicateSqlQueryFolder(id: number): SqlQueryFolder {
+  const source = getSqlFolderRow(id);
+  if (!source) throw new ConfigError('La carpeta no existe.', 404);
+  const allFolders = db
+    .prepare('SELECT id, name, parent_id, created_at, updated_at FROM sql_query_folders')
+    .all() as unknown as SqlQueryFolderRow[];
+  const allQueries = db
+    .prepare('SELECT id, name, query, connection_key, folder_id, created_at, updated_at FROM sql_queries')
+    .all() as unknown as SqlQueryRow[];
+  const insertFolder = db.prepare('INSERT INTO sql_query_folders (name, parent_id) VALUES (?, ?)');
+  const insertQuery = db.prepare(
+    'INSERT INTO sql_queries (name, query, connection_key, folder_id) VALUES (?, ?, ?, ?)',
+  );
+
+  const clone = (folderId: number, parentId: number | null, root: boolean): number => {
+    const folder = allFolders.find((item) => item.id === folderId);
+    if (!folder) throw new ConfigError('La carpeta no existe.', 404);
+    const name = root ? `${folder.name} (copia)`.slice(0, 100) : folder.name;
+    const result = insertFolder.run(name, parentId);
+    const newId = Number(result.lastInsertRowid);
+    for (const query of allQueries.filter((item) => item.folder_id === folderId)) {
+      insertQuery.run(query.name, query.query, query.connection_key, newId);
+    }
+    for (const child of allFolders.filter((item) => item.parent_id === folderId)) {
+      clone(child.id, newId, false);
+    }
+    return newId;
+  };
+
+  let newId: number;
+  try {
+    db.exec('BEGIN');
+    newId = clone(id, source.parent_id, true);
+    db.exec('COMMIT');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // ya cerrada
+    }
+    throw err;
+  }
+  const created = getSqlFolderRow(newId);
+  if (!created) throw new ConfigError('No pude leer la carpeta duplicada.', 500);
+  return toSqlFolder(created);
+}
+
+function normalizeSqlQuery(raw: Record<string, unknown>): {
+  name: string;
+  query: string;
+  connectionKey: string;
+  folderId: number | null;
+} {
+  const query = typeof raw.query === 'string' ? raw.query : '';
+  if (!query.trim()) throw new ConfigError('La query es obligatoria.');
+  if (query.length > 1_000_000) throw new ConfigError('La query no puede superar 1 MB.');
+  const name = String(raw.name ?? '').trim().slice(0, 200) || query.trim().slice(0, 80);
+  const connectionKey = String(raw.connectionKey ?? 'config').slice(0, 50) || 'config';
+  const folderId = sqlFolderParent(raw.folderId);
+  return { name, query, connectionKey, folderId };
+}
+
+function toSqlSummary(row: SqlQueryRow): SavedSqlQuerySummary {
+  return {
+    id: row.id,
+    name: row.name,
+    connectionKey: row.connection_key,
+    folderId: row.folder_id,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toSqlDetail(row: SqlQueryRow): SavedSqlQuery {
+  return { ...toSqlSummary(row), query: row.query, createdAt: row.created_at };
+}
+
+const sqlQuerySelect = `
+  id, name, query, connection_key, folder_id, created_at, updated_at
+`;
+
+export function listSqlQueries(): SavedSqlQuerySummary[] {
+  const rows = db
+    .prepare(`SELECT ${sqlQuerySelect} FROM sql_queries ORDER BY updated_at DESC, id DESC`)
+    .all() as unknown as SqlQueryRow[];
+  return rows.map(toSqlSummary);
+}
+
+export function getSqlQuery(id: number): SavedSqlQuery {
+  const row = db
+    .prepare(`SELECT ${sqlQuerySelect} FROM sql_queries WHERE id = ?`)
+    .get(id) as SqlQueryRow | undefined;
+  if (!row) throw new ConfigError('La query no existe.', 404);
+  return toSqlDetail(row);
+}
+
+export function createSqlQuery(raw: Record<string, unknown>): SavedSqlQuery {
+  const input = normalizeSqlQuery(raw);
+  const result = db
+    .prepare(
+      'INSERT INTO sql_queries (name, query, connection_key, folder_id) VALUES (?, ?, ?, ?)',
+    )
+    .run(input.name, input.query, input.connectionKey, input.folderId);
+  return getSqlQuery(Number(result.lastInsertRowid));
+}
+
+export function updateSqlQuery(id: number, raw: Record<string, unknown>): SavedSqlQuery {
+  getSqlQuery(id);
+  const input = normalizeSqlQuery(raw);
+  db.prepare(
+    `UPDATE sql_queries SET name = ?, query = ?, connection_key = ?, folder_id = ?,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     WHERE id = ?`,
+  ).run(input.name, input.query, input.connectionKey, input.folderId, id);
+  return getSqlQuery(id);
+}
+
+export function deleteSqlQuery(id: number): void {
+  const result = db.prepare('DELETE FROM sql_queries WHERE id = ?').run(id);
+  if (Number(result.changes) === 0) throw new ConfigError('La query no existe.', 404);
+}
+
+export function duplicateSqlQuery(id: number): SavedSqlQuery {
+  const source = getSqlQuery(id);
+  return createSqlQuery({
+    name: `${source.name} (copia)`.slice(0, 200),
+    query: source.query,
+    connectionKey: source.connectionKey,
     folderId: source.folderId,
   });
 }
