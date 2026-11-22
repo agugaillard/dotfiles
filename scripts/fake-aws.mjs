@@ -124,6 +124,8 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(3998, '127.0.0.1', () => {
-  console.log('[demo] fake AWS escuchando en http://127.0.0.1:3998');
+const PORT = Number(process.env.DEMO_AWS_PORT ?? 3998);
+
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`[demo] fake AWS escuchando en http://127.0.0.1:${PORT}`);
 });

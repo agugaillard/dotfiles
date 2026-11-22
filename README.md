@@ -42,9 +42,11 @@ Vite proxya `/api` al backend, así que no hay que configurar CORS.
 npm run demo:aws
 ```
 
-Levanta el dashboard con un fake local de STS, EC2, S3, Lambda y CloudWatch en
-puertos propios (backend `3010`, web `5175`). Abrí http://localhost:5175/aws.
-Los datos son de mentira; sirve para ver la UI sin credenciales.
+Levanta el dashboard con un fake local de STS, EC2, S3, Lambda y CloudWatch.
+Usa puertos propios (por defecto backend `3010`, web `5175`, fake `3998`) y, si
+están ocupados, elige los siguientes libres. La URL exacta se imprime en la
+consola; abrí, por ejemplo, http://localhost:5175/aws. Los datos son de mentira:
+sirve para ver la UI sin credenciales.
 
 ## Producción
 
