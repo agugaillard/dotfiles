@@ -12,7 +12,8 @@ export type IconName =
   | 'settings'
   | 'terminal'
   | 'search'
-  | 'note';
+  | 'note'
+  | 'jira';
 
 type IconProps = SVGProps<SVGSVGElement> & { name: IconName };
 
@@ -114,6 +115,14 @@ export function Icon({ name, ...props }: IconProps) {
           <path d="M5 3h9l5 5v13H5z" />
           <path d="M14 3v5h5" />
           <path d="M8 13h8M8 17h5" />
+        </svg>
+      );
+    case 'jira':
+      return (
+        <svg {...stroke}>
+          <rect x="3" y="7" width="18" height="13" rx="2" />
+          <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+          <path d="M3 12h18" />
         </svg>
       );
   }

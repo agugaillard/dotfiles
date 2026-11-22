@@ -27,7 +27,7 @@ xj/
 ├── data/            # archivo SQLite local (ignorado por git)
 ├── web/             # SPA Vite
 │   └── src/
-│       ├── pages/   # Resumen, Terminal, GitHub, Kubernetes, AWS, SQL, Scratchpad, Ajustes
+│       ├── pages/   # Resumen, Terminal, GitHub, Jira, Kubernetes, AWS, SQL, Scratchpad, Ajustes
 │       ├── lib/     # cliente de API y helpers
 │       └── components.tsx
 └── package.json     # workspaces + scripts raíz
@@ -50,6 +50,7 @@ Vite proxya `/api` al backend, así que no hay que configurar CORS.
 ```bash
 npm run demo:aws      # http://localhost:5175/aws
 npm run demo:github   # http://localhost:5185/github
+npm run demo:jira     # http://localhost:5195/jira
 ```
 
 Levantan un fake local de cada servicio en puertos propios (por defecto AWS
@@ -79,6 +80,12 @@ Copiar `.env.example` a `.env`:
 | `GITHUB_TOKEN`    | —                        | PAT de GitHub (solo lectura)                          |
 | `GITHUB_REPOS`    | autodetecta por actividad | lista `owner/repo,owner/repo`                        |
 | `GITHUB_REPO_LIMIT` | `5`                    | repos recientes a consultar si no hay `GITHUB_REPOS` |
+| `JIRA_BASE_URL`   | —                        | URL de tu Jira Cloud o Server                        |
+| `JIRA_EMAIL`      | —                        | email para Basic auth (Jira Cloud)                   |
+| `JIRA_API_TOKEN`  | —                        | API token o PAT; se usa como Bearer si no hay email  |
+| `JIRA_API_VERSION` | `3`                     | `2` para Jira Server/Data Center                     |
+| `JIRA_PROJECTS`   | —                        | filtro `ABC,DEF`                                     |
+| `JIRA_JQL_FILTER` | —                        | cláusula JQL extra                                   |
 | `XJ_DB_PATH`      | `data/xj.sqlite`         | archivo SQLite de configuración                      |
 | `HOST`            | `127.0.0.1`              | interfaz del backend                                 |
 | `TERMINAL_ENABLED` | según `HOST`            | shell web (se activa sola en loopback)               |
@@ -315,6 +322,33 @@ real.
 
 La tabla `scratchpad` anterior se migra automáticamente a `scratchpad_notes`.
 
+## Jira
+
+`/jira` muestra tus issues **asignados** y **reportados** abiertos, en modo solo
+lectura:
+
+- Cuenta de Jira, sitio y estado de conexión.
+- Contadores de asignados, reportados, prioridad alta y vencidos.
+- Tablas con clave, resumen, tipo, estado, prioridad, proyecto, asignado y link
+  directo a Jira.
+- Filtro por proyecto y búsqueda.
+- Refresco cada 60 s.
+
+Configuración:
+
+```env
+JIRA_BASE_URL=https://tuempresa.atlassian.net
+JIRA_EMAIL=vos@tuempresa.com
+JIRA_API_TOKEN=...
+```
+
+Con `JIRA_EMAIL` usa Basic auth (Jira Cloud). Sin email usa
+`Authorization: Bearer` (Jira Server/Data Center, con `JIRA_API_VERSION=2`).
+`JIRA_PROJECTS` y `JIRA_JQL_FILTER` permiten acotar las búsquedas.
+
+El overview consulta issues abiertos con
+`assignee = currentUser()` y `reporter = currentUser()`, excluyendo los Done.
+
 ## Ajustes
 
 `/settings` concentra las preferencias:
@@ -335,5 +369,6 @@ El dark mode usa grises neutros; no tiene tonos azules.
 - **AWS**: ECS, RDS, ECR, costos y alarmas compuestas.
 - **GitHub**: notificaciones, issues asignadas, detalle de jobs por run y
   acciones de escritura (comentar/aprobar).
+- **Jira**: issues de mis proyectos, sprints, comentarios y transiciones de estado.
 - **SQL**: historial y queries guardadas, modo escritura opcional y
   autocompletado de tablas/columnas.

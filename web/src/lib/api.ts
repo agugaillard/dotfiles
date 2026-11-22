@@ -217,6 +217,40 @@ export type GithubOverview = {
   errors: { pullRequests?: string; runs?: string };
 };
 
+export type JiraIssue = {
+  key: string;
+  summary: string;
+  status: string;
+  statusCategory: string;
+  priority: string;
+  type: string;
+  project: string;
+  assignee: string;
+  reporter: string;
+  updated: string;
+  created: string;
+  due: string | null;
+  url: string;
+};
+
+export type JiraStatus = {
+  configured: boolean;
+  reachable: boolean;
+  name: string | null;
+  email: string | null;
+  accountId: string | null;
+  baseUrl: string | null;
+  auth: 'basic' | 'bearer' | null;
+  projects: string[];
+  error?: string;
+};
+
+export type JiraOverview = {
+  assigned: JiraIssue[];
+  reported: JiraIssue[];
+  errors: { assigned?: string; reported?: string };
+};
+
 export type DbDriver = 'postgres' | 'mysql' | 'sqlite';
 
 export type DbConnection = {
@@ -336,6 +370,10 @@ export const api = {
   github: {
     status: () => getJson<GithubStatus>('/api/github/status'),
     overview: () => getJson<GithubOverview>('/api/github/overview'),
+  },
+  jira: {
+    status: () => getJson<JiraStatus>('/api/jira/status'),
+    overview: () => getJson<JiraOverview>('/api/jira/overview'),
   },
   settings: {
     storage: () => getJson<StorageInfo>('/api/settings'),

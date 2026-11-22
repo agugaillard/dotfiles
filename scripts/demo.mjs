@@ -28,6 +28,17 @@ const modes = {
       GITHUB_API_URL: `http://127.0.0.1:${fakePort}`,
     }),
   },
+  jira: {
+    label: 'Jira',
+    fake: 'scripts/fake-jira.mjs',
+    path: '/jira',
+    preferred: { fake: 3996, api: 3030, web: 5195 },
+    env: (fakePort) => ({
+      JIRA_BASE_URL: `http://127.0.0.1:${fakePort}`,
+      JIRA_EMAIL: 'demo@example.com',
+      JIRA_API_TOKEN: 'demo',
+    }),
+  },
 };
 
 const mode = modes[modeName];
