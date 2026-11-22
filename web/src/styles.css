@@ -225,8 +225,8 @@ code {
 }
 
 .content {
-  padding: 40px 48px 64px;
-  max-width: 1220px;
+  padding: 32px 32px 56px;
+  max-width: none;
   width: 100%;
   min-width: 0;
   margin: 0 auto;
@@ -1068,7 +1068,7 @@ code {
 /* Settings ------------------------------------------------------------ */
 
 .settings-page {
-  max-width: 800px;
+  max-width: 1400px;
 }
 
 .settings-block {
@@ -1318,8 +1318,8 @@ code {
 .terminal-page {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 104px);
-  height: calc(100dvh - 104px);
+  height: calc(100vh - 88px);
+  height: calc(100dvh - 88px);
   min-height: 520px;
 }
 
