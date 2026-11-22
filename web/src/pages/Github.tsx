@@ -266,12 +266,12 @@ export default function Github() {
         actions={
           <>
             {rate && (
-              <span className="muted mono" title="Rate limit de la API">
+              <span className="meta-info muted mono" title="Rate limit de la API">
                 API {rate.remaining}/{rate.limit}
               </span>
             )}
             {lastUpdated && (
-              <span className="muted mono">
+              <span className="meta-info muted mono">
                 {loading ? 'actualizando…' : `actualizado ${lastUpdated.toLocaleTimeString('es-AR')}`}
               </span>
             )}

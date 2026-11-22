@@ -252,7 +252,7 @@ export default function Kubernetes() {
         actions={
           <>
             {lastUpdated && (
-              <span className="muted mono">
+              <span className="meta-info muted mono">
                 {dataLoading ? 'actualizando…' : `actualizado ${lastUpdated.toLocaleTimeString('es-AR')}`}
               </span>
             )}

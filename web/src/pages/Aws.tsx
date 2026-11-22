@@ -216,7 +216,7 @@ export default function Aws() {
         actions={
           <>
             {lastUpdated && (
-              <span className="muted mono">
+              <span className="meta-info muted mono">
                 {loading ? 'actualizando…' : `actualizado ${lastUpdated.toLocaleTimeString('es-AR')}`}
               </span>
             )}

@@ -44,7 +44,7 @@ export default function Overview() {
       <PageHeader
         title="Resumen"
         subtitle="Tu centro de control personal. Datos en vivo cada 5 segundos."
-        actions={<span className={`pill ${error ? 'pill-bad' : 'pill-ok'}`}>{error ? 'API caída' : 'API ok'}</span>}
+        actions={<span className={`pill ${error ? 'pill-bad' : 'pill-ok'}`}>{error ? 'Sin conexión' : 'Todo en orden'}</span>}
       />
 
       {error && (
@@ -104,7 +104,7 @@ export default function Overview() {
           <ul className="notes">
             <li>Backend Express en <code>:3001</code>, frontend Vite en <code>:5173</code>.</li>
             <li>Todo lo nuevo se agrega como endpoint en <code>server/</code> y página en <code>web/src/pages/</code>.</li>
-            <li>Las integraciones (Kubernetes, SQL) van a necesitar configuración local, nunca credenciales en el repo.</li>
+            <li>Las integraciones (Kubernetes, AWS, GitHub, SQL) van a necesitar configuración local, nunca credenciales en el repo.</li>
           </ul>
         </Card>
       </div>

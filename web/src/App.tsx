@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { NavLink, Route, Routes } from 'react-router-dom';
+import { Icon, type IconName } from './icons';
 import Overview from './pages/Overview';
 import Kubernetes from './pages/Kubernetes';
 import Aws from './pages/Aws';
@@ -10,17 +11,17 @@ import System from './pages/System';
 type NavItem = {
   to: string;
   label: string;
-  icon: string;
+  icon: IconName;
   end?: boolean;
 };
 
 const navItems: NavItem[] = [
-  { to: '/', label: 'Resumen', icon: '◈', end: true },
-  { to: '/kubernetes', label: 'Kubernetes', icon: '⎈' },
-  { to: '/aws', label: 'AWS', icon: '☁' },
-  { to: '/github', label: 'GitHub', icon: '◉' },
-  { to: '/sql', label: 'SQL', icon: '⌗' },
-  { to: '/sistema', label: 'Sistema', icon: '▤' },
+  { to: '/', label: 'Resumen', icon: 'home', end: true },
+  { to: '/kubernetes', label: 'Kubernetes', icon: 'kubernetes' },
+  { to: '/aws', label: 'AWS', icon: 'cloud' },
+  { to: '/github', label: 'GitHub', icon: 'github' },
+  { to: '/sql', label: 'SQL', icon: 'database' },
+  { to: '/sistema', label: 'Sistema', icon: 'monitor' },
 ];
 
 function Shell({ children }: { children: ReactNode }) {
@@ -32,6 +33,8 @@ function Shell({ children }: { children: ReactNode }) {
           <span className="brand-sub">dashboard</span>
         </div>
 
+        <p className="nav-label">Tu espacio</p>
+
         <nav className="nav">
           {navItems.map((item) => (
             <NavLink
@@ -40,7 +43,9 @@ function Shell({ children }: { children: ReactNode }) {
               end={item.end}
               className={({ isActive }) => `nav-link${isActive ? ' is-active' : ''}`}
             >
-              <span className="nav-icon">{item.icon}</span>
+              <span className="nav-icon">
+                <Icon name={item.icon} />
+              </span>
               {item.label}
             </NavLink>
           ))}
@@ -48,7 +53,7 @@ function Shell({ children }: { children: ReactNode }) {
 
         <div className="sidebar-footer">
           <span className="dot dot-live" />
-          local
+          Todo local
         </div>
       </aside>
 
