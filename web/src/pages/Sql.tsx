@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '../components';
-import SqlEditor from '../SqlEditor';
+import { format as formatSql } from 'sql-formatter';
+import CodeEditor from '../CodeEditor';
 import {
   api,
   type DbConnection,
@@ -134,6 +135,18 @@ export default function Sql() {
     }
   };
 
+  const formatQuery = () => {
+    if (!sql.trim()) return;
+    const dialect =
+      schema?.kind === 'mysql' ? 'mysql' : schema?.kind === 'postgres' ? 'postgresql' : 'sqlite';
+    try {
+      setSql(formatSql(sql, { language: dialect }));
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No pude formatear la query');
+    }
+  };
+
   const run = async (text = sql) => {
     setRunning(true);
     setError(null);
@@ -220,9 +233,20 @@ export default function Sql() {
       <section className="sql-editor-block">
         <div className="sql-editor-head">
           <span>Query</span>
-          <span className="sql-hint">Ctrl+Enter para ejecutar</span>
+          <div className="sql-editor-tools">
+            <button className="btn btn-sm" type="button" onClick={formatQuery}>
+              Formatear
+            </button>
+            <span className="sql-hint">Ctrl+Enter para ejecutar</span>
+          </div>
         </div>
-        <SqlEditor value={sql} onChange={setSql} onRun={() => void run()} />
+        <CodeEditor
+          language="sql"
+          value={sql}
+          onChange={setSql}
+          onRun={() => void run()}
+          placeholderText="SELECT * FROM tabla LIMIT 100;"
+        />
         <div className="sql-actions">
           <label className="field sql-limit">
             <span>Límite</span>

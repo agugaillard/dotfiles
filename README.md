@@ -322,6 +322,7 @@ real.
 `/http` es un cliente HTTP simple, tipo Postman:
 
 - Método, URL, headers y body.
+- Editor del body con resaltado JSON y botón **Formatear JSON**.
 - Envío desde el backend (evita CORS) con timeout de 30 s y respuestas de hasta
   2 MB.
 - Respuesta con estado, tiempo, tamaño, headers y body; intenta formatear JSON.

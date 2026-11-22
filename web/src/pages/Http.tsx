@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { PageHeader } from '../components';
 import { Icon } from '../icons';
+import CodeEditor from '../CodeEditor';
 import {
   api,
   type HttpFolder,
@@ -148,6 +149,16 @@ export default function Http() {
 
   const updateHeader = (index: number, field: 'key' | 'value', value: string) => {
     setHeaders((current) => withUpdatedHeader(current, index, field, value));
+  };
+
+  const formatBody = () => {
+    if (!body.trim()) return;
+    try {
+      setBody(JSON.stringify(JSON.parse(body), null, 2));
+      setError(null);
+    } catch {
+      setError('El body no es JSON válido.');
+    }
   };
 
   const copyBody = async () => {
@@ -592,17 +603,26 @@ export default function Http() {
                 </button>
               </div>
             ) : (
-              <textarea
-                className="http-body"
-                value={body}
-                spellCheck={false}
-                placeholder={
-                  method === 'GET' || method === 'HEAD'
-                    ? 'GET y HEAD no envían body.'
-                    : '{"clave": "valor"}'
-                }
-                onChange={(event) => setBody(event.target.value)}
-              />
+              <>
+                <div className="http-body-toolbar">
+                  <span className="sql-hint">Ctrl+Enter para enviar</span>
+                  <button className="btn btn-sm" type="button" onClick={formatBody}>
+                    Formatear JSON
+                  </button>
+                </div>
+                <CodeEditor
+                  language="json"
+                  height="200px"
+                  value={body}
+                  onChange={setBody}
+                  onRun={() => void send()}
+                  placeholderText={
+                    method === 'GET' || method === 'HEAD'
+                      ? 'GET y HEAD no envían body.'
+                      : '{"clave": "valor"}'
+                  }
+                />
+              </>
             )}
           </section>
 

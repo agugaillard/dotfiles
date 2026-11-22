@@ -1,13 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { basicSetup } from 'codemirror';
 import { sql } from '@codemirror/lang-sql';
+import { json } from '@codemirror/lang-json';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { EditorView, keymap, placeholder } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 
 const editorTheme = EditorView.theme({
   '&': {
-    height: '220px',
+    height: '100%',
     fontSize: '13px',
     color: 'var(--text)',
     backgroundColor: 'var(--bg-raised)',
@@ -66,14 +67,20 @@ const highlightStyle = HighlightStyle.define([
   { tag: tags.bool, color: 'var(--warn-text)' },
 ]);
 
-export default function SqlEditor({
+export default function CodeEditor({
   value,
   onChange,
   onRun,
+  language,
+  height = '220px',
+  placeholderText,
 }: {
   value: string;
   onChange: (value: string) => void;
-  onRun: () => void;
+  onRun?: () => void;
+  language: 'sql' | 'json';
+  height?: string;
+  placeholderText?: string;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -92,16 +99,16 @@ export default function SqlEditor({
       parent: host,
       extensions: [
         basicSetup,
-        sql(),
+        language === 'json' ? json() : sql(),
         editorTheme,
         syntaxHighlighting(highlightStyle),
         EditorView.lineWrapping,
-        placeholder('SELECT * FROM tabla LIMIT 100;'),
+        placeholder(placeholderText ?? (language === 'json' ? '{ }' : 'SELECT ...')),
         keymap.of([
           {
             key: 'Mod-Enter',
             run: () => {
-              onRunRef.current();
+              onRunRef.current?.();
               return true;
             },
           },
@@ -115,7 +122,7 @@ export default function SqlEditor({
     viewRef.current = view;
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && onRunRef.current) {
         event.preventDefault();
         event.stopPropagation();
         onRunRef.current();
@@ -141,5 +148,5 @@ export default function SqlEditor({
     }
   }, [value]);
 
-  return <div className="sql-editor-cm" ref={hostRef} />;
+  return <div className="code-editor" ref={hostRef} style={{ height }} />;
 }

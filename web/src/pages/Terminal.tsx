@@ -75,18 +75,9 @@ function terminalTheme(mode: 'light' | 'dark') {
   };
 }
 
-function TerminalSession({
-  info,
-  resolved,
-  onReconnect,
-}: {
-  info: TerminalStatus;
-  resolved: 'light' | 'dark';
-  onReconnect: () => void;
-}) {
+function TerminalSession({ resolved }: { resolved: 'light' | 'dark' }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
-  const socketRef = useRef<WebSocket | null>(null);
   const themeRef = useRef(resolved);
 
   useEffect(() => {
@@ -126,7 +117,6 @@ function TerminalSession({
     const socket = new WebSocket(
       `${protocol}//${window.location.host}/api/terminal?session=${encodeURIComponent(sessionId)}`,
     );
-    socketRef.current = socket;
     let disposed = false;
 
     const sendResize = () => {
@@ -210,35 +200,13 @@ function TerminalSession({
       window.removeEventListener('keydown', onTerminalShortcut, true);
       dataSubscription.dispose();
       socket.close();
-      socketRef.current = null;
       term.dispose();
       terminalRef.current = null;
     };
   }, []);
 
-  const clear = () => {
-    if (socketRef.current?.readyState === WebSocket.OPEN) {
-      socketRef.current.send(JSON.stringify({ type: 'clear' }));
-      socketRef.current.send(JSON.stringify({ type: 'input', data: '\x0c' }));
-    }
-    terminalRef.current?.clear();
-  };
-
   return (
     <div className="terminal-card">
-      <div className="terminal-bar">
-        <span className="terminal-title" title={`${info.shell} · ${info.cwd}`}>
-          {info.shell} · {info.cwd}
-        </span>
-        <div className="terminal-actions">
-          <button className="btn btn-sm" type="button" onClick={clear}>
-            Limpiar
-          </button>
-          <button className="btn btn-sm" type="button" onClick={onReconnect}>
-            Reconectar
-          </button>
-        </div>
-      </div>
       <div
         className="terminal-host"
         ref={hostRef}
@@ -253,7 +221,6 @@ export default function TerminalPage() {
   const { resolved } = useTheme();
   const [info, setInfo] = useState<TerminalStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [sessionKey, setSessionKey] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -314,14 +281,7 @@ export default function TerminalPage() {
         </div>
       )}
 
-      {info && (
-        <TerminalSession
-          key={sessionKey}
-          info={info}
-          resolved={resolved}
-          onReconnect={() => setSessionKey((value) => value + 1)}
-        />
-      )}
+      {info && <TerminalSession resolved={resolved} />}
     </div>
   );
 }

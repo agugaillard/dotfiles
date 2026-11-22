@@ -7,12 +7,12 @@ import Kubernetes from './pages/Kubernetes';
 import Aws from './pages/Aws';
 import Github from './pages/Github';
 import Jira from './pages/Jira';
-import Http from './pages/Http';
 import Settings from './pages/Settings';
 import Scratchpad from './pages/Scratchpad';
 
 const TerminalPage = lazy(() => import('./pages/Terminal'));
 const Sql = lazy(() => import('./pages/Sql'));
+const Http = lazy(() => import('./pages/Http'));
 
 type NavItem = {
   to: string;

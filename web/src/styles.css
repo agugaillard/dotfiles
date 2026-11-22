@@ -1536,6 +1536,20 @@ code {
   font-weight: 500;
 }
 
+.sql-editor-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.http-body-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 2px 0 6px;
+}
+
 .sql-editor {
   width: 100%;
   min-height: 190px;
