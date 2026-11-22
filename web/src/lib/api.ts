@@ -284,9 +284,16 @@ export type SqliteQueryResult = {
   elapsedMs: number;
 };
 
-export type Scratchpad = {
-  content: string;
+export type ScratchpadNote = {
+  id: number;
+  title: string;
+  preview: string;
+  createdAt: string;
   updatedAt: string;
+};
+
+export type ScratchpadNoteDetail = ScratchpadNote & {
+  content: string;
 };
 
 export const api = {
@@ -343,8 +350,14 @@ export const api = {
       sendJson<SqliteQueryResult>('/api/sql/config/query', 'POST', { sql, limit }),
   },
   scratchpad: {
-    get: () => getJson<Scratchpad>('/api/scratchpad'),
-    save: (content: string) => sendJson<Scratchpad>('/api/scratchpad', 'PUT', { content }),
+    list: () => getJson<ScratchpadNote[]>('/api/scratchpad/notes'),
+    get: (id: number) => getJson<ScratchpadNoteDetail>(`/api/scratchpad/notes/${id}`),
+    create: (title = '', content = '') =>
+      sendJson<ScratchpadNoteDetail>('/api/scratchpad/notes', 'POST', { title, content }),
+    update: (id: number, title: string, content: string) =>
+      sendJson<ScratchpadNoteDetail>(`/api/scratchpad/notes/${id}`, 'PUT', { title, content }),
+    remove: (id: number) =>
+      requestJson<{ ok: boolean }>(`/api/scratchpad/notes/${id}`, { method: 'DELETE' }),
   },
 };
 

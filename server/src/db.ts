@@ -42,9 +42,11 @@ db.exec(`
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
-  CREATE TABLE IF NOT EXISTS scratchpad (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
+  CREATE TABLE IF NOT EXISTS scratchpad_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL DEFAULT '',
     content TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   );
 `);
@@ -53,9 +55,33 @@ db.prepare(
   "INSERT INTO app_settings (key, value) VALUES ('schema_version', '1') ON CONFLICT(key) DO NOTHING",
 ).run();
 
-db.prepare(
-  "INSERT INTO scratchpad (id, content) VALUES (1, '') ON CONFLICT(id) DO NOTHING",
-).run();
+// Migración desde el scratchpad único anterior.
+const legacyScratchpad = db
+  .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'scratchpad'")
+  .get();
+const countNotes = () => {
+  const row = db.prepare('SELECT COUNT(*) AS total FROM scratchpad_notes').get() as
+    | { total: number | bigint }
+    | undefined;
+  return Number(row?.total ?? 0);
+};
+
+if (legacyScratchpad) {
+  if (countNotes() === 0) {
+    const old = db.prepare('SELECT content FROM scratchpad WHERE id = 1').get() as
+      | { content: string }
+      | undefined;
+    db.prepare('INSERT INTO scratchpad_notes (title, content) VALUES (?, ?)').run(
+      'Nota',
+      old?.content ?? '',
+    );
+  }
+  db.exec('DROP TABLE scratchpad');
+}
+
+if (countNotes() === 0) {
+  db.prepare('INSERT INTO scratchpad_notes (title, content) VALUES (?, ?)').run('', '');
+}
 
 // El archivo contiene contraseñas de conexiones: solo el dueño debe leerlo.
 for (const suffix of ['', '-wal', '-shm']) {
@@ -310,32 +336,102 @@ export function getStorageInfo(): { databasePath: string; connections: number } 
   return { databasePath, connections: Number(row?.total ?? 0) };
 }
 
-export type Scratchpad = {
-  content: string;
+export type ScratchpadNote = {
+  id: number;
+  title: string;
+  preview: string;
+  createdAt: string;
   updatedAt: string;
 };
 
-export function getScratchpad(): Scratchpad {
-  const row = db.prepare('SELECT content, updated_at FROM scratchpad WHERE id = 1').get() as
-    | { content: string; updated_at: string }
-    | undefined;
+export type ScratchpadNoteDetail = ScratchpadNote & {
+  content: string;
+};
+
+type ScratchpadRow = {
+  id: number;
+  title: string;
+  preview: string;
+  created_at: string;
+  updated_at: string;
+};
+
+type ScratchpadDetailRow = ScratchpadRow & { content: string };
+
+function toNote(row: ScratchpadRow): ScratchpadNote {
   return {
-    content: row?.content ?? '',
-    updatedAt: row?.updated_at ?? new Date().toISOString(),
+    id: row.id,
+    title: row.title,
+    preview: row.preview.replace(/\s+/g, ' ').trim(),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
-export function saveScratchpad(raw: unknown): Scratchpad {
-  if (typeof raw !== 'string') throw new ConfigError('El contenido debe ser texto.');
-  if (raw.length > 1_000_000) throw new ConfigError('El scratchpad no puede superar 1 MB.');
+function toNoteDetail(row: ScratchpadDetailRow): ScratchpadNoteDetail {
+  return { ...toNote(row), content: row.content };
+}
 
+const noteListSelect = `
+  id, title, substr(content, 1, 240) AS preview, created_at, updated_at
+`;
+
+export function listScratchpadNotes(): ScratchpadNote[] {
+  const rows = db
+    .prepare(
+      `SELECT ${noteListSelect} FROM scratchpad_notes ORDER BY updated_at DESC, id DESC`,
+    )
+    .all() as unknown as ScratchpadRow[];
+  return rows.map(toNote);
+}
+
+export function getScratchpadNote(id: number): ScratchpadNoteDetail {
+  const row = db
+    .prepare(
+      `SELECT id, title, content, substr(content, 1, 240) AS preview,
+              created_at, updated_at
+       FROM scratchpad_notes WHERE id = ?`,
+    )
+    .get(id) as ScratchpadDetailRow | undefined;
+  if (!row) throw new ConfigError('La nota no existe.', 404);
+  return toNoteDetail(row);
+}
+
+function validateNoteInput(title: unknown, content: unknown): { title: string; content: string } {
+  if (typeof title !== 'string') throw new ConfigError('El título debe ser texto.');
+  if (typeof content !== 'string') throw new ConfigError('El contenido debe ser texto.');
+  if (title.length > 200) throw new ConfigError('El título no puede superar 200 caracteres.');
+  if (content.length > 1_000_000) throw new ConfigError('La nota no puede superar 1 MB.');
+  return { title, content };
+}
+
+export function createScratchpadNote(
+  rawTitle: unknown = '',
+  rawContent: unknown = '',
+): ScratchpadNoteDetail {
+  const { title, content } = validateNoteInput(rawTitle, rawContent);
+  const result = db
+    .prepare('INSERT INTO scratchpad_notes (title, content) VALUES (?, ?)')
+    .run(title, content);
+  return getScratchpadNote(Number(result.lastInsertRowid));
+}
+
+export function updateScratchpadNote(
+  id: number,
+  rawTitle: unknown,
+  rawContent: unknown,
+): ScratchpadNoteDetail {
+  getScratchpadNote(id);
+  const { title, content } = validateNoteInput(rawTitle, rawContent);
   db.prepare(
-    `INSERT INTO scratchpad (id, content, updated_at)
-     VALUES (1, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-     ON CONFLICT(id) DO UPDATE SET
-       content = excluded.content,
-       updated_at = excluded.updated_at`,
-  ).run(raw);
+    `UPDATE scratchpad_notes SET
+       title = ?, content = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     WHERE id = ?`,
+  ).run(title, content, id);
+  return getScratchpadNote(id);
+}
 
-  return getScratchpad();
+export function deleteScratchpadNote(id: number): void {
+  const result = db.prepare('DELETE FROM scratchpad_notes WHERE id = ?').run(id);
+  if (Number(result.changes) === 0) throw new ConfigError('La nota no existe.', 404);
 }

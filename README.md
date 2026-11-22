@@ -97,7 +97,7 @@ Tablas:
 - `db_connections`: conexiones SQL con `name`, `driver`
   (`postgres`/`mysql`/`sqlite`), host, puerto, base, usuario, contraseña, SSL y
   ruta de archivo para SQLite.
-- `scratchpad`: una única nota de texto libre con autosave.
+- `scratchpad_notes`: notas de texto libre con título, contenido y autosave.
 
 Endpoints:
 
@@ -107,8 +107,11 @@ GET    /api/settings/connections
 POST   /api/settings/connections
 PATCH  /api/settings/connections/:id
 DELETE /api/settings/connections/:id
-GET    /api/scratchpad
-PUT    /api/scratchpad
+GET    /api/scratchpad/notes
+POST   /api/scratchpad/notes
+GET    /api/scratchpad/notes/:id
+PUT    /api/scratchpad/notes/:id
+DELETE /api/scratchpad/notes/:id
 ```
 
 Las contraseñas se guardan en texto plano dentro del archivo, que se crea con
@@ -291,13 +294,18 @@ queries contra ellas queda para la próxima iteración.
 
 ## Scratchpad
 
-`/scratchpad` es una nota única de texto libre, guardada en SQLite:
+`/scratchpad` es una lista de notas guardadas en SQLite:
 
-- Autosave con debounce de 700 ms; también guarda al perder foco.
+- Crear, abrir y eliminar notas desde la lista lateral.
+- Título editable y contenido libre.
+- Autosave con debounce de 700 ms; también guarda al perder foco o cambiar de nota.
 - Indicador de “Guardando… / Guardado HH:MM”.
-- Contador de palabras y caracteres, y botón para vaciar con confirmación.
-- Límite de 1 MB.
-- Endpoints `GET /api/scratchpad` y `PUT /api/scratchpad { "content": "..." }`.
+- Contador de palabras y caracteres.
+- Límite de 1 MB por nota.
+- Endpoints `GET/POST /api/scratchpad/notes` y
+  `GET/PUT/DELETE /api/scratchpad/notes/:id`.
+
+La tabla `scratchpad` anterior se migra automáticamente a `scratchpad_notes`.
 
 ## Ajustes
 

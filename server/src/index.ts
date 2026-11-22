@@ -17,12 +17,15 @@ import { getGithubOverview, getGithubStatus } from './github.js';
 import {
   ConfigError,
   createConnection,
+  createScratchpadNote,
   deleteConnection,
-  getScratchpad,
+  deleteScratchpadNote,
+  getScratchpadNote,
   getStorageInfo,
   listConnections,
-  saveScratchpad,
+  listScratchpadNotes,
   updateConnection,
+  updateScratchpadNote,
 } from './db.js';
 import {
   attachTerminal,
@@ -111,6 +114,12 @@ function connectionId(req: Request): number {
   return id;
 }
 
+function noteId(req: Request): number {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Id inválido.');
+  return id;
+}
+
 app.get('/api/settings', (_req, res) => settingsRoute(res, () => getStorageInfo()));
 
 app.get('/api/settings/connections', (_req, res) =>
@@ -135,12 +144,32 @@ app.delete('/api/settings/connections/:id', (req, res) =>
   }),
 );
 
-app.get('/api/scratchpad', (_req, res) => settingsRoute(res, () => getScratchpad()));
+app.get('/api/scratchpad/notes', (_req, res) =>
+  settingsRoute(res, () => listScratchpadNotes()),
+);
 
-app.put('/api/scratchpad', (req, res) =>
+app.post('/api/scratchpad/notes', (req, res) =>
   settingsRoute(res, () => {
-    const body = (req.body ?? {}) as { content?: unknown };
-    return saveScratchpad(body.content);
+    const body = (req.body ?? {}) as { title?: unknown; content?: unknown };
+    return createScratchpadNote(body.title ?? '', body.content ?? '');
+  }),
+);
+
+app.get('/api/scratchpad/notes/:id', (req, res) =>
+  settingsRoute(res, () => getScratchpadNote(noteId(req))),
+);
+
+app.put('/api/scratchpad/notes/:id', (req, res) =>
+  settingsRoute(res, () => {
+    const body = (req.body ?? {}) as { title?: unknown; content?: unknown };
+    return updateScratchpadNote(noteId(req), body.title, body.content);
+  }),
+);
+
+app.delete('/api/scratchpad/notes/:id', (req, res) =>
+  settingsRoute(res, () => {
+    deleteScratchpadNote(noteId(req));
+    return { ok: true };
   }),
 );
 
