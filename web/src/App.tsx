@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
-import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
+import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { Icon, type IconName } from './icons';
 import CommandPalette from './CommandPalette';
 import Overview from './pages/Overview';
@@ -73,9 +73,22 @@ function Shell({ children }: { children: ReactNode }) {
 
 export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const navigate = useNavigate();
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.shiftKey &&
+        !event.altKey &&
+        event.code === 'Backquote'
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        navigate('/terminal');
+        return;
+      }
+
       if (
         (event.ctrlKey || event.metaKey) &&
         event.shiftKey &&
@@ -88,7 +101,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, []);
+  }, [navigate]);
 
   return (
     <>

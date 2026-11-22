@@ -258,6 +258,7 @@ acciones: ir a cualquier sección, cambiar el tema o recargar el dashboard.
 - `↑`/`↓` para moverse, `Enter` para ejecutar, `Esc` para cerrar.
 - Filtra por nombre de comando.
 - Cada comando muestra su categoría (`Ir a`, `Tema`, `Acción`).
+- `Ctrl+`` (o `Cmd+``) lleva directo a la Terminal.
 
 ## SQL local
 

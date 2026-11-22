@@ -39,7 +39,7 @@ export default function CommandPalette({
 
     return [
       go('/', 'Ir a Resumen', 'home'),
-      go('/terminal', 'Ir a Terminal', 'terminal'),
+      { ...go('/terminal', 'Ir a Terminal', 'terminal'), hint: 'Ctrl+`' },
       go('/github', 'Ir a GitHub', 'github'),
       go('/kubernetes', 'Ir a Kubernetes', 'kubernetes'),
       go('/aws', 'Ir a AWS', 'cloud'),
