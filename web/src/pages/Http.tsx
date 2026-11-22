@@ -41,6 +41,13 @@ function indent(depth: number): number {
 }
 
 export default function Http() {
+  const [panelCollapsed, setPanelCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('xj-http-panel-collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [folders, setFolders] = useState<HttpFolder[]>([]);
   const [saved, setSaved] = useState<SavedHttpRequestSummary[]>([]);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
@@ -128,6 +135,14 @@ export default function Http() {
     const timer = window.setTimeout(() => setSaveMessage(null), 2200);
     return () => window.clearTimeout(timer);
   }, [saveMessage]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('xj-http-panel-collapsed', panelCollapsed ? '1' : '0');
+    } catch {
+      // sin localStorage
+    }
+  }, [panelCollapsed]);
 
   const activeHeaders = headers.filter((header) => header.key.trim());
 
@@ -377,11 +392,21 @@ export default function Http() {
         title="HTTP"
         subtitle="Hacé requests y guardalas en carpetas."
         actions={
-          saveMessage ? <span className="scratchpad-status">{saveMessage}</span> : undefined
+          <>
+            {saveMessage && <span className="scratchpad-status">{saveMessage}</span>}
+            <button
+              className="btn"
+              type="button"
+              onClick={() => setPanelCollapsed((value) => !value)}
+            >
+              {panelCollapsed ? 'Mostrar panel' : 'Ocultar panel'}
+            </button>
+          </>
         }
       />
 
-      <div className="http-layout">
+      <div className={`http-layout${panelCollapsed ? ' is-collapsed' : ''}`}>
+        {!panelCollapsed && (
         <aside className="http-list">
           <div className="http-list-head">
             <button className="btn btn-sm" type="button" onClick={() => newRequest(activeFolderId)}>
@@ -398,6 +423,7 @@ export default function Http() {
             )}
           </div>
         </aside>
+        )}
 
         <div className="http-main">
           <section className="http-card">

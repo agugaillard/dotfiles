@@ -1776,6 +1776,10 @@ code {
   align-items: start;
 }
 
+.http-layout.is-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .http-list {
   border: 1px solid var(--border);
   border-radius: var(--radius);
