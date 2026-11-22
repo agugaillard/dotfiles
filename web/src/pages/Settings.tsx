@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { PageHeader } from '../components';
 import { ThemePicker } from '../theme';
 import {
@@ -342,6 +343,10 @@ export default function Settings() {
           <br />
           Contiene {storage?.connections ?? 0} conexión(es). Está protegido por los permisos del
           sistema de archivos; no lo subas al repositorio.
+          <br />
+          <Link className="inline-link" to="/sql">
+            Abrir en SQL
+          </Link>
         </p>
       </section>
     </div>

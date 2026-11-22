@@ -257,6 +257,28 @@ export type TerminalStatus = {
   idleMinutes: number;
 };
 
+export type SqliteColumn = { name: string; type: string };
+
+export type SqliteTable = {
+  name: string;
+  type: string;
+  rows: number;
+  columns: SqliteColumn[];
+};
+
+export type SqliteConfigInfo = {
+  path: string;
+  readOnly: boolean;
+  tables: SqliteTable[];
+};
+
+export type SqliteQueryResult = {
+  columns: string[];
+  rows: Record<string, unknown>[];
+  truncated: boolean;
+  elapsedMs: number;
+};
+
 export const api = {
   health: () => getJson<Health>('/api/health'),
   stats: () => getJson<Stats>('/api/stats'),
@@ -304,6 +326,11 @@ export const api = {
   },
   terminal: {
     status: () => getJson<TerminalStatus>('/api/terminal/status'),
+  },
+  sql: {
+    config: () => getJson<SqliteConfigInfo>('/api/sql/config'),
+    query: (sql: string, limit: number) =>
+      sendJson<SqliteQueryResult>('/api/sql/config/query', 'POST', { sql, limit }),
   },
 };
 

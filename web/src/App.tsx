@@ -27,36 +27,13 @@ const navItems: NavItem[] = [
   { to: '/sql', label: 'SQL', icon: 'database' },
 ];
 
-function Shell({
-  children,
-  onOpenPalette,
-}: {
-  children: ReactNode;
-  onOpenPalette: () => void;
-}) {
+function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-mark">xj</span>
-          <span className="brand-text">
-            <strong>Dashboard</strong>
-            <small>personal</small>
-          </span>
         </div>
-
-        <button
-          className="palette-trigger"
-          type="button"
-          onClick={onOpenPalette}
-          title="Buscar comandos (Ctrl+Shift+P)"
-        >
-          <span className="palette-trigger-icon">
-            <Icon name="search" width={15} height={15} />
-          </span>
-          <span className="palette-trigger-label">Buscar</span>
-          <kbd>Ctrl ⇧ P</kbd>
-        </button>
 
         <p className="nav-label">Tu espacio</p>
 
@@ -115,7 +92,7 @@ export default function App() {
 
   return (
     <>
-      <Shell onOpenPalette={() => setPaletteOpen(true)}>
+      <Shell>
         <Suspense fallback={<p className="connection-empty">Cargando…</p>}>
           <Routes>
             <Route path="/" element={<Overview />} />

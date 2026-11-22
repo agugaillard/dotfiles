@@ -27,6 +27,7 @@ import {
   terminalInfo,
   terminalStartupWarning,
 } from './terminal.js';
+import { getConfigDatabaseInfo, runConfigQuery } from './sqlite.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -113,7 +114,6 @@ app.get('/api/settings', (_req, res) => settingsRoute(res, () => getStorageInfo(
 app.get('/api/settings/connections', (_req, res) =>
   settingsRoute(res, () => listConnections()),
 );
-
 app.post('/api/settings/connections', (req, res) =>
   settingsRoute(res, () =>
     createConnection((req.body ?? {}) as Record<string, unknown>),
@@ -130,6 +130,17 @@ app.delete('/api/settings/connections/:id', (req, res) =>
   settingsRoute(res, () => {
     deleteConnection(connectionId(req));
     return { ok: true };
+  }),
+);
+
+// ------------------------------------------------------------- SQLite local
+
+app.get('/api/sql/config', (_req, res) => settingsRoute(res, () => getConfigDatabaseInfo()));
+
+app.post('/api/sql/config/query', (req, res) =>
+  settingsRoute(res, () => {
+    const body = (req.body ?? {}) as { sql?: unknown; limit?: unknown };
+    return runConfigQuery(body.sql, body.limit);
   }),
 );
 

@@ -1,0 +1,132 @@
+import { DatabaseSync } from 'node:sqlite';
+import { databasePath, ConfigError } from './db.js';
+
+const readDb = new DatabaseSync(databasePath, { readOnly: true });
+readDb.exec('PRAGMA query_only = ON;');
+
+const DEFAULT_LIMIT = 200;
+const MAX_LIMIT = 1000;
+const SENSITIVE_COLUMN = /(password|passwd|secret|token|api[_-]?key)/i;
+
+export type SqliteColumn = { name: string; type: string };
+
+export type SqliteTable = {
+  name: string;
+  type: string;
+  rows: number;
+  columns: SqliteColumn[];
+};
+
+export type SqliteConfigInfo = {
+  path: string;
+  readOnly: boolean;
+  tables: SqliteTable[];
+};
+
+export type SqliteQueryResult = {
+  columns: string[];
+  rows: Record<string, unknown>[];
+  truncated: boolean;
+  elapsedMs: number;
+};
+
+function quoteIdentifier(name: string): string {
+  return `"${name.replaceAll('"', '""')}"`;
+}
+
+export function getConfigDatabaseInfo(): SqliteConfigInfo {
+  const tables = readDb
+    .prepare(
+      "SELECT name, type FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' ORDER BY name",
+    )
+    .all() as unknown as { name: string; type: string }[];
+
+  return {
+    path: databasePath,
+    readOnly: true,
+    tables: tables.map((table) => {
+      const quoted = quoteIdentifier(table.name);
+      const columns = readDb.prepare(`PRAGMA table_info(${quoted})`).all() as unknown as {
+        name: string;
+        type: string;
+      }[];
+      let rows = 0;
+      try {
+        const count = readDb.prepare(`SELECT COUNT(*) AS total FROM ${quoted}`).get() as
+          | { total: number | bigint }
+          | undefined;
+        rows = Number(count?.total ?? 0);
+      } catch {
+        // algunas vistas pueden fallar al contarse
+      }
+      return {
+        name: table.name,
+        type: table.type,
+        rows,
+        columns: columns.map((column) => ({ name: column.name, type: column.type })),
+      };
+    }),
+  };
+}
+
+function normalizeSql(raw: unknown): string {
+  if (typeof raw !== 'string') throw new ConfigError('La query es obligatoria.');
+
+  const sql = raw.trim().replace(/;\s*$/, '');
+  if (!sql) throw new ConfigError('La query está vacía.');
+  if (sql.includes(';')) throw new ConfigError('Solo se permite una sentencia por vez.');
+
+  const withoutComments = sql.replace(/^(?:\s*--[^\n]*\n|\s*\/\*[\s\S]*?\*\/)*\s*/, '');
+  const firstWord = withoutComments.split(/\s+/, 1)[0]?.toLowerCase();
+  if (!firstWord || !['select', 'with', 'explain'].includes(firstWord)) {
+    throw new ConfigError('La base de configuración es de solo lectura: usá SELECT, WITH o EXPLAIN.');
+  }
+
+  return sql;
+}
+
+function serializeValue(value: unknown): unknown {
+  if (typeof value === 'bigint') return value.toString();
+  if (value instanceof Uint8Array) return `<blob ${value.byteLength} bytes>`;
+  return value ?? null;
+}
+
+export function runConfigQuery(rawSql: unknown, requestedLimit: unknown): SqliteQueryResult {
+  const sql = normalizeSql(rawSql);
+  const parsedLimit = Number(requestedLimit);
+  const limit = Number.isFinite(parsedLimit)
+    ? Math.min(Math.max(Math.trunc(parsedLimit), 1), MAX_LIMIT)
+    : DEFAULT_LIMIT;
+
+  const started = performance.now();
+
+  try {
+    const statement = readDb.prepare(sql);
+    const columns = statement.columns().map((column) => column.name);
+    const sensitive = new Set(columns.filter((name) => SENSITIVE_COLUMN.test(name)));
+    const rows: Record<string, unknown>[] = [];
+    let truncated = false;
+
+    for (const row of statement.iterate()) {
+      if (rows.length >= limit) {
+        truncated = true;
+        break;
+      }
+      const mapped: Record<string, unknown> = {};
+      for (const column of columns) {
+        mapped[column] = sensitive.has(column) ? '[oculto]' : serializeValue(row[column]);
+      }
+      rows.push(mapped);
+    }
+
+    return {
+      columns,
+      rows,
+      truncated,
+      elapsedMs: Math.round(performance.now() - started),
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new ConfigError(message, 400);
+  }
+}

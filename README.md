@@ -21,12 +21,13 @@ xj/
 ├── server/          # API Express
 │   ├── src/index.ts # API y estáticos del build
 │   ├── src/db.ts    # SQLite: settings y conexiones
+│   ├── src/sqlite.ts # consultas de solo lectura al SQLite local
 │   ├── src/terminal.ts # PTY + WebSocket
 │   └── ...
 ├── data/            # archivo SQLite local (ignorado por git)
 ├── web/             # SPA Vite
 │   └── src/
-│       ├── pages/   # Resumen, GitHub, Kubernetes, AWS, SQL, Terminal, Ajustes
+│       ├── pages/   # Resumen, Terminal, GitHub, Kubernetes, AWS, SQL, Ajustes
 │       ├── lib/     # cliente de API y helpers
 │       └── components.tsx
 └── package.json     # workspaces + scripts raíz
@@ -252,12 +253,32 @@ Seguridad:
 ## Command palette
 
 `Ctrl+Shift+P` (o `Cmd+Shift+P`) abre una paleta para navegar y ejecutar
-acciones: ir a cualquier sección, cambiar el tema o recargar el dashboard. Se
-puede abrir también desde el botón **Buscar** del sidebar.
+acciones: ir a cualquier sección, cambiar el tema o recargar el dashboard.
 
 - `↑`/`↓` para moverse, `Enter` para ejecutar, `Esc` para cerrar.
 - Filtra por nombre de comando.
 - Cada comando muestra su categoría (`Ir a`, `Tema`, `Acción`).
+
+## SQL local
+
+`/sql` permite consultar el SQLite de configuración en modo **solo lectura**,
+directamente desde el navegador:
+
+- Lista las tablas de `data/xj.sqlite` con su cantidad de filas y columnas.
+- Editor con `Ctrl+Enter`, límite de filas configurable y tabla de resultados.
+- Solo acepta `SELECT`, `WITH` y `EXPLAIN`; una sentencia por vez.
+- Las columnas con contraseñas, tokens o secretos se devuelven como `[oculto]`.
+- La conexión se abre con `readOnly: true` y `PRAGMA query_only = ON`.
+
+Endpoints:
+
+```
+GET  /api/sql/config
+POST /api/sql/config/query   { "sql": "...", "limit": 200 }
+```
+
+Las conexiones a Postgres/MySQL/SQLite se administran en Ajustes; ejecutar
+queries contra ellas queda para la próxima iteración.
 
 ## Ajustes
 
@@ -279,5 +300,5 @@ El dark mode usa grises neutros; no tiene tonos azules.
 - **AWS**: ECS, RDS, ECR, costos y alarmas compuestas.
 - **GitHub**: notificaciones, issues asignadas, detalle de jobs por run y
   acciones de escritura (comentar/aprobar).
-- **SQL**: editor con Ctrl+Enter, tabla de resultados paginada, historial y
-  queries guardadas. Las conexiones ya se administran en Ajustes.
+- **SQL**: ejecutar queries contra las conexiones guardadas (hoy solo está el
+  SQLite de configuración), historial y queries guardadas.
