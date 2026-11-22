@@ -9,6 +9,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@kubernetes/client-node": "^2.0.2",
     "express": "^4.21.2"
   },
   "devDependencies": {

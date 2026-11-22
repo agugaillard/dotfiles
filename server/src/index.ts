@@ -1,8 +1,17 @@
-import express from 'express';
+import express, { type Request, type Response } from 'express';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import {
+  getPodLogs,
+  getStatus,
+  listDeployments,
+  listEvents,
+  listNamespaces,
+  listPods,
+  toKubeError,
+} from './k8s.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -64,6 +73,69 @@ app.get('/api/stats', async (_req, res) => {
     uptimeSeconds: Math.round(os.uptime()),
   });
 });
+
+// ---------------------------------------------------------------- Kubernetes
+
+function queryString(req: Request, key: string): string | undefined {
+  const value = req.query[key];
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+async function k8sRoute(res: Response, fn: () => Promise<unknown>) {
+  res.set('Cache-Control', 'no-store');
+  try {
+    res.json(await fn());
+  } catch (err) {
+    const kubeErr = toKubeError(err);
+    const status =
+      kubeErr.statusCode === 401 || kubeErr.statusCode === 403
+        ? 403
+        : kubeErr.statusCode === 404
+          ? 404
+          : 502;
+    res.status(status).json({ error: kubeErr.message, statusCode: kubeErr.statusCode ?? null });
+  }
+}
+
+app.get('/api/k8s/status', (req, res) =>
+  k8sRoute(res, () => getStatus(queryString(req, 'context'))),
+);
+
+app.get('/api/k8s/namespaces', (req, res) =>
+  k8sRoute(res, () => listNamespaces(queryString(req, 'context'))),
+);
+
+app.get('/api/k8s/pods', (req, res) =>
+  k8sRoute(res, () =>
+    listPods(queryString(req, 'context'), queryString(req, 'namespace')),
+  ),
+);
+
+app.get('/api/k8s/deployments', (req, res) =>
+  k8sRoute(res, () =>
+    listDeployments(queryString(req, 'context'), queryString(req, 'namespace')),
+  ),
+);
+
+app.get('/api/k8s/events', (req, res) =>
+  k8sRoute(res, () =>
+    listEvents(queryString(req, 'context'), queryString(req, 'namespace')),
+  ),
+);
+
+app.get('/api/k8s/pods/:namespace/:name/logs', (req, res) =>
+  k8sRoute(res, async () => {
+    const tail = Number(queryString(req, 'tailLines') ?? 200);
+    const text = await getPodLogs(
+      queryString(req, 'context'),
+      req.params.namespace,
+      req.params.name,
+      queryString(req, 'container'),
+      Number.isFinite(tail) ? tail : 200,
+    );
+    return { logs: text };
+  }),
+);
 
 // En producción el backend sirve el build del frontend.
 const webDist = path.resolve(__dirname, '../../web/dist');
