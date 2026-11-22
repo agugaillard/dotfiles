@@ -105,7 +105,9 @@ Tablas:
   (`postgres`/`mysql`/`sqlite`), host, puerto, base, usuario, contraseña, SSL y
   ruta de archivo para SQLite.
 - `scratchpad_notes`: notas de texto libre con título, contenido y autosave.
-- `http_requests`: requests HTTP guardadas (método, URL, headers JSON y body).
+- `http_folders`: carpetas anidadas para organizar requests.
+- `http_requests`: requests HTTP guardadas (método, URL, headers JSON, body y
+  carpeta).
 
 Endpoints:
 
@@ -120,12 +122,11 @@ POST   /api/scratchpad/notes
 GET    /api/scratchpad/notes/:id
 PUT    /api/scratchpad/notes/:id
 DELETE /api/scratchpad/notes/:id
-GET    /api/http/requests
-POST   /api/http/requests
-GET    /api/http/requests/:id
-PUT    /api/http/requests/:id
-DELETE /api/http/requests/:id
-POST   /api/http/send
+GET/POST            /api/http/folders
+PUT/DELETE          /api/http/folders/:id
+GET/POST            /api/http/requests
+GET/PUT/DELETE      /api/http/requests/:id
+POST                /api/http/send
 ```
 
 Las contraseñas se guardan en texto plano dentro del archivo, que se crea con
@@ -323,7 +324,10 @@ real.
   2 MB.
 - Respuesta con estado, tiempo, tamaño, headers y body; intenta formatear JSON.
 - Guardar, editar y eliminar requests en SQLite para reutilizarlas.
-- Lista lateral de requests guardadas.
+- Carpetas anidadas: crear, renombrar, eliminar (con su contenido) y asignar
+  cada request a una carpeta.
+- Árbol lateral con carpetas y requests; el botón “+ Request” usa la carpeta
+  seleccionada.
 - Solo se permiten URLs `http`/`https`; el host de metadata cloud está bloqueado.
 
 Endpoints de guardado y envío:

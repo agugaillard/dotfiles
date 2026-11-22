@@ -18,18 +18,22 @@ import { getJiraOverview, getJiraStatus } from './jira.js';
 import {
   ConfigError,
   createConnection,
+  createHttpFolder,
   createHttpRequest,
   createScratchpadNote,
   deleteConnection,
+  deleteHttpFolder,
   deleteHttpRequest,
   deleteScratchpadNote,
   getHttpRequest,
   getScratchpadNote,
   getStorageInfo,
   listConnections,
+  listHttpFolders,
   listHttpRequests,
   listScratchpadNotes,
   updateConnection,
+  updateHttpFolder,
   updateHttpRequest,
   updateScratchpadNote,
 } from './db.js';
@@ -134,6 +138,12 @@ function httpRequestId(req: Request): number {
   return id;
 }
 
+function httpFolderId(req: Request): number {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Id inválido.');
+  return id;
+}
+
 app.get('/api/settings', (_req, res) => settingsRoute(res, () => getStorageInfo()));
 
 app.get('/api/settings/connections', (_req, res) =>
@@ -210,6 +220,25 @@ app.post('/api/sql/connections/:id/query', (req, res) =>
 );
 
 // ---------------------------------------------------------------- HTTP
+
+app.get('/api/http/folders', (_req, res) => settingsRoute(res, () => listHttpFolders()));
+
+app.post('/api/http/folders', (req, res) =>
+  settingsRoute(res, () => createHttpFolder((req.body ?? {}) as Record<string, unknown>)),
+);
+
+app.put('/api/http/folders/:id', (req, res) =>
+  settingsRoute(res, () =>
+    updateHttpFolder(httpFolderId(req), (req.body ?? {}) as Record<string, unknown>),
+  ),
+);
+
+app.delete('/api/http/folders/:id', (req, res) =>
+  settingsRoute(res, () => {
+    deleteHttpFolder(httpFolderId(req));
+    return { ok: true };
+  }),
+);
 
 app.get('/api/http/requests', (_req, res) => settingsRoute(res, () => listHttpRequests()));
 

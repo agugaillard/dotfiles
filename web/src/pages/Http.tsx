@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { PageHeader } from '../components';
+import { Icon } from '../icons';
 import {
   api,
+  type HttpFolder,
   type HttpHeader,
   type HttpSendResult,
   type SavedHttpRequestSummary,
@@ -34,9 +36,17 @@ function prettyBody(result: HttpSendResult): string {
   return result.body;
 }
 
+function indent(depth: number): number {
+  return 8 + depth * 14;
+}
+
 export default function Http() {
+  const [folders, setFolders] = useState<HttpFolder[]>([]);
   const [saved, setSaved] = useState<SavedHttpRequestSummary[]>([]);
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [activeFolderId, setActiveFolderId] = useState<number | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [folderId, setFolderId] = useState<number | null>(null);
   const [name, setName] = useState('');
   const [method, setMethod] = useState('GET');
   const [url, setUrl] = useState('');
@@ -50,6 +60,20 @@ export default function Http() {
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
+  const newRequest = (targetFolder: number | null = activeFolderId) => {
+    setSelectedId(null);
+    setName('');
+    setMethod('GET');
+    setUrl('');
+    setHeaders([{ key: '', value: '' }]);
+    setBody('');
+    setFolderId(targetFolder);
+    setActiveFolderId(targetFolder);
+    setRequestTab('headers');
+    setResult(null);
+    setError(null);
+  };
+
   const loadRequest = async (id: number) => {
     const data = await api.http.requests.get(id);
     setSelectedId(data.id);
@@ -58,22 +82,38 @@ export default function Http() {
     setUrl(data.url);
     setHeaders(data.headers.length > 0 ? data.headers : [{ key: '', value: '' }]);
     setBody(data.body);
+    setFolderId(data.folderId);
+    setActiveFolderId(data.folderId);
     setRequestTab(data.body ? 'body' : 'headers');
     setResponseTab('body');
     setResult(null);
     setError(null);
   };
 
+  const refreshLists = async () => {
+    const [list, folderList] = await Promise.all([
+      api.http.requests.list(),
+      api.http.folders.list(),
+    ]);
+    setSaved(list);
+    setFolders(folderList);
+    setExpanded((current) => {
+      const next = new Set(current);
+      for (const folder of folderList) next.add(folder.id);
+      return next;
+    });
+    return list;
+  };
+
   useEffect(() => {
     let alive = true;
-    api.http.requests
-      .list()
-      .then(async (list) => {
+    Promise.all([api.http.requests.list(), api.http.folders.list()])
+      .then(async ([list, folderList]) => {
         if (!alive) return;
         setSaved(list);
-        if (list[0]) {
-          await loadRequest(list[0].id);
-        }
+        setFolders(folderList);
+        setExpanded(new Set(folderList.map((folder) => folder.id)));
+        if (list[0]) await loadRequest(list[0].id);
       })
       .catch((err: unknown) => {
         if (alive) setError(err instanceof Error ? err.message : 'No pude cargar los requests');
@@ -89,19 +129,22 @@ export default function Http() {
     return () => window.clearTimeout(timer);
   }, [saveMessage]);
 
-  const newRequest = () => {
-    setSelectedId(null);
-    setName('');
-    setMethod('GET');
-    setUrl('');
-    setHeaders([{ key: '', value: '' }]);
-    setBody('');
-    setRequestTab('headers');
-    setResult(null);
-    setError(null);
+  const activeHeaders = headers.filter((header) => header.key.trim());
+
+  const updateHeader = (index: number, field: 'key' | 'value', value: string) => {
+    setHeaders((current) => withUpdatedHeader(current, index, field, value));
   };
 
-  const activeHeaders = headers.filter((header) => header.key.trim());
+  const copyBody = async () => {
+    if (!result) return;
+    try {
+      await navigator.clipboard.writeText(prettyBody(result));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
+  };
 
   const payload = () => ({
     name: name.trim(),
@@ -109,6 +152,7 @@ export default function Http() {
     url: url.trim(),
     headers: activeHeaders,
     body,
+    folderId,
   });
 
   const send = async () => {
@@ -119,7 +163,7 @@ export default function Http() {
     setSending(true);
     setError(null);
     try {
-      setResult(await api.http.send(payload()));
+      setResult(await api.http.send({ method, url: url.trim(), headers: activeHeaders, body }));
       setResponseTab('body');
     } catch (err) {
       setResult(null);
@@ -140,12 +184,15 @@ export default function Http() {
         : await api.http.requests.create(payload());
       setSelectedId(data.id);
       setName(data.name);
+      setFolderId(data.folderId);
+      setActiveFolderId(data.folderId);
       setSaved((current) => {
         const summary = {
           id: data.id,
           name: data.name,
           method: data.method,
           url: data.url,
+          folderId: data.folderId,
           updatedAt: data.updatedAt,
         };
         return current.some((item) => item.id === data.id)
@@ -159,6 +206,49 @@ export default function Http() {
     }
   };
 
+  const createFolder = async (parentId: number | null) => {
+    const nameValue = window.prompt(parentId ? 'Nombre de la subcarpeta' : 'Nombre de la carpeta')?.trim();
+    if (!nameValue) return;
+    try {
+      const folder = await api.http.folders.create(nameValue, parentId);
+      setFolders((current) => [...current, folder]);
+      setExpanded((current) => {
+        const next = new Set(current);
+        next.add(folder.id);
+        if (parentId) next.add(parentId);
+        return next;
+      });
+      setActiveFolderId(folder.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No pude crear la carpeta');
+    }
+  };
+
+  const renameFolder = async (folder: HttpFolder) => {
+    const nameValue = window.prompt('Nuevo nombre', folder.name)?.trim();
+    if (!nameValue || nameValue === folder.name) return;
+    try {
+      const updated = await api.http.folders.update(folder.id, nameValue);
+      setFolders((current) =>
+        current.map((item) => (item.id === folder.id ? updated : item)),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No pude renombrar la carpeta');
+    }
+  };
+
+  const removeFolder = async (folder: HttpFolder) => {
+    if (!window.confirm(`¿Eliminar la carpeta "${folder.name}" y todo su contenido?`)) return;
+    try {
+      await api.http.folders.remove(folder.id);
+      setActiveFolderId(null);
+      const list = await refreshLists();
+      if (selectedId && !list.some((item) => item.id === selectedId)) newRequest(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No pude eliminar la carpeta');
+    }
+  };
+
   const remove = async (item: SavedHttpRequestSummary) => {
     if (!window.confirm(`¿Eliminar "${item.name}"?`)) return;
     try {
@@ -167,38 +257,125 @@ export default function Http() {
       setSaved(remaining);
       if (selectedId === item.id) {
         if (remaining[0]) await loadRequest(remaining[0].id);
-        else newRequest();
+        else newRequest(null);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No pude eliminar el request');
     }
   };
 
-  const updateHeader = (index: number, field: 'key' | 'value', value: string) => {
-    setHeaders((current) =>
-      current.map((header, position) =>
-        position === index ? { ...header, [field]: value } : header,
-      ),
-    );
+  const toggleFolder = (id: number) => {
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   };
 
-  const copyBody = async () => {
-    if (!result) return;
-    try {
-      await navigator.clipboard.writeText(prettyBody(result));
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      setCopied(false);
-    }
-  };
+  const flattenedFolders = (() => {
+    const result: { folder: HttpFolder; depth: number }[] = [];
+    const walk = (parentId: number | null, depth: number) => {
+      for (const folder of folders.filter((item) => item.parentId === parentId)) {
+        result.push({ folder, depth });
+        walk(folder.id, depth + 1);
+      }
+    };
+    walk(null, 0);
+    return result;
+  })();
+
+  const requestItem = (item: SavedHttpRequestSummary, depth: number) => (
+    <div
+      key={item.id}
+      className={`http-saved${item.id === selectedId ? ' is-active' : ''}`}
+    >
+      <button
+        className="http-saved-main"
+        type="button"
+        style={{ paddingLeft: indent(depth) }}
+        onClick={() => void loadRequest(item.id)}
+      >
+        <span className={`badge badge-${METHOD_TONE[item.method] ?? 'neutral'} http-method-badge`}>
+          {item.method}
+        </span>
+        <span className="http-saved-text">
+          <strong>{item.name}</strong>
+          <small>{item.url}</small>
+        </span>
+      </button>
+      <button
+        className="http-saved-delete"
+        type="button"
+        title="Eliminar request"
+        onClick={() => void remove(item)}
+      >
+        ✕
+      </button>
+    </div>
+  );
+
+  const renderTree = (parentId: number | null, depth: number) => (
+    <>
+      {folders
+        .filter((folder) => folder.parentId === parentId)
+        .map((folder) => {
+          const isExpanded = expanded.has(folder.id);
+          return (
+            <div key={folder.id}>
+              <div
+                className={`http-folder-row${activeFolderId === folder.id ? ' is-active' : ''}`}
+                style={{ paddingLeft: 4 + depth * 14 }}
+              >
+                <button
+                  className="http-folder-toggle"
+                  type="button"
+                  onClick={() => toggleFolder(folder.id)}
+                  aria-label={isExpanded ? 'Contraer carpeta' : 'Expandir carpeta'}
+                >
+                  {isExpanded ? '▾' : '▸'}
+                </button>
+                <button
+                  className="http-folder-main"
+                  type="button"
+                  onClick={() => {
+                    setActiveFolderId(folder.id);
+                    if (!isExpanded) toggleFolder(folder.id);
+                  }}
+                >
+                  <Icon name="folder" width={14} height={14} />
+                  <span>{folder.name}</span>
+                </button>
+                <span className="http-folder-actions">
+                  <button
+                    type="button"
+                    title="Nueva subcarpeta"
+                    onClick={() => void createFolder(folder.id)}
+                  >
+                    +
+                  </button>
+                  <button type="button" title="Renombrar" onClick={() => void renameFolder(folder)}>
+                    ✎
+                  </button>
+                  <button type="button" title="Eliminar" onClick={() => void removeFolder(folder)}>
+                    ✕
+                  </button>
+                </span>
+              </div>
+              {isExpanded && renderTree(folder.id, depth + 1)}
+            </div>
+          );
+        })}
+      {saved.filter((item) => item.folderId === parentId).map((item) => requestItem(item, depth))}
+    </>
+  );
 
   return (
     <div className="http-page">
       <PageHeader
         icon="http"
         title="HTTP"
-        subtitle="Hacé requests y guardalas para volver a usarlas."
+        subtitle="Hacé requests y guardalas en carpetas."
         actions={
           saveMessage ? <span className="scratchpad-status">{saveMessage}</span> : undefined
         }
@@ -207,36 +384,18 @@ export default function Http() {
       <div className="http-layout">
         <aside className="http-list">
           <div className="http-list-head">
-            <button className="btn btn-sm" type="button" onClick={newRequest}>
-              + Nuevo request
+            <button className="btn btn-sm" type="button" onClick={() => newRequest(activeFolderId)}>
+              + Request
+            </button>
+            <button className="btn btn-sm" type="button" onClick={() => void createFolder(activeFolderId)}>
+              + Carpeta
             </button>
           </div>
           <div className="http-saved-list">
-            {saved.map((item) => (
-              <div
-                key={item.id}
-                className={`http-saved${item.id === selectedId ? ' is-active' : ''}`}
-              >
-                <button className="http-saved-main" type="button" onClick={() => void loadRequest(item.id)}>
-                  <span className={`badge badge-${METHOD_TONE[item.method] ?? 'neutral'} http-method-badge`}>
-                    {item.method}
-                  </span>
-                  <span className="http-saved-text">
-                    <strong>{item.name}</strong>
-                    <small>{item.url}</small>
-                  </span>
-                </button>
-                <button
-                  className="http-saved-delete"
-                  type="button"
-                  title="Eliminar request"
-                  onClick={() => void remove(item)}
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
-            {saved.length === 0 && <p className="http-empty">No hay requests guardadas.</p>}
+            {renderTree(null, 0)}
+            {saved.length === 0 && folders.length === 0 && (
+              <p className="http-empty">No hay requests guardadas.</p>
+            )}
           </div>
         </aside>
 
@@ -275,6 +434,24 @@ export default function Http() {
                 placeholder="Nombre para guardar"
                 onChange={(event) => setName(event.target.value)}
               />
+              <select
+                className="http-folder-select"
+                value={folderId ?? ''}
+                title="Carpeta"
+                onChange={(event) => {
+                  const value = event.target.value ? Number(event.target.value) : null;
+                  setFolderId(value);
+                  setActiveFolderId(value);
+                }}
+              >
+                <option value="">Sin carpeta</option>
+                {flattenedFolders.map(({ folder, depth }) => (
+                  <option key={folder.id} value={folder.id}>
+                    {'— '.repeat(depth)}
+                    {folder.name}
+                  </option>
+                ))}
+              </select>
               <button className="btn" type="button" onClick={() => void save()}>
                 {selectedId ? 'Guardar cambios' : 'Guardar'}
               </button>
@@ -392,9 +569,7 @@ export default function Http() {
 
                 {responseTab === 'body' ? (
                   <>
-                    {result.truncated && (
-                      <p className="sql-hint">Respuesta truncada a 2 MB.</p>
-                    )}
+                    {result.truncated && <p className="sql-hint">Respuesta truncada a 2 MB.</p>}
                     <pre className="http-response-body">{prettyBody(result)}</pre>
                   </>
                 ) : (
@@ -421,5 +596,16 @@ export default function Http() {
         El request lo hace el backend. Solo http/https, timeout de 30 s y hasta 2 MB de respuesta.
       </p>
     </div>
+  );
+}
+
+function withUpdatedHeader(
+  headers: HttpHeader[],
+  index: number,
+  field: 'key' | 'value',
+  value: string,
+): HttpHeader[] {
+  return headers.map((header, position) =>
+    position === index ? { ...header, [field]: value } : header,
   );
 }

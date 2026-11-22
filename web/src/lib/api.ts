@@ -253,11 +253,20 @@ export type JiraOverview = {
 
 export type HttpHeader = { key: string; value: string };
 
+export type HttpFolder = {
+  id: number;
+  name: string;
+  parentId: number | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type SavedHttpRequestSummary = {
   id: number;
   name: string;
   method: string;
   url: string;
+  folderId: number | null;
   updatedAt: string;
 };
 
@@ -420,13 +429,30 @@ export const api = {
         url: string;
         headers: HttpHeader[];
         body: string;
+        folderId: number | null;
       }) => sendJson<SavedHttpRequest>('/api/http/requests', 'POST', input),
       update: (
         id: number,
-        input: { name: string; method: string; url: string; headers: HttpHeader[]; body: string },
+        input: {
+          name: string;
+          method: string;
+          url: string;
+          headers: HttpHeader[];
+          body: string;
+          folderId: number | null;
+        },
       ) => sendJson<SavedHttpRequest>(`/api/http/requests/${id}`, 'PUT', input),
       remove: (id: number) =>
         requestJson<{ ok: boolean }>(`/api/http/requests/${id}`, { method: 'DELETE' }),
+    },
+    folders: {
+      list: () => getJson<HttpFolder[]>('/api/http/folders'),
+      create: (name: string, parentId: number | null) =>
+        sendJson<HttpFolder>('/api/http/folders', 'POST', { name, parentId }),
+      update: (id: number, name: string) =>
+        sendJson<HttpFolder>(`/api/http/folders/${id}`, 'PUT', { name }),
+      remove: (id: number) =>
+        requestJson<{ ok: boolean }>(`/api/http/folders/${id}`, { method: 'DELETE' }),
     },
   },
   settings: {

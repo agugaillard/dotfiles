@@ -50,6 +50,14 @@ db.exec(`
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   );
 
+  CREATE TABLE IF NOT EXISTS http_folders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    parent_id INTEGER,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+
   CREATE TABLE IF NOT EXISTS http_requests (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL DEFAULT '',
@@ -57,6 +65,7 @@ db.exec(`
     url TEXT NOT NULL DEFAULT '',
     headers TEXT NOT NULL DEFAULT '[]',
     body TEXT NOT NULL DEFAULT '',
+    folder_id INTEGER,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   );
@@ -92,6 +101,14 @@ if (legacyScratchpad) {
 
 if (countNotes() === 0) {
   db.prepare('INSERT INTO scratchpad_notes (title, content) VALUES (?, ?)').run('', '');
+}
+
+// Migración para bases existentes: columna folder_id en http_requests.
+const httpColumns = db.prepare('PRAGMA table_info(http_requests)').all() as unknown as {
+  name: string;
+}[];
+if (!httpColumns.some((column) => column.name === 'folder_id')) {
+  db.exec('ALTER TABLE http_requests ADD COLUMN folder_id INTEGER');
 }
 
 // El archivo contiene contraseñas de conexiones: solo el dueño debe leerlo.
@@ -456,11 +473,20 @@ export function deleteScratchpadNote(id: number): void {
 
 export type HttpHeader = { key: string; value: string };
 
+export type HttpFolder = {
+  id: number;
+  name: string;
+  parentId: number | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type SavedHttpRequestSummary = {
   id: number;
   name: string;
   method: string;
   url: string;
+  folderId: number | null;
   updatedAt: string;
 };
 
@@ -472,6 +498,14 @@ export type SavedHttpRequest = SavedHttpRequestSummary & {
 
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 
+type HttpFolderRow = {
+  id: number;
+  name: string;
+  parent_id: number | null;
+  created_at: string;
+  updated_at: string;
+};
+
 type HttpRequestRow = {
   id: number;
   name: string;
@@ -479,9 +513,111 @@ type HttpRequestRow = {
   url: string;
   headers: string;
   body: string;
+  folder_id: number | null;
   created_at: string;
   updated_at: string;
 };
+
+function toFolder(row: HttpFolderRow): HttpFolder {
+  return {
+    id: row.id,
+    name: row.name,
+    parentId: row.parent_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function listHttpFolders(): HttpFolder[] {
+  const rows = db
+    .prepare(
+      'SELECT id, name, parent_id, created_at, updated_at FROM http_folders ORDER BY name COLLATE NOCASE, id',
+    )
+    .all() as unknown as HttpFolderRow[];
+  return rows.map(toFolder);
+}
+
+function getFolderRow(id: number): HttpFolderRow | undefined {
+  return db
+    .prepare('SELECT id, name, parent_id, created_at, updated_at FROM http_folders WHERE id = ?')
+    .get(id) as HttpFolderRow | undefined;
+}
+
+function folderExists(id: number): boolean {
+  return Boolean(db.prepare('SELECT 1 FROM http_folders WHERE id = ?').get(id));
+}
+
+function parentValue(raw: unknown): number | null {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const id = Number(raw);
+  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Carpeta inválida.');
+  if (!folderExists(id)) throw new ConfigError('La carpeta no existe.', 404);
+  return id;
+}
+
+function folderName(raw: unknown): string {
+  const name = typeof raw === 'string' ? raw.trim() : '';
+  if (!name) throw new ConfigError('El nombre de la carpeta es obligatorio.');
+  return name.slice(0, 100);
+}
+
+function descendantIds(id: number): Set<number> {
+  const folders = listHttpFolders();
+  const ids = new Set<number>([id]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const folder of folders) {
+      if (folder.parentId !== null && ids.has(folder.parentId) && !ids.has(folder.id)) {
+        ids.add(folder.id);
+        changed = true;
+      }
+    }
+  }
+  return ids;
+}
+
+export function createHttpFolder(raw: Record<string, unknown>): HttpFolder {
+  const name = folderName(raw.name);
+  const parentId = parentValue(raw.parentId);
+  const result = db
+    .prepare('INSERT INTO http_folders (name, parent_id) VALUES (?, ?)')
+    .run(name, parentId);
+  const row = getFolderRow(Number(result.lastInsertRowid));
+  if (!row) throw new ConfigError('No pude leer la carpeta creada.', 500);
+  return toFolder(row);
+}
+
+export function updateHttpFolder(id: number, raw: Record<string, unknown>): HttpFolder {
+  const existing = getFolderRow(id);
+  if (!existing) throw new ConfigError('La carpeta no existe.', 404);
+
+  const name = raw.name === undefined ? existing.name : folderName(raw.name);
+  const parentId = raw.parentId === undefined ? existing.parent_id : parentValue(raw.parentId);
+
+  if (parentId !== null) {
+    if (parentId === id || descendantIds(id).has(parentId)) {
+      throw new ConfigError('No podés mover una carpeta dentro de sí misma.');
+    }
+  }
+
+  db.prepare(
+    `UPDATE http_folders SET name = ?, parent_id = ?,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     WHERE id = ?`,
+  ).run(name, parentId, id);
+  const row = getFolderRow(id);
+  if (!row) throw new ConfigError('No pude leer la carpeta actualizada.', 500);
+  return toFolder(row);
+}
+
+export function deleteHttpFolder(id: number): void {
+  if (!getFolderRow(id)) throw new ConfigError('La carpeta no existe.', 404);
+  const ids = [...descendantIds(id)];
+  const placeholders = ids.map(() => '?').join(', ');
+  db.prepare(`DELETE FROM http_requests WHERE folder_id IN (${placeholders})`).run(...ids);
+  db.prepare(`DELETE FROM http_folders WHERE id IN (${placeholders})`).run(...ids);
+}
 
 function parseStoredHeaders(raw: string): HttpHeader[] {
   try {
@@ -503,6 +639,7 @@ function normalizeHttpRequest(raw: Record<string, unknown>): {
   url: string;
   headers: HttpHeader[];
   body: string;
+  folderId: number | null;
 } {
   const method = String(raw.method ?? 'GET').toUpperCase();
   if (!HTTP_METHODS.includes(method)) throw new ConfigError('Método HTTP inválido.');
@@ -535,8 +672,9 @@ function normalizeHttpRequest(raw: Record<string, unknown>): {
   if (body.length > 1_000_000) throw new ConfigError('El body no puede superar 1 MB.');
 
   const name = String(raw.name ?? '').trim().slice(0, 200) || `${method} ${url}`.slice(0, 200);
+  const folderId = parentValue(raw.folderId);
 
-  return { name, method, url, headers, body };
+  return { name, method, url, headers, body, folderId };
 }
 
 function toHttpSummary(row: HttpRequestRow): SavedHttpRequestSummary {
@@ -545,6 +683,7 @@ function toHttpSummary(row: HttpRequestRow): SavedHttpRequestSummary {
     name: row.name,
     method: row.method,
     url: row.url,
+    folderId: row.folder_id,
     updatedAt: row.updated_at,
   };
 }
@@ -558,10 +697,14 @@ function toHttpDetail(row: HttpRequestRow): SavedHttpRequest {
   };
 }
 
+const httpSelect = `
+  id, name, method, url, headers, body, folder_id, created_at, updated_at
+`;
+
 export function listHttpRequests(): SavedHttpRequestSummary[] {
   const rows = db
     .prepare(
-      'SELECT id, name, method, url, headers, body, created_at, updated_at FROM http_requests ORDER BY updated_at DESC, id DESC',
+      `SELECT ${httpSelect} FROM http_requests ORDER BY updated_at DESC, id DESC`,
     )
     .all() as unknown as HttpRequestRow[];
   return rows.map(toHttpSummary);
@@ -569,9 +712,7 @@ export function listHttpRequests(): SavedHttpRequestSummary[] {
 
 export function getHttpRequest(id: number): SavedHttpRequest {
   const row = db
-    .prepare(
-      'SELECT id, name, method, url, headers, body, created_at, updated_at FROM http_requests WHERE id = ?',
-    )
+    .prepare(`SELECT ${httpSelect} FROM http_requests WHERE id = ?`)
     .get(id) as HttpRequestRow | undefined;
   if (!row) throw new ConfigError('El request no existe.', 404);
   return toHttpDetail(row);
@@ -581,10 +722,17 @@ export function createHttpRequest(raw: Record<string, unknown>): SavedHttpReques
   const input = normalizeHttpRequest(raw);
   const result = db
     .prepare(
-      `INSERT INTO http_requests (name, method, url, headers, body)
-       VALUES (?, ?, ?, ?, ?)`,
+      `INSERT INTO http_requests (name, method, url, headers, body, folder_id)
+       VALUES (?, ?, ?, ?, ?, ?)`,
     )
-    .run(input.name, input.method, input.url, JSON.stringify(input.headers), input.body);
+    .run(
+      input.name,
+      input.method,
+      input.url,
+      JSON.stringify(input.headers),
+      input.body,
+      input.folderId,
+    );
   return getHttpRequest(Number(result.lastInsertRowid));
 }
 
@@ -593,10 +741,18 @@ export function updateHttpRequest(id: number, raw: Record<string, unknown>): Sav
   const input = normalizeHttpRequest(raw);
   db.prepare(
     `UPDATE http_requests SET
-       name = ?, method = ?, url = ?, headers = ?, body = ?,
+       name = ?, method = ?, url = ?, headers = ?, body = ?, folder_id = ?,
        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
      WHERE id = ?`,
-  ).run(input.name, input.method, input.url, JSON.stringify(input.headers), input.body, id);
+  ).run(
+    input.name,
+    input.method,
+    input.url,
+    JSON.stringify(input.headers),
+    input.body,
+    input.folderId,
+    id,
+  );
   return getHttpRequest(id);
 }
 
