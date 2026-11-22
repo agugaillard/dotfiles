@@ -8,7 +8,6 @@ const shortcuts = [
   { label: 'AWS', detail: 'EC2, S3, Lambda y alarmas', to: '/aws' },
   { label: 'GitHub', detail: 'PRs abiertos y Actions', to: '/github' },
   { label: 'SQL', detail: 'Correr queries contra tus conexiones', to: '/sql' },
-  { label: 'Sistema', detail: 'Host, CPU, memoria y disco', to: '/sistema' },
 ];
 
 export default function Overview() {

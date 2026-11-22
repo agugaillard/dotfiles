@@ -1,6 +1,6 @@
 import type { SVGProps } from 'react';
 
-export type IconName = 'home' | 'kubernetes' | 'cloud' | 'github' | 'database' | 'monitor';
+export type IconName = 'home' | 'kubernetes' | 'cloud' | 'github' | 'database';
 
 type IconProps = SVGProps<SVGSVGElement> & { name: IconName };
 
@@ -53,14 +53,6 @@ export function Icon({ name, ...props }: IconProps) {
           <ellipse cx="12" cy="5" rx="8" ry="3" />
           <path d="M4 5v7c0 1.66 3.58 3 8 3s8-1.34 8-3V5" />
           <path d="M4 12v7c0 1.66 3.58 3 8 3s8-1.34 8-3v-7" />
-        </svg>
-      );
-    case 'monitor':
-      return (
-        <svg {...stroke}>
-          <rect x="2" y="3" width="20" height="14" rx="2" />
-          <path d="M8 21h8" />
-          <path d="M12 17v4" />
         </svg>
       );
   }

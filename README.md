@@ -18,7 +18,7 @@ xj/
 │   └── src/index.ts # /api/health, /api/stats y estáticos del build
 ├── web/             # SPA Vite
 │   └── src/
-│       ├── pages/   # Resumen, Kubernetes, SQL, Sistema
+│       ├── pages/   # Resumen, Kubernetes, AWS, GitHub, SQL
 │       ├── lib/     # cliente de API y helpers
 │       └── components.tsx
 └── package.json     # workspaces + scripts raíz
@@ -189,4 +189,3 @@ query GraphQL para PRs y consulta Actions solo de los repos elegidos.
   acciones de escritura (comentar/aprobar).
 - **SQL**: conexiones locales (Postgres/MySQL/SQLite), editor con Ctrl+Enter,
   historial y queries guardadas.
-- **Sistema**: procesos, docker y métricas históricas.
