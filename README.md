@@ -28,7 +28,7 @@ xj/
 ├── data/            # archivo SQLite local (ignorado por git)
 ├── web/             # SPA Vite
 │   └── src/
-│       ├── pages/   # Resumen, Terminal, GitHub, Jira, Kubernetes, AWS, SQL, HTTP, Scratchpad, Ajustes
+│       ├── pages/   # Resumen, Terminal, Orca, GitHub, Jira, Kubernetes, AWS, SQL, HTTP, Scratchpad, Ajustes
 │       ├── lib/     # cliente de API y helpers
 │       └── components.tsx
 └── package.json     # workspaces + scripts raíz
@@ -88,6 +88,7 @@ Copiar `.env.example` a `.env`:
 | `JIRA_PROJECTS`   | —                        | filtro `ABC,DEF`                                     |
 | `JIRA_JQL_FILTER` | —                        | cláusula JQL extra                                   |
 | `XJ_DB_PATH`      | `data/xj.sqlite`         | archivo SQLite de configuración                      |
+| `ORCA_CLI_PATH`   | `ORCA_CLI_COMMAND` u `orca-ide` | ruta al CLI de Orca                           |
 | `HOST`            | `127.0.0.1`              | interfaz del backend                                 |
 | `TERMINAL_ENABLED` | según `HOST`            | shell web (se activa sola en loopback)               |
 | `TERMINAL_MAX_SESSIONS` | `2`               | sesiones de terminal simultáneas                     |
@@ -371,6 +372,20 @@ POST                /api/http/send
 
 La tabla `scratchpad` anterior se migra automáticamente a `scratchpad_notes`.
 
+## Orca
+
+`/orca` muestra el estado del IDE Orca usando su CLI (`orca-ide`), en modo solo
+lectura:
+
+- App/runtime: versión, estado, PID y runtime ID.
+- Workspaces: nombre, repo, branch, estado, agentes, terminales y actividad.
+- Agentes activos con tipo, estado, conversación, prompt y herramienta en uso.
+- Terminales abiertas (si las hay).
+- Refresco cada 15 s.
+
+Si el CLI no está en el PATH, configurá `ORCA_CLI_PATH`. Se ejecutan únicamente
+comandos fijos (`status`, `worktree list/ps`, `terminal list`) con timeout.
+
 ## Jira
 
 `/jira` muestra tus issues **asignados** y **reportados** abiertos, en modo solo
@@ -422,3 +437,4 @@ El dark mode usa grises neutros; no tiene tonos azules.
 - **SQL**: historial y queries guardadas, modo escritura opcional y
   autocompletado de tablas/columnas.
 - **HTTP**: colecciones/carpetas, variables de entorno y cookies.
+- **Orca**: acciones sobre workspaces/terminales y creación de worktrees.

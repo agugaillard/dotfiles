@@ -17,7 +17,8 @@ export type IconName =
   | 'http'
   | 'folder'
   | 'chevron-left'
-  | 'chevron-right';
+  | 'chevron-right'
+  | 'orca';
 
 type IconProps = SVGProps<SVGSVGElement> & { name: IconName };
 
@@ -126,6 +127,13 @@ export function Icon({ name, ...props }: IconProps) {
           <path d="M5 3h9l5 5v13H5z" />
           <path d="M14 3v5h5" />
           <path d="M8 13h8M8 17h5" />
+        </svg>
+      );
+    case 'orca':
+      return (
+        <svg {...stroke}>
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <path d="M9 4v16M5.5 8h0.01M5.5 11h0.01M5.5 14h0.01" />
         </svg>
       );
     case 'chevron-left':

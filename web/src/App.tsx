@@ -7,6 +7,7 @@ import Kubernetes from './pages/Kubernetes';
 import Aws from './pages/Aws';
 import Github from './pages/Github';
 import Jira from './pages/Jira';
+import Orca from './pages/Orca';
 import Settings from './pages/Settings';
 
 const TerminalPage = lazy(() => import('./pages/Terminal'));
@@ -24,6 +25,7 @@ type NavItem = {
 const navItems: NavItem[] = [
   { to: '/', label: 'Resumen', icon: 'home', end: true },
   { to: '/terminal', label: 'Terminal', icon: 'terminal' },
+  { to: '/orca', label: 'Orca', icon: 'orca' },
   { to: '/github', label: 'GitHub', icon: 'github' },
   { to: '/jira', label: 'Jira', icon: 'jira' },
   { to: '/kubernetes', label: 'Kubernetes', icon: 'kubernetes' },
@@ -158,6 +160,7 @@ export default function App() {
             <Route path="/http" element={<Http />} />
             <Route path="/scratchpad" element={<Scratchpad />} />
             <Route path="/terminal" element={<TerminalPage />} />
+            <Route path="/orca" element={<Orca />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
