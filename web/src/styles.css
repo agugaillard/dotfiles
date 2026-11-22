@@ -1503,6 +1503,11 @@ code {
   gap: 6px;
 }
 
+.sql-connection-select {
+  max-width: 380px;
+}
+
+
 .sql-table-count {
   margin-left: 6px;
   padding: 0 4px;

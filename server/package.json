@@ -17,12 +17,15 @@
     "@aws-sdk/credential-providers": "^3.1175.0",
     "@kubernetes/client-node": "^2.0.2",
     "express": "^4.21.2",
+    "mysql2": "^3.24.6",
     "node-pty": "^1.1.0",
+    "pg": "^8.23.1",
     "ws": "^8.23.0"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
     "@types/node": "^22.10.5",
+    "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3"

@@ -33,6 +33,7 @@ import {
   terminalStartupWarning,
 } from './terminal.js';
 import { getConfigDatabaseInfo, runConfigQuery } from './sqlite.js';
+import { getConnectionSchema, runConnectionQuery } from './sql.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -98,10 +99,10 @@ app.get('/api/stats', async (_req, res) => {
 
 // ---------------------------------------------------------------- Settings
 
-function settingsRoute(res: Response, fn: () => unknown) {
+async function settingsRoute(res: Response, fn: () => unknown | Promise<unknown>) {
   res.set('Cache-Control', 'no-store');
   try {
-    res.json(fn());
+    res.json(await fn());
   } catch (err) {
     const status = err instanceof ConfigError ? err.status : 500;
     res.status(status).json({ error: err instanceof Error ? err.message : String(err) });
@@ -181,6 +182,17 @@ app.post('/api/sql/config/query', (req, res) =>
   settingsRoute(res, () => {
     const body = (req.body ?? {}) as { sql?: unknown; limit?: unknown };
     return runConfigQuery(body.sql, body.limit);
+  }),
+);
+
+app.get('/api/sql/connections/:id/schema', (req, res) =>
+  settingsRoute(res, () => getConnectionSchema(connectionId(req))),
+);
+
+app.post('/api/sql/connections/:id/query', (req, res) =>
+  settingsRoute(res, () => {
+    const body = (req.body ?? {}) as { sql?: unknown; limit?: unknown };
+    return runConnectionQuery(connectionId(req), body.sql, body.limit);
   }),
 );
 

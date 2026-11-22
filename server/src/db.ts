@@ -329,6 +329,12 @@ export function deleteConnection(id: number): void {
   if (Number(result.changes) === 0) throw new ConfigError('La conexión no existe.', 404);
 }
 
+export function getConnectionForQuery(id: number): DbConnection & { password: string | null } {
+  const row = getRow(id);
+  if (!row) throw new ConfigError('La conexión no existe.', 404);
+  return { ...toPublic(row), password: row.password };
+}
+
 export function getStorageInfo(): { databasePath: string; connections: number } {
   const row = db.prepare('SELECT COUNT(*) AS total FROM db_connections').get() as
     | { total: number | bigint }

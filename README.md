@@ -271,26 +271,33 @@ acciones: ir a cualquier sección, cambiar el tema o recargar el dashboard.
 - Cada comando muestra su categoría (`Ir a`, `Tema`, `Acción`).
 - `Ctrl+`` (o `Cmd+``) lleva directo a la Terminal.
 
-## SQL local
+## SQL
 
-`/sql` permite consultar el SQLite de configuración en modo **solo lectura**,
-directamente desde el navegador:
+`/sql` tiene un **selector de conexión** arriba del editor:
 
-- Lista las tablas de `data/xj.sqlite` con su cantidad de filas y columnas.
-- Editor con `Ctrl+Enter`, límite de filas configurable y tabla de resultados.
-- Solo acepta `SELECT`, `WITH` y `EXPLAIN`; una sentencia por vez.
-- Las columnas con contraseñas, tokens o secretos se devuelven como `[oculto]`.
-- La conexión se abre con `readOnly: true` y `PRAGMA query_only = ON`.
+- **Configuración local**: el `data/xj.sqlite` de la app.
+- Las conexiones guardadas en Ajustes: PostgreSQL, MySQL o SQLite.
+
+Al elegir una conexión se lee su esquema y se listan las tablas. Todas las
+consultas son **de solo lectura**:
+
+- Solo `SELECT`, `WITH`, `EXPLAIN`, `SHOW` y `DESCRIBE`; una sentencia por vez.
+- PostgreSQL y MySQL se ejecutan dentro de una transacción `READ ONLY`.
+- SQLite se abre con `readOnly: true` y `PRAGMA query_only = ON`.
+- Límite de filas configurable (hasta 1000) y timeout de 15 s.
+- En el SQLite de configuración, las columnas sensibles salen como `[oculto]`.
 
 Endpoints:
 
 ```
 GET  /api/sql/config
-POST /api/sql/config/query   { "sql": "...", "limit": 200 }
+POST /api/sql/config/query
+GET  /api/sql/connections/:id/schema
+POST /api/sql/connections/:id/query   { "sql": "...", "limit": 200 }
 ```
 
-Las conexiones a Postgres/MySQL/SQLite se administran en Ajustes; ejecutar
-queries contra ellas queda para la próxima iteración.
+Las conexiones se administran en Ajustes. La ejecución contra Postgres/MySQL
+está implementada, pero falta probarla contra servidores reales.
 
 ## Scratchpad
 
@@ -327,5 +334,5 @@ El dark mode usa grises neutros; no tiene tonos azules.
 - **AWS**: ECS, RDS, ECR, costos y alarmas compuestas.
 - **GitHub**: notificaciones, issues asignadas, detalle de jobs por run y
   acciones de escritura (comentar/aprobar).
-- **SQL**: ejecutar queries contra las conexiones guardadas (hoy solo está el
-  SQLite de configuración), historial y queries guardadas.
+- **SQL**: historial y queries guardadas, modo escritura opcional y
+  autocompletado de tablas/columnas.

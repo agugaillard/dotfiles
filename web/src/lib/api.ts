@@ -267,8 +267,16 @@ export type SqliteColumn = { name: string; type: string };
 export type SqliteTable = {
   name: string;
   type: string;
-  rows: number;
+  rows: number | null;
   columns: SqliteColumn[];
+};
+
+export type SqlSchema = {
+  kind: 'sqlite' | 'postgres' | 'mysql';
+  label: string;
+  path: string | null;
+  readOnly: true;
+  tables: SqliteTable[];
 };
 
 export type SqliteConfigInfo = {
@@ -348,6 +356,9 @@ export const api = {
     config: () => getJson<SqliteConfigInfo>('/api/sql/config'),
     query: (sql: string, limit: number) =>
       sendJson<SqliteQueryResult>('/api/sql/config/query', 'POST', { sql, limit }),
+    connectionSchema: (id: number) => getJson<SqlSchema>(`/api/sql/connections/${id}/schema`),
+    connectionQuery: (id: number, sql: string, limit: number) =>
+      sendJson<SqliteQueryResult>(`/api/sql/connections/${id}/query`, 'POST', { sql, limit }),
   },
   scratchpad: {
     list: () => getJson<ScratchpadNote[]>('/api/scratchpad/notes'),

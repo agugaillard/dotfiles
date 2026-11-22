@@ -3,15 +3,23 @@ import { Link } from 'react-router-dom';
 import { PageHeader } from '../components';
 import {
   api,
-  type SqliteConfigInfo,
+  type DbConnection,
   type SqliteQueryResult,
   type SqliteTable,
+  type SqlSchema,
 } from '../lib/api';
 
 const DEFAULT_SQL = 'SELECT name, type FROM sqlite_master ORDER BY name;';
 const LIMITS = [100, 200, 500, 1000];
 
-function quoteIdentifier(name: string): string {
+function quoteIdentifier(name: string, kind: SqlSchema['kind']): string {
+  if (kind === 'postgres' && name.includes('.')) {
+    return name
+      .split('.')
+      .map((part) => `"${part.replaceAll('"', '""')}"`)
+      .join('.');
+  }
+  if (kind === 'mysql') return `\`${name.replaceAll('`', '``')}\``;
   return `"${name.replaceAll('"', '""')}"`;
 }
 
@@ -22,46 +30,114 @@ function cellValue(value: unknown): string {
 }
 
 export default function Sql() {
-  const [info, setInfo] = useState<SqliteConfigInfo | null>(null);
+  const [connections, setConnections] = useState<DbConnection[]>([]);
+  const [configSchema, setConfigSchema] = useState<SqlSchema | null>(null);
+  const [selection, setSelection] = useState('config');
+  const [schema, setSchema] = useState<SqlSchema | null>(null);
+  const [loadingSchema, setLoadingSchema] = useState(true);
+  const [schemaError, setSchemaError] = useState<string | null>(null);
   const [sql, setSql] = useState(DEFAULT_SQL);
   const [limit, setLimit] = useState(200);
   const [result, setResult] = useState<SqliteQueryResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
 
-  useEffect(() => {
-    let alive = true;
+  const execute = async (target: string, text: string, maxRows: number) => {
+    if (target === 'config') return api.sql.query(text, maxRows);
+    return api.sql.connectionQuery(Number(target), text, maxRows);
+  };
 
-    const load = async () => {
-      try {
-        const config = await api.sql.config();
-        if (!alive) return;
-        setInfo(config);
+  const loadInitial = async () => {
+    try {
+      const [config, list] = await Promise.all([
+        api.sql.config(),
+        api.settings.connections.list(),
+      ]);
 
-        const first =
-          config.tables.find((table) => table.name === 'app_settings') ?? config.tables[0];
-        if (first) {
-          const initial = `SELECT * FROM ${quoteIdentifier(first.name)} LIMIT 100;`;
-          setSql(initial);
-          const data = await api.sql.query(initial, 200);
-          if (alive) setResult(data);
-        }
-      } catch (err) {
-        if (alive) setError(err instanceof Error ? err.message : 'No pude abrir la base local');
+      const local: SqlSchema = {
+        kind: 'sqlite',
+        label: 'Configuración local',
+        path: config.path,
+        readOnly: true,
+        tables: config.tables,
+      };
+
+      setConnections(list);
+      setConfigSchema(local);
+      setSchema(local);
+      setLoadingSchema(false);
+
+      const first = config.tables.find((table) => table.name === 'app_settings') ?? config.tables[0];
+      if (first) {
+        const initial = `SELECT * FROM ${quoteIdentifier(first.name, 'sqlite')} LIMIT 100;`;
+        setSql(initial);
+        setResult(await api.sql.query(initial, 200));
       }
-    };
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No pude abrir la base local');
+      setLoadingSchema(false);
+    }
+  };
 
-    void load();
-    return () => {
-      alive = false;
-    };
+  useEffect(() => {
+    void loadInitial();
   }, []);
+
+  const selectConnection = async (value: string) => {
+    if (value === selection) return;
+    setSelection(value);
+    setSchema(null);
+    setResult(null);
+    setError(null);
+    setSchemaError(null);
+    setLoadingSchema(true);
+
+    let next: SqlSchema | null = null;
+    try {
+      if (value === 'config') {
+        next = configSchema;
+        if (!next) {
+          const info = await api.sql.config();
+          next = {
+            kind: 'sqlite',
+            label: 'Configuración local',
+            path: info.path,
+            readOnly: true,
+            tables: info.tables,
+          };
+          setConfigSchema(next);
+        }
+      } else {
+        next = await api.sql.connectionSchema(Number(value));
+      }
+      setSchema(next);
+
+      const first = next?.tables[0];
+      if (first && next) {
+        const initial = `SELECT * FROM ${quoteIdentifier(first.name, next.kind)} LIMIT 100;`;
+        setSql(initial);
+        try {
+          setResult(await execute(value, initial, limit));
+        } catch (err) {
+          setResult(null);
+          setError(err instanceof Error ? err.message : 'No pude ejecutar la query inicial');
+        }
+      } else {
+        setSql('');
+      }
+    } catch (err) {
+      setSchema(null);
+      setSchemaError(err instanceof Error ? err.message : 'No pude leer el esquema');
+    } finally {
+      setLoadingSchema(false);
+    }
+  };
 
   const run = async (text = sql) => {
     setRunning(true);
     setError(null);
     try {
-      const data = await api.sql.query(text, limit);
+      const data = await execute(selection, text, limit);
       setResult(data);
     } catch (err) {
       setResult(null);
@@ -72,7 +148,8 @@ export default function Sql() {
   };
 
   const openTable = (table: SqliteTable) => {
-    const next = `SELECT * FROM ${quoteIdentifier(table.name)} LIMIT 100;`;
+    if (!schema) return;
+    const next = `SELECT * FROM ${quoteIdentifier(table.name, schema.kind)} LIMIT 100;`;
     setSql(next);
     void run(next);
   };
@@ -82,18 +159,45 @@ export default function Sql() {
       <PageHeader
         icon="database"
         title="SQL"
-        subtitle="Consultas de solo lectura sobre el SQLite de configuración."
+        subtitle="Consultas de solo lectura sobre tus conexiones."
       />
 
       <section className="settings-block">
-        <div className="settings-block-head">
-          <h2>Base de configuración</h2>
-          <p>
-            <code>{info?.path ?? 'cargando…'}</code>
-          </p>
+        <div className="settings-block-head settings-block-head-row">
+          <div>
+            <h2>Conexión</h2>
+            <p>
+              {schema
+                ? `${schema.kind} · ${schema.path ?? schema.label}`
+                : 'Elegí una conexión guardada.'}
+            </p>
+          </div>
+          <Link className="inline-link" to="/settings">
+            Administrar conexiones
+          </Link>
         </div>
+
+        <label className="field sql-connection-select">
+          <span>Conexión</span>
+          <select
+            value={selection}
+            disabled={loadingSchema}
+            onChange={(event) => void selectConnection(event.target.value)}
+          >
+            <option value="config">Configuración local (SQLite)</option>
+            {connections.map((connection) => (
+              <option key={connection.id} value={connection.id}>
+                {connection.name} · {connection.driver}
+              </option>
+            ))}
+          </select>
+        </label>
+
+
+        {schemaError && <div className="alert mt">{schemaError}</div>}
+
         <div className="sql-tables">
-          {info?.tables.map((table) => (
+          {schema?.tables.map((table) => (
             <button
               key={table.name}
               type="button"
@@ -102,10 +206,13 @@ export default function Sql() {
               onClick={() => openTable(table)}
             >
               {table.name}
-              <span className="sql-table-count">{table.rows}</span>
+              {table.rows !== null && <span className="sql-table-count">{table.rows}</span>}
             </button>
           ))}
-          {info?.tables.length === 0 && <span className="sql-hint">No hay tablas.</span>}
+          {loadingSchema && <span className="sql-hint">Leyendo esquema…</span>}
+          {!loadingSchema && schema?.tables.length === 0 && (
+            <span className="sql-hint">No hay tablas visibles.</span>
+          )}
         </div>
       </section>
 
@@ -195,8 +302,8 @@ export default function Sql() {
       </section>
 
       <p className="terminal-hint">
-        Solo SELECT, WITH y EXPLAIN. Las columnas con contraseñas, tokens o secretos se muestran
-        como <code>[oculto]</code>. Las conexiones a otras bases se administran en{' '}
+        Las conexiones se consultan en modo lectura. Las columnas sensibles del archivo de
+        configuración se muestran como <code>[oculto]</code>. Administrá las conexiones en{' '}
         <Link className="inline-link" to="/settings">
           Ajustes
         </Link>
