@@ -105,7 +105,7 @@ function TerminalSession({
     const term = new Terminal({
       cursorBlink: true,
       fontFamily: TERMINAL_FONT,
-      fontSize: 13,
+      fontSize: 14.5,
       lineHeight: 1.3,
       scrollback: 5000,
       theme: terminalTheme(themeRef.current),
