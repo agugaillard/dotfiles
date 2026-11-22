@@ -230,6 +230,7 @@ export default function Kubernetes() {
     return (
       <>
         <PageHeader
+          icon="kubernetes"
           title="Kubernetes"
           subtitle="Listá pods, deployments, eventos y logs sin salir del dashboard."
           actions={<span className="pill pill-bad">sin kubeconfig</span>}
@@ -243,6 +244,7 @@ export default function Kubernetes() {
   return (
     <>
       <PageHeader
+        icon="kubernetes"
         title="Kubernetes"
         subtitle={
           status?.reachable

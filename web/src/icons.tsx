@@ -1,6 +1,14 @@
 import type { SVGProps } from 'react';
 
-export type IconName = 'home' | 'kubernetes' | 'cloud' | 'github' | 'database';
+export type IconName =
+  | 'home'
+  | 'kubernetes'
+  | 'cloud'
+  | 'github'
+  | 'database'
+  | 'sun'
+  | 'moon'
+  | 'system';
 
 type IconProps = SVGProps<SVGSVGElement> & { name: IconName };
 
@@ -53,6 +61,26 @@ export function Icon({ name, ...props }: IconProps) {
           <ellipse cx="12" cy="5" rx="8" ry="3" />
           <path d="M4 5v7c0 1.66 3.58 3 8 3s8-1.34 8-3V5" />
           <path d="M4 12v7c0 1.66 3.58 3 8 3s8-1.34 8-3v-7" />
+        </svg>
+      );
+    case 'sun':
+      return (
+        <svg {...stroke}>
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+        </svg>
+      );
+    case 'moon':
+      return (
+        <svg {...stroke}>
+          <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 7 7 0 1 0 20 14.5Z" />
+        </svg>
+      );
+    case 'system':
+      return (
+        <svg {...stroke}>
+          <rect x="2" y="3" width="20" height="14" rx="2" />
+          <path d="M8 21h8M12 17v4" />
         </svg>
       );
   }

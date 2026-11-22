@@ -7,6 +7,7 @@ Dashboard personal: un solo lugar para las cosas que miro todos los días
 
 - **Server**: Express + TypeScript (`tsx` en desarrollo)
 - **Web**: Vite + React + TypeScript + React Router
+- Interfaz con Nunito Sans, tema claro/oscuro/sistema y acento por sección.
 - Sin base de datos por ahora: la configuración vive en variables de entorno
   y (más adelante) en archivos locales ignorados por git.
 

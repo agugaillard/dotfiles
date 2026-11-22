@@ -4,6 +4,7 @@ export default function Sql() {
   return (
     <>
       <PageHeader
+        icon="database"
         title="SQL"
         subtitle="Ejecutar queries contra tus bases y guardar las que repetís."
         actions={<span className="pill pill-muted">próximamente</span>}

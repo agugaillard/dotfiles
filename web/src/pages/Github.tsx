@@ -243,6 +243,7 @@ export default function Github() {
     return (
       <>
         <PageHeader
+          icon="github"
           title="GitHub"
           subtitle="PRs abiertos y GitHub Actions, sin salir del dashboard."
           actions={<span className="pill pill-bad">sin token</span>}
@@ -257,6 +258,7 @@ export default function Github() {
   return (
     <>
       <PageHeader
+        icon="github"
         title="GitHub"
         subtitle={
           status?.reachable

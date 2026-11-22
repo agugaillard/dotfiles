@@ -41,6 +41,7 @@ export default function Overview() {
   return (
     <>
       <PageHeader
+        icon="home"
         title="Resumen"
         subtitle="Tu centro de control personal. Datos en vivo cada 5 segundos."
         actions={<span className={`pill ${error ? 'pill-bad' : 'pill-ok'}`}>{error ? 'Sin conexión' : 'Todo en orden'}</span>}

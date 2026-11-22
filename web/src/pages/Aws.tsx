@@ -192,6 +192,7 @@ export default function Aws() {
     return (
       <>
         <PageHeader
+          icon="cloud"
           title="AWS"
           subtitle="EC2, S3, Lambda y alarmas de CloudWatch, sin salir del dashboard."
           actions={<span className="pill pill-bad">sin credenciales</span>}
@@ -207,6 +208,7 @@ export default function Aws() {
   return (
     <>
       <PageHeader
+        icon="cloud"
         title="AWS"
         subtitle={
           status?.reachable
