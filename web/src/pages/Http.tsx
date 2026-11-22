@@ -12,6 +12,61 @@ import {
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 
+const DRAFT_KEY = 'xj-http-draft';
+
+type StoredDraft = {
+  name: string;
+  method: string;
+  url: string;
+  headers: HttpHeader[];
+  body: string;
+  folderId: number | null;
+  selectedId: number | null;
+  result: HttpSendResult | null;
+  requestTab: 'headers' | 'body';
+  responseTab: 'body' | 'headers';
+};
+
+function readDraft(): StoredDraft | null {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw) as Partial<StoredDraft>;
+    if (!data || typeof data !== 'object') return null;
+    return {
+      name: typeof data.name === 'string' ? data.name : '',
+      method: typeof data.method === 'string' && METHODS.includes(data.method) ? data.method : 'GET',
+      url: typeof data.url === 'string' ? data.url : '',
+      headers:
+        Array.isArray(data.headers) && data.headers.length > 0
+          ? data.headers
+              .filter(
+                (header): header is HttpHeader =>
+                  Boolean(header) && typeof header.key === 'string' && typeof header.value === 'string',
+              )
+              .map((header) => ({ key: header.key, value: header.value }))
+          : [{ key: '', value: '' }],
+      body: typeof data.body === 'string' ? data.body : '',
+      folderId:
+        typeof data.folderId === 'number' && Number.isInteger(data.folderId)
+          ? data.folderId
+          : null,
+      selectedId:
+        typeof data.selectedId === 'number' && Number.isInteger(data.selectedId)
+          ? data.selectedId
+          : null,
+      result:
+        data.result && typeof data.result === 'object' && typeof data.result.status === 'number'
+          ? data.result
+          : null,
+      requestTab: data.requestTab === 'body' ? 'body' : 'headers',
+      responseTab: data.responseTab === 'headers' ? 'headers' : 'body',
+    };
+  } catch {
+    return null;
+  }
+}
+
 const METHOD_TONE: Record<string, string> = {
   GET: 'ok',
   POST: 'warn',
@@ -42,6 +97,7 @@ function indent(depth: number): number {
 }
 
 export default function Http() {
+  const [initialDraft] = useState<StoredDraft | null>(readDraft);
   const [panelCollapsed, setPanelCollapsed] = useState(() => {
     try {
       return localStorage.getItem('xj-http-panel-collapsed') === '1';
@@ -52,17 +108,25 @@ export default function Http() {
   const [folders, setFolders] = useState<HttpFolder[]>([]);
   const [saved, setSaved] = useState<SavedHttpRequestSummary[]>([]);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
-  const [activeFolderId, setActiveFolderId] = useState<number | null>(null);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [folderId, setFolderId] = useState<number | null>(null);
-  const [name, setName] = useState('');
-  const [method, setMethod] = useState('GET');
-  const [url, setUrl] = useState('');
-  const [headers, setHeaders] = useState<HttpHeader[]>([{ key: '', value: '' }]);
-  const [body, setBody] = useState('');
-  const [requestTab, setRequestTab] = useState<'headers' | 'body'>('headers');
-  const [responseTab, setResponseTab] = useState<'body' | 'headers'>('body');
-  const [result, setResult] = useState<HttpSendResult | null>(null);
+  const [activeFolderId, setActiveFolderId] = useState<number | null>(
+    initialDraft?.folderId ?? null,
+  );
+  const [selectedId, setSelectedId] = useState<number | null>(initialDraft?.selectedId ?? null);
+  const [folderId, setFolderId] = useState<number | null>(initialDraft?.folderId ?? null);
+  const [name, setName] = useState(initialDraft?.name ?? '');
+  const [method, setMethod] = useState(initialDraft?.method ?? 'GET');
+  const [url, setUrl] = useState(initialDraft?.url ?? '');
+  const [headers, setHeaders] = useState<HttpHeader[]>(
+    initialDraft?.headers ?? [{ key: '', value: '' }],
+  );
+  const [body, setBody] = useState(initialDraft?.body ?? '');
+  const [requestTab, setRequestTab] = useState<'headers' | 'body'>(
+    initialDraft?.requestTab ?? 'headers',
+  );
+  const [responseTab, setResponseTab] = useState<'body' | 'headers'>(
+    initialDraft?.responseTab ?? 'body',
+  );
+  const [result, setResult] = useState<HttpSendResult | null>(initialDraft?.result ?? null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
@@ -121,7 +185,7 @@ export default function Http() {
         setSaved(list);
         setFolders(folderList);
         setExpanded(new Set(folderList.map((folder) => folder.id)));
-        if (list[0]) await loadRequest(list[0].id);
+        if (list[0] && !initialDraft) await loadRequest(list[0].id);
       })
       .catch((err: unknown) => {
         if (alive) setError(err instanceof Error ? err.message : 'No pude cargar los requests');
@@ -136,6 +200,41 @@ export default function Http() {
     const timer = window.setTimeout(() => setSaveMessage(null), 2200);
     return () => window.clearTimeout(timer);
   }, [saveMessage]);
+
+  useEffect(() => {
+    const draft: StoredDraft = {
+      name,
+      method,
+      url,
+      headers,
+      body,
+      folderId,
+      selectedId,
+      result,
+      requestTab,
+      responseTab,
+    };
+    try {
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    } catch {
+      try {
+        sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, result: null }));
+      } catch {
+        // sin sessionStorage
+      }
+    }
+  }, [
+    name,
+    method,
+    url,
+    headers,
+    body,
+    folderId,
+    selectedId,
+    result,
+    requestTab,
+    responseTab,
+  ]);
 
   useEffect(() => {
     try {

@@ -333,6 +333,8 @@ real.
   2 MB.
 - Respuesta con estado, tiempo, tamaño, headers y body; intenta formatear JSON.
 - Guardar, editar y eliminar requests en SQLite para reutilizarlas.
+- El borrador actual y la última respuesta se mantienen al cambiar de sección o
+  recargar (`sessionStorage`).
 - Carpetas anidadas: crear, renombrar, eliminar (con su contenido), duplicar y
   asignar cada request a una carpeta.
 - Duplicar un request o una carpeta completa con todo su contenido.
