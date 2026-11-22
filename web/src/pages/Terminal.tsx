@@ -11,6 +11,20 @@ type ConnectionState = 'loading' | 'connecting' | 'connected' | 'closed' | 'erro
 const TERMINAL_FONT =
   '"JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace';
 
+const SESSION_STORAGE_KEY = 'xj-terminal-session';
+
+function terminalSessionId(): string {
+  try {
+    const existing = sessionStorage.getItem(SESSION_STORAGE_KEY);
+    if (existing) return existing;
+    const id = crypto.randomUUID();
+    sessionStorage.setItem(SESSION_STORAGE_KEY, id);
+    return id;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
+
 function terminalTheme(mode: 'light' | 'dark') {
   if (mode === 'dark') {
     return {
@@ -76,6 +90,7 @@ function TerminalSession({
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
+  const socketRef = useRef<WebSocket | null>(null);
   const themeRef = useRef(resolved);
 
   useEffect(() => {
@@ -111,7 +126,11 @@ function TerminalSession({
     const raf = requestAnimationFrame(fitNow);
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const socket = new WebSocket(`${protocol}//${window.location.host}/api/terminal`);
+    const sessionId = terminalSessionId();
+    const socket = new WebSocket(
+      `${protocol}//${window.location.host}/api/terminal?session=${encodeURIComponent(sessionId)}`,
+    );
+    socketRef.current = socket;
     let disposed = false;
 
     onState('connecting');
@@ -169,10 +188,18 @@ function TerminalSession({
       window.removeEventListener('resize', onWindowResize);
       dataSubscription.dispose();
       socket.close();
+      socketRef.current = null;
       term.dispose();
       terminalRef.current = null;
     };
   }, [onState]);
+
+  const clear = () => {
+    if (socketRef.current?.readyState === WebSocket.OPEN) {
+      socketRef.current.send(JSON.stringify({ type: 'clear' }));
+    }
+    terminalRef.current?.clear();
+  };
 
   return (
     <div className="terminal-card">
@@ -181,7 +208,7 @@ function TerminalSession({
           {info.shell} · {info.cwd}
         </span>
         <div className="terminal-actions">
-          <button className="btn btn-sm" type="button" onClick={() => terminalRef.current?.clear()}>
+          <button className="btn btn-sm" type="button" onClick={clear}>
             Limpiar
           </button>
           <button className="btn btn-sm" type="button" onClick={onReconnect}>
@@ -307,8 +334,8 @@ export default function TerminalPage() {
       )}
 
       <p className="terminal-hint">
-        Se ejecuta con tu usuario en <code>{info?.cwd}</code>.{' '}
-        {info && info.idleMinutes > 0
+        Se ejecuta con tu usuario en <code>{info?.cwd}</code>. La sesión se mantiene al cambiar de
+        sección y al recargar. {info && info.idleMinutes > 0
           ? `Se cierra sola tras ${info.idleMinutes} minutos de inactividad.`
           : 'No se cierra por inactividad.'}{' '}
         No la expongas fuera de localhost.

@@ -39,6 +39,7 @@ export function terminalInfo() {
     loopback: loopbackHosts.has(host),
     maxSessions: MAX_SESSIONS,
     idleMinutes: IDLE_MINUTES,
+    activeSessions: sessions.size,
   };
 }
 
@@ -64,19 +65,102 @@ function reject(socket: Duplex, status: string): void {
   socket.destroy();
 }
 
+type TerminalSession = {
+  id: string;
+  pty: pty.IPty;
+  buffer: string;
+  client: WebSocket | null;
+  cols: number;
+  rows: number;
+  lastUsed: number;
+  idleTimer?: NodeJS.Timeout;
+};
+
+const sessions = new Map<string, TerminalSession>();
+const MAX_BUFFER = 200_000;
+
+function touchSession(session: TerminalSession): void {
+  if (IDLE_MINUTES === 0) return;
+  if (session.idleTimer) clearTimeout(session.idleTimer);
+  session.idleTimer = setTimeout(() => {
+    session.client?.close(1000, 'idle timeout');
+    killSession(session.id);
+  }, IDLE_MINUTES * 60_000);
+  session.idleTimer.unref();
+}
+
+function createSession(id: string): TerminalSession {
+  const shellProcess = pty.spawn(TERMINAL_SHELL, [], {
+    name: 'xterm-256color',
+    cols: 80,
+    rows: 24,
+    cwd: projectRoot,
+    env: {
+      ...process.env,
+      TERM: 'xterm-256color',
+      COLORTERM: 'truecolor',
+    },
+  });
+
+  const session: TerminalSession = {
+    id,
+    pty: shellProcess,
+    buffer: '',
+    client: null,
+    cols: 80,
+    rows: 24,
+    lastUsed: Date.now(),
+  };
+  sessions.set(id, session);
+
+  shellProcess.onData((data) => {
+    session.buffer += data;
+    if (session.buffer.length > MAX_BUFFER) {
+      session.buffer = session.buffer.slice(-MAX_BUFFER);
+    }
+    if (session.client?.readyState === WebSocket.OPEN) session.client.send(data);
+  });
+
+  shellProcess.onExit(({ exitCode }) => {
+    if (session.idleTimer) clearTimeout(session.idleTimer);
+    sessions.delete(session.id);
+    session.client?.close(1000, `proceso terminado (${exitCode})`);
+    session.client = null;
+  });
+
+  return session;
+}
+
+function killSession(id: string): void {
+  const session = sessions.get(id);
+  if (!session) return;
+  sessions.delete(id);
+  if (session.idleTimer) clearTimeout(session.idleTimer);
+  try {
+    session.client?.close(1000, 'sesión cerrada');
+  } catch {
+    // ya estaba cerrada
+  }
+  try {
+    session.pty.kill();
+  } catch {
+    // ya terminó
+  }
+}
+
 export function attachTerminal(server: Server): void {
   const wss = new WebSocketServer({ noServer: true });
-  let sessions = 0;
 
   server.on('upgrade', (request, socket, head) => {
-    let pathname = '';
+    let url: URL;
     try {
-      pathname = new URL(request.url ?? '/', 'http://localhost').pathname;
+      url = new URL(request.url ?? '/', 'http://localhost');
     } catch {
-      // request inválida
+      reject(socket, '400 Bad Request');
+      return;
     }
 
-    if (pathname !== '/api/terminal') {
+    if (url.pathname !== '/api/terminal') {
       socket.destroy();
       return;
     }
@@ -91,67 +175,60 @@ export function attachTerminal(server: Server): void {
       return;
     }
 
-    if (sessions >= MAX_SESSIONS) {
-      reject(socket, '503 Service Unavailable');
+    const sessionId = url.searchParams.get('session') ?? '';
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(sessionId)) {
+      reject(socket, '400 Bad Request');
       return;
+    }
+
+    if (!sessions.has(sessionId) && sessions.size >= MAX_SESSIONS) {
+      const detached = [...sessions.values()]
+        .filter((session) => !session.client)
+        .sort((a, b) => a.lastUsed - b.lastUsed);
+      if (detached.length > 0) killSession(detached[0].id);
+      else {
+        reject(socket, '503 Service Unavailable');
+        return;
+      }
     }
 
     wss.handleUpgrade(request, socket, head, (ws) => {
-      sessions += 1;
       wss.emit('connection', ws, request);
-      ws.once('close', () => {
-        sessions = Math.max(0, sessions - 1);
-      });
     });
   });
 
-  wss.on('connection', (ws: WebSocket) => {
-    let shellProcess: pty.IPty;
+  wss.on('connection', (ws: WebSocket, request) => {
+    const url = new URL(request.url ?? '/', 'http://localhost');
+    const sessionId = url.searchParams.get('session') ?? '';
 
-    try {
-      shellProcess = pty.spawn(TERMINAL_SHELL, [], {
-        name: 'xterm-256color',
-        cols: 80,
-        rows: 24,
-        cwd: projectRoot,
-        env: {
-          ...process.env,
-          TERM: 'xterm-256color',
-          COLORTERM: 'truecolor',
-        },
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      ws.close(1011, `No pude abrir el shell: ${message}`);
-      return;
+    let session = sessions.get(sessionId);
+    if (!session) {
+      try {
+        session = createSession(sessionId);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        ws.close(1011, `No pude abrir el shell: ${message}`);
+        return;
+      }
     }
 
-    let idleTimer: NodeJS.Timeout | undefined;
-    const resetIdle = () => {
-      if (IDLE_MINUTES === 0) return;
-      if (idleTimer) clearTimeout(idleTimer);
-      idleTimer = setTimeout(() => {
-        try {
-          ws.send('\r\n\x1b[2mSesión cerrada por inactividad.\x1b[0m\r\n');
-        } catch {
-          // socket ya cerrado
-        }
-        ws.close(1000, 'idle timeout');
-      }, IDLE_MINUTES * 60_000);
-      idleTimer.unref();
-    };
-    resetIdle();
+    if (session.client && session.client !== ws) {
+      const previous = session.client;
+      session.client = null;
+      previous.close(1000, 'reemplazada por otra conexión');
+    }
 
-    shellProcess.onData((data) => {
-      if (ws.readyState === WebSocket.OPEN) ws.send(data);
-    });
+    session.client = ws;
+    session.lastUsed = Date.now();
+    touchSession(session);
 
-    shellProcess.onExit(({ exitCode }) => {
-      if (ws.readyState === WebSocket.OPEN) ws.close(1000, `proceso terminado (${exitCode})`);
-    });
+    if (session.buffer) ws.send(session.buffer);
 
     ws.on('message', (raw) => {
-      resetIdle();
+      if (!session) return;
+      session.lastUsed = Date.now();
+      touchSession(session);
+
       let message: { type?: string; data?: string; cols?: number; rows?: number };
       try {
         message = JSON.parse(raw.toString()) as typeof message;
@@ -160,7 +237,12 @@ export function attachTerminal(server: Server): void {
       }
 
       if (message.type === 'input' && typeof message.data === 'string') {
-        shellProcess.write(message.data);
+        session.pty.write(message.data);
+        return;
+      }
+
+      if (message.type === 'clear') {
+        session.buffer = '';
         return;
       }
 
@@ -171,8 +253,10 @@ export function attachTerminal(server: Server): void {
       ) {
         const cols = Math.min(Math.max(message.cols as number, 2), 500);
         const rows = Math.min(Math.max(message.rows as number, 2), 200);
+        session.cols = cols;
+        session.rows = rows;
         try {
-          shellProcess.resize(cols, rows);
+          session.pty.resize(cols, rows);
         } catch {
           // la terminal ya no existe
         }
@@ -180,20 +264,14 @@ export function attachTerminal(server: Server): void {
     });
 
     ws.on('close', () => {
-      if (idleTimer) clearTimeout(idleTimer);
-      try {
-        shellProcess.kill();
-      } catch {
-        // ya terminó
+      if (session?.client === ws) {
+        session.client = null;
+        session.lastUsed = Date.now();
       }
     });
 
     ws.on('error', () => {
-      try {
-        shellProcess.kill();
-      } catch {
-        // ya terminó
-      }
+      if (session?.client === ws) session.client = null;
     });
   });
 }

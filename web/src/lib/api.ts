@@ -255,6 +255,7 @@ export type TerminalStatus = {
   loopback: boolean;
   maxSessions: number;
   idleMinutes: number;
+  activeSessions: number;
 };
 
 export type SqliteColumn = { name: string; type: string };

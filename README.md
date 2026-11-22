@@ -232,12 +232,16 @@ el backend y un WebSocket en `/api/terminal`.
 
 - Corre con **tu usuario** y arranca en la raíz del proyecto.
 - Ocupa el alto disponible de la ventana.
+- La sesión es **persistente**: se mantiene al cambiar de sección o recargar la
+  página, y al volver se reattachea con su historial. El identificador vive en
+  `sessionStorage`.
 - No se cierra por inactividad por defecto (`TERMINAL_IDLE_MINUTES=0`). Si le
   ponés un valor, se cierra después de esos minutos sin input.
-- Se cierra al desconectar.
-- Máximo `TERMINAL_MAX_SESSIONS` sesiones simultáneas.
+- Máximo `TERMINAL_MAX_SESSIONS` sesiones persistentes; si se supera, se libera
+  la sesión desconectada usada hace más tiempo.
 - El tema de la terminal sigue al claro/oscuro de la app.
-- `GET /api/terminal/status` informa si está habilitada y con qué shell.
+- `GET /api/terminal/status` informa si está habilitada, el shell y cuántas
+  sesiones activas hay.
 
 Seguridad:
 
