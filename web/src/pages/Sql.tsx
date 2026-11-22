@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '../components';
+import SqlEditor from '../SqlEditor';
 import {
   api,
   type DbConnection,
@@ -221,18 +222,7 @@ export default function Sql() {
           <span>Query</span>
           <span className="sql-hint">Ctrl+Enter para ejecutar</span>
         </div>
-        <textarea
-          className="sql-editor"
-          value={sql}
-          spellCheck={false}
-          onChange={(event) => setSql(event.target.value)}
-          onKeyDown={(event) => {
-            if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
-              event.preventDefault();
-              void run();
-            }
-          }}
-        />
+        <SqlEditor value={sql} onChange={setSql} onRun={() => void run()} />
         <div className="sql-actions">
           <label className="field sql-limit">
             <span>Límite</span>
