@@ -296,8 +296,9 @@ GET  /api/sql/connections/:id/schema
 POST /api/sql/connections/:id/query   { "sql": "...", "limit": 200 }
 ```
 
-Las conexiones se administran en Ajustes. La ejecución contra Postgres/MySQL
-está implementada, pero falta probarla contra servidores reales.
+Las conexiones se administran en Ajustes. Postgres está verificado contra un
+servidor real; MySQL está implementado pero falta la prueba contra un servidor
+real.
 
 ## Scratchpad
 
