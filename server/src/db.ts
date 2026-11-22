@@ -49,6 +49,17 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   );
+
+  CREATE TABLE IF NOT EXISTS http_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL DEFAULT '',
+    method TEXT NOT NULL DEFAULT 'GET',
+    url TEXT NOT NULL DEFAULT '',
+    headers TEXT NOT NULL DEFAULT '[]',
+    body TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
 `);
 
 db.prepare(
@@ -440,4 +451,156 @@ export function updateScratchpadNote(
 export function deleteScratchpadNote(id: number): void {
   const result = db.prepare('DELETE FROM scratchpad_notes WHERE id = ?').run(id);
   if (Number(result.changes) === 0) throw new ConfigError('La nota no existe.', 404);
+}
+
+
+export type HttpHeader = { key: string; value: string };
+
+export type SavedHttpRequestSummary = {
+  id: number;
+  name: string;
+  method: string;
+  url: string;
+  updatedAt: string;
+};
+
+export type SavedHttpRequest = SavedHttpRequestSummary & {
+  headers: HttpHeader[];
+  body: string;
+  createdAt: string;
+};
+
+const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
+
+type HttpRequestRow = {
+  id: number;
+  name: string;
+  method: string;
+  url: string;
+  headers: string;
+  body: string;
+  created_at: string;
+  updated_at: string;
+};
+
+function parseStoredHeaders(raw: string): HttpHeader[] {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is { key: string; value: string } =>
+        Boolean(item) && typeof item === 'object' && 'key' in item && 'value' in item,
+      )
+      .map((item) => ({ key: String(item.key), value: String(item.value) }));
+  } catch {
+    return [];
+  }
+}
+
+function normalizeHttpRequest(raw: Record<string, unknown>): {
+  name: string;
+  method: string;
+  url: string;
+  headers: HttpHeader[];
+  body: string;
+} {
+  const method = String(raw.method ?? 'GET').toUpperCase();
+  if (!HTTP_METHODS.includes(method)) throw new ConfigError('Método HTTP inválido.');
+
+  const url = typeof raw.url === 'string' ? raw.url.trim() : '';
+  if (!url) throw new ConfigError('La URL es obligatoria.');
+  if (url.length > 2048) throw new ConfigError('La URL es demasiado larga.');
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error('protocolo');
+    }
+  } catch {
+    throw new ConfigError('La URL debe ser http o https.');
+  }
+
+  const headers: HttpHeader[] = [];
+  if (Array.isArray(raw.headers)) {
+    for (const item of raw.headers) {
+      if (!item || typeof item !== 'object') continue;
+      const key = String((item as { key?: unknown }).key ?? '').trim();
+      const value = String((item as { value?: unknown }).value ?? '');
+      if (!key) continue;
+      headers.push({ key: key.slice(0, 200), value: value.slice(0, 4000) });
+      if (headers.length >= 100) break;
+    }
+  }
+
+  const body = typeof raw.body === 'string' ? raw.body : '';
+  if (body.length > 1_000_000) throw new ConfigError('El body no puede superar 1 MB.');
+
+  const name = String(raw.name ?? '').trim().slice(0, 200) || `${method} ${url}`.slice(0, 200);
+
+  return { name, method, url, headers, body };
+}
+
+function toHttpSummary(row: HttpRequestRow): SavedHttpRequestSummary {
+  return {
+    id: row.id,
+    name: row.name,
+    method: row.method,
+    url: row.url,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toHttpDetail(row: HttpRequestRow): SavedHttpRequest {
+  return {
+    ...toHttpSummary(row),
+    headers: parseStoredHeaders(row.headers),
+    body: row.body,
+    createdAt: row.created_at,
+  };
+}
+
+export function listHttpRequests(): SavedHttpRequestSummary[] {
+  const rows = db
+    .prepare(
+      'SELECT id, name, method, url, headers, body, created_at, updated_at FROM http_requests ORDER BY updated_at DESC, id DESC',
+    )
+    .all() as unknown as HttpRequestRow[];
+  return rows.map(toHttpSummary);
+}
+
+export function getHttpRequest(id: number): SavedHttpRequest {
+  const row = db
+    .prepare(
+      'SELECT id, name, method, url, headers, body, created_at, updated_at FROM http_requests WHERE id = ?',
+    )
+    .get(id) as HttpRequestRow | undefined;
+  if (!row) throw new ConfigError('El request no existe.', 404);
+  return toHttpDetail(row);
+}
+
+export function createHttpRequest(raw: Record<string, unknown>): SavedHttpRequest {
+  const input = normalizeHttpRequest(raw);
+  const result = db
+    .prepare(
+      `INSERT INTO http_requests (name, method, url, headers, body)
+       VALUES (?, ?, ?, ?, ?)`,
+    )
+    .run(input.name, input.method, input.url, JSON.stringify(input.headers), input.body);
+  return getHttpRequest(Number(result.lastInsertRowid));
+}
+
+export function updateHttpRequest(id: number, raw: Record<string, unknown>): SavedHttpRequest {
+  getHttpRequest(id);
+  const input = normalizeHttpRequest(raw);
+  db.prepare(
+    `UPDATE http_requests SET
+       name = ?, method = ?, url = ?, headers = ?, body = ?,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     WHERE id = ?`,
+  ).run(input.name, input.method, input.url, JSON.stringify(input.headers), input.body, id);
+  return getHttpRequest(id);
+}
+
+export function deleteHttpRequest(id: number): void {
+  const result = db.prepare('DELETE FROM http_requests WHERE id = ?').run(id);
+  if (Number(result.changes) === 0) throw new ConfigError('El request no existe.', 404);
 }

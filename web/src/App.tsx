@@ -7,6 +7,7 @@ import Kubernetes from './pages/Kubernetes';
 import Aws from './pages/Aws';
 import Github from './pages/Github';
 import Jira from './pages/Jira';
+import Http from './pages/Http';
 import Sql from './pages/Sql';
 import Settings from './pages/Settings';
 import Scratchpad from './pages/Scratchpad';
@@ -28,6 +29,7 @@ const navItems: NavItem[] = [
   { to: '/kubernetes', label: 'Kubernetes', icon: 'kubernetes' },
   { to: '/aws', label: 'AWS', icon: 'aws' },
   { to: '/sql', label: 'SQL', icon: 'database' },
+  { to: '/http', label: 'HTTP', icon: 'http' },
   { to: '/scratchpad', label: 'Scratchpad', icon: 'note' },
 ];
 
@@ -112,6 +114,7 @@ export default function App() {
             <Route path="/github" element={<Github />} />
             <Route path="/jira" element={<Jira />} />
             <Route path="/sql" element={<Sql />} />
+            <Route path="/http" element={<Http />} />
             <Route path="/scratchpad" element={<Scratchpad />} />
             <Route path="/terminal" element={<TerminalPage />} />
             <Route path="/settings" element={<Settings />} />

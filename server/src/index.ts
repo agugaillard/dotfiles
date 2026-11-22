@@ -18,14 +18,19 @@ import { getJiraOverview, getJiraStatus } from './jira.js';
 import {
   ConfigError,
   createConnection,
+  createHttpRequest,
   createScratchpadNote,
   deleteConnection,
+  deleteHttpRequest,
   deleteScratchpadNote,
+  getHttpRequest,
   getScratchpadNote,
   getStorageInfo,
   listConnections,
+  listHttpRequests,
   listScratchpadNotes,
   updateConnection,
+  updateHttpRequest,
   updateScratchpadNote,
 } from './db.js';
 import {
@@ -35,6 +40,7 @@ import {
 } from './terminal.js';
 import { getConfigDatabaseInfo, runConfigQuery } from './sqlite.js';
 import { getConnectionSchema, runConnectionQuery } from './sql.js';
+import { sendHttpRequest } from './http.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -122,6 +128,12 @@ function noteId(req: Request): number {
   return id;
 }
 
+function httpRequestId(req: Request): number {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Id inválido.');
+  return id;
+}
+
 app.get('/api/settings', (_req, res) => settingsRoute(res, () => getStorageInfo()));
 
 app.get('/api/settings/connections', (_req, res) =>
@@ -195,6 +207,35 @@ app.post('/api/sql/connections/:id/query', (req, res) =>
     const body = (req.body ?? {}) as { sql?: unknown; limit?: unknown };
     return runConnectionQuery(connectionId(req), body.sql, body.limit);
   }),
+);
+
+// ---------------------------------------------------------------- HTTP
+
+app.get('/api/http/requests', (_req, res) => settingsRoute(res, () => listHttpRequests()));
+
+app.post('/api/http/requests', (req, res) =>
+  settingsRoute(res, () => createHttpRequest((req.body ?? {}) as Record<string, unknown>)),
+);
+
+app.get('/api/http/requests/:id', (req, res) =>
+  settingsRoute(res, () => getHttpRequest(httpRequestId(req))),
+);
+
+app.put('/api/http/requests/:id', (req, res) =>
+  settingsRoute(res, () =>
+    updateHttpRequest(httpRequestId(req), (req.body ?? {}) as Record<string, unknown>),
+  ),
+);
+
+app.delete('/api/http/requests/:id', (req, res) =>
+  settingsRoute(res, () => {
+    deleteHttpRequest(httpRequestId(req));
+    return { ok: true };
+  }),
+);
+
+app.post('/api/http/send', (req, res) =>
+  settingsRoute(res, () => sendHttpRequest((req.body ?? {}) as Record<string, unknown>)),
 );
 
 // ---------------------------------------------------------------- Kubernetes

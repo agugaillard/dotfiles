@@ -45,6 +45,7 @@ export default function CommandPalette({
       go('/kubernetes', 'Ir a Kubernetes', 'kubernetes'),
       go('/aws', 'Ir a AWS', 'aws'),
       go('/sql', 'Ir a SQL', 'database'),
+      go('/http', 'Ir a HTTP', 'http'),
       go('/scratchpad', 'Ir a Scratchpad', 'note'),
       go('/settings', 'Ir a Ajustes', 'settings'),
       {

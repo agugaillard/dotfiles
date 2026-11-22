@@ -27,7 +27,7 @@ xj/
 ├── data/            # archivo SQLite local (ignorado por git)
 ├── web/             # SPA Vite
 │   └── src/
-│       ├── pages/   # Resumen, Terminal, GitHub, Jira, Kubernetes, AWS, SQL, Scratchpad, Ajustes
+│       ├── pages/   # Resumen, Terminal, GitHub, Jira, Kubernetes, AWS, SQL, HTTP, Scratchpad, Ajustes
 │       ├── lib/     # cliente de API y helpers
 │       └── components.tsx
 └── package.json     # workspaces + scripts raíz
@@ -105,6 +105,7 @@ Tablas:
   (`postgres`/`mysql`/`sqlite`), host, puerto, base, usuario, contraseña, SSL y
   ruta de archivo para SQLite.
 - `scratchpad_notes`: notas de texto libre con título, contenido y autosave.
+- `http_requests`: requests HTTP guardadas (método, URL, headers JSON y body).
 
 Endpoints:
 
@@ -119,6 +120,12 @@ POST   /api/scratchpad/notes
 GET    /api/scratchpad/notes/:id
 PUT    /api/scratchpad/notes/:id
 DELETE /api/scratchpad/notes/:id
+GET    /api/http/requests
+POST   /api/http/requests
+GET    /api/http/requests/:id
+PUT    /api/http/requests/:id
+DELETE /api/http/requests/:id
+POST   /api/http/send
 ```
 
 Las contraseñas se guardan en texto plano dentro del archivo, que se crea con
@@ -307,6 +314,26 @@ Las conexiones se administran en Ajustes. Postgres está verificado contra un
 servidor real; MySQL está implementado pero falta la prueba contra un servidor
 real.
 
+## HTTP
+
+`/http` es un cliente HTTP simple, tipo Postman:
+
+- Método, URL, headers y body.
+- Envío desde el backend (evita CORS) con timeout de 30 s y respuestas de hasta
+  2 MB.
+- Respuesta con estado, tiempo, tamaño, headers y body; intenta formatear JSON.
+- Guardar, editar y eliminar requests en SQLite para reutilizarlas.
+- Lista lateral de requests guardadas.
+- Solo se permiten URLs `http`/`https`; el host de metadata cloud está bloqueado.
+
+Endpoints de guardado y envío:
+
+```
+GET/POST            /api/http/requests
+GET/PUT/DELETE      /api/http/requests/:id
+POST                /api/http/send
+```
+
 ## Scratchpad
 
 `/scratchpad` es una lista de notas guardadas en SQLite:
@@ -372,3 +399,4 @@ El dark mode usa grises neutros; no tiene tonos azules.
 - **Jira**: issues de mis proyectos, sprints, comentarios y transiciones de estado.
 - **SQL**: historial y queries guardadas, modo escritura opcional y
   autocompletado de tablas/columnas.
+- **HTTP**: colecciones/carpetas, variables de entorno y cookies.

@@ -251,6 +251,35 @@ export type JiraOverview = {
   errors: { assigned?: string; reported?: string };
 };
 
+export type HttpHeader = { key: string; value: string };
+
+export type SavedHttpRequestSummary = {
+  id: number;
+  name: string;
+  method: string;
+  url: string;
+  updatedAt: string;
+};
+
+export type SavedHttpRequest = SavedHttpRequestSummary & {
+  headers: HttpHeader[];
+  body: string;
+  createdAt: string;
+};
+
+export type HttpSendResult = {
+  status: number;
+  statusText: string;
+  url: string;
+  finalUrl: string;
+  headers: HttpHeader[];
+  body: string;
+  contentType: string;
+  size: number;
+  truncated: boolean;
+  durationMs: number;
+};
+
 export type DbDriver = 'postgres' | 'mysql' | 'sqlite';
 
 export type DbConnection = {
@@ -374,6 +403,31 @@ export const api = {
   jira: {
     status: () => getJson<JiraStatus>('/api/jira/status'),
     overview: () => getJson<JiraOverview>('/api/jira/overview'),
+  },
+  http: {
+    send: (input: {
+      method: string;
+      url: string;
+      headers: HttpHeader[];
+      body: string;
+    }) => sendJson<HttpSendResult>('/api/http/send', 'POST', input),
+    requests: {
+      list: () => getJson<SavedHttpRequestSummary[]>('/api/http/requests'),
+      get: (id: number) => getJson<SavedHttpRequest>(`/api/http/requests/${id}`),
+      create: (input: {
+        name: string;
+        method: string;
+        url: string;
+        headers: HttpHeader[];
+        body: string;
+      }) => sendJson<SavedHttpRequest>('/api/http/requests', 'POST', input),
+      update: (
+        id: number,
+        input: { name: string; method: string; url: string; headers: HttpHeader[]; body: string },
+      ) => sendJson<SavedHttpRequest>(`/api/http/requests/${id}`, 'PUT', input),
+      remove: (id: number) =>
+        requestJson<{ ok: boolean }>(`/api/http/requests/${id}`, { method: 'DELETE' }),
+    },
   },
   settings: {
     storage: () => getJson<StorageInfo>('/api/settings'),
