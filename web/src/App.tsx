@@ -31,10 +31,6 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="shell">
       <aside className="sidebar">
-        <div className="brand">
-          <span className="brand-mark">xj</span>
-        </div>
-
         <p className="nav-label">Tu espacio</p>
 
         <nav className="nav">
