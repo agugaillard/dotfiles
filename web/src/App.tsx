@@ -1,6 +1,7 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import { Icon, type IconName } from './icons';
+import CommandPalette from './CommandPalette';
 import Overview from './pages/Overview';
 import Kubernetes from './pages/Kubernetes';
 import Aws from './pages/Aws';
@@ -19,14 +20,20 @@ type NavItem = {
 
 const navItems: NavItem[] = [
   { to: '/', label: 'Resumen', icon: 'home', end: true },
+  { to: '/terminal', label: 'Terminal', icon: 'terminal' },
   { to: '/github', label: 'GitHub', icon: 'github' },
   { to: '/kubernetes', label: 'Kubernetes', icon: 'kubernetes' },
   { to: '/aws', label: 'AWS', icon: 'cloud' },
   { to: '/sql', label: 'SQL', icon: 'database' },
-  { to: '/terminal', label: 'Terminal', icon: 'terminal' },
 ];
 
-function Shell({ children }: { children: ReactNode }) {
+function Shell({
+  children,
+  onOpenPalette,
+}: {
+  children: ReactNode;
+  onOpenPalette: () => void;
+}) {
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -37,6 +44,19 @@ function Shell({ children }: { children: ReactNode }) {
             <small>personal</small>
           </span>
         </div>
+
+        <button
+          className="palette-trigger"
+          type="button"
+          onClick={onOpenPalette}
+          title="Buscar comandos (Ctrl+Shift+P)"
+        >
+          <span className="palette-trigger-icon">
+            <Icon name="search" width={15} height={15} />
+          </span>
+          <span className="palette-trigger-label">Buscar</span>
+          <kbd>Ctrl ⇧ P</kbd>
+        </button>
 
         <p className="nav-label">Tu espacio</p>
 
@@ -75,20 +95,41 @@ function Shell({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.shiftKey &&
+        event.key.toLowerCase() === 'p'
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
   return (
-    <Shell>
-      <Suspense fallback={<p className="connection-empty">Cargando…</p>}>
-        <Routes>
-          <Route path="/" element={<Overview />} />
-          <Route path="/kubernetes" element={<Kubernetes />} />
-          <Route path="/aws" element={<Aws />} />
-          <Route path="/github" element={<Github />} />
-          <Route path="/sql" element={<Sql />} />
-          <Route path="/terminal" element={<TerminalPage />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Suspense>
-    </Shell>
+    <>
+      <Shell onOpenPalette={() => setPaletteOpen(true)}>
+        <Suspense fallback={<p className="connection-empty">Cargando…</p>}>
+          <Routes>
+            <Route path="/" element={<Overview />} />
+            <Route path="/kubernetes" element={<Kubernetes />} />
+            <Route path="/aws" element={<Aws />} />
+            <Route path="/github" element={<Github />} />
+            <Route path="/sql" element={<Sql />} />
+            <Route path="/terminal" element={<TerminalPage />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </Shell>
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+    </>
   );
 }

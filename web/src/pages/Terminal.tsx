@@ -281,7 +281,7 @@ export default function TerminalPage() {
   }
 
   return (
-    <>
+    <div className="terminal-page">
       <PageHeader
         icon="terminal"
         title="Terminal"
@@ -307,9 +307,12 @@ export default function TerminalPage() {
       )}
 
       <p className="terminal-hint">
-        Se ejecuta con tu usuario en <code>{info?.cwd}</code>. Se cierra sola tras {info?.idleMinutes}{' '}
-        minutos de inactividad. No la expongas fuera de localhost.
+        Se ejecuta con tu usuario en <code>{info?.cwd}</code>.{' '}
+        {info && info.idleMinutes > 0
+          ? `Se cierra sola tras ${info.idleMinutes} minutos de inactividad.`
+          : 'No se cierra por inactividad.'}{' '}
+        No la expongas fuera de localhost.
       </p>
-    </>
+    </div>
   );
 }

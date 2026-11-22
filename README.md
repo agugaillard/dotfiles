@@ -82,7 +82,7 @@ Copiar `.env.example` a `.env`:
 | `HOST`            | `127.0.0.1`              | interfaz del backend                                 |
 | `TERMINAL_ENABLED` | según `HOST`            | shell web (se activa sola en loopback)               |
 | `TERMINAL_MAX_SESSIONS` | `2`               | sesiones de terminal simultáneas                     |
-| `TERMINAL_IDLE_MINUTES` | `30`              | cierre por inactividad                               |
+| `TERMINAL_IDLE_MINUTES` | `0` (sin límite)   | cierre por inactividad                               |
 | `TERMINAL_ALLOWED_ORIGINS` | —               | orígenes extra permitidos para el WebSocket          |
 
 ## Configuración local (SQLite)
@@ -230,7 +230,10 @@ query GraphQL para PRs y consulta Actions solo de los repos elegidos.
 el backend y un WebSocket en `/api/terminal`.
 
 - Corre con **tu usuario** y arranca en la raíz del proyecto.
-- Se cierra al desconectar y tras `TERMINAL_IDLE_MINUTES` de inactividad.
+- Ocupa el alto disponible de la ventana.
+- No se cierra por inactividad por defecto (`TERMINAL_IDLE_MINUTES=0`). Si le
+  ponés un valor, se cierra después de esos minutos sin input.
+- Se cierra al desconectar.
 - Máximo `TERMINAL_MAX_SESSIONS` sesiones simultáneas.
 - El tema de la terminal sigue al claro/oscuro de la app.
 - `GET /api/terminal/status` informa si está habilitada y con qué shell.
@@ -245,6 +248,16 @@ Seguridad:
   shell con tu usuario.
 
 `node-pty` es una dependencia nativa; el resto del proyecto no lo era.
+
+## Command palette
+
+`Ctrl+Shift+P` (o `Cmd+Shift+P`) abre una paleta para navegar y ejecutar
+acciones: ir a cualquier sección, cambiar el tema o recargar el dashboard. Se
+puede abrir también desde el botón **Buscar** del sidebar.
+
+- `↑`/`↓` para moverse, `Enter` para ejecutar, `Esc` para cerrar.
+- Filtra por nombre de comando.
+- Cada comando muestra su categoría (`Ir a`, `Tema`, `Acción`).
 
 ## Ajustes
 

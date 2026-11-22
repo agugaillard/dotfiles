@@ -28,7 +28,7 @@ export const TERMINAL_SHELL =
     ? process.env.COMSPEC || 'powershell.exe'
     : process.env.SHELL || '/bin/bash';
 const MAX_SESSIONS = envInt(process.env.TERMINAL_MAX_SESSIONS, 2, 1, 10);
-const IDLE_MINUTES = envInt(process.env.TERMINAL_IDLE_MINUTES, 30, 1, 480);
+const IDLE_MINUTES = envInt(process.env.TERMINAL_IDLE_MINUTES, 0, 0, 480);
 
 export function terminalInfo() {
   return {
@@ -128,6 +128,7 @@ export function attachTerminal(server: Server): void {
 
     let idleTimer: NodeJS.Timeout | undefined;
     const resetIdle = () => {
+      if (IDLE_MINUTES === 0) return;
       if (idleTimer) clearTimeout(idleTimer);
       idleTimer = setTimeout(() => {
         try {
