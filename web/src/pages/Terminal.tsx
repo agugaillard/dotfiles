@@ -332,14 +332,6 @@ export default function TerminalPage() {
           onReconnect={() => setSessionKey((value) => value + 1)}
         />
       )}
-
-      <p className="terminal-hint">
-        Se ejecuta con tu usuario en <code>{info?.cwd}</code>. La sesión se mantiene al cambiar de
-        sección y al recargar. {info && info.idleMinutes > 0
-          ? `Se cierra sola tras ${info.idleMinutes} minutos de inactividad.`
-          : 'No se cierra por inactividad.'}{' '}
-        No la expongas fuera de localhost.
-      </p>
     </div>
   );
 }
