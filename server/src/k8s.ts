@@ -92,6 +92,34 @@ function parseErrorBody(rawMessage: string): unknown {
   }
 }
 
+function causeCode(err: unknown): string | undefined {
+  let current = (err as { cause?: unknown })?.cause;
+  for (let depth = 0; depth < 3 && current; depth += 1) {
+    const code = (current as { code?: string }).code;
+    if (typeof code === 'string' && code.length > 0) return code;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
+function networkMessage(err: unknown): string | undefined {
+  const code = causeCode(err);
+  if (!code) return undefined;
+  const messages: Record<string, string> = {
+    ECONNREFUSED: 'No pude conectar con el cluster: conexión rechazada (ECONNREFUSED)',
+    ENOTFOUND: 'No pude resolver el host del cluster (ENOTFOUND)',
+    EAI_AGAIN: 'El DNS del cluster no está disponible (EAI_AGAIN)',
+    ETIMEDOUT: 'Timeout de red conectando al cluster (ETIMEDOUT)',
+    EHOSTUNREACH: 'El host del cluster no es alcanzable (EHOSTUNREACH)',
+    ENETUNREACH: 'No hay ruta de red hacia el cluster (ENETUNREACH)',
+    UND_ERR_CONNECT_TIMEOUT: 'Timeout de red conectando al cluster',
+    CERT_HAS_EXPIRED: 'El certificado del cluster está vencido',
+    DEPTH_ZERO_SELF_SIGNED_CERT: 'El certificado TLS del cluster es self-signed y no es confiable',
+    SELF_SIGNED_CERT_IN_CHAIN: 'La cadena TLS del cluster tiene un certificado no confiable',
+  };
+  return messages[code] ?? `Error de red conectando al cluster (${code})`;
+}
+
 export function toKubeError(err: unknown): KubeError {
   if (err instanceof KubeError) return err;
   const raw = err as { message?: string; code?: number; statusCode?: number; body?: unknown };
@@ -120,7 +148,9 @@ export function toKubeError(err: unknown): KubeError {
   const message =
     bodyMessage ??
     usefulMessage ??
-    (httpCode ? `Kubernetes respondió ${httpCode}` : rawMessage.replace(/^Error:\s*/, ''));
+    (httpCode
+      ? `Kubernetes respondió ${httpCode}`
+      : (networkMessage(err) ?? rawMessage.replace(/^Error:\s*/, '')));
 
   return new KubeError(
     message.replace(/\s+/g, ' ').trim(),

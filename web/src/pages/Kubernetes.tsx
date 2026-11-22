@@ -64,8 +64,8 @@ export default function Kubernetes() {
   const [logsLoading, setLogsLoading] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const loadStatus = useCallback(async (ctx?: string) => {
-    setStatusLoading(true);
+  const loadStatus = useCallback(async (ctx?: string, silent = false) => {
+    if (!silent) setStatusLoading(true);
     try {
       const data = await api.k8s.status(ctx);
       setStatus(data);
@@ -82,7 +82,7 @@ export default function Kubernetes() {
         error: err instanceof Error ? err.message : 'No pude consultar la API',
       });
     } finally {
-      setStatusLoading(false);
+      if (!silent) setStatusLoading(false);
     }
   }, []);
 
@@ -110,6 +110,8 @@ export default function Kubernetes() {
       setLastUpdated(new Date());
     } catch (err) {
       setDataError(err instanceof Error ? err.message : 'No pude leer el cluster');
+      // Si el cluster dejó de responder, actualizamos el estado de conexión.
+      void loadStatus(context || undefined, true);
     } finally {
       setDataLoading(false);
     }
@@ -125,6 +127,15 @@ export default function Kubernetes() {
     }, 15_000);
     return () => clearInterval(timer);
   }, [loadData]);
+
+  // Si el cluster estaba caído, reintentamos la conexión sin intervención.
+  useEffect(() => {
+    if (!status?.configured || status.reachable) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) void loadStatus(context || undefined, true);
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, [status?.configured, status?.reachable, context, loadStatus]);
 
   const loadLogs = useCallback(async () => {
     if (!logPod) return;
@@ -259,7 +270,8 @@ export default function Kubernetes() {
         <div className="alert">
           {status.error ?? 'No pude hablar con el cluster.'}
           <span className="alert-hint">
-            Revisá que el contexto <code>{status.context}</code> sea accesible desde esta máquina.
+            Revisá que el contexto <code>{status.context}</code> sea accesible desde esta máquina. Reintentando
+            automáticamente cada 15 segundos.
           </span>
         </div>
       )}
