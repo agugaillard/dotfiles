@@ -239,6 +239,7 @@ el backend y un WebSocket en `/api/terminal`.
   ponés un valor, se cierra después de esos minutos sin input.
 - Máximo `TERMINAL_MAX_SESSIONS` sesiones persistentes; si se supera, se libera
   la sesión desconectada usada hace más tiempo.
+- `Ctrl+L` limpia la terminal (local y buffer del servidor).
 - El tema de la terminal sigue al claro/oscuro de la app.
 - `GET /api/terminal/status` informa si está habilitada, el shell y cuántas
   sesiones activas hay.

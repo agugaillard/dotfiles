@@ -158,6 +158,39 @@ function TerminalSession({
       }
     });
 
+    const clearNow = () => {
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'clear' }));
+        socket.send(JSON.stringify({ type: 'input', data: '\x0c' }));
+      }
+      term.clear();
+    };
+
+    const isClearShortcut = (event: KeyboardEvent) =>
+      event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      !event.altKey &&
+      event.code === 'KeyL';
+
+    term.attachCustomKeyEventHandler((event) => {
+      if (event.type === 'keydown' && isClearShortcut(event)) {
+        event.preventDefault();
+        clearNow();
+        return false;
+      }
+      return true;
+    });
+
+    const onTerminalShortcut = (event: KeyboardEvent) => {
+      if (!isClearShortcut(event)) return;
+      if (!host.contains(event.target as Node)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      clearNow();
+    };
+    window.addEventListener('keydown', onTerminalShortcut, true);
+
     const onWindowResize = () => {
       fitNow();
       sendResize();
@@ -174,6 +207,7 @@ function TerminalSession({
       cancelAnimationFrame(raf);
       observer.disconnect();
       window.removeEventListener('resize', onWindowResize);
+      window.removeEventListener('keydown', onTerminalShortcut, true);
       dataSubscription.dispose();
       socket.close();
       socketRef.current = null;
@@ -185,6 +219,7 @@ function TerminalSession({
   const clear = () => {
     if (socketRef.current?.readyState === WebSocket.OPEN) {
       socketRef.current.send(JSON.stringify({ type: 'clear' }));
+      socketRef.current.send(JSON.stringify({ type: 'input', data: '\x0c' }));
     }
     terminalRef.current?.clear();
   };
