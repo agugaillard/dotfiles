@@ -247,6 +247,16 @@ export type StorageInfo = {
   connections: number;
 };
 
+export type TerminalStatus = {
+  enabled: boolean;
+  shell: string;
+  cwd: string;
+  host: string;
+  loopback: boolean;
+  maxSessions: number;
+  idleMinutes: number;
+};
+
 export const api = {
   health: () => getJson<Health>('/api/health'),
   stats: () => getJson<Stats>('/api/stats'),
@@ -291,6 +301,9 @@ export const api = {
       remove: (id: number) =>
         requestJson<{ ok: boolean }>(`/api/settings/connections/${id}`, { method: 'DELETE' }),
     },
+  },
+  terminal: {
+    status: () => getJson<TerminalStatus>('/api/terminal/status'),
   },
 };
 

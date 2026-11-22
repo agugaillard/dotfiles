@@ -7,6 +7,7 @@ Dashboard personal: un solo lugar para las cosas que miro todos los días
 
 - **Server**: Express + TypeScript (`tsx` en desarrollo)
 - **Web**: Vite + React + TypeScript + React Router
+- **Terminal**: `@xterm/xterm` + `node-pty` sobre WebSocket.
 - Interfaz minimalista estilo Notion con Inter, tema claro/oscuro/sistema y dark
   mode en grises neutros.
 - **Configuración**: SQLite local (`data/xj.sqlite`) con `node:sqlite`. Ahí viven
@@ -20,11 +21,12 @@ xj/
 ├── server/          # API Express
 │   ├── src/index.ts # API y estáticos del build
 │   ├── src/db.ts    # SQLite: settings y conexiones
+│   ├── src/terminal.ts # PTY + WebSocket
 │   └── ...
 ├── data/            # archivo SQLite local (ignorado por git)
 ├── web/             # SPA Vite
 │   └── src/
-│       ├── pages/   # Resumen, GitHub, Kubernetes, AWS, SQL, Ajustes
+│       ├── pages/   # Resumen, GitHub, Kubernetes, AWS, SQL, Terminal, Ajustes
 │       ├── lib/     # cliente de API y helpers
 │       └── components.tsx
 └── package.json     # workspaces + scripts raíz
@@ -77,6 +79,11 @@ Copiar `.env.example` a `.env`:
 | `GITHUB_REPOS`    | autodetecta por actividad | lista `owner/repo,owner/repo`                        |
 | `GITHUB_REPO_LIMIT` | `5`                    | repos recientes a consultar si no hay `GITHUB_REPOS` |
 | `XJ_DB_PATH`      | `data/xj.sqlite`         | archivo SQLite de configuración                      |
+| `HOST`            | `127.0.0.1`              | interfaz del backend                                 |
+| `TERMINAL_ENABLED` | según `HOST`            | shell web (se activa sola en loopback)               |
+| `TERMINAL_MAX_SESSIONS` | `2`               | sesiones de terminal simultáneas                     |
+| `TERMINAL_IDLE_MINUTES` | `30`              | cierre por inactividad                               |
+| `TERMINAL_ALLOWED_ORIGINS` | —               | orígenes extra permitidos para el WebSocket          |
 
 ## Configuración local (SQLite)
 
@@ -216,6 +223,28 @@ Actions y Checks (read). Para GitHub Enterprise, `GITHUB_API_URL` y
 
 Los datos se refrescan cada 60 s. Para no gastar cuota, el overview usa una sola
 query GraphQL para PRs y consulta Actions solo de los repos elegidos.
+
+## Terminal
+
+`/terminal` es una shell real embebida: `xterm.js` en el navegador, `node-pty` en
+el backend y un WebSocket en `/api/terminal`.
+
+- Corre con **tu usuario** y arranca en la raíz del proyecto.
+- Se cierra al desconectar y tras `TERMINAL_IDLE_MINUTES` de inactividad.
+- Máximo `TERMINAL_MAX_SESSIONS` sesiones simultáneas.
+- El tema de la terminal sigue al claro/oscuro de la app.
+- `GET /api/terminal/status` informa si está habilitada y con qué shell.
+
+Seguridad:
+
+- El backend ahora escucha en `127.0.0.1` por defecto (`HOST`).
+- La terminal se habilita automáticamente solo si `HOST` es loopback. Si usás
+  `HOST=0.0.0.0`, queda deshabilitada salvo `TERMINAL_ENABLED=true` explícito.
+- El WebSocket valida `Origin` contra localhost (o `TERMINAL_ALLOWED_ORIGINS`).
+- No la expongas por un reverse proxy ni en la LAN: es equivalente a dar una
+  shell con tu usuario.
+
+`node-pty` es una dependencia nativa; el resto del proyecto no lo era.
 
 ## Ajustes
 

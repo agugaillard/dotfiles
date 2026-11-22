@@ -45,20 +45,27 @@ function storedMode(): ThemeMode {
 type ThemeContextValue = {
   mode: ThemeMode;
   setMode: (mode: ThemeMode) => void;
+  resolved: 'light' | 'dark';
 };
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
+function currentResolved(): 'light' | 'dark' {
+  return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<ThemeMode>(storedMode);
+  const [resolved, setResolved] = useState<'light' | 'dark'>(currentResolved);
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
 
     const apply = () => {
-      const resolved = mode === 'system' ? (media.matches ? 'dark' : 'light') : mode;
-      document.documentElement.dataset.theme = resolved;
-      document.documentElement.style.colorScheme = resolved;
+      const next = mode === 'system' ? (media.matches ? 'dark' : 'light') : mode;
+      document.documentElement.dataset.theme = next;
+      document.documentElement.style.colorScheme = next;
+      setResolved(next);
       try {
         localStorage.setItem(STORAGE_KEY, mode);
       } catch {
@@ -73,7 +80,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => media.removeEventListener('change', apply);
   }, [mode]);
 
-  return <ThemeContext.Provider value={{ mode, setMode }}>{children}</ThemeContext.Provider>;
+  return (
+    <ThemeContext.Provider value={{ mode, setMode, resolved }}>{children}</ThemeContext.Provider>
+  );
 }
 
 export function useTheme(): ThemeContextValue {

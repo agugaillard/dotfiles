@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import { Icon, type IconName } from './icons';
 import Overview from './pages/Overview';
@@ -7,6 +7,8 @@ import Aws from './pages/Aws';
 import Github from './pages/Github';
 import Sql from './pages/Sql';
 import Settings from './pages/Settings';
+
+const TerminalPage = lazy(() => import('./pages/Terminal'));
 
 type NavItem = {
   to: string;
@@ -21,6 +23,7 @@ const navItems: NavItem[] = [
   { to: '/kubernetes', label: 'Kubernetes', icon: 'kubernetes' },
   { to: '/aws', label: 'AWS', icon: 'cloud' },
   { to: '/sql', label: 'SQL', icon: 'database' },
+  { to: '/terminal', label: 'Terminal', icon: 'terminal' },
 ];
 
 function Shell({ children }: { children: ReactNode }) {
@@ -74,15 +77,18 @@ function Shell({ children }: { children: ReactNode }) {
 export default function App() {
   return (
     <Shell>
-      <Routes>
-        <Route path="/" element={<Overview />} />
-        <Route path="/kubernetes" element={<Kubernetes />} />
-        <Route path="/aws" element={<Aws />} />
-        <Route path="/github" element={<Github />} />
-        <Route path="/sql" element={<Sql />} />
-        <Route path="/settings" element={<Settings />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Suspense fallback={<p className="connection-empty">Cargando…</p>}>
+        <Routes>
+          <Route path="/" element={<Overview />} />
+          <Route path="/kubernetes" element={<Kubernetes />} />
+          <Route path="/aws" element={<Aws />} />
+          <Route path="/github" element={<Github />} />
+          <Route path="/sql" element={<Sql />} />
+          <Route path="/terminal" element={<TerminalPage />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </Shell>
   );
 }

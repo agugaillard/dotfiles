@@ -22,6 +22,11 @@ import {
   listConnections,
   updateConnection,
 } from './db.js';
+import {
+  attachTerminal,
+  terminalInfo,
+  terminalStartupWarning,
+} from './terminal.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -34,6 +39,7 @@ try {
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 3001);
+const HOST = process.env.HOST ?? '127.0.0.1';
 const DASHBOARD_NAME = process.env.DASHBOARD_NAME ?? 'xj';
 const startedAt = Date.now();
 
@@ -217,6 +223,13 @@ app.get('/api/github/status', (_req, res) => serviceRoute(res, () => getGithubSt
 
 app.get('/api/github/overview', (_req, res) => serviceRoute(res, () => getGithubOverview()));
 
+// ----------------------------------------------------------------- Terminal
+
+app.get('/api/terminal/status', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(terminalInfo());
+});
+
 // En producción el backend sirve el build del frontend.
 const webDist = path.resolve(__dirname, '../../web/dist');
 if (fs.existsSync(webDist)) {
@@ -226,6 +239,13 @@ if (fs.existsSync(webDist)) {
   });
 }
 
-app.listen(PORT, () => {
-  console.log(`[${DASHBOARD_NAME}] API escuchando en http://localhost:${PORT}`);
+const server = app.listen(PORT, HOST, () => {
+  console.log(`[${DASHBOARD_NAME}] API escuchando en http://${HOST}:${PORT}`);
+  const warning = terminalStartupWarning();
+  if (warning) console.warn(warning);
+  console.log(
+    `[${DASHBOARD_NAME}] terminal ${terminalInfo().enabled ? 'habilitada' : 'deshabilitada'}`,
+  );
 });
+
+attachTerminal(server);
