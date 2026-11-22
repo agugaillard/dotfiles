@@ -1,14 +1,35 @@
-import { useEffect, useState } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Icon, type IconName } from './icons';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
 const STORAGE_KEY = 'xj-theme';
 
-const OPTIONS: { mode: ThemeMode; icon: IconName; label: string }[] = [
-  { mode: 'system', icon: 'system', label: 'Seguir al sistema' },
-  { mode: 'light', icon: 'sun', label: 'Tema claro' },
-  { mode: 'dark', icon: 'moon', label: 'Tema oscuro' },
+const OPTIONS: { mode: ThemeMode; icon: IconName; label: string; description: string }[] = [
+  {
+    mode: 'system',
+    icon: 'system',
+    label: 'Sistema',
+    description: 'Sigue la preferencia del equipo.',
+  },
+  {
+    mode: 'light',
+    icon: 'sun',
+    label: 'Claro',
+    description: 'Fondo blanco y bordes suaves.',
+  },
+  {
+    mode: 'dark',
+    icon: 'moon',
+    label: 'Oscuro',
+    description: 'Grises oscuros, sin azul.',
+  },
 ];
 
 function storedMode(): ThemeMode {
@@ -21,7 +42,14 @@ function storedMode(): ThemeMode {
   return 'system';
 }
 
-export function useTheme() {
+type ThemeContextValue = {
+  mode: ThemeMode;
+  setMode: (mode: ThemeMode) => void;
+};
+
+const ThemeContext = createContext<ThemeContextValue | null>(null);
+
+export function ThemeProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<ThemeMode>(storedMode);
 
   useEffect(() => {
@@ -45,31 +73,44 @@ export function useTheme() {
     return () => media.removeEventListener('change', apply);
   }, [mode]);
 
-  return { mode, setMode };
+  return <ThemeContext.Provider value={{ mode, setMode }}>{children}</ThemeContext.Provider>;
 }
 
-export function ThemeToggle({
-  mode,
-  onChange,
-}: {
-  mode: ThemeMode;
-  onChange: (mode: ThemeMode) => void;
-}) {
+export function useTheme(): ThemeContextValue {
+  const context = useContext(ThemeContext);
+  if (!context) throw new Error('useTheme debe usarse dentro de ThemeProvider');
+  return context;
+}
+
+export function ThemePicker() {
+  const { mode, setMode } = useTheme();
+
   return (
-    <div className="theme-switch" role="group" aria-label="Tema de la interfaz">
-      {OPTIONS.map((option) => (
-        <button
-          key={option.mode}
-          type="button"
-          className={`theme-btn${mode === option.mode ? ' is-active' : ''}`}
-          onClick={() => onChange(option.mode)}
-          title={option.label}
-          aria-label={option.label}
-          aria-pressed={mode === option.mode}
-        >
-          <Icon name={option.icon} />
-        </button>
-      ))}
+    <div className="theme-options" role="radiogroup" aria-label="Tema de la interfaz">
+      {OPTIONS.map((option) => {
+        const selected = mode === option.mode;
+        return (
+          <button
+            key={option.mode}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            className={`theme-option${selected ? ' is-selected' : ''}`}
+            onClick={() => setMode(option.mode)}
+          >
+            <span className="theme-option-icon">
+              <Icon name={option.icon} />
+            </span>
+            <span className="theme-option-text">
+              <strong>{option.label}</strong>
+              <small>{option.description}</small>
+            </span>
+            <span className="theme-option-check" aria-hidden="true">
+              {selected ? '✓' : ''}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }

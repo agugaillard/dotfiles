@@ -20,7 +20,7 @@ xj/
 │   └── src/index.ts # /api/health, /api/stats y estáticos del build
 ├── web/             # SPA Vite
 │   └── src/
-│       ├── pages/   # Resumen, Kubernetes, AWS, GitHub, SQL
+│       ├── pages/   # Resumen, Kubernetes, AWS, GitHub, SQL, Ajustes
 │       ├── lib/     # cliente de API y helpers
 │       └── components.tsx
 └── package.json     # workspaces + scripts raíz
@@ -181,6 +181,17 @@ Actions y Checks (read). Para GitHub Enterprise, `GITHUB_API_URL` y
 
 Los datos se refrescan cada 60 s. Para no gastar cuota, el overview usa una sola
 query GraphQL para PRs y consulta Actions solo de los repos elegidos.
+
+## Ajustes
+
+`/settings` concentra las preferencias. Por ahora:
+
+- **Apariencia**: tema del sistema, claro u oscuro. Se guarda en `localStorage`
+  (`xj-theme`) y se aplica antes del primer render con un script inline.
+- **Datos y credenciales**: recordatorio de que todo corre local y las
+  credenciales no salen del backend.
+
+El dark mode usa grises neutros; no tiene tonos azules.
 
 ## Próximos pasos
 

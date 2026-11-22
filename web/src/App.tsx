@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import { Icon, type IconName } from './icons';
-import { ThemeToggle, useTheme, type ThemeMode } from './theme';
 import Overview from './pages/Overview';
 import Kubernetes from './pages/Kubernetes';
 import Aws from './pages/Aws';
 import Github from './pages/Github';
 import Sql from './pages/Sql';
+import Settings from './pages/Settings';
 
 type NavItem = {
   to: string;
@@ -21,17 +21,10 @@ const navItems: NavItem[] = [
   { to: '/aws', label: 'AWS', icon: 'cloud' },
   { to: '/github', label: 'GitHub', icon: 'github' },
   { to: '/sql', label: 'SQL', icon: 'database' },
+  { to: '/settings', label: 'Ajustes', icon: 'settings' },
 ];
 
-function Shell({
-  children,
-  themeMode,
-  onThemeChange,
-}: {
-  children: ReactNode;
-  themeMode: ThemeMode;
-  onThemeChange: (mode: ThemeMode) => void;
-}) {
+function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -61,8 +54,6 @@ function Shell({
           ))}
         </nav>
 
-        <ThemeToggle mode={themeMode} onChange={onThemeChange} />
-
         <div className="sidebar-footer">
           <span className="dot dot-live" />
           Todo local
@@ -75,16 +66,15 @@ function Shell({
 }
 
 export default function App() {
-  const { mode, setMode } = useTheme();
-
   return (
-    <Shell themeMode={mode} onThemeChange={setMode}>
+    <Shell>
       <Routes>
         <Route path="/" element={<Overview />} />
         <Route path="/kubernetes" element={<Kubernetes />} />
         <Route path="/aws" element={<Aws />} />
         <Route path="/github" element={<Github />} />
         <Route path="/sql" element={<Sql />} />
+        <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Shell>
