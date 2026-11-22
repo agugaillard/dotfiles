@@ -9,7 +9,8 @@ Dashboard personal: un solo lugar para las cosas que miro todos los días
 - **Web**: Vite + React + TypeScript + React Router
 - **Terminal**: `@xterm/xterm` + `node-pty` sobre WebSocket.
 - Interfaz minimalista estilo Notion con Inter, tema claro/oscuro/sistema y dark
-  mode en grises neutros.
+  mode en grises neutros. El menú lateral es colapsable (solo íconos) y la
+  preferencia se guarda en el navegador.
 - **Configuración**: SQLite local (`data/xj.sqlite`) con `node:sqlite`. Ahí viven
   las conexiones SQL; las credenciales de las integraciones siguen en variables
   de entorno o archivos locales.
@@ -357,6 +358,7 @@ POST                /api/http/send
 - Crear, abrir y eliminar notas desde la lista lateral.
 - Carpetas anidadas: crear, renombrar, eliminar (con sus notas) y asignar cada
   nota a una carpeta.
+- Panel de notas colapsable.
 - Título editable y contenido libre.
 - Selector de lenguaje por nota: Markdown, texto, JavaScript, TypeScript,
   Python, SQL, JSON, HTML, CSS, YAML o Bash, con resaltado en CodeMirror.

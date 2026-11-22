@@ -33,22 +33,44 @@ const navItems: NavItem[] = [
   { to: '/scratchpad', label: 'Scratchpad', icon: 'note' },
 ];
 
-function Shell({ children }: { children: ReactNode }) {
+function Shell({
+  children,
+  collapsed,
+  onToggle,
+}: {
+  children: ReactNode;
+  collapsed: boolean;
+  onToggle: () => void;
+}) {
   return (
-    <div className="shell">
-      <aside className="sidebar">
+    <div className={`shell${collapsed ? ' is-sidebar-collapsed' : ''}`}>
+      <aside className={`sidebar${collapsed ? ' is-collapsed' : ''}`}>
+        <div className="sidebar-head">
+          <button
+            className="sidebar-toggle"
+            type="button"
+            onClick={onToggle}
+            title={collapsed ? 'Mostrar menú' : 'Ocultar menú'}
+            aria-label={collapsed ? 'Mostrar menú' : 'Ocultar menú'}
+            aria-expanded={!collapsed}
+          >
+            <Icon name={collapsed ? 'chevron-right' : 'chevron-left'} />
+          </button>
+        </div>
+
         <nav className="nav">
           {navItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
               end={item.end}
+              title={collapsed ? item.label : undefined}
               className={({ isActive }) => `nav-link${isActive ? ' is-active' : ''}`}
             >
               <span className="nav-icon">
                 <Icon name={item.icon} />
               </span>
-              {item.label}
+              <span className="nav-text">{item.label}</span>
             </NavLink>
           ))}
         </nav>
@@ -56,12 +78,13 @@ function Shell({ children }: { children: ReactNode }) {
         <div className="sidebar-bottom">
           <NavLink
             to="/settings"
+            title={collapsed ? 'Ajustes' : undefined}
             className={({ isActive }) => `nav-link${isActive ? ' is-active' : ''}`}
           >
             <span className="nav-icon">
               <Icon name="settings" />
             </span>
-            Ajustes
+            <span className="nav-text">Ajustes</span>
           </NavLink>
         </div>
       </aside>
@@ -73,7 +96,22 @@ function Shell({ children }: { children: ReactNode }) {
 
 export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('xj-sidebar-collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
   const navigate = useNavigate();
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('xj-sidebar-collapsed', sidebarCollapsed ? '1' : '0');
+    } catch {
+      // sin localStorage
+    }
+  }, [sidebarCollapsed]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -105,7 +143,10 @@ export default function App() {
 
   return (
     <>
-      <Shell>
+      <Shell
+        collapsed={sidebarCollapsed}
+        onToggle={() => setSidebarCollapsed((value) => !value)}
+      >
         <Suspense fallback={<p className="connection-empty">Cargando…</p>}>
           <Routes>
             <Route path="/" element={<Overview />} />

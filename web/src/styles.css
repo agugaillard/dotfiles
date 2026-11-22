@@ -137,10 +137,81 @@ code {
   border-right: 1px solid var(--border);
 }
 
+.sidebar-head {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 2px;
+}
+
+.sidebar-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.sidebar-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.sidebar-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+
 .nav {
   display: flex;
   flex-direction: column;
   gap: 1px;
+}
+
+.nav-text {
+  white-space: nowrap;
+}
+
+@media (min-width: 861px) {
+  .shell {
+    transition: grid-template-columns 160ms ease;
+  }
+
+  .shell.is-sidebar-collapsed {
+    grid-template-columns: 68px minmax(0, 1fr);
+  }
+
+  .sidebar.is-collapsed {
+    align-items: center;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .sidebar.is-collapsed .sidebar-head {
+    justify-content: center;
+  }
+
+  .sidebar.is-collapsed .nav {
+    width: 100%;
+  }
+
+  .sidebar.is-collapsed .nav-text {
+    display: none;
+  }
+
+  .sidebar.is-collapsed .nav-link,
+  .sidebar.is-collapsed .sidebar-bottom .nav-link {
+    justify-content: center;
+    padding: 9px 0;
+  }
+
+  .sidebar.is-collapsed .sidebar-bottom {
+    width: 100%;
+  }
 }
 
 .nav-link {
@@ -2299,6 +2370,10 @@ code {
 @media (max-width: 860px) {
   .shell {
     grid-template-columns: 1fr;
+  }
+
+  .sidebar-head {
+    display: none;
   }
 
   .sidebar {

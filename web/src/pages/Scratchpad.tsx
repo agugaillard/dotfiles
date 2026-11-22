@@ -34,6 +34,13 @@ function noteLabel(note: ScratchpadNote): string {
 }
 
 export default function Scratchpad() {
+  const [panelCollapsed, setPanelCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('xj-scratchpad-panel-collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [folders, setFolders] = useState<ScratchpadFolder[]>([]);
   const [notes, setNotes] = useState<ScratchpadNote[]>([]);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
@@ -201,6 +208,17 @@ export default function Scratchpad() {
   useEffect(() => {
     latestFolder.current = folderId;
   }, [folderId]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'xj-scratchpad-panel-collapsed',
+        panelCollapsed ? '1' : '0',
+      );
+    } catch {
+      // sin localStorage
+    }
+  }, [panelCollapsed]);
 
   useEffect(() => {
     latestLanguage.current = language;
@@ -467,15 +485,27 @@ export default function Scratchpad() {
         title="Scratchpad"
         subtitle="Tus notas, con carpetas y resaltado por lenguaje."
         actions={
-          <span className={`scratchpad-status${status === 'error' ? ' is-error' : ''}`}>
-            {statusText}
-          </span>
+          <>
+            <span className={`scratchpad-status${status === 'error' ? ' is-error' : ''}`}>
+              {statusText}
+            </span>
+            <button
+              className="btn"
+              type="button"
+              onClick={() => setPanelCollapsed((value) => !value)}
+            >
+              {panelCollapsed ? 'Mostrar panel' : 'Ocultar panel'}
+            </button>
+          </>
         }
       />
 
       {error && <div className="alert">{error}</div>}
 
-      <div className="http-layout scratchpad-layout">
+      <div
+        className={`http-layout scratchpad-layout${panelCollapsed ? ' is-collapsed' : ''}`}
+      >
+        {!panelCollapsed && (
         <aside className="http-list">
           <div className="http-list-head">
             <button className="btn btn-sm" type="button" onClick={() => void createNote()}>
@@ -492,6 +522,7 @@ export default function Scratchpad() {
             )}
           </div>
         </aside>
+        )}
 
         <div className="http-main">
           <div className="scratchpad-card">

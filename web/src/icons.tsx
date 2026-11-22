@@ -15,7 +15,9 @@ export type IconName =
   | 'note'
   | 'jira'
   | 'http'
-  | 'folder';
+  | 'folder'
+  | 'chevron-left'
+  | 'chevron-right';
 
 type IconProps = SVGProps<SVGSVGElement> & { name: IconName };
 
@@ -124,6 +126,18 @@ export function Icon({ name, ...props }: IconProps) {
           <path d="M5 3h9l5 5v13H5z" />
           <path d="M14 3v5h5" />
           <path d="M8 13h8M8 17h5" />
+        </svg>
+      );
+    case 'chevron-left':
+      return (
+        <svg {...stroke}>
+          <path d="m15 18-6-6 6-6" />
+        </svg>
+      );
+    case 'chevron-right':
+      return (
+        <svg {...stroke}>
+          <path d="m9 18 6-6-6-6" />
         </svg>
       );
     case 'folder':
