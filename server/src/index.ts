@@ -14,6 +14,14 @@ import {
 } from './k8s.js';
 import { getAwsResources, getAwsStatus } from './aws.js';
 import { getGithubOverview, getGithubStatus } from './github.js';
+import {
+  ConfigError,
+  createConnection,
+  deleteConnection,
+  getStorageInfo,
+  listConnections,
+  updateConnection,
+} from './db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -75,6 +83,49 @@ app.get('/api/stats', async (_req, res) => {
     uptimeSeconds: Math.round(os.uptime()),
   });
 });
+
+// ---------------------------------------------------------------- Settings
+
+function settingsRoute(res: Response, fn: () => unknown) {
+  res.set('Cache-Control', 'no-store');
+  try {
+    res.json(fn());
+  } catch (err) {
+    const status = err instanceof ConfigError ? err.status : 500;
+    res.status(status).json({ error: err instanceof Error ? err.message : String(err) });
+  }
+}
+
+function connectionId(req: Request): number {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Id inválido.');
+  return id;
+}
+
+app.get('/api/settings', (_req, res) => settingsRoute(res, () => getStorageInfo()));
+
+app.get('/api/settings/connections', (_req, res) =>
+  settingsRoute(res, () => listConnections()),
+);
+
+app.post('/api/settings/connections', (req, res) =>
+  settingsRoute(res, () =>
+    createConnection((req.body ?? {}) as Record<string, unknown>),
+  ),
+);
+
+app.patch('/api/settings/connections/:id', (req, res) =>
+  settingsRoute(res, () =>
+    updateConnection(connectionId(req), (req.body ?? {}) as Record<string, unknown>),
+  ),
+);
+
+app.delete('/api/settings/connections/:id', (req, res) =>
+  settingsRoute(res, () => {
+    deleteConnection(connectionId(req));
+    return { ok: true };
+  }),
+);
 
 // ---------------------------------------------------------------- Kubernetes
 

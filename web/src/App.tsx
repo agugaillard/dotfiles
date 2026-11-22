@@ -17,9 +17,9 @@ type NavItem = {
 
 const navItems: NavItem[] = [
   { to: '/', label: 'Resumen', icon: 'home', end: true },
+  { to: '/github', label: 'GitHub', icon: 'github' },
   { to: '/kubernetes', label: 'Kubernetes', icon: 'kubernetes' },
   { to: '/aws', label: 'AWS', icon: 'cloud' },
-  { to: '/github', label: 'GitHub', icon: 'github' },
   { to: '/sql', label: 'SQL', icon: 'database' },
 ];
 

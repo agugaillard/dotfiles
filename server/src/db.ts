@@ -1,0 +1,301 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const projectRoot = path.resolve(__dirname, '../..');
+
+function expandHome(value: string): string {
+  return value.startsWith('~') ? path.join(os.homedir(), value.slice(1)) : value;
+}
+
+export const databasePath = process.env.XJ_DB_PATH
+  ? path.resolve(projectRoot, expandHome(process.env.XJ_DB_PATH))
+  : path.join(projectRoot, 'data', 'xj.sqlite');
+
+fs.mkdirSync(path.dirname(databasePath), { recursive: true, mode: 0o700 });
+
+const db = new DatabaseSync(databasePath);
+db.exec('PRAGMA journal_mode = WAL;');
+db.exec('PRAGMA foreign_keys = ON;');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS db_connections (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    driver TEXT NOT NULL CHECK (driver IN ('postgres', 'mysql', 'sqlite')),
+    host TEXT,
+    port INTEGER,
+    dbname TEXT,
+    username TEXT,
+    password TEXT,
+    ssl INTEGER NOT NULL DEFAULT 0,
+    file_path TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+`);
+
+db.prepare(
+  "INSERT INTO app_settings (key, value) VALUES ('schema_version', '1') ON CONFLICT(key) DO NOTHING",
+).run();
+
+// El archivo contiene contraseñas de conexiones: solo el dueño debe leerlo.
+for (const suffix of ['', '-wal', '-shm']) {
+  try {
+    fs.chmodSync(`${databasePath}${suffix}`, 0o600);
+  } catch {
+    // el archivo auxiliar puede no existir todavía
+  }
+}
+
+process.on('exit', () => {
+  try {
+    db.close();
+  } catch {
+    // ya cerrada
+  }
+});
+
+export class ConfigError extends Error {
+  status: number;
+  constructor(message: string, status = 400) {
+    super(message);
+    this.name = 'ConfigError';
+    this.status = status;
+  }
+}
+
+export type DbDriver = 'postgres' | 'mysql' | 'sqlite';
+
+export type DbConnection = {
+  id: number;
+  name: string;
+  driver: DbDriver;
+  host: string | null;
+  port: number | null;
+  database: string | null;
+  username: string | null;
+  ssl: boolean;
+  filePath: string | null;
+  hasPassword: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type ConnectionRow = {
+  id: number;
+  name: string;
+  driver: DbDriver;
+  host: string | null;
+  port: number | null;
+  dbname: string | null;
+  username: string | null;
+  password: string | null;
+  ssl: number;
+  file_path: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+type NormalizedConnection = {
+  name: string;
+  driver: DbDriver;
+  host: string | null;
+  port: number | null;
+  database: string | null;
+  username: string | null;
+  password: string | null;
+  ssl: boolean;
+  filePath: string | null;
+};
+
+function asText(value: unknown, max = 300): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const text = String(value).trim();
+  return text ? text.slice(0, max) : null;
+}
+
+function asPassword(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  return value.length > 0 ? value.slice(0, 500) : null;
+}
+
+function asBool(value: unknown): boolean {
+  return value === true || value === 1 || value === '1' || value === 'true';
+}
+
+function normalizeConnection(raw: Record<string, unknown>): NormalizedConnection {
+  const name = asText(raw.name, 80);
+  if (!name) throw new ConfigError('El nombre de la conexión es obligatorio.');
+
+  const driver = raw.driver;
+  if (driver !== 'postgres' && driver !== 'mysql' && driver !== 'sqlite') {
+    throw new ConfigError('El motor debe ser postgres, mysql o sqlite.');
+  }
+
+  if (driver === 'sqlite') {
+    const filePath = asText(raw.filePath, 500);
+    if (!filePath) throw new ConfigError('La ruta del archivo SQLite es obligatoria.');
+    return {
+      name,
+      driver,
+      host: null,
+      port: null,
+      database: null,
+      username: null,
+      password: null,
+      ssl: false,
+      filePath,
+    };
+  }
+
+  const host = asText(raw.host, 255);
+  if (!host) throw new ConfigError('El host es obligatorio.');
+
+  const database = asText(raw.database, 255);
+  if (!database) throw new ConfigError('El nombre de la base es obligatorio.');
+
+  const defaultPort = driver === 'postgres' ? 5432 : 3306;
+  const portValue = raw.port === undefined || raw.port === null || raw.port === '' ? defaultPort : Number(raw.port);
+  if (!Number.isInteger(portValue) || portValue < 1 || portValue > 65535) {
+    throw new ConfigError('El puerto debe ser un número entre 1 y 65535.');
+  }
+
+  return {
+    name,
+    driver,
+    host,
+    port: portValue,
+    database,
+    username: asText(raw.username, 255),
+    password: asPassword(raw.password),
+    ssl: asBool(raw.ssl),
+    filePath: null,
+  };
+}
+
+function toPublic(row: ConnectionRow): DbConnection {
+  return {
+    id: row.id,
+    name: row.name,
+    driver: row.driver,
+    host: row.host,
+    port: row.port,
+    database: row.dbname,
+    username: row.username,
+    ssl: row.ssl === 1,
+    filePath: row.file_path,
+    hasPassword: Boolean(row.password),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+const selectColumns = `
+  id, name, driver, host, port, dbname, username, password, ssl, file_path,
+  created_at, updated_at
+`;
+
+function getRow(id: number): ConnectionRow | undefined {
+  return db.prepare(`SELECT ${selectColumns} FROM db_connections WHERE id = ?`).get(id) as
+    | ConnectionRow
+    | undefined;
+}
+
+export function listConnections(): DbConnection[] {
+  const rows = db
+    .prepare(`SELECT ${selectColumns} FROM db_connections ORDER BY name COLLATE NOCASE`)
+    .all() as unknown as ConnectionRow[];
+  return rows.map(toPublic);
+}
+
+export function createConnection(raw: Record<string, unknown>): DbConnection {
+  const input = normalizeConnection(raw);
+
+  try {
+    const result = db
+      .prepare(
+        `INSERT INTO db_connections
+         (name, driver, host, port, dbname, username, password, ssl, file_path)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.name,
+        input.driver,
+        input.host,
+        input.port,
+        input.database,
+        input.username,
+        input.password,
+        input.ssl ? 1 : 0,
+        input.filePath,
+      );
+
+    const row = getRow(Number(result.lastInsertRowid));
+    if (!row) throw new ConfigError('No pude leer la conexión recién creada.', 500);
+    return toPublic(row);
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
+      throw new ConfigError('Ya existe una conexión con ese nombre.', 409);
+    }
+    throw err;
+  }
+}
+
+export function updateConnection(id: number, raw: Record<string, unknown>): DbConnection {
+  const existing = getRow(id);
+  if (!existing) throw new ConfigError('La conexión no existe.', 404);
+
+  const input = normalizeConnection(raw);
+  const password = input.driver === 'sqlite' ? null : (input.password ?? existing.password);
+
+  try {
+    db.prepare(
+      `UPDATE db_connections SET
+         name = ?, driver = ?, host = ?, port = ?, dbname = ?, username = ?,
+         password = ?, ssl = ?, file_path = ?, updated_at = datetime('now')
+       WHERE id = ?`,
+    ).run(
+      input.name,
+      input.driver,
+      input.host,
+      input.port,
+      input.database,
+      input.username,
+      password,
+      input.ssl ? 1 : 0,
+      input.filePath,
+      id,
+    );
+
+    const row = getRow(id);
+    if (!row) throw new ConfigError('No pude leer la conexión actualizada.', 500);
+    return toPublic(row);
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
+      throw new ConfigError('Ya existe una conexión con ese nombre.', 409);
+    }
+    throw err;
+  }
+}
+
+export function deleteConnection(id: number): void {
+  const result = db.prepare('DELETE FROM db_connections WHERE id = ?').run(id);
+  if (Number(result.changes) === 0) throw new ConfigError('La conexión no existe.', 404);
+}
+
+export function getStorageInfo(): { databasePath: string; connections: number } {
+  const row = db.prepare('SELECT COUNT(*) AS total FROM db_connections').get() as
+    | { total: number | bigint }
+    | undefined;
+  return { databasePath, connections: Number(row?.total ?? 0) };
+}

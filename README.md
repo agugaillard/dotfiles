@@ -9,18 +9,22 @@ Dashboard personal: un solo lugar para las cosas que miro todos los días
 - **Web**: Vite + React + TypeScript + React Router
 - Interfaz minimalista estilo Notion con Inter, tema claro/oscuro/sistema y dark
   mode en grises neutros.
-- Sin base de datos por ahora: la configuración vive en variables de entorno
-  y (más adelante) en archivos locales ignorados por git.
+- **Configuración**: SQLite local (`data/xj.sqlite`) con `node:sqlite`. Ahí viven
+  las conexiones SQL; las credenciales de las integraciones siguen en variables
+  de entorno o archivos locales.
 
 ## Estructura
 
 ```
 xj/
 ├── server/          # API Express
-│   └── src/index.ts # /api/health, /api/stats y estáticos del build
+│   ├── src/index.ts # API y estáticos del build
+│   ├── src/db.ts    # SQLite: settings y conexiones
+│   └── ...
+├── data/            # archivo SQLite local (ignorado por git)
 ├── web/             # SPA Vite
 │   └── src/
-│       ├── pages/   # Resumen, Kubernetes, AWS, GitHub, SQL, Ajustes
+│       ├── pages/   # Resumen, GitHub, Kubernetes, AWS, SQL, Ajustes
 │       ├── lib/     # cliente de API y helpers
 │       └── components.tsx
 └── package.json     # workspaces + scripts raíz
@@ -72,6 +76,37 @@ Copiar `.env.example` a `.env`:
 | `GITHUB_TOKEN`    | —                        | PAT de GitHub (solo lectura)                          |
 | `GITHUB_REPOS`    | autodetecta por actividad | lista `owner/repo,owner/repo`                        |
 | `GITHUB_REPO_LIMIT` | `5`                    | repos recientes a consultar si no hay `GITHUB_REPOS` |
+| `XJ_DB_PATH`      | `data/xj.sqlite`         | archivo SQLite de configuración                      |
+
+## Configuración local (SQLite)
+
+La configuración de la app se guarda en `data/xj.sqlite` (ignorado por git) con
+`node:sqlite`, sin dependencias nativas. Se puede cambiar con `XJ_DB_PATH`.
+
+Tablas:
+
+- `app_settings`: pares clave/valor para configuración general.
+- `db_connections`: conexiones SQL con `name`, `driver`
+  (`postgres`/`mysql`/`sqlite`), host, puerto, base, usuario, contraseña, SSL y
+  ruta de archivo para SQLite.
+
+Endpoints:
+
+```
+GET    /api/settings
+GET    /api/settings/connections
+POST   /api/settings/connections
+PATCH  /api/settings/connections/:id
+DELETE /api/settings/connections/:id
+```
+
+Las contraseñas se guardan en texto plano dentro del archivo, que se crea con
+permisos `600`; no se devuelven por la API (solo `hasPassword`). No subas el
+archivo al repositorio.
+
+`node:sqlite` todavía emite un `ExperimentalWarning` al arrancar en Node 24. Es
+solo un aviso; el driver es el oficial y no requiere compilar dependencias
+nativas.
 
 ## Varios clusters
 
@@ -184,12 +219,14 @@ query GraphQL para PRs y consulta Actions solo de los repos elegidos.
 
 ## Ajustes
 
-`/settings` concentra las preferencias. Por ahora:
+`/settings` concentra las preferencias:
 
 - **Apariencia**: tema del sistema, claro u oscuro. Se guarda en `localStorage`
   (`xj-theme`) y se aplica antes del primer render con un script inline.
-- **Datos y credenciales**: recordatorio de que todo corre local y las
-  credenciales no salen del backend.
+- **Conexiones SQL**: alta, edición y borrado de conexiones guardadas en SQLite.
+  La contraseña no se devuelve; al editar, dejarla vacía mantiene la actual.
+- **Almacenamiento**: muestra la ruta del archivo SQLite y cuántas conexiones
+  contiene.
 
 El dark mode usa grises neutros; no tiene tonos azules.
 
@@ -200,5 +237,5 @@ El dark mode usa grises neutros; no tiene tonos azules.
 - **AWS**: ECS, RDS, ECR, costos y alarmas compuestas.
 - **GitHub**: notificaciones, issues asignadas, detalle de jobs por run y
   acciones de escritura (comentar/aprobar).
-- **SQL**: conexiones locales (Postgres/MySQL/SQLite), editor con Ctrl+Enter,
-  historial y queries guardadas.
+- **SQL**: editor con Ctrl+Enter, tabla de resultados paginada, historial y
+  queries guardadas. Las conexiones ya se administran en Ajustes.

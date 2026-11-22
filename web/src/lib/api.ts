@@ -16,8 +16,8 @@ export type Stats = {
   uptimeSeconds: number;
 };
 
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
+async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init);
   if (!res.ok) {
     let detail = `${res.status} ${res.statusText}`;
     try {
@@ -29,6 +29,18 @@ async function getJson<T>(url: string): Promise<T> {
     throw new Error(detail);
   }
   return (await res.json()) as T;
+}
+
+async function getJson<T>(url: string): Promise<T> {
+  return requestJson<T>(url);
+}
+
+function sendJson<T>(url: string, method: 'POST' | 'PATCH', body: unknown): Promise<T> {
+  return requestJson<T>(url, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
 }
 
 function query(params: Record<string, string | number | undefined>): string {
@@ -201,6 +213,40 @@ export type GithubOverview = {
   errors: { pullRequests?: string; runs?: string };
 };
 
+export type DbDriver = 'postgres' | 'mysql' | 'sqlite';
+
+export type DbConnection = {
+  id: number;
+  name: string;
+  driver: DbDriver;
+  host: string | null;
+  port: number | null;
+  database: string | null;
+  username: string | null;
+  ssl: boolean;
+  filePath: string | null;
+  hasPassword: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type DbConnectionInput = {
+  name: string;
+  driver: DbDriver;
+  host?: string;
+  port?: number;
+  database?: string;
+  username?: string;
+  password?: string;
+  ssl?: boolean;
+  filePath?: string;
+};
+
+export type StorageInfo = {
+  databasePath: string;
+  connections: number;
+};
+
 export const api = {
   health: () => getJson<Health>('/api/health'),
   stats: () => getJson<Stats>('/api/stats'),
@@ -233,6 +279,18 @@ export const api = {
   github: {
     status: () => getJson<GithubStatus>('/api/github/status'),
     overview: () => getJson<GithubOverview>('/api/github/overview'),
+  },
+  settings: {
+    storage: () => getJson<StorageInfo>('/api/settings'),
+    connections: {
+      list: () => getJson<DbConnection[]>('/api/settings/connections'),
+      create: (input: DbConnectionInput) =>
+        sendJson<DbConnection>('/api/settings/connections', 'POST', input),
+      update: (id: number, input: DbConnectionInput) =>
+        sendJson<DbConnection>(`/api/settings/connections/${id}`, 'PATCH', input),
+      remove: (id: number) =>
+        requestJson<{ ok: boolean }>(`/api/settings/connections/${id}`, { method: 'DELETE' }),
+    },
   },
 };
 
