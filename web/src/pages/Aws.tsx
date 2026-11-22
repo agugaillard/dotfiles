@@ -1,0 +1,491 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Card, PageHeader } from '../components';
+import {
+  api,
+  formatAge,
+  formatBytes,
+  type AwsResources,
+  type AwsStatus,
+} from '../lib/api';
+
+type Tab = 'ec2' | 's3' | 'lambda' | 'alarms';
+
+function ageFrom(iso: string | null): string {
+  if (!iso) return '—';
+  const seconds = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  return formatAge(seconds);
+}
+
+function dateFrom(iso: string | null): string {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function instanceTone(state: string): string {
+  if (state === 'running') return 'ok';
+  if (state === 'stopped' || state === 'stopping') return 'neutral';
+  if (state === 'pending') return 'warn';
+  return 'bad';
+}
+
+function SetupHelp({ error }: { error?: string }) {
+  return (
+    <>
+      <Card title="Falta configurar AWS">
+        <p className="muted-block">
+          El dashboard usa las mismas credenciales que el AWS CLI: perfiles de <code>~/.aws/config</code> y{' '}
+          <code>~/.aws/credentials</code>, SSO ya logueado, o variables de entorno. Es de solo lectura.
+        </p>
+        <pre className="snippet">{`# perfil clásico
+aws configure --profile mi-perfil
+
+# perfil SSO
+aws sso login --profile mi-perfil
+
+# o variables de entorno
+AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... AWS_REGION=us-east-1 npm run dev`}</pre>
+        <p className="muted-block">
+          Después recargá esta página. También podés fijar <code>AWS_PROFILE</code> y <code>AWS_REGION</code> en el{' '}
+          <code>.env</code>.
+        </p>
+      </Card>
+      {error && <div className="alert mt">{error}</div>}
+    </>
+  );
+}
+
+export default function Aws() {
+  const [status, setStatus] = useState<AwsStatus | null>(null);
+  const [statusLoading, setStatusLoading] = useState(true);
+  const [profile, setProfile] = useState('');
+  const [region, setRegion] = useState('');
+  const [resources, setResources] = useState<AwsResources | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>('ec2');
+  const [search, setSearch] = useState('');
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+
+  const loadStatus = useCallback(async (nextProfile?: string, nextRegion?: string, silent = false) => {
+    if (!silent) setStatusLoading(true);
+    try {
+      const data = await api.aws.status(nextProfile, nextRegion);
+      setStatus(data);
+      if (data.profile) setProfile(data.profile);
+      else setProfile('');
+      if (data.region) setRegion(data.region);
+    } catch (err) {
+      setStatus({
+        configured: true,
+        reachable: false,
+        profile: nextProfile ?? null,
+        account: null,
+        arn: null,
+        userId: null,
+        region: nextRegion ?? '',
+        regions: nextRegion ? [nextRegion] : [],
+        profiles: [],
+        error: err instanceof Error ? err.message : 'No pude consultar AWS',
+      });
+    } finally {
+      if (!silent) setStatusLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadStatus();
+  }, [loadStatus]);
+
+  const reachable = status?.reachable ?? false;
+
+  const loadResources = useCallback(async () => {
+    if (!reachable) return;
+    setLoading(true);
+    try {
+      const data = await api.aws.resources(profile || undefined, region || undefined);
+      setResources(data);
+      setError(null);
+      setLastUpdated(new Date());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No pude leer los recursos de AWS');
+      void loadStatus(profile || undefined, region || undefined, true);
+    } finally {
+      setLoading(false);
+    }
+  }, [profile, region, reachable, loadStatus]);
+
+  useEffect(() => {
+    void loadResources();
+  }, [loadResources]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (!document.hidden) void loadResources();
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, [loadResources]);
+
+  useEffect(() => {
+    if (!status?.configured || status.reachable) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) void loadStatus(profile || undefined, region || undefined, true);
+    }, 20_000);
+    return () => clearInterval(timer);
+  }, [status?.configured, status?.reachable, profile, region, loadStatus]);
+
+  const changeProfile = (next: string) => {
+    setProfile(next);
+    setRegion('');
+    setResources(null);
+    void loadStatus(next || undefined);
+  };
+
+  const term = search.trim().toLowerCase();
+
+  const ec2 = resources?.ec2;
+  const s3 = resources?.s3;
+  const lambda = resources?.lambda;
+  const alarms = resources?.alarms;
+
+  const ec2Items = useMemo(
+    () =>
+      (ec2?.items ?? []).filter(
+        (instance) =>
+          !term ||
+          instance.id.toLowerCase().includes(term) ||
+          (instance.name ?? '').toLowerCase().includes(term) ||
+          instance.state.toLowerCase().includes(term) ||
+          instance.type.toLowerCase().includes(term) ||
+          instance.az.toLowerCase().includes(term),
+      ),
+    [ec2, term],
+  );
+  const bucketItems = useMemo(
+    () => (s3?.items ?? []).filter((bucket) => !term || bucket.name.toLowerCase().includes(term)),
+    [s3, term],
+  );
+  const lambdaItems = useMemo(
+    () =>
+      (lambda?.items ?? []).filter(
+        (fn) =>
+          !term ||
+          fn.name.toLowerCase().includes(term) ||
+          fn.runtime.toLowerCase().includes(term),
+      ),
+    [lambda, term],
+  );
+  const alarmItems = useMemo(
+    () =>
+      (alarms?.items ?? []).filter(
+        (alarm) =>
+          !term ||
+          alarm.name.toLowerCase().includes(term) ||
+          alarm.metric.toLowerCase().includes(term) ||
+          alarm.namespace.toLowerCase().includes(term),
+      ),
+    [alarms, term],
+  );
+
+  const running = (ec2?.items ?? []).filter((instance) => instance.state === 'running').length;
+
+  if (!statusLoading && status && !status.configured) {
+    return (
+      <>
+        <PageHeader
+          title="AWS"
+          subtitle="EC2, S3, Lambda y alarmas de CloudWatch, sin salir del dashboard."
+          actions={<span className="pill pill-bad">sin credenciales</span>}
+        />
+        <SetupHelp error={status.error} />
+      </>
+    );
+  }
+
+  const profileLabel = status?.profile ?? 'variables de entorno';
+  const activeTab: Tab = tab;
+
+  return (
+    <>
+      <PageHeader
+        title="AWS"
+        subtitle={
+          status?.reachable
+            ? `${status.account ?? '—'} · ${profileLabel} · ${status.region}`
+            : 'Conectando con AWS…'
+        }
+        actions={
+          <>
+            {lastUpdated && (
+              <span className="muted mono">
+                {loading ? 'actualizando…' : `actualizado ${lastUpdated.toLocaleTimeString('es-AR')}`}
+              </span>
+            )}
+            <button
+              className="btn"
+              onClick={() => {
+                void loadStatus(profile || undefined, region || undefined, true);
+                void loadResources();
+              }}
+              disabled={loading}
+            >
+              Refrescar
+            </button>
+            <span
+              className={`pill ${
+                status?.reachable ? 'pill-ok' : status?.configured === false ? 'pill-muted' : 'pill-bad'
+              }`}
+            >
+              {statusLoading
+                ? 'conectando'
+                : status?.reachable
+                  ? 'conectado'
+                  : status?.configured === false
+                    ? 'sin credenciales'
+                    : 'sin conexión'}
+            </span>
+          </>
+        }
+      />
+
+      {status?.configured && !status.reachable && (
+        <div className="alert">
+          {status.error ?? 'No pude autenticar contra AWS.'}
+          <span className="alert-hint">
+            Si usás SSO, renová la sesión con <code>aws sso login --profile {status.profile ?? 'mi-perfil'}</code>.
+            Reintentando automáticamente cada 20 segundos.
+          </span>
+        </div>
+      )}
+
+      {error && <div className="alert">{error}</div>}
+
+      <div className="grid grid-4">
+        <Card title="EC2" hint={status?.region}>
+          <span className="big-number">{ec2?.error ? '—' : (ec2?.items.length ?? 0)}</span>
+          <span className="muted">{ec2?.error ? 'sin datos' : `${running} running`}</span>
+        </Card>
+        <Card title="S3">
+          <span className="big-number">{s3?.error ? '—' : (s3?.items.length ?? 0)}</span>
+          <span className="muted">buckets</span>
+        </Card>
+        <Card title="Lambda">
+          <span className="big-number">{lambda?.error ? '—' : (lambda?.items.length ?? 0)}</span>
+          <span className="muted">funciones</span>
+        </Card>
+        <Card title="Alarmas">
+          <span className="big-number">{alarms?.error ? '—' : (alarms?.items.length ?? 0)}</span>
+          <span className="muted">en estado ALARM</span>
+        </Card>
+      </div>
+
+      <div className="toolbar">
+        <div className="toolbar-group">
+          {status && status.profiles.length > 0 && (
+            <label className="field">
+              <span>Perfil</span>
+              <select value={profile} onChange={(event) => changeProfile(event.target.value)}>
+                <option value="">automático</option>
+                {status.profiles.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          <label className="field">
+            <span>Región</span>
+            <select value={region} onChange={(event) => setRegion(event.target.value)}>
+              {status?.regions.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="field grow">
+            <span>Buscar</span>
+            <input
+              type="search"
+              placeholder={
+                activeTab === 'ec2'
+                  ? 'nombre, id, tipo, estado, AZ…'
+                  : activeTab === 's3'
+                    ? 'bucket…'
+                    : activeTab === 'lambda'
+                      ? 'función, runtime…'
+                      : 'alarma, métrica, namespace…'
+              }
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </label>
+        </div>
+      </div>
+
+      <div className="tabs">
+        {(['ec2', 's3', 'lambda', 'alarms'] as Tab[]).map((item) => (
+          <button
+            key={item}
+            className={`tab${tab === item ? ' is-active' : ''}`}
+            onClick={() => setTab(item)}
+          >
+            {item === 'ec2' ? 'EC2' : item === 's3' ? 'S3' : item === 'lambda' ? 'Lambda' : 'Alarmas'}
+            <span className="tab-count">
+              {item === 'ec2'
+                ? (ec2?.items.length ?? 0)
+                : item === 's3'
+                  ? (s3?.items.length ?? 0)
+                  : item === 'lambda'
+                    ? (lambda?.items.length ?? 0)
+                    : (alarms?.items.length ?? 0)}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {tab === 'ec2' && (
+        <div className="table-wrap">
+          {ec2?.error && <div className="alert alert-tight">{ec2.error}</div>}
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Nombre</th>
+                <th>ID</th>
+                <th>Estado</th>
+                <th>Tipo</th>
+                <th>AZ</th>
+                <th>IP privada</th>
+                <th>IP pública</th>
+                <th className="num">Edad</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ec2Items.map((instance) => (
+                <tr key={instance.id}>
+                  <td className="mono strong">{instance.name ?? '—'}</td>
+                  <td className="mono dim">{instance.id}</td>
+                  <td>
+                    <span className={`badge badge-${instanceTone(instance.state)}`}>{instance.state}</span>
+                  </td>
+                  <td className="mono">{instance.type}</td>
+                  <td className="mono dim">{instance.az}</td>
+                  <td className="mono dim">{instance.privateIp ?? '—'}</td>
+                  <td className="mono dim">{instance.publicIp ?? '—'}</td>
+                  <td className="num mono dim">{ageFrom(instance.launchTime)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {ec2Items.length === 0 && !ec2?.error && (
+            <p className="table-empty">
+              {loading ? 'Cargando instancias…' : 'No hay instancias en esta región.'}
+            </p>
+          )}
+        </div>
+      )}
+
+      {tab === 's3' && (
+        <div className="table-wrap">
+          {s3?.error && <div className="alert alert-tight">{s3.error}</div>}
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Bucket</th>
+                <th>Creado</th>
+                <th className="num">Edad</th>
+              </tr>
+            </thead>
+            <tbody>
+              {bucketItems.map((bucket) => (
+                <tr key={bucket.name}>
+                  <td className="mono strong">{bucket.name}</td>
+                  <td className="mono dim">{dateFrom(bucket.createdAt)}</td>
+                  <td className="num mono dim">{ageFrom(bucket.createdAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {bucketItems.length === 0 && !s3?.error && (
+            <p className="table-empty">{loading ? 'Cargando buckets…' : 'No hay buckets.'}</p>
+          )}
+        </div>
+      )}
+
+      {tab === 'lambda' && (
+        <div className="table-wrap">
+          {lambda?.error && <div className="alert alert-tight">{lambda.error}</div>}
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Función</th>
+                <th>Runtime</th>
+                <th className="num">Memoria</th>
+                <th className="num">Timeout</th>
+                <th className="num">Código</th>
+                <th className="num">Modificada</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lambdaItems.map((fn) => (
+                <tr key={fn.name}>
+                  <td className="mono strong">{fn.name}</td>
+                  <td className="mono dim">{fn.runtime}</td>
+                  <td className="num mono">{fn.memorySize} MB</td>
+                  <td className="num mono">{fn.timeout}s</td>
+                  <td className="num mono dim">{formatBytes(fn.codeSize)}</td>
+                  <td className="num mono dim">{ageFrom(fn.lastModified)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {lambdaItems.length === 0 && !lambda?.error && (
+            <p className="table-empty">{loading ? 'Cargando funciones…' : 'No hay funciones Lambda.'}</p>
+          )}
+        </div>
+      )}
+
+      {tab === 'alarms' && (
+        <div className="table-wrap">
+          {alarms?.error && <div className="alert alert-tight">{alarms.error}</div>}
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Alarma</th>
+                <th>Estado</th>
+                <th>Métrica</th>
+                <th>Namespace</th>
+                <th>Condición</th>
+                <th className="num">Actualizada</th>
+              </tr>
+            </thead>
+            <tbody>
+              {alarmItems.map((alarm) => (
+                <tr key={alarm.name}>
+                  <td className="mono strong">{alarm.name}</td>
+                  <td>
+                    <span className="badge badge-bad">{alarm.state}</span>
+                  </td>
+                  <td className="mono">{alarm.metric}</td>
+                  <td className="mono dim">{alarm.namespace}</td>
+                  <td className="mono dim">
+                    {alarm.comparison}
+                    {alarm.threshold !== null ? ` ${alarm.threshold}` : ''}
+                  </td>
+                  <td className="num mono dim">{ageFrom(alarm.updatedAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {alarmItems.length === 0 && !alarms?.error && (
+            <p className="table-empty">
+              {loading ? 'Cargando alarmas…' : 'No hay alarmas en estado ALARM. 🎉'}
+            </p>
+          )}
+        </div>
+      )}
+    </>
+  );
+}

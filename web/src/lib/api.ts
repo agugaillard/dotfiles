@@ -95,6 +95,62 @@ export type KubeEvent = {
   ageSeconds: number;
 };
 
+export type AwsStatus = {
+  configured: boolean;
+  reachable: boolean;
+  profile: string | null;
+  account: string | null;
+  arn: string | null;
+  userId: string | null;
+  region: string;
+  regions: string[];
+  profiles: string[];
+  error?: string;
+};
+
+export type AwsInstance = {
+  id: string;
+  name: string | null;
+  type: string;
+  state: string;
+  az: string;
+  privateIp: string | null;
+  publicIp: string | null;
+  launchTime: string | null;
+};
+
+export type AwsBucket = { name: string; createdAt: string | null };
+
+export type AwsLambda = {
+  name: string;
+  runtime: string;
+  memorySize: number;
+  timeout: number;
+  codeSize: number;
+  lastModified: string | null;
+};
+
+export type AwsAlarm = {
+  name: string;
+  state: string;
+  metric: string;
+  namespace: string;
+  threshold: number | null;
+  comparison: string;
+  updatedAt: string | null;
+};
+
+export type AwsSection<T> = { items: T[]; error?: string };
+
+export type AwsResources = {
+  profile: string | null;
+  region: string;
+  ec2: AwsSection<AwsInstance>;
+  s3: AwsSection<AwsBucket>;
+  lambda: AwsSection<AwsLambda>;
+  alarms: AwsSection<AwsAlarm>;
+};
+
 export const api = {
   health: () => getJson<Health>('/api/health'),
   stats: () => getJson<Stats>('/api/stats'),
@@ -117,6 +173,12 @@ export const api = {
           tailLines,
         })}`,
       ),
+  },
+  aws: {
+    status: (profile?: string, region?: string) =>
+      getJson<AwsStatus>(`/api/aws/status${query({ profile, region })}`),
+    resources: (profile?: string, region?: string) =>
+      getJson<AwsResources>(`/api/aws/resources${query({ profile, region })}`),
   },
 };
 

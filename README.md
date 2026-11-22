@@ -53,6 +53,8 @@ Copiar `.env.example` a `.env`:
 | `DASHBOARD_NAME`  | `xj`                     | nombre visible en la API                             |
 | `K8S_CONFIG_PATH` | `KUBECONFIG` o `~/.kube/config` | kubeconfig alternativo; varios archivos separados por `:` |
 | `K8S_CONTEXT`     | contexto actual          | contexto por defecto                                 |
+| `AWS_PROFILE`     | perfil `default`         | perfil de AWS a usar                                 |
+| `AWS_REGION`      | región del perfil        | región por defecto de AWS                            |
 
 ## Varios clusters
 
@@ -97,10 +99,48 @@ datos se actualizan cada 15 segundos.
 Si el cluster no está accesible, la página muestra el error del kubeconfig o de
 conexión en lugar de fallar en silencio.
 
+## AWS
+
+También de **solo lectura**, usando el SDK oficial. Toma las mismas credenciales
+que el AWS CLI (`~/.aws/config`, `~/.aws/credentials`, SSO ya logueado o
+variables `AWS_*`). No hace falta exportar claves en el repo.
+
+- `GET /api/aws/status?profile=&region=` — identidad (cuenta/ARN), perfiles y regiones.
+- `GET /api/aws/resources?profile=&region=` — EC2, S3, Lambda y alarmas.
+
+En la UI: selector de perfil y región, cards de resumen, tabs de EC2, S3, Lambda
+y alarmas de CloudWatch en estado `ALARM`, buscador y refresco cada 30 segundos.
+
+Permisos IAM mínimos que usa hoy:
+
+```json
+{
+  "Effect": "Allow",
+  "Action": [
+    "sts:GetCallerIdentity",
+    "ec2:DescribeInstances",
+    "s3:ListAllMyBuckets",
+    "lambda:ListFunctions",
+    "cloudwatch:DescribeAlarms"
+  ],
+  "Resource": "*"
+}
+```
+
+Si usás SSO, renová la sesión con `aws sso login --profile <perfil>`. La página
+detecta el token vencido y muestra ese comando.
+
+Para apuntar el SDK a un endpoint alternativo (LocalStack, pruebas):
+
+```bash
+AWS_ENDPOINT_URL=http://localhost:4566 npm run dev
+```
+
 ## Próximos pasos
 
 - **Kubernetes**: acciones de escritura (restart, scale), métricas de CPU/memoria
   y más filtros.
+- **AWS**: ECS, RDS, ECR, costos y alarmas compuestas.
 - **SQL**: conexiones locales (Postgres/MySQL/SQLite), editor con Ctrl+Enter,
   historial y queries guardadas.
 - **Sistema**: procesos, docker y métricas históricas.

@@ -12,6 +12,7 @@ import {
   listPods,
   toKubeError,
 } from './k8s.js';
+import { getAwsResources, getAwsStatus } from './aws.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -135,6 +136,27 @@ app.get('/api/k8s/pods/:namespace/:name/logs', (req, res) =>
     );
     return { logs: text };
   }),
+);
+
+// ---------------------------------------------------------------------- AWS
+
+async function awsRoute(res: Response, fn: () => Promise<unknown>) {
+  res.set('Cache-Control', 'no-store');
+  try {
+    res.json(await fn());
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : String(err) });
+  }
+}
+
+app.get('/api/aws/status', (req, res) =>
+  awsRoute(res, () => getAwsStatus(queryString(req, 'profile'), queryString(req, 'region'))),
+);
+
+app.get('/api/aws/resources', (req, res) =>
+  awsRoute(res, () =>
+    getAwsResources(queryString(req, 'profile'), queryString(req, 'region')),
+  ),
 );
 
 // En producción el backend sirve el build del frontend.
