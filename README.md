@@ -36,6 +36,16 @@ npm run dev
 
 Vite proxya `/api` al backend, así que no hay que configurar CORS.
 
+### Previsualizar la sección AWS sin credenciales
+
+```bash
+npm run demo:aws
+```
+
+Levanta el dashboard con un fake local de STS, EC2, S3, Lambda y CloudWatch en
+puertos propios (backend `3010`, web `5175`). Abrí http://localhost:5175/aws.
+Los datos son de mentira; sirve para ver la UI sin credenciales.
+
 ## Producción
 
 ```bash
