@@ -31,8 +31,6 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="shell">
       <aside className="sidebar">
-        <p className="nav-label">Tu espacio</p>
-
         <nav className="nav">
           {navItems.map((item) => (
             <NavLink
