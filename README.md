@@ -51,8 +51,32 @@ Copiar `.env.example` a `.env`:
 | ----------------- | ------------------------ | ---------------------------------------------------- |
 | `PORT`            | `3001`                   | puerto del backend                                   |
 | `DASHBOARD_NAME`  | `xj`                     | nombre visible en la API                             |
-| `K8S_CONFIG_PATH` | `KUBECONFIG` o `~/.kube/config` | kubeconfig alternativo                       |
+| `K8S_CONFIG_PATH` | `KUBECONFIG` o `~/.kube/config` | kubeconfig alternativo; varios archivos separados por `:` |
 | `K8S_CONTEXT`     | contexto actual          | contexto por defecto                                 |
+
+## Varios clusters
+
+El dashboard trabaja con **contextos**: cada contexto apunta a un cluster y un
+usuario. Todos los contextos del kubeconfig aparecen en el selector de la página
+de Kubernetes, y se puede cambiar entre ellos sin reiniciar.
+
+```bash
+# Un solo archivo con varios contextos
+K8S_CONFIG_PATH=~/.kube/config npm run dev
+
+# Varios archivos, como kubectl
+K8S_CONFIG_PATH=~/.kube/config:~/.kube/work.yaml npm run dev
+
+# Alternativa estándar, también multi-archivo
+KUBECONFIG=~/.kube/config:~/.kube/work.yaml npm run dev
+```
+
+Los archivos se fusionan igual que con `kubectl`: el primero define el contexto
+actual y los siguientes agregan clusters, usuarios y contextos. Si hay nombres
+repetidos, gana el primero. `K8S_CONTEXT` elige el contexto inicial.
+
+Cada request lleva el contexto elegido, así que no hay estado global: dos
+pestañas pueden mirar clusters distintos al mismo tiempo.
 
 ## Kubernetes
 

@@ -158,16 +158,54 @@ export function toKubeError(err: unknown): KubeError {
   );
 }
 
-function loadConfig(context?: string): KubeConfig {
+function mergeKubeConfig(base: KubeConfig, extra: KubeConfig): void {
+  const clusterNames = new Set(base.getClusters().map((cluster) => cluster.name));
+  for (const cluster of extra.getClusters()) {
+    if (clusterNames.has(cluster.name)) continue;
+    base.addCluster(cluster);
+    clusterNames.add(cluster.name);
+  }
+
+  const userNames = new Set(base.getUsers().map((user) => user.name));
+  for (const user of extra.getUsers()) {
+    if (userNames.has(user.name)) continue;
+    base.addUser(user);
+    userNames.add(user.name);
+  }
+
+  const contextNames = new Set(base.getContexts().map((ctx) => ctx.name));
+  for (const ctx of extra.getContexts()) {
+    if (contextNames.has(ctx.name)) continue;
+    base.addContext(ctx);
+    contextNames.add(ctx.name);
+  }
+}
+
+function loadKubeConfig(configPath?: string): KubeConfig {
   const kc = new KubeConfig();
+  const raw = configPath ?? process.env.KUBECONFIG ?? '';
+  const files = raw.split(path.delimiter).filter(Boolean);
+
+  if (files.length === 0) {
+    kc.loadFromDefault();
+    return kc;
+  }
+
+  kc.loadFromFile(expandHome(files[0]));
+  for (const file of files.slice(1)) {
+    const extra = new KubeConfig();
+    extra.loadFromFile(expandHome(file));
+    mergeKubeConfig(kc, extra);
+  }
+  return kc;
+}
+
+function loadConfig(context?: string): KubeConfig {
   const configPath = process.env.K8S_CONFIG_PATH;
+  let kc: KubeConfig;
 
   try {
-    if (configPath) {
-      kc.loadFromFile(expandHome(configPath));
-    } else {
-      kc.loadFromDefault();
-    }
+    kc = loadKubeConfig(configPath);
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     throw new KubeError(

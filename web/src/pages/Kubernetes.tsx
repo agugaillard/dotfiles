@@ -326,6 +326,7 @@ export default function Kubernetes() {
                 {status.contexts.map((ctx) => (
                   <option key={ctx.name} value={ctx.name}>
                     {ctx.name}
+                    {ctx.cluster && ctx.cluster !== ctx.name ? ` · ${ctx.cluster}` : ''}
                   </option>
                 ))}
               </select>
