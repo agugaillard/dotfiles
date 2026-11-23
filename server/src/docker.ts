@@ -9,6 +9,12 @@ const CLI_TIMEOUT_MS = 15_000;
 const MAX_BUFFER = 64 * 1024 * 1024;
 const CONTAINER_ACTIONS = new Set(['start', 'stop', 'restart']);
 const COMPOSE_ACTIONS = new Set(['start', 'stop', 'restart', 'up', 'down']);
+const BULK_ACTIONS = new Set<DockerBulkAction>([
+  'pruneContainers',
+  'removeAllContainers',
+  'pruneImages',
+  'removeAllImages',
+]);
 
 export type DockerStatus = {
   available: boolean;
@@ -120,6 +126,19 @@ export type DockerOverview = {
   };
 };
 
+export type DockerBulkAction =
+  | 'pruneContainers'
+  | 'removeAllContainers'
+  | 'pruneImages'
+  | 'removeAllImages';
+
+export type DockerBulkResult = {
+  ok: true;
+  action: DockerBulkAction;
+  count: number;
+  output?: string;
+};
+
 export type DockerActionResult = {
   ok: true;
   action: string;
@@ -229,6 +248,14 @@ function lines(value: string): string[] {
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean);
+}
+
+function chunks<T>(items: T[], size = 50): T[][] {
+  const result: T[][] = [];
+  for (let index = 0; index < items.length; index += size) {
+    result.push(items.slice(index, index + size));
+  }
+  return result;
 }
 
 function splitConfigFiles(value: string | undefined): string[] {
@@ -383,13 +410,8 @@ export async function getDockerContainers(): Promise<DockerContainer[]> {
   const ids = lines(await runDocker(['ps', '-aq'], { timeout: 10_000 }));
   if (ids.length === 0) return [];
 
-  const chunks: string[][] = [];
-  for (let index = 0; index < ids.length; index += 100) {
-    chunks.push(ids.slice(index, index + 100));
-  }
-
   const results = await Promise.all(
-    chunks.map((chunk) =>
+    chunks(ids, 100).map((chunk) =>
       runDocker(['inspect', ...chunk], { timeout: 20_000 }).then(
         (raw) => JSON.parse(raw) as DockerInspect[],
       ),
@@ -718,6 +740,44 @@ export async function removeDockerImage(
   const force = truthy(rawForce);
   await runDocker(['image', 'rm', ...(force ? ['-f'] : []), id], { timeout: 60_000 });
   return { ok: true, id, action: 'remove' };
+}
+
+export async function dockerBulkAction(rawAction: unknown): Promise<DockerBulkResult> {
+  const action = String(rawAction ?? '') as DockerBulkAction;
+  if (!BULK_ACTIONS.has(action)) {
+    throw new DockerError('Invalid bulk action.', 400);
+  }
+
+  if (action === 'pruneContainers') {
+    const all = lines(await runDocker(['ps', '-aq'], { timeout: 10_000 }));
+    const running = new Set(lines(await runDocker(['ps', '-q'], { timeout: 10_000 })));
+    const count = all.filter((id) => !running.has(id)).length;
+    const output = await runDocker(['container', 'prune', '-f'], { timeout: 120_000 });
+    return { ok: true, action, count, output };
+  }
+
+  if (action === 'removeAllContainers') {
+    const ids = lines(await runDocker(['ps', '-aq'], { timeout: 10_000 }));
+    for (const chunk of chunks(ids)) {
+      await runDocker(['rm', '-f', ...chunk], { timeout: 120_000 });
+    }
+    return { ok: true, action, count: ids.length };
+  }
+
+  if (action === 'pruneImages') {
+    const images = await getDockerImages();
+    const count = images.filter((image) => image.containers === 0).length;
+    const output = await runDocker(['image', 'prune', '-a', '-f'], { timeout: 120_000 });
+    return { ok: true, action, count, output };
+  }
+
+  const ids = [
+    ...new Set(lines(await runDocker(['image', 'ls', '-aq'], { timeout: 10_000 }))),
+  ];
+  for (const chunk of chunks(ids)) {
+    await runDocker(['image', 'rm', '-f', ...chunk], { timeout: 120_000 });
+  }
+  return { ok: true, action, count: ids.length };
 }
 
 export async function dockerComposeAction(

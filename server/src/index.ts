@@ -84,6 +84,7 @@ import { getConnectionSchema, runConnectionQuery } from './sql.js';
 import { sendHttpRequest } from './http.js';
 import { getRedisInfo, getRedisKeyValue, runRedisCommand, scanRedisKeys } from './redis.js';
 import {
+  dockerBulkAction,
   dockerComposeAction,
   dockerContainerAction,
   DockerError,
@@ -595,6 +596,13 @@ app.delete('/api/docker/containers/:id', (req, res) =>
 
 app.delete('/api/docker/images/:id', (req, res) =>
   dockerRoute(res, () => removeDockerImage(req.params.id, queryString(req, 'force'))),
+);
+
+app.post('/api/docker/bulk', (req, res) =>
+  dockerRoute(res, () => {
+    const body = (req.body ?? {}) as { action?: unknown };
+    return dockerBulkAction(body.action);
+  }),
 );
 
 app.post('/api/docker/compose/:project/action', (req, res) =>

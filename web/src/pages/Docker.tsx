@@ -4,6 +4,7 @@ import {
   api,
   formatAge,
   type DockerComposeProject,
+  type DockerBulkAction,
   type DockerContainer,
   type DockerImage,
   type DockerMount,
@@ -415,6 +416,39 @@ export default function DockerPage() {
     [images, term],
   );
 
+  const bulk = async (action: DockerBulkAction) => {
+    const stopped = containers.filter((container) => container.state !== 'running').length;
+    const unused = images.filter((image) => image.containers === 0).length;
+    const messages: Record<DockerBulkAction, string> = {
+      pruneContainers: `Remove ${stopped} stopped container(s)?`,
+      removeAllContainers: `Remove ALL ${containers.length} container(s), including running ones?`,
+      pruneImages: `Remove ${unused} unused image(s)?`,
+      removeAllImages: `Remove ALL ${images.length} image(s)? Images used by running containers may block this.`,
+    };
+    if (!window.confirm(messages[action])) return;
+    if (
+      (action === 'removeAllContainers' || action === 'removeAllImages') &&
+      !window.confirm('This cannot be undone. Continue?')
+    ) {
+      return;
+    }
+    setActing(`bulk:${action}`);
+    try {
+      const result = await api.docker.bulk(action);
+      setNotice(
+        result.count > 0 ? `${result.count} item(s) removed` : 'Cleanup completed',
+      );
+      if (action === 'pruneContainers' || action === 'removeAllContainers') {
+        setLogContainer(null);
+      }
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Bulk Docker action failed');
+    } finally {
+      setActing(null);
+    }
+  };
+
   if (!statusLoading && status && !status.available) {
     return (
       <>
@@ -576,14 +610,56 @@ export default function DockerPage() {
           )}
         </div>
 
-        <button
-          className="btn btn-ghost"
-          type="button"
-          onClick={() => void loadOverview()}
-          disabled={loading || !status?.available}
-        >
-          {loading ? 'Loading…' : 'Refresh'}
-        </button>
+        <div className="docker-toolbar-actions">
+          {tab === 'containers' && (
+            <>
+              <button
+                className="btn btn-sm"
+                type="button"
+                onClick={() => void bulk('pruneContainers')}
+                disabled={Boolean(acting) || loading}
+              >
+                Remove stopped
+              </button>
+              <button
+                className="btn btn-sm btn-danger"
+                type="button"
+                onClick={() => void bulk('removeAllContainers')}
+                disabled={Boolean(acting) || loading}
+              >
+                Remove all
+              </button>
+            </>
+          )}
+          {tab === 'images' && (
+            <>
+              <button
+                className="btn btn-sm"
+                type="button"
+                onClick={() => void bulk('pruneImages')}
+                disabled={Boolean(acting) || loading}
+              >
+                Prune unused
+              </button>
+              <button
+                className="btn btn-sm btn-danger"
+                type="button"
+                onClick={() => void bulk('removeAllImages')}
+                disabled={Boolean(acting) || loading}
+              >
+                Remove all
+              </button>
+            </>
+          )}
+          <button
+            className="btn btn-ghost"
+            type="button"
+            onClick={() => void loadOverview()}
+            disabled={loading || !status?.available}
+          >
+            {loading ? 'Loading…' : 'Refresh'}
+          </button>
+        </div>
       </div>
 
       {tab === 'containers' && (

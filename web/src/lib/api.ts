@@ -514,6 +514,19 @@ export type DockerStatus = {
   error?: string;
 };
 
+export type DockerBulkAction =
+  | 'pruneContainers'
+  | 'removeAllContainers'
+  | 'pruneImages'
+  | 'removeAllImages';
+
+export type DockerBulkResult = {
+  ok: true;
+  action: DockerBulkAction;
+  count: number;
+  output?: string;
+};
+
 export type DockerOverview = {
   containers: DockerContainer[];
   projects: DockerComposeProject[];
@@ -855,6 +868,8 @@ export const api = {
         `/api/docker/images/${encodeURIComponent(id)}${query({ force: force ? 'true' : undefined })}`,
         { method: 'DELETE' },
       ),
+    bulk: (action: DockerBulkAction) =>
+      sendJson<DockerBulkResult>('/api/docker/bulk', 'POST', { action }),
     composeAction: (
       project: string,
       action: 'start' | 'stop' | 'restart' | 'up' | 'down',
