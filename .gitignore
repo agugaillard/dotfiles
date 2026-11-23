@@ -1,5 +1,6 @@
 node_modules/
 dist/
+# Secretos locales. .env.example se versiona a propósito como plantilla.
 .env
 .env.*
 !.env.example
