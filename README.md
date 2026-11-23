@@ -200,8 +200,9 @@ shows every container (running or stopped) with:
 - State, health, image, command, ports, uptime, and Compose project/service.
 - Live CPU, memory, network, block I/O, and PID stats.
 - Actions: start, stop, restart, delete, and a logs drawer with tail selection.
-- Bulk actions: remove all stopped containers, all containers, prune unused
-  images, or remove all images (with confirmation).
+- Multi-select: check several containers or images (or select all visible) and
+  delete them together. There are also bulk prunes for stopped containers and
+  unused images.
 - An images tab with repository, tag, ID, size, usage count, and delete.
 - A details tab with environment variables, labels, mounts, networks, ports, and
   Compose metadata. Nothing is masked.
@@ -221,7 +222,7 @@ GET  /api/docker/containers/:id/logs?tail=200
 POST   /api/docker/containers/:id/action     { "action": "start|stop|restart" }
 DELETE /api/docker/containers/:id?force=true
 DELETE /api/docker/images/:id?force=true
-POST   /api/docker/bulk                     { "action": "pruneContainers|removeAllContainers|pruneImages|removeAllImages" }
+POST   /api/docker/bulk                     { "action": "pruneContainers|pruneImages" }
 POST   /api/docker/compose/:project/action  { "action": "up|start|stop|restart|down", "service": "api" }
 ```
 

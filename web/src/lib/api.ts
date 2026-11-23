@@ -514,11 +514,7 @@ export type DockerStatus = {
   error?: string;
 };
 
-export type DockerBulkAction =
-  | 'pruneContainers'
-  | 'removeAllContainers'
-  | 'pruneImages'
-  | 'removeAllImages';
+export type DockerBulkAction = 'pruneContainers' | 'pruneImages';
 
 export type DockerBulkResult = {
   ok: true;

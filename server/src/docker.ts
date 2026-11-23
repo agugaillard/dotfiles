@@ -9,12 +9,7 @@ const CLI_TIMEOUT_MS = 15_000;
 const MAX_BUFFER = 64 * 1024 * 1024;
 const CONTAINER_ACTIONS = new Set(['start', 'stop', 'restart']);
 const COMPOSE_ACTIONS = new Set(['start', 'stop', 'restart', 'up', 'down']);
-const BULK_ACTIONS = new Set<DockerBulkAction>([
-  'pruneContainers',
-  'removeAllContainers',
-  'pruneImages',
-  'removeAllImages',
-]);
+const BULK_ACTIONS = new Set<DockerBulkAction>(['pruneContainers', 'pruneImages']);
 
 export type DockerStatus = {
   available: boolean;
@@ -126,11 +121,7 @@ export type DockerOverview = {
   };
 };
 
-export type DockerBulkAction =
-  | 'pruneContainers'
-  | 'removeAllContainers'
-  | 'pruneImages'
-  | 'removeAllImages';
+export type DockerBulkAction = 'pruneContainers' | 'pruneImages';
 
 export type DockerBulkResult = {
   ok: true;
@@ -756,28 +747,10 @@ export async function dockerBulkAction(rawAction: unknown): Promise<DockerBulkRe
     return { ok: true, action, count, output };
   }
 
-  if (action === 'removeAllContainers') {
-    const ids = lines(await runDocker(['ps', '-aq'], { timeout: 10_000 }));
-    for (const chunk of chunks(ids)) {
-      await runDocker(['rm', '-f', ...chunk], { timeout: 120_000 });
-    }
-    return { ok: true, action, count: ids.length };
-  }
-
-  if (action === 'pruneImages') {
-    const images = await getDockerImages();
-    const count = images.filter((image) => image.containers === 0).length;
-    const output = await runDocker(['image', 'prune', '-a', '-f'], { timeout: 120_000 });
-    return { ok: true, action, count, output };
-  }
-
-  const ids = [
-    ...new Set(lines(await runDocker(['image', 'ls', '-aq'], { timeout: 10_000 }))),
-  ];
-  for (const chunk of chunks(ids)) {
-    await runDocker(['image', 'rm', '-f', ...chunk], { timeout: 120_000 });
-  }
-  return { ok: true, action, count: ids.length };
+  const images = await getDockerImages();
+  const count = images.filter((image) => image.containers === 0).length;
+  const output = await runDocker(['image', 'prune', '-a', '-f'], { timeout: 120_000 });
+  return { ok: true, action, count, output };
 }
 
 export async function dockerComposeAction(

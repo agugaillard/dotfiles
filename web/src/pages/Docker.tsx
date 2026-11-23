@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Card, PageHeader } from '../components';
 import {
   api,
@@ -90,6 +90,45 @@ function splitEnv(value: string): { key: string; value: string } {
   return { key: value.slice(0, index), value: value.slice(index + 1) };
 }
 
+function imageKey(image: DockerImage): string {
+  return `${image.id}:${image.repository}:${image.tag}`;
+}
+
+function imageReference(image: DockerImage): string {
+  return image.repository !== '<none>' && image.tag !== '<none>'
+    ? `${image.repository}:${image.tag}`
+    : image.id;
+}
+
+function SelectAllCheckbox({
+  checked,
+  indeterminate,
+  onChange,
+  label,
+  disabled = false,
+}: {
+  checked: boolean;
+  indeterminate: boolean;
+  onChange: () => void;
+  label: string;
+  disabled?: boolean;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = indeterminate;
+  }, [indeterminate]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      checked={checked}
+      onChange={onChange}
+      aria-label={label}
+      disabled={disabled}
+    />
+  );
+}
+
 function SetupHelp({ error }: { error?: string }) {
   return (
     <>
@@ -163,6 +202,8 @@ export default function DockerPage() {
   const [projectFilter, setProjectFilter] = useState('');
   const [acting, setActing] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [selectedContainers, setSelectedContainers] = useState<Set<string>>(new Set());
+  const [selectedImages, setSelectedImages] = useState<Set<string>>(new Set());
 
   const [logContainer, setLogContainer] = useState<DockerContainer | null>(null);
   const [detailTab, setDetailTab] = useState<DetailTab>('logs');
@@ -308,9 +349,8 @@ export default function DockerPage() {
 
   const removeImage = async (image: DockerImage) => {
     const force = image.containers > 0;
-    const tagged = image.repository !== '<none>' && image.tag !== '<none>';
-    const label = tagged ? `${image.repository}:${image.tag}` : image.id;
-    const reference = tagged ? label : image.id;
+    const label = imageReference(image);
+    const reference = imageReference(image);
     const message = force
       ? `Delete ${label}? It is used by ${image.containers} container(s); it will be force-removed.`
       : `Delete ${label}?`;
@@ -416,34 +456,143 @@ export default function DockerPage() {
     [images, term],
   );
 
+  const selectedContainerTargets = useMemo(
+    () => containers.filter((container) => selectedContainers.has(container.id)),
+    [containers, selectedContainers],
+  );
+
+  const selectedImageTargets = useMemo(
+    () => images.filter((image) => selectedImages.has(imageKey(image))),
+    [images, selectedImages],
+  );
+
+  const visibleContainerIds = filteredContainers.map((container) => container.id);
+  const visibleImageKeys = filteredImages.map(imageKey);
+  const allContainersSelected =
+    visibleContainerIds.length > 0 &&
+    visibleContainerIds.every((id) => selectedContainers.has(id));
+  const someContainersSelected = visibleContainerIds.some((id) => selectedContainers.has(id));
+  const allImagesSelected =
+    visibleImageKeys.length > 0 && visibleImageKeys.every((key) => selectedImages.has(key));
+  const someImagesSelected = visibleImageKeys.some((key) => selectedImages.has(key));
+
+  const toggleContainer = (id: string) => {
+    setSelectedContainers((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAllContainers = () => {
+    setSelectedContainers(allContainersSelected ? new Set() : new Set(visibleContainerIds));
+  };
+
+  const toggleImage = (key: string) => {
+    setSelectedImages((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const toggleAllImages = () => {
+    setSelectedImages(allImagesSelected ? new Set() : new Set(visibleImageKeys));
+  };
+
   const bulk = async (action: DockerBulkAction) => {
     const stopped = containers.filter((container) => container.state !== 'running').length;
     const unused = images.filter((image) => image.containers === 0).length;
-    const messages: Record<DockerBulkAction, string> = {
-      pruneContainers: `Remove ${stopped} stopped container(s)?`,
-      removeAllContainers: `Remove ALL ${containers.length} container(s), including running ones?`,
-      pruneImages: `Remove ${unused} unused image(s)?`,
-      removeAllImages: `Remove ALL ${images.length} image(s)? Images used by running containers may block this.`,
-    };
-    if (!window.confirm(messages[action])) return;
-    if (
-      (action === 'removeAllContainers' || action === 'removeAllImages') &&
-      !window.confirm('This cannot be undone. Continue?')
-    ) {
-      return;
-    }
+    const message =
+      action === 'pruneContainers'
+        ? `Remove ${stopped} stopped container(s)?`
+        : `Remove ${unused} unused image(s)?`;
+    if (!window.confirm(message)) return;
     setActing(`bulk:${action}`);
     try {
       const result = await api.docker.bulk(action);
       setNotice(
         result.count > 0 ? `${result.count} item(s) removed` : 'Cleanup completed',
       );
-      if (action === 'pruneContainers' || action === 'removeAllContainers') {
-        setLogContainer(null);
-      }
+      if (action === 'pruneContainers') setLogContainer(null);
       await loadOverview();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Bulk Docker action failed');
+    } finally {
+      setActing(null);
+    }
+  };
+
+  const deleteSelectedContainers = async () => {
+    const targets = selectedContainerTargets;
+    if (targets.length === 0) return;
+    const force = targets.some((container) => container.state === 'running');
+    const message = force
+      ? `Delete ${targets.length} container(s)? Running ones will be force-removed.`
+      : `Delete ${targets.length} container(s)?`;
+    if (!window.confirm(message)) return;
+    setActing('selected:containers');
+    try {
+      const results = await Promise.allSettled(
+        targets.map((container) =>
+          api.docker.removeContainer(container.id, container.state === 'running'),
+        ),
+      );
+      const failed = results.filter((result) => result.status === 'rejected');
+      const failedIds = targets
+        .filter((_, index) => results[index].status === 'rejected')
+        .map((container) => container.id);
+      setSelectedContainers(new Set(failedIds));
+      if (failed.length > 0) {
+        const first = failed[0] as PromiseRejectedResult;
+        setError(
+          `${failed.length} of ${targets.length} container(s) could not be deleted. ${
+            first.reason instanceof Error ? first.reason.message : String(first.reason)
+          }`,
+        );
+      } else {
+        setNotice(`${targets.length} container(s) deleted`);
+      }
+      if (logContainer && targets.some((container) => container.id === logContainer.id)) {
+        setLogContainer(null);
+      }
+      await loadOverview();
+    } finally {
+      setActing(null);
+    }
+  };
+
+  const deleteSelectedImages = async () => {
+    const targets = selectedImageTargets;
+    if (targets.length === 0) return;
+    const force = targets.some((image) => image.containers > 0);
+    const message = force
+      ? `Delete ${targets.length} image tag(s)? Images in use will be force-removed.`
+      : `Delete ${targets.length} image tag(s)?`;
+    if (!window.confirm(message)) return;
+    setActing('selected:images');
+    try {
+      const results = await Promise.allSettled(
+        targets.map((image) => api.docker.removeImage(imageReference(image), image.containers > 0)),
+      );
+      const failed = results.filter((result) => result.status === 'rejected');
+      const failedKeys = targets
+        .filter((_, index) => results[index].status === 'rejected')
+        .map(imageKey);
+      setSelectedImages(new Set(failedKeys));
+      if (failed.length > 0) {
+        const first = failed[0] as PromiseRejectedResult;
+        setError(
+          `${failed.length} of ${targets.length} image(s) could not be deleted. ${
+            first.reason instanceof Error ? first.reason.message : String(first.reason)
+          }`,
+        );
+      } else {
+        setNotice(`${targets.length} image tag(s) deleted`);
+      }
+      await loadOverview();
     } finally {
       setActing(null);
     }
@@ -624,10 +773,13 @@ export default function DockerPage() {
               <button
                 className="btn btn-sm btn-danger"
                 type="button"
-                onClick={() => void bulk('removeAllContainers')}
-                disabled={Boolean(acting) || loading}
+                onClick={() => void deleteSelectedContainers()}
+                disabled={Boolean(acting) || loading || selectedContainerTargets.length === 0}
               >
-                Remove all
+                Delete selected
+                {selectedContainerTargets.length > 0
+                  ? ` (${selectedContainerTargets.length})`
+                  : ''}
               </button>
             </>
           )}
@@ -644,10 +796,13 @@ export default function DockerPage() {
               <button
                 className="btn btn-sm btn-danger"
                 type="button"
-                onClick={() => void bulk('removeAllImages')}
-                disabled={Boolean(acting) || loading}
+                onClick={() => void deleteSelectedImages()}
+                disabled={Boolean(acting) || loading || selectedImageTargets.length === 0}
               >
-                Remove all
+                Delete selected
+                {selectedImageTargets.length > 0
+                  ? ` (${selectedImageTargets.length})`
+                  : ''}
               </button>
             </>
           )}
@@ -670,6 +825,15 @@ export default function DockerPage() {
             <table className="table">
               <thead>
                 <tr>
+                  <th className="docker-select-cell">
+                    <SelectAllCheckbox
+                      checked={allContainersSelected}
+                      indeterminate={!allContainersSelected && someContainersSelected}
+                      onChange={toggleAllContainers}
+                      label="Select all containers"
+                      disabled={visibleContainerIds.length === 0}
+                    />
+                  </th>
                   <th>Container</th>
                   <th>Image</th>
                   <th>State</th>
@@ -685,6 +849,14 @@ export default function DockerPage() {
                   const stats = overview?.stats[container.id];
                   return (
                     <tr key={container.id}>
+                      <td className="docker-select-cell">
+                        <input
+                          type="checkbox"
+                          checked={selectedContainers.has(container.id)}
+                          onChange={() => toggleContainer(container.id)}
+                          aria-label={`Select ${container.name}`}
+                        />
+                      </td>
                       <td>
                         <div className="cell-stack">
                           <span className="mono strong">{container.name}</span>
@@ -796,6 +968,15 @@ export default function DockerPage() {
           <table className="table">
             <thead>
               <tr>
+                <th className="docker-select-cell">
+                  <SelectAllCheckbox
+                    checked={allImagesSelected}
+                    indeterminate={!allImagesSelected && someImagesSelected}
+                    onChange={toggleAllImages}
+                    label="Select all images"
+                    disabled={visibleImageKeys.length === 0}
+                  />
+                </th>
                 <th>Repository</th>
                 <th>Tag</th>
                 <th>ID</th>
@@ -808,6 +989,14 @@ export default function DockerPage() {
             <tbody>
               {filteredImages.map((image) => (
                 <tr key={`${image.id}:${image.repository}:${image.tag}`}>
+                  <td className="docker-select-cell">
+                    <input
+                      type="checkbox"
+                      checked={selectedImages.has(imageKey(image))}
+                      onChange={() => toggleImage(imageKey(image))}
+                      aria-label={`Select ${imageReference(image)}`}
+                    />
+                  </td>
                   <td className="mono strong">
                     {image.repository === '<none>' ? '(dangling)' : image.repository}
                   </td>

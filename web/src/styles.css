@@ -3962,3 +3962,12 @@ code {
   gap: 8px;
   flex-wrap: wrap;
 }
+
+.docker-select-cell {
+  width: 1%;
+  text-align: center;
+}
+
+.docker-select-cell input {
+  cursor: pointer;
+}
