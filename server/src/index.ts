@@ -1,3 +1,4 @@
+import './env.js';
 import express, { type Request, type Response } from 'express';
 import os from 'node:os';
 import path from 'node:path';
@@ -65,13 +66,6 @@ import { getConnectionSchema, runConnectionQuery } from './sql.js';
 import { sendHttpRequest } from './http.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-// Carga opcional del .env en la raíz del repo.
-try {
-  process.loadEnvFile(path.resolve(__dirname, '../../.env'));
-} catch {
-  // sin .env: se usan los valores por defecto
-}
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 3001);

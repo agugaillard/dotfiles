@@ -68,7 +68,12 @@ npm start       # Express sirve la API y el build del frontend
 
 ## Variables de entorno
 
-Copiar `.env.example` a `.env`:
+El backend carga el `.env` de la raíz **antes de inicializar los módulos**. Las
+variables ya exportadas en el shell tienen prioridad; si cambiás el archivo,
+reiniciá el backend.
+
+Podés partir de `.env.example` (ya hay un `.env` local creado con los
+placeholders):
 
 | Variable          | Default                  | Uso                                                  |
 | ----------------- | ------------------------ | ---------------------------------------------------- |
