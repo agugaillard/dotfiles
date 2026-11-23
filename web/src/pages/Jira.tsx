@@ -1,6 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { PageHeader } from '../components';
-import { api, formatAge, type JiraIssue, type JiraOverview, type JiraStatus } from '../lib/api';
+import {
+  api,
+  formatAge,
+  type JiraIssue,
+  type JiraOverview,
+  type JiraStatus,
+  type JiraTransition,
+} from '../lib/api';
 
 type Tab = 'assigned' | 'reported';
 
@@ -18,9 +25,208 @@ function priorityTone(priority: string): string {
   return 'neutral';
 }
 
+function categoryTone(category: string): string {
+  if (category === 'done') return 'ok';
+  if (category === 'indeterminate') return 'warn';
+  return 'neutral';
+}
+
 function isOverdue(issue: JiraIssue): boolean {
   if (!issue.due || issue.statusCategory === 'done') return false;
   return new Date(`${issue.due}T23:59:59`).getTime() < Date.now();
+}
+
+function MoveDialog({
+  issue,
+  onClose,
+  onMoved,
+}: {
+  issue: JiraIssue;
+  onClose: () => void;
+  onMoved: (key: string, transition: JiraTransition) => void;
+}) {
+  const [transitions, setTransitions] = useState<JiraTransition[] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<JiraTransition | null>(null);
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [moving, setMoving] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setError(null);
+    api.jira
+      .transitions(issue.key)
+      .then((data) => {
+        if (!alive) return;
+        setTransitions(data.transitions);
+        setLoading(false);
+      })
+      .catch((err: unknown) => {
+        if (!alive) return;
+        setError(err instanceof Error ? err.message : 'Could not load transitions');
+        setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [issue.key]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !moving) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [moving, onClose]);
+
+  const run = async (transition: JiraTransition, fields?: Record<string, unknown>) => {
+    setMoving(transition.id);
+    setError(null);
+    try {
+      const data = await api.jira.transition(issue.key, transition.id, fields);
+      onMoved(data.key, data.transition);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not move the issue');
+      setMoving(null);
+    }
+  };
+
+  const choose = (transition: JiraTransition) => {
+    if (transition.fields.length > 0) {
+      setSelected(transition);
+      setValues({});
+      return;
+    }
+    void run(transition);
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!selected) return;
+    const fields: Record<string, unknown> = {};
+    for (const field of selected.fields) {
+      const value = values[field.id]?.trim() ?? '';
+      if (!value) continue;
+      if (field.allowedValues?.length) fields[field.id] = { id: value };
+      else if (field.type === 'number') fields[field.id] = Number(value);
+      else fields[field.id] = value;
+    }
+    void run(selected, fields);
+  };
+
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={() => {
+        if (!moving) onClose();
+      }}
+    >
+      <div
+        className="move-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Move ${issue.key}`}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <header className="move-dialog-head">
+          <div className="move-dialog-title">
+            <span className="mono strong">{issue.key}</span>
+            <span className="muted">{issue.summary}</span>
+          </div>
+          <span className={`badge badge-${statusTone(issue)}`}>{issue.status}</span>
+        </header>
+
+        <div className="move-dialog-body">
+          {error && <div className="alert alert-tight">{error}</div>}
+          {loading ? (
+            <p className="muted">Loading transitions…</p>
+          ) : selected ? (
+            <form className="move-form" onSubmit={submit}>
+              <p className="muted">
+                Move to <strong>{selected.to.name}</strong>
+              </p>
+              {selected.fields.map((field) => (
+                <label className="field" key={field.id}>
+                  <span>{field.name}</span>
+                  {field.allowedValues?.length ? (
+                    <select
+                      required
+                      value={values[field.id] ?? ''}
+                      onChange={(event) =>
+                        setValues((current) => ({ ...current, [field.id]: event.target.value }))
+                      }
+                    >
+                      <option value="">Select…</option>
+                      {field.allowedValues.map((value) => (
+                        <option key={value.id} value={value.id}>
+                          {value.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      required
+                      value={values[field.id] ?? ''}
+                      placeholder={field.name}
+                      onChange={(event) =>
+                        setValues((current) => ({ ...current, [field.id]: event.target.value }))
+                      }
+                    />
+                  )}
+                </label>
+              ))}
+              <div className="move-dialog-actions">
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={() => setSelected(null)}
+                  disabled={Boolean(moving)}
+                >
+                  Back
+                </button>
+                <button className="btn btn-primary" type="submit" disabled={Boolean(moving)}>
+                  {moving ? 'Moving…' : `Move to ${selected.to.name}`}
+                </button>
+              </div>
+            </form>
+          ) : transitions && transitions.length > 0 ? (
+            <div className="move-list">
+              {transitions.map((transition) => (
+                <button
+                  key={transition.id}
+                  className="move-option"
+                  type="button"
+                  onClick={() => choose(transition)}
+                  disabled={Boolean(moving)}
+                >
+                  <span className="move-option-text">
+                    <strong>{transition.name}</strong>
+                    <small>{transition.to.name}</small>
+                  </span>
+                  <span className={`badge badge-${categoryTone(transition.to.category)}`}>
+                    {transition.to.name}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            !error && <p className="muted">No transitions available.</p>
+          )}
+        </div>
+
+        {!selected && (
+          <footer className="move-dialog-footer">
+            <span className="muted">Transitions come from the Jira workflow.</span>
+            <button className="btn" type="button" onClick={onClose} disabled={Boolean(moving)}>
+              Cancel
+            </button>
+          </footer>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function SetupHelp({ error }: { error?: string }) {
@@ -29,7 +235,7 @@ function SetupHelp({ error }: { error?: string }) {
       <section className="settings-block">
         <div className="settings-block-head">
           <h2>Jira is not configured</h2>
-          <p>The integration is read-only and credentials stay in the backend.</p>
+          <p>Read-only except for moving issues between states. Credentials stay in the backend.</p>
         </div>
         <pre className="snippet">{`# .env — Jira Cloud
 JIRA_BASE_URL=https://yourcompany.atlassian.net
@@ -63,6 +269,14 @@ export default function Jira() {
   const [project, setProject] = useState('');
   const [search, setSearch] = useState('');
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [moveIssue, setMoveIssue] = useState<JiraIssue | null>(null);
+  const [moveNotice, setMoveNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!moveNotice) return;
+    const timer = window.setTimeout(() => setMoveNotice(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [moveNotice]);
 
   const loadStatus = async (silent = false) => {
     if (!silent) setStatusLoading(true);
@@ -150,6 +364,12 @@ export default function Jira() {
   const highPriority = allIssues.filter((issue) => HIGH_PRIORITIES.has(issue.priority)).length;
   const overdue = allIssues.filter(isOverdue).length;
 
+  const handleMoved = (key: string, transition: JiraTransition) => {
+    setMoveIssue(null);
+    setMoveNotice(`${key} moved to ${transition.to.name}`);
+    void loadOverview();
+  };
+
   if (!statusLoading && status && !status.configured) {
     return (
       <>
@@ -176,6 +396,7 @@ export default function Jira() {
         }
         actions={
           <>
+            {moveNotice && <span className="scratchpad-status">{moveNotice}</span>}
             {lastUpdated && (
               <span className="meta-info muted mono">
                 {loading ? 'updating…' : `updated ${lastUpdated.toLocaleTimeString('en-US')}`}
@@ -318,7 +539,14 @@ export default function Jira() {
                 </td>
                 <td className="dim">{issue.type}</td>
                 <td>
-                  <span className={`badge badge-${statusTone(issue)}`}>{issue.status}</span>
+                  <button
+                    className={`badge badge-${statusTone(issue)} status-button`}
+                    type="button"
+                    title="Move issue"
+                    onClick={() => setMoveIssue(issue)}
+                  >
+                    {issue.status} <span aria-hidden="true">▾</span>
+                  </button>
                 </td>
                 <td>
                   <span className={`badge badge-${priorityTone(issue.priority)}`}>{issue.priority}</span>
@@ -349,8 +577,17 @@ export default function Jira() {
       </div>
 
       <p className="terminal-hint">
-        Read-only.{status?.projects.length ? ` Configured projects: ${status.projects.join(', ')}.` : ''}
+        Read-only except for status transitions.
+        {status?.projects.length ? ` Configured projects: ${status.projects.join(', ')}.` : ''}
       </p>
+
+      {moveIssue && (
+        <MoveDialog
+          issue={moveIssue}
+          onClose={() => setMoveIssue(null)}
+          onMoved={handleMoved}
+        />
+      )}
     </>
   );
 }

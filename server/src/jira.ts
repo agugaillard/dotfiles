@@ -37,6 +37,26 @@ export type JiraOverview = {
   };
 };
 
+export type JiraTransitionField = {
+  id: string;
+  name: string;
+  required: boolean;
+  type: string;
+  allowedValues?: { id: string; name: string }[];
+};
+
+export type JiraTransition = {
+  id: string;
+  name: string;
+  to: { name: string; category: string };
+  fields: JiraTransitionField[];
+};
+
+export type JiraTransitions = {
+  key: string;
+  transitions: JiraTransition[];
+};
+
 export class JiraError extends Error {
   status?: number;
   constructor(message: string, status?: number) {
@@ -284,6 +304,124 @@ async function searchIssues(kind: 'assigned' | 'reported'): Promise<JiraIssue[]>
   }
 
   throw lastError instanceof Error ? lastError : new JiraError('Could not search Jira issues');
+}
+
+type JiraRawTransition = {
+  id?: string;
+  name?: string;
+  to?: { name?: string; statusCategory?: { key?: string } };
+  fields?: Record<
+    string,
+    {
+      required?: boolean;
+      name?: string;
+      schema?: { type?: string };
+      allowedValues?: { id?: string; name?: string; value?: string }[];
+    }
+  >;
+};
+
+type JiraTransitionsResponse = {
+  transitions?: JiraRawTransition[];
+};
+
+function issueKey(raw: string): string {
+  const key = raw.trim();
+  if (!/^[A-Za-z][A-Za-z0-9_]*-\d+$/.test(key)) {
+    throw new JiraError('Invalid Jira issue key.', 400);
+  }
+  return key;
+}
+
+function transitionFields(raw: JiraRawTransition): JiraTransitionField[] {
+  return Object.entries(raw.fields ?? {})
+    .filter(([, field]) => field?.required)
+    .map(([id, field]) => {
+      const allowedValues = (field.allowedValues ?? [])
+        .map((value) => ({
+          id: String(value.id ?? value.name ?? value.value ?? ''),
+          name: String(value.name ?? value.value ?? value.id ?? ''),
+        }))
+        .filter((value) => value.id);
+      return {
+        id,
+        name: field.name ?? id,
+        required: true,
+        type: field.schema?.type ?? 'string',
+        ...(allowedValues.length > 0 ? { allowedValues } : {}),
+      };
+    });
+}
+
+export async function getJiraTransitions(rawKey: string): Promise<JiraTransitions> {
+  if (!isConfigured()) {
+    throw new JiraError(
+      'Missing Jira credentials. Configure JIRA_BASE_URL and JIRA_API_TOKEN (and JIRA_EMAIL if using Jira Cloud).',
+      503,
+    );
+  }
+
+  const key = issueKey(rawKey);
+  const { data } = await jiraFetch<JiraTransitionsResponse>(
+    `/rest/api/${apiVersion()}/issue/${encodeURIComponent(key)}/transitions?expand=transitions.fields`,
+  );
+
+  return {
+    key,
+    transitions: (data.transitions ?? [])
+      .map((transition, index) => {
+        const id = String(transition.id ?? '').trim();
+        if (!id) return null;
+        return {
+          id,
+          name: transition.name ?? `Transition ${index + 1}`,
+          to: {
+            name: transition.to?.name ?? '—',
+            category: transition.to?.statusCategory?.key ?? 'new',
+          },
+          fields: transitionFields(transition),
+        };
+      })
+      .filter((transition): transition is JiraTransition => transition !== null),
+  };
+}
+
+export async function transitionJiraIssue(
+  rawKey: string,
+  raw: Record<string, unknown>,
+): Promise<{ ok: true; key: string; transition: JiraTransition }> {
+  if (!isConfigured()) {
+    throw new JiraError(
+      'Missing Jira credentials. Configure JIRA_BASE_URL and JIRA_API_TOKEN (and JIRA_EMAIL if using Jira Cloud).',
+      503,
+    );
+  }
+
+  const key = issueKey(rawKey);
+  const transitionId = String(raw.transitionId ?? '').trim();
+  if (!transitionId) throw new JiraError('Transition ID is required.', 400);
+
+  const available = await getJiraTransitions(key);
+  const transition = available.transitions.find((item) => item.id === transitionId);
+  if (!transition) {
+    throw new JiraError('That transition is not available for this issue.', 409);
+  }
+
+  const fields =
+    raw.fields && typeof raw.fields === 'object' && !Array.isArray(raw.fields)
+      ? (raw.fields as Record<string, unknown>)
+      : {};
+  const body = JSON.stringify({
+    transition: { id: transitionId },
+    ...(Object.keys(fields).length > 0 ? { fields } : {}),
+  });
+
+  await jiraFetch<unknown>(
+    `/rest/api/${apiVersion()}/issue/${encodeURIComponent(key)}/transitions`,
+    { method: 'POST', body },
+  );
+
+  return { ok: true, key, transition };
 }
 
 export async function getJiraOverview(): Promise<JiraOverview> {

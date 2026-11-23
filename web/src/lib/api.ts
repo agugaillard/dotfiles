@@ -251,6 +251,26 @@ export type JiraOverview = {
   errors: { assigned?: string; reported?: string };
 };
 
+export type JiraTransitionField = {
+  id: string;
+  name: string;
+  required: boolean;
+  type: string;
+  allowedValues?: { id: string; name: string }[];
+};
+
+export type JiraTransition = {
+  id: string;
+  name: string;
+  to: { name: string; category: string };
+  fields: JiraTransitionField[];
+};
+
+export type JiraTransitions = {
+  key: string;
+  transitions: JiraTransition[];
+};
+
 export type HttpHeader = { key: string; value: string };
 
 export type HttpFolder = {
@@ -443,6 +463,14 @@ export const api = {
   jira: {
     status: () => getJson<JiraStatus>('/api/jira/status'),
     overview: () => getJson<JiraOverview>('/api/jira/overview'),
+    transitions: (key: string) =>
+      getJson<JiraTransitions>(`/api/jira/issues/${encodeURIComponent(key)}/transitions`),
+    transition: (key: string, transitionId: string, fields?: Record<string, unknown>) =>
+      sendJson<{ ok: true; key: string; transition: JiraTransition }>(
+        `/api/jira/issues/${encodeURIComponent(key)}/transitions`,
+        'POST',
+        { transitionId, fields },
+      ),
   },
   http: {
     send: (input: {

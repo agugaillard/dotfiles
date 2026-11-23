@@ -15,7 +15,13 @@ import {
 } from './k8s.js';
 import { getAwsResources, getAwsStatus } from './aws.js';
 import { getGithubOverview, getGithubStatus } from './github.js';
-import { getJiraOverview, getJiraStatus } from './jira.js';
+import {
+  getJiraOverview,
+  getJiraStatus,
+  getJiraTransitions,
+  JiraError,
+  transitionJiraIssue,
+} from './jira.js';
 import {
   ConfigError,
   createConnection,
@@ -493,9 +499,32 @@ app.get('/api/github/overview', (_req, res) => serviceRoute(res, () => getGithub
 
 // --------------------------------------------------------------------- Jira
 
-app.get('/api/jira/status', (_req, res) => serviceRoute(res, () => getJiraStatus()));
+async function jiraRoute(res: Response, fn: () => Promise<unknown>) {
+  res.set('Cache-Control', 'no-store');
+  try {
+    res.json(await fn());
+  } catch (err) {
+    const status =
+      err instanceof JiraError && err.status && err.status >= 400 && err.status < 500
+        ? err.status
+        : 502;
+    res.status(status).json({ error: err instanceof Error ? err.message : String(err) });
+  }
+}
 
-app.get('/api/jira/overview', (_req, res) => serviceRoute(res, () => getJiraOverview()));
+app.get('/api/jira/status', (_req, res) => jiraRoute(res, () => getJiraStatus()));
+
+app.get('/api/jira/overview', (_req, res) => jiraRoute(res, () => getJiraOverview()));
+
+app.get('/api/jira/issues/:key/transitions', (req, res) =>
+  jiraRoute(res, () => getJiraTransitions(req.params.key)),
+);
+
+app.post('/api/jira/issues/:key/transitions', (req, res) =>
+  jiraRoute(res, () =>
+    transitionJiraIssue(req.params.key, (req.body ?? {}) as Record<string, unknown>),
+  ),
+);
 
 // ----------------------------------------------------------------- Terminal
 

@@ -379,7 +379,7 @@ The previous `scratchpad` table is migrated automatically to `scratchpad_notes`.
 
 ## Jira
 
-`/jira` shows your open **assigned** and **reported** issues in read-only mode:
+`/jira` shows your open **assigned** and **reported** issues:
 
 - Jira account, site, and connection status.
 - Counters for assigned, reported, high priority, and overdue.
@@ -387,6 +387,8 @@ The previous `scratchpad` table is migrated automatically to `scratchpad_notes`.
   direct link to Jira.
 - Project filter and search.
 - Refresh every 60 s.
+- Click a status badge to move the issue through the transitions allowed by its
+  Jira workflow. Required fields (for example resolution) are requested inline.
 
 Configuration:
 
@@ -399,6 +401,13 @@ JIRA_API_TOKEN=...
 With `JIRA_EMAIL` it uses Basic auth (Jira Cloud). Without an email it uses
 `Authorization: Bearer` (Jira Server/Data Center, with `JIRA_API_VERSION=2`).
 `JIRA_PROJECTS` and `JIRA_JQL_FILTER` narrow down the searches.
+
+Status transitions:
+
+```
+GET  /api/jira/issues/:key/transitions
+POST /api/jira/issues/:key/transitions   { "transitionId": "31", "fields": { ... } }
+```
 
 The overview queries open issues with `assignee = currentUser()` and
 `reporter = currentUser()`, excluding Done ones.
@@ -423,7 +432,7 @@ Dark mode uses neutral grays; it has no blue tones.
 - **AWS**: ECS, RDS, ECR, costs, and composite alarms.
 - **GitHub**: notifications, assigned issues, job details per run, and write
   actions (comment/approve).
-- **Jira**: issues from my projects, sprints, comments, and status transitions.
+- **Jira**: issues from my projects, sprints, and comments.
 - **SQL**: history and saved queries, optional write mode, and table/column
   autocompletion.
 - **HTTP**: collections/folders, environment variables, and cookies.

@@ -2630,3 +2630,142 @@ code {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Jira status transitions --------------------------------------------- */
+
+.status-button {
+  font-family: inherit;
+  cursor: pointer;
+  border: 0;
+  appearance: none;
+}
+
+.status-button:hover {
+  filter: brightness(0.97);
+}
+
+.status-button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 15, 15, 0.35);
+  animation: fade 100ms ease;
+}
+
+.move-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  max-height: min(80vh, 640px);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+  animation: palette-in 120ms ease;
+}
+
+.move-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.move-dialog-title {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.move-dialog-title .muted {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.move-dialog-body {
+  padding: 14px 18px;
+  overflow-y: auto;
+}
+
+.move-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.move-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.move-option:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.move-option:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.move-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.move-option-text small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.move-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.move-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.move-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+}
+
+.move-dialog-footer .muted {
+  font-size: 12px;
+}
