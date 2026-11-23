@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Card, PageHeader } from '../components';
+import { useUI } from '../ui';
 import {
   api,
   formatAge,
@@ -189,6 +190,7 @@ function MountTable({ mounts }: { mounts: DockerMount[] }) {
 }
 
 export default function DockerPage() {
+  const ui = useUI();
   const [status, setStatus] = useState<DockerStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [overview, setOverview] = useState<DockerOverview | null>(null);
@@ -314,7 +316,15 @@ export default function DockerPage() {
   };
 
   const act = async (container: DockerContainer, action: ContainerAction) => {
-    if (action === 'stop' && !window.confirm(`Stop ${container.name}?`)) return;
+    if (action === 'stop') {
+      const ok = await ui.confirm({
+        title: `Stop ${container.name}?`,
+        message: 'The container will stop and its process will be killed.',
+        confirmLabel: 'Stop',
+        danger: true,
+      });
+      if (!ok) return;
+    }
     const key = `${container.id}:${action}`;
     setActing(key);
     try {
@@ -330,10 +340,15 @@ export default function DockerPage() {
 
   const removeContainer = async (container: DockerContainer) => {
     const force = container.state === 'running';
-    const message = force
-      ? `Delete ${container.name}? It is running and will be force-removed.`
-      : `Delete ${container.name}?`;
-    if (!window.confirm(message)) return;
+    const ok = await ui.confirm({
+      title: `Delete ${container.name}?`,
+      message: force
+        ? 'It is running and will be force-removed.'
+        : 'This cannot be undone.',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     setActing(`delete:${container.id}`);
     try {
       await api.docker.removeContainer(container.id, force);
@@ -351,10 +366,15 @@ export default function DockerPage() {
     const force = image.containers > 0;
     const label = imageReference(image);
     const reference = imageReference(image);
-    const message = force
-      ? `Delete ${label}? It is used by ${image.containers} container(s); it will be force-removed.`
-      : `Delete ${label}?`;
-    if (!window.confirm(message)) return;
+    const ok = await ui.confirm({
+      title: `Delete ${label}?`,
+      message: force
+        ? `It is used by ${image.containers} container(s) and will be force-removed.`
+        : 'This cannot be undone.',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     setActing(`image:${image.id}:${image.tag}`);
     try {
       await api.docker.removeImage(reference, force);
@@ -373,10 +393,18 @@ export default function DockerPage() {
     service?: string,
   ) => {
     if (action === 'stop' || action === 'down') {
-      const label = `${action === 'down' ? 'Bring down' : 'Stop'} ${project.name}${
-        service ? ` / ${service}` : ''
-      }?`;
-      if (!window.confirm(label)) return;
+      const ok = await ui.confirm({
+        title: `${action === 'down' ? 'Bring down' : 'Stop'} ${project.name}${
+          service ? ` / ${service}` : ''
+        }?`,
+        message:
+          action === 'down'
+            ? 'Compose will stop and remove the project containers.'
+            : 'The selected containers will stop.',
+        confirmLabel: action === 'down' ? 'Bring down' : 'Stop',
+        danger: true,
+      });
+      if (!ok) return;
     }
     const key = `compose:${project.name}:${action}:${service ?? ''}`;
     setActing(key);
@@ -509,7 +537,13 @@ export default function DockerPage() {
       action === 'pruneContainers'
         ? `Remove ${stopped} stopped container(s)?`
         : `Remove ${unused} unused image(s)?`;
-    if (!window.confirm(message)) return;
+    const ok = await ui.confirm({
+      title: action === 'pruneContainers' ? 'Remove stopped containers?' : 'Prune unused images?',
+      message,
+      confirmLabel: 'Remove',
+      danger: true,
+    });
+    if (!ok) return;
     setActing(`bulk:${action}`);
     try {
       const result = await api.docker.bulk(action);
@@ -529,10 +563,15 @@ export default function DockerPage() {
     const targets = selectedContainerTargets;
     if (targets.length === 0) return;
     const force = targets.some((container) => container.state === 'running');
-    const message = force
-      ? `Delete ${targets.length} container(s)? Running ones will be force-removed.`
-      : `Delete ${targets.length} container(s)?`;
-    if (!window.confirm(message)) return;
+    const ok = await ui.confirm({
+      title: `Delete ${targets.length} container(s)?`,
+      message: force
+        ? 'Running ones will be force-removed. This cannot be undone.'
+        : 'This cannot be undone.',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     setActing('selected:containers');
     try {
       const results = await Promise.allSettled(
@@ -568,10 +607,15 @@ export default function DockerPage() {
     const targets = selectedImageTargets;
     if (targets.length === 0) return;
     const force = targets.some((image) => image.containers > 0);
-    const message = force
-      ? `Delete ${targets.length} image tag(s)? Images in use will be force-removed.`
-      : `Delete ${targets.length} image tag(s)?`;
-    if (!window.confirm(message)) return;
+    const ok = await ui.confirm({
+      title: `Delete ${targets.length} image tag(s)?`,
+      message: force
+        ? 'Images in use will be force-removed. This cannot be undone.'
+        : 'This cannot be undone.',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     setActing('selected:images');
     try {
       const results = await Promise.allSettled(
