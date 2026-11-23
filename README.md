@@ -1,40 +1,40 @@
 # xj dashboard
 
-Dashboard personal: un solo lugar para las cosas que miro todos los días
-(Kubernetes, queries SQL, estado del host, etc.).
+Personal dashboard: a single place for the things I check every day
+(Kubernetes, SQL queries, host status, etc.).
 
 ## Stack
 
-- **Server**: Express + TypeScript (`tsx` en desarrollo)
+- **Server**: Express + TypeScript (`tsx` in development)
 - **Web**: Vite + React + TypeScript + React Router
-- **Terminal**: `@xterm/xterm` + `node-pty` sobre WebSocket.
-- Interfaz minimalista estilo Notion con Inter, tema claro/oscuro/sistema y dark
-  mode en grises neutros. El menú lateral es colapsable (solo íconos) y la
-  preferencia se guarda en el navegador.
-- **Configuración**: SQLite local (`data/xj.sqlite`) con `node:sqlite`. Ahí viven
-  las conexiones SQL; las credenciales de las integraciones siguen en variables
-  de entorno o archivos locales.
+- **Terminal**: `@xterm/xterm` + `node-pty` over WebSocket.
+- Minimalist Notion-style interface with Inter, light/dark/system themes, and a
+  dark mode built on neutral grays. The sidebar is collapsible (icons only) and
+  the preference is saved in the browser.
+- **Configuration**: local SQLite (`data/xj.sqlite`) with `node:sqlite`. SQL
+  connections live there; integration credentials stay in environment variables
+  or local files.
 
-## Estructura
+## Structure
 
 ```
 xj/
-├── server/          # API Express
-│   ├── src/index.ts # API y estáticos del build
-│   ├── src/db.ts    # SQLite: settings y conexiones
-│   ├── src/sqlite.ts # consultas de solo lectura al SQLite local
+├── server/          # Express API
+│   ├── src/index.ts # API and build static files
+│   ├── src/db.ts    # SQLite: settings and connections
+│   ├── src/sqlite.ts # read-only queries against local SQLite
 │   ├── src/terminal.ts # PTY + WebSocket
 │   └── ...
-├── data/            # archivo SQLite local (ignorado por git)
-├── web/             # SPA Vite
+├── data/            # local SQLite file (git-ignored)
+├── web/             # Vite SPA
 │   └── src/
-│       ├── pages/   # Resumen, Terminal, GitHub, Jira, Kubernetes, AWS, SQL, HTTP, Scratchpad, Ajustes
-│       ├── lib/     # cliente de API y helpers
+│       ├── pages/   # Overview, Terminal, GitHub, Jira, Kubernetes, AWS, SQL, HTTP, Scratchpad, Settings
+│       ├── lib/     # API client and helpers
 │       └── components.tsx
-└── package.json     # workspaces + scripts raíz
+└── package.json     # workspaces + root scripts
 ```
 
-## Correr
+## Run
 
 ```bash
 npm install
@@ -44,9 +44,9 @@ npm run dev
 - Frontend: http://localhost:5173
 - API: http://localhost:3001/api/health
 
-Vite proxya `/api` al backend, así que no hay que configurar CORS.
+Vite proxies `/api` to the backend, so there is no CORS configuration needed.
 
-### Previsualizar AWS o GitHub sin credenciales
+### Preview AWS, GitHub, or Jira without credentials
 
 ```bash
 npm run demo:aws      # http://localhost:5175/aws
@@ -54,67 +54,67 @@ npm run demo:github   # http://localhost:5185/github
 npm run demo:jira     # http://localhost:5195/jira
 ```
 
-Levantan un fake local de cada servicio en puertos propios (por defecto AWS
-`3998`/`3010`/`5175`, GitHub `3997`/`3020`/`5185`). Si están ocupados, eligen
-los siguientes libres y la URL exacta se imprime en la consola. Los datos son de
-mentira; sirven para ver la UI sin configurar credenciales.
+They start a local fake of each service on its own ports (by default AWS
+`3998`/`3010`/`5175`, GitHub `3997`/`3020`/`5185`). If those are busy, they pick
+the next free ones and the exact URL is printed to the console. The data is
+fake; it is only meant to preview the UI without configuring credentials.
 
-## Producción
+## Production
 
 ```bash
-npm run build   # compila server y genera web/dist
-npm start       # Express sirve la API y el build del frontend
+npm run build   # builds the server and generates web/dist
+npm start       # Express serves the API and the frontend build
 ```
 
-## Variables de entorno
+## Environment variables
 
-El backend carga el `.env` de la raíz **antes de inicializar los módulos**. Las
-variables ya exportadas en el shell tienen prioridad; si cambiás el archivo,
-reiniciá el backend.
+The backend loads the root `.env` **before initializing its modules**. Variables
+already exported in the shell take priority; if you change the file, restart the
+backend.
 
-Podés partir de `.env.example` (ya hay un `.env` local creado con los
-placeholders):
+You can start from `.env.example` (a local `.env` with placeholders is already
+created):
 
-| Variable          | Default                  | Uso                                                  |
+| Variable          | Default                  | Purpose                                              |
 | ----------------- | ------------------------ | ---------------------------------------------------- |
-| `PORT`            | `3001`                   | puerto del backend                                   |
-| `DASHBOARD_NAME`  | `xj`                     | nombre visible en la API                             |
-| `K8S_CONFIG_PATH` | `KUBECONFIG` o `~/.kube/config` | kubeconfig alternativo; varios archivos separados por `:` |
-| `K8S_CONTEXT`     | contexto actual          | contexto por defecto                                 |
-| `AWS_PROFILE`     | perfil `default`         | perfil de AWS a usar                                 |
-| `AWS_REGION`      | región del perfil        | región por defecto de AWS                            |
-| `GITHUB_TOKEN`    | —                        | PAT de GitHub (solo lectura)                          |
-| `GITHUB_REPOS`    | autodetecta por actividad | lista `owner/repo,owner/repo`                        |
-| `GITHUB_REPO_LIMIT` | `5`                    | repos recientes a consultar si no hay `GITHUB_REPOS` |
-| `JIRA_BASE_URL`   | —                        | URL de tu Jira Cloud o Server                        |
-| `JIRA_EMAIL`      | —                        | email para Basic auth (Jira Cloud)                   |
-| `JIRA_API_TOKEN`  | —                        | API token o PAT; se usa como Bearer si no hay email  |
-| `JIRA_API_VERSION` | `3`                     | `2` para Jira Server/Data Center                     |
-| `JIRA_PROJECTS`   | —                        | filtro `ABC,DEF`                                     |
-| `JIRA_JQL_FILTER` | —                        | cláusula JQL extra                                   |
-| `XJ_DB_PATH`      | `data/xj.sqlite`         | archivo SQLite de configuración                      |
-| `HOST`            | `127.0.0.1`              | interfaz del backend                                 |
-| `TERMINAL_ENABLED` | según `HOST`            | shell web (se activa sola en loopback)               |
-| `TERMINAL_MAX_SESSIONS` | `2`               | sesiones de terminal simultáneas                     |
-| `TERMINAL_IDLE_MINUTES` | `0` (sin límite)   | cierre por inactividad                               |
-| `TERMINAL_ALLOWED_ORIGINS` | —               | orígenes extra permitidos para el WebSocket          |
+| `PORT`            | `3001`                   | backend port                                         |
+| `DASHBOARD_NAME`  | `xj`                     | display name in the API                              |
+| `K8S_CONFIG_PATH` | `KUBECONFIG` or `~/.kube/config` | alternate kubeconfig; several files separated by `:` |
+| `K8S_CONTEXT`     | current context          | default context                                      |
+| `AWS_PROFILE`     | `default` profile        | AWS profile to use                                   |
+| `AWS_REGION`      | profile region           | default AWS region                                   |
+| `GITHUB_TOKEN`    | —                        | GitHub PAT (read-only)                               |
+| `GITHUB_REPOS`    | auto-detected by activity | `owner/repo,owner/repo` list                        |
+| `GITHUB_REPO_LIMIT` | `5`                    | recent repos to query when `GITHUB_REPOS` is not set |
+| `JIRA_BASE_URL`   | —                        | your Jira Cloud or Server URL                        |
+| `JIRA_EMAIL`      | —                        | email for Basic auth (Jira Cloud)                    |
+| `JIRA_API_TOKEN`  | —                        | API token or PAT; used as Bearer when there is no email |
+| `JIRA_API_VERSION` | `3`                     | `2` for Jira Server/Data Center                      |
+| `JIRA_PROJECTS`   | —                        | `ABC,DEF` filter                                     |
+| `JIRA_JQL_FILTER` | —                        | extra JQL clause                                     |
+| `XJ_DB_PATH`      | `data/xj.sqlite`         | configuration SQLite file                            |
+| `HOST`            | `127.0.0.1`              | backend interface                                    |
+| `TERMINAL_ENABLED` | depends on `HOST`       | web shell (enabled automatically on loopback)        |
+| `TERMINAL_MAX_SESSIONS` | `2`                | simultaneous terminal sessions                       |
+| `TERMINAL_IDLE_MINUTES` | `0` (no limit)     | close after inactivity                               |
+| `TERMINAL_ALLOWED_ORIGINS` | —               | extra origins allowed for the WebSocket              |
 
-## Configuración local (SQLite)
+## Local configuration (SQLite)
 
-La configuración de la app se guarda en `data/xj.sqlite` (ignorado por git) con
-`node:sqlite`, sin dependencias nativas. Se puede cambiar con `XJ_DB_PATH`.
+App configuration is stored in `data/xj.sqlite` (git-ignored) with
+`node:sqlite`, without native dependencies. It can be changed with `XJ_DB_PATH`.
 
-Tablas:
+Tables:
 
-- `app_settings`: pares clave/valor para configuración general.
-- `db_connections`: conexiones SQL con `name`, `driver`
-  (`postgres`/`mysql`/`sqlite`), host, puerto, base, usuario, contraseña, SSL y
-  ruta de archivo para SQLite.
-- `scratchpad_folders`: carpetas anidadas para las notas.
-- `scratchpad_notes`: notas con título, contenido Markdown, carpeta y autosave.
-- `http_folders`: carpetas anidadas para organizar requests.
-- `http_requests`: requests HTTP guardadas (método, URL, headers JSON, body y
-  carpeta).
+- `app_settings`: key/value pairs for general configuration.
+- `db_connections`: SQL connections with `name`, `driver`
+  (`postgres`/`mysql`/`sqlite`), host, port, database, user, password, SSL, and
+  file path for SQLite.
+- `scratchpad_folders`: nested folders for notes.
+- `scratchpad_notes`: notes with title, Markdown content, folder, and autosave.
+- `http_folders`: nested folders to organize requests.
+- `http_requests`: saved HTTP requests (method, URL, JSON headers, body, and
+  folder).
 
 Endpoints:
 
@@ -137,70 +137,71 @@ POST                /api/http/requests/:id/duplicate
 POST                /api/http/send
 ```
 
-Las contraseñas se guardan en texto plano dentro del archivo, que se crea con
-permisos `600`; no se devuelven por la API (solo `hasPassword`). No subas el
-archivo al repositorio.
+Passwords are stored in plain text inside the file, which is created with `600`
+permissions; they are not returned by the API (only `hasPassword`). Do not commit
+the file to the repository.
 
-`node:sqlite` todavía emite un `ExperimentalWarning` al arrancar en Node 24. Es
-solo un aviso; el driver es el oficial y no requiere compilar dependencias
-nativas.
+`node:sqlite` still emits an `ExperimentalWarning` on startup in Node 24. It is
+only a warning; the driver is official and does not require compiling native
+dependencies.
 
-## Varios clusters
+## Multiple clusters
 
-El dashboard trabaja con **contextos**: cada contexto apunta a un cluster y un
-usuario. Todos los contextos del kubeconfig aparecen en el selector de la página
-de Kubernetes, y se puede cambiar entre ellos sin reiniciar.
+The dashboard works with **contexts**: each context points to a cluster and a
+user. All contexts in the kubeconfig appear in the Kubernetes page selector, and
+you can switch between them without restarting.
 
 ```bash
-# Un solo archivo con varios contextos
+# A single file with several contexts
 K8S_CONFIG_PATH=~/.kube/config npm run dev
 
-# Varios archivos, como kubectl
+# Several files, like kubectl
 K8S_CONFIG_PATH=~/.kube/config:~/.kube/work.yaml npm run dev
 
-# Alternativa estándar, también multi-archivo
+# Standard alternative, also multi-file
 KUBECONFIG=~/.kube/config:~/.kube/work.yaml npm run dev
 ```
 
-Los archivos se fusionan igual que con `kubectl`: el primero define el contexto
-actual y los siguientes agregan clusters, usuarios y contextos. Si hay nombres
-repetidos, gana el primero. `K8S_CONTEXT` elige el contexto inicial.
+Files are merged the same way as with `kubectl`: the first one defines the
+current context and the following ones add clusters, users, and contexts. If
+names are repeated, the first one wins. `K8S_CONTEXT` chooses the initial
+context.
 
-Cada request lleva el contexto elegido, así que no hay estado global: dos
-pestañas pueden mirar clusters distintos al mismo tiempo.
+Each request carries the selected context, so there is no global state: two tabs
+can look at different clusters at the same time.
 
 ## Kubernetes
 
-La integración usa `@kubernetes/client-node`: no hace falta tener `kubectl`
-instalado. Es de **solo lectura** y expone:
+The integration uses `@kubernetes/client-node`: you do not need `kubectl`
+installed. It is **read-only** and exposes:
 
-- `GET /api/k8s/status` — contextos, cluster, versión y estado de conexión.
+- `GET /api/k8s/status` — contexts, cluster, version, and connection status.
 - `GET /api/k8s/namespaces?context=`
 - `GET /api/k8s/pods?context=&namespace=`
 - `GET /api/k8s/deployments?context=&namespace=`
 - `GET /api/k8s/events?context=&namespace=`
 - `GET /api/k8s/pods/:namespace/:name/logs?context=&container=&tailLines=`
 
-En la UI: selector de contexto y namespace, buscador, tabs de pods/deployments/
-eventos y drawer de logs con selector de contenedor, refresco y copiado. Los
-datos se actualizan cada 15 segundos.
+In the UI: context and namespace selectors, search, pods/deployments/events
+tabs, and a logs drawer with a container selector, refresh, and copy. Data
+refreshes every 15 seconds.
 
-Si el cluster no está accesible, la página muestra el error del kubeconfig o de
-conexión en lugar de fallar en silencio.
+If the cluster is unreachable, the page shows the kubeconfig or connection error
+instead of failing silently.
 
 ## AWS
 
-También de **solo lectura**, usando el SDK oficial. Toma las mismas credenciales
-que el AWS CLI (`~/.aws/config`, `~/.aws/credentials`, SSO ya logueado o
-variables `AWS_*`). No hace falta exportar claves en el repo.
+Also **read-only**, using the official SDK. It uses the same credentials as the
+AWS CLI (`~/.aws/config`, `~/.aws/credentials`, an active SSO session, or `AWS_*`
+variables). There is no need to export keys in the repo.
 
-- `GET /api/aws/status?profile=&region=` — identidad (cuenta/ARN), perfiles y regiones.
-- `GET /api/aws/resources?profile=&region=` — EC2, S3, Lambda y alarmas.
+- `GET /api/aws/status?profile=&region=` — identity (account/ARN), profiles, and regions.
+- `GET /api/aws/resources?profile=&region=` — EC2, S3, Lambda, and alarms.
 
-En la UI: selector de perfil y región, cards de resumen, tabs de EC2, S3, Lambda
-y alarmas de CloudWatch en estado `ALARM`, buscador y refresco cada 30 segundos.
+In the UI: profile and region selectors, summary cards, EC2, S3, Lambda, and
+CloudWatch alarms in `ALARM` state tabs, search, and refresh every 30 seconds.
 
-Permisos IAM mínimos que usa hoy:
+Minimum IAM permissions currently used:
 
 ```json
 {
@@ -216,10 +217,10 @@ Permisos IAM mínimos que usa hoy:
 }
 ```
 
-Si usás SSO, renová la sesión con `aws sso login --profile <perfil>`. La página
-detecta el token vencido y muestra ese comando.
+If you use SSO, renew the session with `aws sso login --profile <profile>`. The
+page detects an expired token and shows that command.
 
-Para apuntar el SDK a un endpoint alternativo (LocalStack, pruebas):
+To point the SDK at an alternate endpoint (LocalStack, tests):
 
 ```bash
 AWS_ENDPOINT_URL=http://localhost:4566 npm run dev
@@ -227,88 +228,90 @@ AWS_ENDPOINT_URL=http://localhost:4566 npm run dev
 
 ## GitHub
 
-No usa el CLI `gh`: habla con la API REST y GraphQL usando un token de solo
-lectura en `GITHUB_TOKEN` (o `GH_TOKEN`). El token queda en el backend y nunca
-llega al navegador.
+It does not use the `gh` CLI: it talks to the REST and GraphQL APIs using a
+read-only token in `GITHUB_TOKEN` (or `GH_TOKEN`). The token stays in the backend
+and never reaches the browser.
 
-- `GET /api/github/status` — usuario, scopes, repos configurados y rate limit.
-- `GET /api/github/overview` — PRs abiertos y runs de Actions.
+- `GET /api/github/status` — user, scopes, configured repos, and rate limit.
+- `GET /api/github/overview` — open PRs and Actions runs.
 
-PRs que muestra:
+PRs it shows:
 
-- Donde te pidieron review (`review-requested:@me`).
-- Abiertos por vos (`author:@me`).
-- Con estado de checks, review, draft y motivo (`review` / `mine`).
+- Where you were asked to review (`review-requested:@me`).
+- Opened by you (`author:@me`).
+- With check status, review, draft, and source (`review` / `mine`).
 
 Actions:
 
-- Si definís `GITHUB_REPOS=owner/repo,...`, consulta esos repos.
-- Si no, toma los `GITHUB_REPO_LIMIT` (5 por defecto) repos más recientes donde
-  tengas actividad y trae los últimos runs de cada uno.
-- Filtros de todos / fallando / en curso, por repo y búsqueda.
+- If you set `GITHUB_REPOS=owner/repo,...`, it queries those repos.
+- Otherwise it takes the `GITHUB_REPO_LIMIT` (5 by default) most recent repos
+  where you have activity and fetches the latest runs from each.
+- Filters for all / failing / in progress, by repo, and search.
 
-Permisos del token fine-grained: Metadata, Contents, Issues, Pull requests,
-Actions y Checks (read). Para GitHub Enterprise, `GITHUB_API_URL` y
-`GITHUB_GRAPHQL_URL` permiten apuntar a otra API.
+Fine-grained token permissions: Metadata, Contents, Issues, Pull requests,
+Actions, and Checks (read). For GitHub Enterprise, `GITHUB_API_URL` and
+`GITHUB_GRAPHQL_URL` let you point at another API.
 
-Los datos se refrescan cada 60 s. Para no gastar cuota, el overview usa una sola
-query GraphQL para PRs y consulta Actions solo de los repos elegidos.
+Data refreshes every 60 s. To avoid wasting quota, the overview uses a single
+GraphQL query for PRs and queries Actions only for the selected repos.
 
 ## Terminal
 
-`/terminal` es una shell real embebida: `xterm.js` en el navegador, `node-pty` en
-el backend y un WebSocket en `/api/terminal`.
+`/terminal` is a real embedded shell: `xterm.js` in the browser, `node-pty` in
+the backend, and a WebSocket at `/api/terminal`.
 
-- Corre con **tu usuario** y arranca en la raíz del proyecto.
-- Ocupa el alto disponible de la ventana.
-- La sesión es **persistente**: se mantiene al cambiar de sección o recargar la
-  página, y al volver se reattachea con su historial. El identificador vive en
-  `sessionStorage`.
-- No se cierra por inactividad por defecto (`TERMINAL_IDLE_MINUTES=0`). Si le
-  ponés un valor, se cierra después de esos minutos sin input.
-- Máximo `TERMINAL_MAX_SESSIONS` sesiones persistentes; si se supera, se libera
-  la sesión desconectada usada hace más tiempo.
-- `Ctrl+L` limpia la terminal (local y buffer del servidor).
-- El tema de la terminal sigue al claro/oscuro de la app.
-- `GET /api/terminal/status` informa si está habilitada, el shell y cuántas
-  sesiones activas hay.
+- Runs as **your user** and starts at the project root.
+- Takes up the available window height.
+- The session is **persistent**: it survives changing sections or reloading the
+  page, and reattaches with its history when you come back. The identifier lives
+  in `sessionStorage`.
+- It does not close on inactivity by default (`TERMINAL_IDLE_MINUTES=0`). If you
+  set a value, it closes after that many minutes without input.
+- Maximum `TERMINAL_MAX_SESSIONS` persistent sessions; if exceeded, the
+  disconnected session used longest ago is released.
+- `Ctrl+L` clears the terminal (local and server buffer).
+- The terminal theme follows the app's light/dark mode.
+- `GET /api/terminal/status` reports whether it is enabled, the shell, and how
+  many active sessions there are.
 
-Seguridad:
+Security:
 
-- El backend ahora escucha en `127.0.0.1` por defecto (`HOST`).
-- La terminal se habilita automáticamente solo si `HOST` es loopback. Si usás
-  `HOST=0.0.0.0`, queda deshabilitada salvo `TERMINAL_ENABLED=true` explícito.
-- El WebSocket valida `Origin` contra localhost (o `TERMINAL_ALLOWED_ORIGINS`).
-- No la expongas por un reverse proxy ni en la LAN: es equivalente a dar una
-  shell con tu usuario.
+- The backend now listens on `127.0.0.1` by default (`HOST`).
+- The terminal is enabled automatically only if `HOST` is loopback. If you use
+  `HOST=0.0.0.0`, it stays disabled unless `TERMINAL_ENABLED=true` is explicit.
+- The WebSocket validates `Origin` against localhost (or
+  `TERMINAL_ALLOWED_ORIGINS`).
+- Do not expose it through a reverse proxy or on the LAN: it is equivalent to
+  giving a shell as your user.
 
-`node-pty` es una dependencia nativa; el resto del proyecto no lo era.
+`node-pty` is a native dependency; the rest of the project was not.
 
 ## Command palette
 
-`Ctrl+Shift+P` (o `Cmd+Shift+P`) abre una paleta para navegar y ejecutar
-acciones: ir a cualquier sección, cambiar el tema o recargar el dashboard.
+`Ctrl+Shift+P` (or `Cmd+Shift+P`) opens a palette to navigate and run actions: go
+to any section, change the theme, or reload the dashboard.
 
-- `↑`/`↓` para moverse, `Enter` para ejecutar, `Esc` para cerrar.
-- Filtra por nombre de comando.
-- Cada comando muestra su categoría (`Ir a`, `Tema`, `Acción`).
-- `Ctrl+`` (o `Cmd+``) lleva directo a la Terminal.
+- `↑`/`↓` to move, `Enter` to run, `Esc` to close.
+- Filters by command name.
+- Each command shows its category (`Go to`, `Theme`, `Action`).
+- `Ctrl+`` (or `Cmd+``) goes straight to the Terminal.
 
 ## SQL
 
-`/sql` tiene un **selector de conexión** arriba del editor:
+`/sql` has a **connection selector** above the editor:
 
-- **Configuración local**: el `data/xj.sqlite` de la app.
-- Las conexiones guardadas en Ajustes: PostgreSQL, MySQL o SQLite.
+- **Local configuration**: the app's `data/xj.sqlite`.
+- Connections saved in Settings: PostgreSQL, MySQL, or SQLite.
 
-Al elegir una conexión se lee su esquema y se listan las tablas. Todas las
-consultas son **de solo lectura**:
+Selecting a connection reads its schema and lists the tables. All queries are
+**read-only**:
 
-- Solo `SELECT`, `WITH`, `EXPLAIN`, `SHOW` y `DESCRIBE`; una sentencia por vez.
-- PostgreSQL y MySQL se ejecutan dentro de una transacción `READ ONLY`.
-- SQLite se abre con `readOnly: true` y `PRAGMA query_only = ON`.
-- Límite de filas configurable (hasta 1000) y timeout de 15 s.
-- En el SQLite de configuración, las columnas sensibles salen como `[oculto]`.
+- Only `SELECT`, `WITH`, `EXPLAIN`, `SHOW`, and `DESCRIBE`; one statement at a
+  time.
+- PostgreSQL and MySQL run inside a `READ ONLY` transaction.
+- SQLite opens with `readOnly: true` and `PRAGMA query_only = ON`.
+- Configurable row limit (up to 1000) and a 15 s timeout.
+- In the configuration SQLite, sensitive columns are returned as `[hidden]`.
 
 Endpoints:
 
@@ -325,30 +328,29 @@ GET/PUT/DELETE      /api/sql/queries/:id
 POST                /api/sql/queries/:id/duplicate
 ```
 
-Las conexiones se administran en Ajustes. Postgres está verificado contra un
-servidor real; MySQL está implementado pero falta la prueba contra un servidor
-real.
+Connections are managed in Settings. Postgres is verified against a real server;
+MySQL is implemented but has not been tested against a real server yet.
 
 ## HTTP
 
-`/http` es un cliente HTTP simple, tipo Postman:
+`/http` is a simple Postman-style HTTP client:
 
-- Método, URL, headers y body.
-- Editor del body con resaltado JSON y botón **Formatear JSON**.
-- Envío desde el backend (evita CORS) con timeout de 30 s y respuestas de hasta
-  2 MB.
-- Respuesta con estado, tiempo, tamaño, headers y body; intenta formatear JSON.
-- Guardar, editar y eliminar requests en SQLite para reutilizarlas.
-- El borrador actual y la última respuesta se mantienen al cambiar de sección o
-  recargar (`sessionStorage`).
-- Carpetas anidadas: crear, renombrar, eliminar (con su contenido), duplicar y
-  asignar cada request a una carpeta.
-- Duplicar un request o una carpeta completa con todo su contenido.
-- Árbol lateral con carpetas y requests; el botón “+ Request” usa la carpeta
-  seleccionada.
-- Solo se permiten URLs `http`/`https`; el host de metadata cloud está bloqueado.
+- Method, URL, headers, and body.
+- Body editor with JSON highlighting and a **Format JSON** button.
+- Sending happens from the backend (avoiding CORS) with a 30 s timeout and
+  responses up to 2 MB.
+- Response with status, time, size, headers, and body; it tries to format JSON.
+- Save, edit, and delete requests in SQLite to reuse them.
+- The current draft and the last response survive changing sections or reloading
+  (`sessionStorage`).
+- Nested folders: create, rename, delete (with their contents), duplicate, and
+  assign each request to a folder.
+- Duplicate a request or a whole folder with all its contents.
+- Side tree with folders and requests; the "+ Request" button uses the selected
+  folder.
+- Only `http`/`https` URLs are allowed; the cloud metadata host is blocked.
 
-Endpoints de guardado y envío:
+Save and send endpoints:
 
 ```
 GET/POST            /api/http/requests
@@ -358,72 +360,71 @@ POST                /api/http/send
 
 ## Scratchpad
 
-`/scratchpad` es una lista de notas guardadas en SQLite:
+`/scratchpad` is a list of notes stored in SQLite:
 
-- Crear, abrir y eliminar notas desde la lista lateral.
-- Carpetas anidadas: crear, renombrar, eliminar (con sus notas) y asignar cada
-  nota a una carpeta.
-- Panel de notas colapsable.
-- Título editable y contenido libre.
-- Selector de lenguaje por nota: Markdown, texto, JavaScript, TypeScript,
-  Python, SQL, JSON, HTML, CSS, YAML o Bash, con resaltado en CodeMirror.
-- Autosave con debounce de 700 ms; también guarda al perder foco o cambiar de nota.
-- Indicador de “Guardando… / Guardado HH:MM”.
-- Contador de palabras y caracteres.
-- Límite de 1 MB por nota.
-- Endpoints `GET/POST /api/scratchpad/notes` y
-  `GET/PUT/DELETE /api/scratchpad/notes/:id`.
+- Create, open, and delete notes from the side list.
+- Nested folders: create, rename, delete (with their notes), and assign each note
+  to a folder.
+- Collapsible notes panel.
+- Editable title and free-form content.
+- Per-note language selector: Markdown, text, JavaScript, TypeScript, Python,
+  SQL, JSON, HTML, CSS, YAML, or Bash, with CodeMirror highlighting.
+- Autosave with a 700 ms debounce; it also saves on blur or when switching notes.
+- "Saving… / Saved HH:MM" indicator.
+- Word and character counters.
+- 1 MB limit per note.
+- `GET/POST /api/scratchpad/notes` and
+  `GET/PUT/DELETE /api/scratchpad/notes/:id` endpoints.
 
-La tabla `scratchpad` anterior se migra automáticamente a `scratchpad_notes`.
+The previous `scratchpad` table is migrated automatically to `scratchpad_notes`.
 
 ## Jira
 
-`/jira` muestra tus issues **asignados** y **reportados** abiertos, en modo solo
-lectura:
+`/jira` shows your open **assigned** and **reported** issues in read-only mode:
 
-- Cuenta de Jira, sitio y estado de conexión.
-- Contadores de asignados, reportados, prioridad alta y vencidos.
-- Tablas con clave, resumen, tipo, estado, prioridad, proyecto, asignado y link
-  directo a Jira.
-- Filtro por proyecto y búsqueda.
-- Refresco cada 60 s.
+- Jira account, site, and connection status.
+- Counters for assigned, reported, high priority, and overdue.
+- Tables with key, summary, type, status, priority, project, assignee, and a
+  direct link to Jira.
+- Project filter and search.
+- Refresh every 60 s.
 
-Configuración:
+Configuration:
 
 ```env
-JIRA_BASE_URL=https://tuempresa.atlassian.net
-JIRA_EMAIL=vos@tuempresa.com
+JIRA_BASE_URL=https://yourcompany.atlassian.net
+JIRA_EMAIL=you@yourcompany.com
 JIRA_API_TOKEN=...
 ```
 
-Con `JIRA_EMAIL` usa Basic auth (Jira Cloud). Sin email usa
-`Authorization: Bearer` (Jira Server/Data Center, con `JIRA_API_VERSION=2`).
-`JIRA_PROJECTS` y `JIRA_JQL_FILTER` permiten acotar las búsquedas.
+With `JIRA_EMAIL` it uses Basic auth (Jira Cloud). Without an email it uses
+`Authorization: Bearer` (Jira Server/Data Center, with `JIRA_API_VERSION=2`).
+`JIRA_PROJECTS` and `JIRA_JQL_FILTER` narrow down the searches.
 
-El overview consulta issues abiertos con
-`assignee = currentUser()` y `reporter = currentUser()`, excluyendo los Done.
+The overview queries open issues with `assignee = currentUser()` and
+`reporter = currentUser()`, excluding Done ones.
 
-## Ajustes
+## Settings
 
-`/settings` concentra las preferencias:
+`/settings` brings the preferences together:
 
-- **Apariencia**: tema del sistema, claro u oscuro. Se guarda en `localStorage`
-  (`xj-theme`) y se aplica antes del primer render con un script inline.
-- **Conexiones SQL**: alta, edición y borrado de conexiones guardadas en SQLite.
-  La contraseña no se devuelve; al editar, dejarla vacía mantiene la actual.
-- **Almacenamiento**: muestra la ruta del archivo SQLite y cuántas conexiones
-  contiene.
+- **Appearance**: system, light, or dark theme. It is saved in `localStorage`
+  (`xj-theme`) and applied before the first render with an inline script.
+- **SQL connections**: create, edit, and delete connections saved in SQLite.
+  The password is not returned; when editing, leaving it empty keeps the current
+  one.
+- **Storage**: shows the SQLite file path and how many connections it contains.
 
-El dark mode usa grises neutros; no tiene tonos azules.
+Dark mode uses neutral grays; it has no blue tones.
 
-## Próximos pasos
+## Next steps
 
-- **Kubernetes**: acciones de escritura (restart, scale), métricas de CPU/memoria
-  y más filtros.
-- **AWS**: ECS, RDS, ECR, costos y alarmas compuestas.
-- **GitHub**: notificaciones, issues asignadas, detalle de jobs por run y
-  acciones de escritura (comentar/aprobar).
-- **Jira**: issues de mis proyectos, sprints, comentarios y transiciones de estado.
-- **SQL**: historial y queries guardadas, modo escritura opcional y
-  autocompletado de tablas/columnas.
-- **HTTP**: colecciones/carpetas, variables de entorno y cookies.
+- **Kubernetes**: write actions (restart, scale), CPU/memory metrics, and more
+  filters.
+- **AWS**: ECS, RDS, ECR, costs, and composite alarms.
+- **GitHub**: notifications, assigned issues, job details per run, and write
+  actions (comment/approve).
+- **Jira**: issues from my projects, sprints, comments, and status transitions.
+- **SQL**: history and saved queries, optional write mode, and table/column
+  autocompletion.
+- **HTTP**: collections/folders, environment variables, and cookies.

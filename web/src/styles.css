@@ -981,7 +981,7 @@ code {
   background: var(--bg-subtle);
 }
 
-/* Drawer de logs ------------------------------------------------------ */
+/* Logs drawer ------------------------------------------------------ */
 
 .drawer-backdrop {
   position: fixed;

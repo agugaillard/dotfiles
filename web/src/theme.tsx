@@ -15,20 +15,20 @@ const OPTIONS: { mode: ThemeMode; icon: IconName; label: string; description: st
   {
     mode: 'system',
     icon: 'system',
-    label: 'Sistema',
-    description: 'Sigue la preferencia del equipo.',
+    label: 'System',
+    description: 'Follows your device preference.',
   },
   {
     mode: 'light',
     icon: 'sun',
-    label: 'Claro',
-    description: 'Fondo blanco y bordes suaves.',
+    label: 'Light',
+    description: 'White background and soft borders.',
   },
   {
     mode: 'dark',
     icon: 'moon',
-    label: 'Oscuro',
-    description: 'Grises oscuros, sin azul.',
+    label: 'Dark',
+    description: 'Dark grays, no blue.',
   },
 ];
 
@@ -37,7 +37,7 @@ function storedMode(): ThemeMode {
     const value = localStorage.getItem(STORAGE_KEY);
     if (value === 'light' || value === 'dark' || value === 'system') return value;
   } catch {
-    // sin localStorage
+    // no localStorage
   }
   return 'system';
 }
@@ -69,7 +69,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       try {
         localStorage.setItem(STORAGE_KEY, mode);
       } catch {
-        // sin localStorage
+        // no localStorage
       }
     };
 
@@ -87,7 +87,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
 export function useTheme(): ThemeContextValue {
   const context = useContext(ThemeContext);
-  if (!context) throw new Error('useTheme debe usarse dentro de ThemeProvider');
+  if (!context) throw new Error('useTheme must be used within ThemeProvider');
   return context;
 }
 
@@ -95,7 +95,7 @@ export function ThemePicker() {
   const { mode, setMode } = useTheme();
 
   return (
-    <div className="theme-options" role="radiogroup" aria-label="Tema de la interfaz">
+    <div className="theme-options" role="radiogroup" aria-label="Interface theme">
       {OPTIONS.map((option) => {
         const selected = mode === option.mode;
         return (

@@ -48,20 +48,20 @@ function reviewLabel(decision: string | null): string {
 function SetupHelp({ error }: { error?: string }) {
   return (
     <>
-      <Card title="Falta el token de GitHub">
+      <Card title="GitHub token is missing">
         <p className="muted-block">
-          El dashboard usa la API REST y GraphQL de GitHub con un token de solo lectura. El token queda en el
-          backend; nunca se manda al navegador. No hace falta instalar el CLI <code>gh</code>.
+          The dashboard uses the GitHub REST and GraphQL APIs with a read-only token. The token stays in the
+          backend; it is never sent to the browser. You do not need to install the <code>gh</code> CLI.
         </p>
         <pre className="snippet">{`# .env
 GITHUB_TOKEN=github_pat_...
-# opcional: limitar repos y cantidad
+# optional: limit repos and count
 GITHUB_REPOS=owner/repo1,owner/repo2
 GITHUB_REPO_LIMIT=5`}</pre>
         <p className="muted-block">
-          Creá un <a className="inline-link" href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noreferrer">fine-grained token</a>{' '}
-          de solo lectura con permisos de Metadata, Contents, Issues, Pull requests, Actions y Checks, sobre los
-          repos que quieras ver. Después recargá esta página.
+          Create a <a className="inline-link" href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noreferrer">fine-grained token</a>{' '}
+          read-only token with Metadata, Contents, Issues, Pull requests, Actions, and Checks permissions on the
+          repos you want to see. Then reload this page.
         </p>
       </Card>
       {error && <div className="alert mt">{error}</div>}
@@ -93,7 +93,7 @@ function PullRequestRow({ pr }: { pr: GithubPullRequest }) {
       </td>
       <td>
         <span className={`badge badge-${checksTone(pr.checks)}`}>
-          {pr.checks ? pr.checks.toLowerCase() : 'sin checks'}
+          {pr.checks ? pr.checks.toLowerCase() : 'no checks'}
         </span>
       </td>
       <td>
@@ -103,7 +103,7 @@ function PullRequestRow({ pr }: { pr: GithubPullRequest }) {
       </td>
       <td className="num mono dim">{formatAge(Math.max(0, (Date.now() - new Date(pr.updatedAt).getTime()) / 1000))}</td>
       <td className="actions-cell">
-        <a className="icon-link" href={pr.url} target="_blank" rel="noreferrer" aria-label="Abrir en GitHub">
+        <a className="icon-link" href={pr.url} target="_blank" rel="noreferrer" aria-label="Open in GitHub">
           ↗
         </a>
       </td>
@@ -138,7 +138,7 @@ export default function Github() {
         scopes: [],
         repos: [],
         rate: null,
-        error: err instanceof Error ? err.message : 'No pude consultar GitHub',
+        error: err instanceof Error ? err.message : 'Could not query GitHub',
       });
     } finally {
       if (!silent) setStatusLoading(false);
@@ -160,7 +160,7 @@ export default function Github() {
       setFatalError(null);
       setLastUpdated(new Date());
     } catch (err) {
-      setFatalError(err instanceof Error ? err.message : 'No pude leer GitHub');
+      setFatalError(err instanceof Error ? err.message : 'Could not read GitHub');
       void loadStatus(true);
     } finally {
       setLoading(false);
@@ -245,8 +245,8 @@ export default function Github() {
         <PageHeader
           icon="github"
           title="GitHub"
-          subtitle="PRs abiertos y GitHub Actions, sin salir del dashboard."
-          actions={<span className="pill pill-bad">sin token</span>}
+          subtitle="Open PRs and GitHub Actions without leaving the dashboard."
+          actions={<span className="pill pill-bad">no token</span>}
         />
         <SetupHelp error={status.error} />
       </>
@@ -262,19 +262,19 @@ export default function Github() {
         title="GitHub"
         subtitle={
           status?.reachable
-            ? `@${status.login ?? '—'} · ${repos.length} repos · ${pullRequests.length} PRs abiertos`
-            : 'Conectando con GitHub…'
+            ? `@${status.login ?? '—'} · ${repos.length} repos · ${pullRequests.length} open PRs`
+            : 'Connecting to GitHub…'
         }
         actions={
           <>
             {rate && (
-              <span className="meta-info muted mono" title="Rate limit de la API">
+              <span className="meta-info muted mono" title="API rate limit">
                 API {rate.remaining}/{rate.limit}
               </span>
             )}
             {lastUpdated && (
               <span className="meta-info muted mono">
-                {loading ? 'actualizando…' : `actualizado ${lastUpdated.toLocaleTimeString('es-AR')}`}
+                {loading ? 'updating…' : `updated ${lastUpdated.toLocaleTimeString('en-US')}`}
               </span>
             )}
             <button
@@ -285,10 +285,10 @@ export default function Github() {
               }}
               disabled={loading}
             >
-              Refrescar
+              Refresh
             </button>
             <span className={`pill ${status?.reachable ? 'pill-ok' : 'pill-bad'}`}>
-              {statusLoading ? 'conectando' : status?.reachable ? 'conectado' : 'sin conexión'}
+              {statusLoading ? 'connecting' : status?.reachable ? 'connected' : 'disconnected'}
             </span>
           </>
         }
@@ -296,10 +296,10 @@ export default function Github() {
 
       {status?.configured && !status.reachable && (
         <div className="alert">
-          {status.error ?? 'No pude autenticar contra GitHub.'}
+          {status.error ?? 'Could not authenticate with GitHub.'}
           <span className="alert-hint">
-            Revisá que el token tenga acceso a los repos y no esté vencido. Reintentando automáticamente cada 30
-            segundos.
+            Check that the token has access to the repos and is not expired. Retrying automatically every 30
+            seconds.
           </span>
         </div>
       )}
@@ -307,22 +307,22 @@ export default function Github() {
       {fatalError && <div className="alert">{fatalError}</div>}
 
       <div className="grid grid-4">
-        <Card title="Para revisar">
+        <Card title="To review">
           <span className="big-number">{reviewCount}</span>
-          <span className="muted">PRs donde te pidieron review</span>
+          <span className="muted">PRs where you were asked to review</span>
         </Card>
-        <Card title="Mis PRs">
+        <Card title="My PRs">
           <span className="big-number">{mineCount}</span>
-          <span className="muted">abiertos por vos</span>
+          <span className="muted">opened by you</span>
         </Card>
-        <Card title="Checks fallando">
+        <Card title="Failing checks">
           <span className="big-number">{failingChecks}</span>
-          <span className="muted">PRs con checks en rojo</span>
+          <span className="muted">PRs with failing checks</span>
         </Card>
         <Card title="Actions">
           <span className="big-number">{failedRuns}</span>
           <span className="muted">
-            fallando · {activeRuns} en curso
+            failing · {activeRuns} in progress
           </span>
         </Card>
       </div>
@@ -333,7 +333,7 @@ export default function Github() {
             <label className="field">
               <span>Repo</span>
               <select value={repo} onChange={(event) => setRepo(event.target.value)}>
-                <option value="">todos</option>
+                <option value="">all</option>
                 {repos.map((item) => (
                   <option key={item} value={item}>
                     {item}
@@ -345,23 +345,23 @@ export default function Github() {
 
           {tab === 'actions' && (
             <label className="field">
-              <span>Mostrar</span>
+              <span>Show</span>
               <select
                 value={runFilter}
                 onChange={(event) => setRunFilter(event.target.value as RunFilter)}
               >
-                <option value="all">todos</option>
-                <option value="failing">fallando</option>
-                <option value="active">en curso</option>
+                <option value="all">all</option>
+                <option value="failing">failing</option>
+                <option value="active">in progress</option>
               </select>
             </label>
           )}
 
           <label className="field grow">
-            <span>Buscar</span>
+            <span>Search</span>
             <input
               type="search"
-              placeholder={tab === 'pulls' ? 'título, repo, autor…' : 'workflow, rama, evento…'}
+              placeholder={tab === 'pulls' ? 'title, repo, author…' : 'workflow, branch, event…'}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
@@ -391,11 +391,11 @@ export default function Github() {
             <thead>
               <tr>
                 <th>PR</th>
-                <th>Autor</th>
-                <th>Motivo</th>
+                <th>Author</th>
+                <th>Reason</th>
                 <th>Checks</th>
                 <th>Review</th>
-                <th className="num">Actualizado</th>
+                <th className="num">Updated</th>
                 <th />
               </tr>
             </thead>
@@ -407,7 +407,7 @@ export default function Github() {
           </table>
           {filteredPulls.length === 0 && !overview?.errors.pullRequests && (
             <p className="table-empty">
-              {loading ? 'Cargando PRs…' : 'No hay PRs abiertos que coincidan.'}
+              {loading ? 'Loading PRs…' : 'No matching open PRs.'}
             </p>
           )}
         </div>
@@ -421,10 +421,10 @@ export default function Github() {
               <tr>
                 <th>Workflow</th>
                 <th>Repo</th>
-                <th>Rama</th>
-                <th>Evento</th>
-                <th>Estado</th>
-                <th className="num">Actualizado</th>
+                <th>Branch</th>
+                <th>Event</th>
+                <th>Status</th>
+                <th className="num">Updated</th>
                 <th />
               </tr>
             </thead>
@@ -449,7 +449,7 @@ export default function Github() {
                     {formatAge(Math.max(0, (Date.now() - new Date(run.updatedAt).getTime()) / 1000))}
                   </td>
                   <td className="actions-cell">
-                    <a className="icon-link" href={run.url} target="_blank" rel="noreferrer" aria-label="Abrir run">
+                    <a className="icon-link" href={run.url} target="_blank" rel="noreferrer" aria-label="Open run">
                       ↗
                     </a>
                   </td>
@@ -460,12 +460,12 @@ export default function Github() {
           {filteredRuns.length === 0 && !overview?.errors.runs && (
             <p className="table-empty">
               {loading
-                ? 'Cargando runs…'
+                ? 'Loading runs…'
                 : runFilter === 'failing'
-                  ? 'No hay runs fallando.'
+                  ? 'No failing runs.'
                   : runFilter === 'active'
-                    ? 'No hay runs en curso.'
-                    : 'No hay runs recientes que coincidan.'}
+                    ? 'No runs in progress.'
+                    : 'No matching recent runs.'}
             </p>
           )}
         </div>

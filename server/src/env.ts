@@ -12,9 +12,9 @@ const envFile = process.env.ENV_FILE
 try {
   const parsed = parseEnv(fs.readFileSync(envFile, 'utf8'));
   for (const [key, value] of Object.entries(parsed)) {
-    // Las variables ya definidas en el entorno tienen prioridad (útil para demos).
+    // Variables already defined in the environment take priority (useful for demos).
     if (process.env[key] === undefined) process.env[key] = value;
   }
 } catch {
-  // Sin .env: se usan variables del entorno o valores por defecto.
+  // No .env: environment variables or defaults are used.
 }

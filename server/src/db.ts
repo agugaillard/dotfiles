@@ -103,7 +103,7 @@ db.prepare(
   "INSERT INTO app_settings (key, value) VALUES ('schema_version', '1') ON CONFLICT(key) DO NOTHING",
 ).run();
 
-// Migración desde el scratchpad único anterior.
+// Migration from the previous single scratchpad.
 const legacyScratchpad = db
   .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'scratchpad'")
   .get();
@@ -120,7 +120,7 @@ if (legacyScratchpad) {
       | { content: string }
       | undefined;
     db.prepare('INSERT INTO scratchpad_notes (title, content) VALUES (?, ?)').run(
-      'Nota',
+      'Note',
       old?.content ?? '',
     );
   }
@@ -131,7 +131,7 @@ if (countNotes() === 0) {
   db.prepare('INSERT INTO scratchpad_notes (title, content) VALUES (?, ?)').run('', '');
 }
 
-// Migración para bases existentes: columna folder_id en scratchpad_notes.
+// Migration for existing databases: folder_id column in scratchpad_notes.
 const noteColumns = db.prepare('PRAGMA table_info(scratchpad_notes)').all() as unknown as {
   name: string;
 }[];
@@ -142,7 +142,7 @@ if (!noteColumns.some((column) => column.name === 'language')) {
   db.exec("ALTER TABLE scratchpad_notes ADD COLUMN language TEXT NOT NULL DEFAULT 'markdown'");
 }
 
-// Migración para bases existentes: columna folder_id en http_requests.
+// Migration for existing databases: folder_id column in http_requests.
 const httpColumns = db.prepare('PRAGMA table_info(http_requests)').all() as unknown as {
   name: string;
 }[];
@@ -150,12 +150,12 @@ if (!httpColumns.some((column) => column.name === 'folder_id')) {
   db.exec('ALTER TABLE http_requests ADD COLUMN folder_id INTEGER');
 }
 
-// El archivo contiene contraseñas de conexiones: solo el dueño debe leerlo.
+// The file contains connection passwords: only the owner should read it.
 for (const suffix of ['', '-wal', '-shm']) {
   try {
     fs.chmodSync(`${databasePath}${suffix}`, 0o600);
   } catch {
-    // el archivo auxiliar puede no existir todavía
+    // the auxiliary file may not exist yet
   }
 }
 
@@ -163,7 +163,7 @@ process.on('exit', () => {
   try {
     db.close();
   } catch {
-    // ya cerrada
+    // already closed
   }
 });
 
@@ -238,16 +238,16 @@ function asBool(value: unknown): boolean {
 
 function normalizeConnection(raw: Record<string, unknown>): NormalizedConnection {
   const name = asText(raw.name, 80);
-  if (!name) throw new ConfigError('El nombre de la conexión es obligatorio.');
+  if (!name) throw new ConfigError('Connection name is required.');
 
   const driver = raw.driver;
   if (driver !== 'postgres' && driver !== 'mysql' && driver !== 'sqlite') {
-    throw new ConfigError('El motor debe ser postgres, mysql o sqlite.');
+    throw new ConfigError('Driver must be postgres, mysql, or sqlite.');
   }
 
   if (driver === 'sqlite') {
     const filePath = asText(raw.filePath, 500);
-    if (!filePath) throw new ConfigError('La ruta del archivo SQLite es obligatoria.');
+    if (!filePath) throw new ConfigError('SQLite file path is required.');
     return {
       name,
       driver,
@@ -262,15 +262,15 @@ function normalizeConnection(raw: Record<string, unknown>): NormalizedConnection
   }
 
   const host = asText(raw.host, 255);
-  if (!host) throw new ConfigError('El host es obligatorio.');
+  if (!host) throw new ConfigError('Host is required.');
 
   const database = asText(raw.database, 255);
-  if (!database) throw new ConfigError('El nombre de la base es obligatorio.');
+  if (!database) throw new ConfigError('Database name is required.');
 
   const defaultPort = driver === 'postgres' ? 5432 : 3306;
   const portValue = raw.port === undefined || raw.port === null || raw.port === '' ? defaultPort : Number(raw.port);
   if (!Number.isInteger(portValue) || portValue < 1 || portValue > 65535) {
-    throw new ConfigError('El puerto debe ser un número entre 1 y 65535.');
+    throw new ConfigError('Port must be a number between 1 and 65535.');
   }
 
   return {
@@ -344,11 +344,11 @@ export function createConnection(raw: Record<string, unknown>): DbConnection {
       );
 
     const row = getRow(Number(result.lastInsertRowid));
-    if (!row) throw new ConfigError('No pude leer la conexión recién creada.', 500);
+    if (!row) throw new ConfigError('Could not read the newly created connection.', 500);
     return toPublic(row);
   } catch (err) {
     if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
-      throw new ConfigError('Ya existe una conexión con ese nombre.', 409);
+      throw new ConfigError('A connection with that name already exists.', 409);
     }
     throw err;
   }
@@ -356,7 +356,7 @@ export function createConnection(raw: Record<string, unknown>): DbConnection {
 
 export function updateConnection(id: number, raw: Record<string, unknown>): DbConnection {
   const existing = getRow(id);
-  if (!existing) throw new ConfigError('La conexión no existe.', 404);
+  if (!existing) throw new ConfigError('Connection does not exist.', 404);
 
   const input = normalizeConnection(raw);
   const password = input.driver === 'sqlite' ? null : (input.password ?? existing.password);
@@ -381,11 +381,11 @@ export function updateConnection(id: number, raw: Record<string, unknown>): DbCo
     );
 
     const row = getRow(id);
-    if (!row) throw new ConfigError('No pude leer la conexión actualizada.', 500);
+    if (!row) throw new ConfigError('Could not read the updated connection.', 500);
     return toPublic(row);
   } catch (err) {
     if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
-      throw new ConfigError('Ya existe una conexión con ese nombre.', 409);
+      throw new ConfigError('A connection with that name already exists.', 409);
     }
     throw err;
   }
@@ -393,12 +393,12 @@ export function updateConnection(id: number, raw: Record<string, unknown>): DbCo
 
 export function deleteConnection(id: number): void {
   const result = db.prepare('DELETE FROM db_connections WHERE id = ?').run(id);
-  if (Number(result.changes) === 0) throw new ConfigError('La conexión no existe.', 404);
+  if (Number(result.changes) === 0) throw new ConfigError('Connection does not exist.', 404);
 }
 
 export function getConnectionForQuery(id: number): DbConnection & { password: string | null } {
   const row = getRow(id);
-  if (!row) throw new ConfigError('La conexión no existe.', 404);
+  if (!row) throw new ConfigError('Connection does not exist.', 404);
   return { ...toPublic(row), password: row.password };
 }
 
@@ -481,14 +481,14 @@ export function listScratchpadFolders(): ScratchpadFolder[] {
 function scratchpadFolderParent(raw: unknown): number | null {
   if (raw === undefined || raw === null || raw === '') return null;
   const id = Number(raw);
-  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Carpeta inválida.');
-  if (!getScratchpadFolderRow(id)) throw new ConfigError('La carpeta no existe.', 404);
+  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Invalid folder.');
+  if (!getScratchpadFolderRow(id)) throw new ConfigError('Folder does not exist.', 404);
   return id;
 }
 
 function scratchpadFolderName(raw: unknown): string {
   const name = typeof raw === 'string' ? raw.trim() : '';
-  if (!name) throw new ConfigError('El nombre de la carpeta es obligatorio.');
+  if (!name) throw new ConfigError('Folder name is required.');
   return name.slice(0, 100);
 }
 
@@ -515,7 +515,7 @@ export function createScratchpadFolder(raw: Record<string, unknown>): Scratchpad
     .prepare('INSERT INTO scratchpad_folders (name, parent_id) VALUES (?, ?)')
     .run(name, parentId);
   const row = getScratchpadFolderRow(Number(result.lastInsertRowid));
-  if (!row) throw new ConfigError('No pude leer la carpeta creada.', 500);
+  if (!row) throw new ConfigError('Could not read the created folder.', 500);
   return toScratchpadFolder(row);
 }
 
@@ -524,12 +524,12 @@ export function updateScratchpadFolder(
   raw: Record<string, unknown>,
 ): ScratchpadFolder {
   const existing = getScratchpadFolderRow(id);
-  if (!existing) throw new ConfigError('La carpeta no existe.', 404);
+  if (!existing) throw new ConfigError('Folder does not exist.', 404);
   const name = raw.name === undefined ? existing.name : scratchpadFolderName(raw.name);
   const parentId =
     raw.parentId === undefined ? existing.parent_id : scratchpadFolderParent(raw.parentId);
   if (parentId !== null && (parentId === id || scratchpadDescendantIds(id).has(parentId))) {
-    throw new ConfigError('No podés mover una carpeta dentro de sí misma.');
+    throw new ConfigError('You cannot move a folder inside itself.');
   }
   db.prepare(
     `UPDATE scratchpad_folders SET name = ?, parent_id = ?,
@@ -537,12 +537,12 @@ export function updateScratchpadFolder(
      WHERE id = ?`,
   ).run(name, parentId, id);
   const row = getScratchpadFolderRow(id);
-  if (!row) throw new ConfigError('No pude leer la carpeta actualizada.', 500);
+  if (!row) throw new ConfigError('Could not read the updated folder.', 500);
   return toScratchpadFolder(row);
 }
 
 export function deleteScratchpadFolder(id: number): void {
-  if (!getScratchpadFolderRow(id)) throw new ConfigError('La carpeta no existe.', 404);
+  if (!getScratchpadFolderRow(id)) throw new ConfigError('Folder does not exist.', 404);
   const ids = [...scratchpadDescendantIds(id)];
   const placeholders = ids.map(() => '?').join(', ');
   db.prepare(`DELETE FROM scratchpad_notes WHERE folder_id IN (${placeholders})`).run(...ids);
@@ -586,7 +586,7 @@ export function getScratchpadNote(id: number): ScratchpadNoteDetail {
        FROM scratchpad_notes WHERE id = ?`,
     )
     .get(id) as ScratchpadDetailRow | undefined;
-  if (!row) throw new ConfigError('La nota no existe.', 404);
+  if (!row) throw new ConfigError('Note does not exist.', 404);
   return toNoteDetail(row);
 }
 
@@ -610,10 +610,10 @@ function validateNoteInput(
   rawFolderId: unknown,
   rawLanguage: unknown,
 ): { title: string; content: string; folderId: number | null; language: string } {
-  if (typeof title !== 'string') throw new ConfigError('El título debe ser texto.');
-  if (typeof content !== 'string') throw new ConfigError('El contenido debe ser texto.');
-  if (title.length > 200) throw new ConfigError('El título no puede superar 200 caracteres.');
-  if (content.length > 1_000_000) throw new ConfigError('La nota no puede superar 1 MB.');
+  if (typeof title !== 'string') throw new ConfigError('Title must be text.');
+  if (typeof content !== 'string') throw new ConfigError('Content must be text.');
+  if (title.length > 200) throw new ConfigError('Title cannot exceed 200 characters.');
+  if (content.length > 1_000_000) throw new ConfigError('Note cannot exceed 1 MB.');
   const language = typeof rawLanguage === 'string' && NOTE_LANGUAGES.includes(rawLanguage)
     ? rawLanguage
     : 'markdown';
@@ -670,7 +670,7 @@ export function updateScratchpadNote(
 
 export function deleteScratchpadNote(id: number): void {
   const result = db.prepare('DELETE FROM scratchpad_notes WHERE id = ?').run(id);
-  if (Number(result.changes) === 0) throw new ConfigError('La nota no existe.', 404);
+  if (Number(result.changes) === 0) throw new ConfigError('Note does not exist.', 404);
 }
 
 export type HttpHeader = { key: string; value: string };
@@ -752,14 +752,14 @@ function folderExists(id: number): boolean {
 function parentValue(raw: unknown): number | null {
   if (raw === undefined || raw === null || raw === '') return null;
   const id = Number(raw);
-  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Carpeta inválida.');
-  if (!folderExists(id)) throw new ConfigError('La carpeta no existe.', 404);
+  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Invalid folder.');
+  if (!folderExists(id)) throw new ConfigError('Folder does not exist.', 404);
   return id;
 }
 
 function folderName(raw: unknown): string {
   const name = typeof raw === 'string' ? raw.trim() : '';
-  if (!name) throw new ConfigError('El nombre de la carpeta es obligatorio.');
+  if (!name) throw new ConfigError('Folder name is required.');
   return name.slice(0, 100);
 }
 
@@ -786,20 +786,20 @@ export function createHttpFolder(raw: Record<string, unknown>): HttpFolder {
     .prepare('INSERT INTO http_folders (name, parent_id) VALUES (?, ?)')
     .run(name, parentId);
   const row = getFolderRow(Number(result.lastInsertRowid));
-  if (!row) throw new ConfigError('No pude leer la carpeta creada.', 500);
+  if (!row) throw new ConfigError('Could not read the created folder.', 500);
   return toFolder(row);
 }
 
 export function updateHttpFolder(id: number, raw: Record<string, unknown>): HttpFolder {
   const existing = getFolderRow(id);
-  if (!existing) throw new ConfigError('La carpeta no existe.', 404);
+  if (!existing) throw new ConfigError('Folder does not exist.', 404);
 
   const name = raw.name === undefined ? existing.name : folderName(raw.name);
   const parentId = raw.parentId === undefined ? existing.parent_id : parentValue(raw.parentId);
 
   if (parentId !== null) {
     if (parentId === id || descendantIds(id).has(parentId)) {
-      throw new ConfigError('No podés mover una carpeta dentro de sí misma.');
+      throw new ConfigError('You cannot move a folder inside itself.');
     }
   }
 
@@ -809,12 +809,12 @@ export function updateHttpFolder(id: number, raw: Record<string, unknown>): Http
      WHERE id = ?`,
   ).run(name, parentId, id);
   const row = getFolderRow(id);
-  if (!row) throw new ConfigError('No pude leer la carpeta actualizada.', 500);
+  if (!row) throw new ConfigError('Could not read the updated folder.', 500);
   return toFolder(row);
 }
 
 export function deleteHttpFolder(id: number): void {
-  if (!getFolderRow(id)) throw new ConfigError('La carpeta no existe.', 404);
+  if (!getFolderRow(id)) throw new ConfigError('Folder does not exist.', 404);
   const ids = [...descendantIds(id)];
   const placeholders = ids.map(() => '?').join(', ');
   db.prepare(`DELETE FROM http_requests WHERE folder_id IN (${placeholders})`).run(...ids);
@@ -823,7 +823,7 @@ export function deleteHttpFolder(id: number): void {
 
 export function duplicateHttpFolder(id: number): HttpFolder {
   const source = getFolderRow(id);
-  if (!source) throw new ConfigError('La carpeta no existe.', 404);
+  if (!source) throw new ConfigError('Folder does not exist.', 404);
 
   const allFolders = db
     .prepare('SELECT id, name, parent_id, created_at, updated_at FROM http_folders')
@@ -839,8 +839,8 @@ export function duplicateHttpFolder(id: number): HttpFolder {
 
   const clone = (folderId: number, parentId: number | null, root: boolean): number => {
     const folder = allFolders.find((item) => item.id === folderId);
-    if (!folder) throw new ConfigError('La carpeta no existe.', 404);
-    const name = root ? `${folder.name} (copia)`.slice(0, 100) : folder.name;
+    if (!folder) throw new ConfigError('Folder does not exist.', 404);
+    const name = root ? `${folder.name} (copy)`.slice(0, 100) : folder.name;
     const result = insertFolder.run(name, parentId);
     const newId = Number(result.lastInsertRowid);
 
@@ -870,13 +870,13 @@ export function duplicateHttpFolder(id: number): HttpFolder {
     try {
       db.exec('ROLLBACK');
     } catch {
-      // la transacción ya se cerró
+      // the transaction is already closed
     }
     throw err;
   }
 
   const created = getFolderRow(newId);
-  if (!created) throw new ConfigError('No pude leer la carpeta duplicada.', 500);
+  if (!created) throw new ConfigError('Could not read the duplicated folder.', 500);
   return toFolder(created);
 }
 
@@ -903,18 +903,18 @@ function normalizeHttpRequest(raw: Record<string, unknown>): {
   folderId: number | null;
 } {
   const method = String(raw.method ?? 'GET').toUpperCase();
-  if (!HTTP_METHODS.includes(method)) throw new ConfigError('Método HTTP inválido.');
+  if (!HTTP_METHODS.includes(method)) throw new ConfigError('Invalid HTTP method.');
 
   const url = typeof raw.url === 'string' ? raw.url.trim() : '';
-  if (!url) throw new ConfigError('La URL es obligatoria.');
-  if (url.length > 2048) throw new ConfigError('La URL es demasiado larga.');
+  if (!url) throw new ConfigError('URL is required.');
+  if (url.length > 2048) throw new ConfigError('URL is too long.');
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      throw new Error('protocolo');
+      throw new Error('protocol');
     }
   } catch {
-    throw new ConfigError('La URL debe ser http o https.');
+    throw new ConfigError('URL must be http or https.');
   }
 
   const headers: HttpHeader[] = [];
@@ -930,7 +930,7 @@ function normalizeHttpRequest(raw: Record<string, unknown>): {
   }
 
   const body = typeof raw.body === 'string' ? raw.body : '';
-  if (body.length > 1_000_000) throw new ConfigError('El body no puede superar 1 MB.');
+  if (body.length > 1_000_000) throw new ConfigError('Body cannot exceed 1 MB.');
 
   const name = String(raw.name ?? '').trim().slice(0, 200) || `${method} ${url}`.slice(0, 200);
   const folderId = parentValue(raw.folderId);
@@ -975,7 +975,7 @@ export function getHttpRequest(id: number): SavedHttpRequest {
   const row = db
     .prepare(`SELECT ${httpSelect} FROM http_requests WHERE id = ?`)
     .get(id) as HttpRequestRow | undefined;
-  if (!row) throw new ConfigError('El request no existe.', 404);
+  if (!row) throw new ConfigError('Request does not exist.', 404);
   return toHttpDetail(row);
 }
 
@@ -1019,13 +1019,13 @@ export function updateHttpRequest(id: number, raw: Record<string, unknown>): Sav
 
 export function deleteHttpRequest(id: number): void {
   const result = db.prepare('DELETE FROM http_requests WHERE id = ?').run(id);
-  if (Number(result.changes) === 0) throw new ConfigError('El request no existe.', 404);
+  if (Number(result.changes) === 0) throw new ConfigError('Request does not exist.', 404);
 }
 
 export function duplicateHttpRequest(id: number): SavedHttpRequest {
   const source = getHttpRequest(id);
   return createHttpRequest({
-    name: `${source.name} (copia)`.slice(0, 200),
+    name: `${source.name} (copy)`.slice(0, 200),
     method: source.method,
     url: source.url,
     headers: source.headers,
@@ -1104,14 +1104,14 @@ export function listSqlQueryFolders(): SqlQueryFolder[] {
 function sqlFolderParent(raw: unknown): number | null {
   if (raw === undefined || raw === null || raw === '') return null;
   const id = Number(raw);
-  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Carpeta inválida.');
-  if (!getSqlFolderRow(id)) throw new ConfigError('La carpeta no existe.', 404);
+  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Invalid folder.');
+  if (!getSqlFolderRow(id)) throw new ConfigError('Folder does not exist.', 404);
   return id;
 }
 
 function sqlFolderName(raw: unknown): string {
   const name = typeof raw === 'string' ? raw.trim() : '';
-  if (!name) throw new ConfigError('El nombre de la carpeta es obligatorio.');
+  if (!name) throw new ConfigError('Folder name is required.');
   return name.slice(0, 100);
 }
 
@@ -1138,17 +1138,17 @@ export function createSqlQueryFolder(raw: Record<string, unknown>): SqlQueryFold
     .prepare('INSERT INTO sql_query_folders (name, parent_id) VALUES (?, ?)')
     .run(name, parentId);
   const row = getSqlFolderRow(Number(result.lastInsertRowid));
-  if (!row) throw new ConfigError('No pude leer la carpeta creada.', 500);
+  if (!row) throw new ConfigError('Could not read the created folder.', 500);
   return toSqlFolder(row);
 }
 
 export function updateSqlQueryFolder(id: number, raw: Record<string, unknown>): SqlQueryFolder {
   const existing = getSqlFolderRow(id);
-  if (!existing) throw new ConfigError('La carpeta no existe.', 404);
+  if (!existing) throw new ConfigError('Folder does not exist.', 404);
   const name = raw.name === undefined ? existing.name : sqlFolderName(raw.name);
   const parentId = raw.parentId === undefined ? existing.parent_id : sqlFolderParent(raw.parentId);
   if (parentId !== null && (parentId === id || sqlDescendantIds(id).has(parentId))) {
-    throw new ConfigError('No podés mover una carpeta dentro de sí misma.');
+    throw new ConfigError('You cannot move a folder inside itself.');
   }
   db.prepare(
     `UPDATE sql_query_folders SET name = ?, parent_id = ?,
@@ -1156,12 +1156,12 @@ export function updateSqlQueryFolder(id: number, raw: Record<string, unknown>): 
      WHERE id = ?`,
   ).run(name, parentId, id);
   const row = getSqlFolderRow(id);
-  if (!row) throw new ConfigError('No pude leer la carpeta actualizada.', 500);
+  if (!row) throw new ConfigError('Could not read the updated folder.', 500);
   return toSqlFolder(row);
 }
 
 export function deleteSqlQueryFolder(id: number): void {
-  if (!getSqlFolderRow(id)) throw new ConfigError('La carpeta no existe.', 404);
+  if (!getSqlFolderRow(id)) throw new ConfigError('Folder does not exist.', 404);
   const ids = [...sqlDescendantIds(id)];
   const placeholders = ids.map(() => '?').join(', ');
   db.prepare(`DELETE FROM sql_queries WHERE folder_id IN (${placeholders})`).run(...ids);
@@ -1170,7 +1170,7 @@ export function deleteSqlQueryFolder(id: number): void {
 
 export function duplicateSqlQueryFolder(id: number): SqlQueryFolder {
   const source = getSqlFolderRow(id);
-  if (!source) throw new ConfigError('La carpeta no existe.', 404);
+  if (!source) throw new ConfigError('Folder does not exist.', 404);
   const allFolders = db
     .prepare('SELECT id, name, parent_id, created_at, updated_at FROM sql_query_folders')
     .all() as unknown as SqlQueryFolderRow[];
@@ -1184,8 +1184,8 @@ export function duplicateSqlQueryFolder(id: number): SqlQueryFolder {
 
   const clone = (folderId: number, parentId: number | null, root: boolean): number => {
     const folder = allFolders.find((item) => item.id === folderId);
-    if (!folder) throw new ConfigError('La carpeta no existe.', 404);
-    const name = root ? `${folder.name} (copia)`.slice(0, 100) : folder.name;
+    if (!folder) throw new ConfigError('Folder does not exist.', 404);
+    const name = root ? `${folder.name} (copy)`.slice(0, 100) : folder.name;
     const result = insertFolder.run(name, parentId);
     const newId = Number(result.lastInsertRowid);
     for (const query of allQueries.filter((item) => item.folder_id === folderId)) {
@@ -1206,12 +1206,12 @@ export function duplicateSqlQueryFolder(id: number): SqlQueryFolder {
     try {
       db.exec('ROLLBACK');
     } catch {
-      // ya cerrada
+      // already closed
     }
     throw err;
   }
   const created = getSqlFolderRow(newId);
-  if (!created) throw new ConfigError('No pude leer la carpeta duplicada.', 500);
+  if (!created) throw new ConfigError('Could not read the duplicated folder.', 500);
   return toSqlFolder(created);
 }
 
@@ -1222,8 +1222,8 @@ function normalizeSqlQuery(raw: Record<string, unknown>): {
   folderId: number | null;
 } {
   const query = typeof raw.query === 'string' ? raw.query : '';
-  if (!query.trim()) throw new ConfigError('La query es obligatoria.');
-  if (query.length > 1_000_000) throw new ConfigError('La query no puede superar 1 MB.');
+  if (!query.trim()) throw new ConfigError('Query is required.');
+  if (query.length > 1_000_000) throw new ConfigError('Query cannot exceed 1 MB.');
   const name = String(raw.name ?? '').trim().slice(0, 200) || query.trim().slice(0, 80);
   const connectionKey = String(raw.connectionKey ?? 'config').slice(0, 50) || 'config';
   const folderId = sqlFolderParent(raw.folderId);
@@ -1259,7 +1259,7 @@ export function getSqlQuery(id: number): SavedSqlQuery {
   const row = db
     .prepare(`SELECT ${sqlQuerySelect} FROM sql_queries WHERE id = ?`)
     .get(id) as SqlQueryRow | undefined;
-  if (!row) throw new ConfigError('La query no existe.', 404);
+  if (!row) throw new ConfigError('Query does not exist.', 404);
   return toSqlDetail(row);
 }
 
@@ -1286,13 +1286,13 @@ export function updateSqlQuery(id: number, raw: Record<string, unknown>): SavedS
 
 export function deleteSqlQuery(id: number): void {
   const result = db.prepare('DELETE FROM sql_queries WHERE id = ?').run(id);
-  if (Number(result.changes) === 0) throw new ConfigError('La query no existe.', 404);
+  if (Number(result.changes) === 0) throw new ConfigError('Query does not exist.', 404);
 }
 
 export function duplicateSqlQuery(id: number): SavedSqlQuery {
   const source = getSqlQuery(id);
   return createSqlQuery({
-    name: `${source.name} (copia)`.slice(0, 200),
+    name: `${source.name} (copy)`.slice(0, 200),
     query: source.query,
     connectionKey: source.connectionKey,
     folderId: source.folderId,

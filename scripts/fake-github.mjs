@@ -110,4 +110,4 @@ const server = http.createServer((req, res) => {
 
 const PORT = Number(process.env.DEMO_FAKE_PORT ?? 3997);
 
-server.listen(PORT, '127.0.0.1', () => console.log(`[demo] fake GitHub escuchando en http://127.0.0.1:${PORT}`));
+server.listen(PORT, '127.0.0.1', () => console.log(`[demo] fake GitHub listening on http://127.0.0.1:${PORT}`));

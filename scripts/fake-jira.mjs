@@ -103,7 +103,7 @@ const server = http.createServer((req, res) => {
       try {
         jql = String(JSON.parse(body).jql ?? '');
       } catch {
-        // body inválido
+        // invalid body
       }
       const issues = jql.includes('assignee = currentUser()') ? assigned : reported;
       return res.end(JSON.stringify({ issues, total: issues.length, isLast: true }));
@@ -116,5 +116,5 @@ const server = http.createServer((req, res) => {
 
 const PORT = Number(process.env.DEMO_FAKE_PORT ?? 3996);
 server.listen(PORT, '127.0.0.1', () =>
-  console.log(`[demo] fake Jira escuchando en http://127.0.0.1:${PORT}`),
+  console.log(`[demo] fake Jira listening on http://127.0.0.1:${PORT}`),
 );

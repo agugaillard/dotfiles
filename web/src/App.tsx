@@ -22,7 +22,7 @@ type NavItem = {
 };
 
 const navItems: NavItem[] = [
-  { to: '/', label: 'Resumen', icon: 'home', end: true },
+  { to: '/', label: 'Overview', icon: 'home', end: true },
   { to: '/terminal', label: 'Terminal', icon: 'terminal' },
   { to: '/github', label: 'GitHub', icon: 'github' },
   { to: '/jira', label: 'Jira', icon: 'jira' },
@@ -50,8 +50,8 @@ function Shell({
             className="sidebar-toggle"
             type="button"
             onClick={onToggle}
-            title={collapsed ? 'Mostrar menú' : 'Ocultar menú'}
-            aria-label={collapsed ? 'Mostrar menú' : 'Ocultar menú'}
+            title={collapsed ? 'Show menu' : 'Hide menu'}
+            aria-label={collapsed ? 'Show menu' : 'Hide menu'}
             aria-expanded={!collapsed}
           >
             <Icon name={collapsed ? 'chevron-right' : 'chevron-left'} />
@@ -78,13 +78,13 @@ function Shell({
         <div className="sidebar-bottom">
           <NavLink
             to="/settings"
-            title={collapsed ? 'Ajustes' : undefined}
+            title={collapsed ? 'Settings' : undefined}
             className={({ isActive }) => `nav-link${isActive ? ' is-active' : ''}`}
           >
             <span className="nav-icon">
               <Icon name="settings" />
             </span>
-            <span className="nav-text">Ajustes</span>
+            <span className="nav-text">Settings</span>
           </NavLink>
         </div>
       </aside>
@@ -109,7 +109,7 @@ export default function App() {
     try {
       localStorage.setItem('xj-sidebar-collapsed', sidebarCollapsed ? '1' : '0');
     } catch {
-      // sin localStorage
+      // no localStorage
     }
   }, [sidebarCollapsed]);
 
@@ -147,7 +147,7 @@ export default function App() {
         collapsed={sidebarCollapsed}
         onToggle={() => setSidebarCollapsed((value) => !value)}
       >
-        <Suspense fallback={<p className="connection-empty">Cargando…</p>}>
+        <Suspense fallback={<p className="connection-empty">Loading…</p>}>
           <Routes>
             <Route path="/" element={<Overview />} />
             <Route path="/kubernetes" element={<Kubernetes />} />

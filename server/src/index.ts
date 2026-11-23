@@ -94,7 +94,7 @@ app.get('/api/stats', async (_req, res) => {
     const stats = await fs.promises.statfs('/');
     disk = { total: stats.blocks * stats.bsize, free: stats.bavail * stats.bsize };
   } catch {
-    // statfs puede no estar disponible en algunas plataformas
+    // statfs may not be available on some platforms
   }
 
   res.json({
@@ -133,43 +133,43 @@ async function settingsRoute(res: Response, fn: () => unknown | Promise<unknown>
 
 function connectionId(req: Request): number {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Id inválido.');
+  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Invalid ID.');
   return id;
 }
 
 function noteId(req: Request): number {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Id inválido.');
+  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Invalid ID.');
   return id;
 }
 
 function httpRequestId(req: Request): number {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Id inválido.');
+  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Invalid ID.');
   return id;
 }
 
 function httpFolderId(req: Request): number {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Id inválido.');
+  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Invalid ID.');
   return id;
 }
 
 function scratchpadFolderId(req: Request): number {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Id inválido.');
+  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Invalid ID.');
   return id;
 }
 
 function sqlQueryId(req: Request): number {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Id inválido.');
+  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Invalid ID.');
   return id;
 }
 
 function sqlFolderId(req: Request): number {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Id inválido.');
+  if (!Number.isInteger(id) || id < 1) throw new ConfigError('Invalid ID.');
   return id;
 }
 
@@ -504,7 +504,7 @@ app.get('/api/terminal/status', (_req, res) => {
   res.json(terminalInfo());
 });
 
-// En producción el backend sirve el build del frontend.
+// In production, the backend serves the frontend build.
 const webDist = path.resolve(__dirname, '../../web/dist');
 if (fs.existsSync(webDist)) {
   app.use(express.static(webDist));
@@ -514,11 +514,11 @@ if (fs.existsSync(webDist)) {
 }
 
 const server = app.listen(PORT, HOST, () => {
-  console.log(`[${DASHBOARD_NAME}] API escuchando en http://${HOST}:${PORT}`);
+  console.log(`[${DASHBOARD_NAME}] API listening on http://${HOST}:${PORT}`);
   const warning = terminalStartupWarning();
   if (warning) console.warn(warning);
   console.log(
-    `[${DASHBOARD_NAME}] terminal ${terminalInfo().enabled ? 'habilitada' : 'deshabilitada'}`,
+    `[${DASHBOARD_NAME}] terminal ${terminalInfo().enabled ? 'enabled' : 'disabled'}`,
   );
 });
 

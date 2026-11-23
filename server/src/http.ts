@@ -42,7 +42,7 @@ function normalizeHeaders(raw: unknown): Headers {
     try {
       headers.append(key, value);
     } catch {
-      throw new ConfigError(`Header inválido: ${key}`);
+      throw new ConfigError(`Invalid header: ${key}`);
     }
   }
   return headers;
@@ -50,22 +50,22 @@ function normalizeHeaders(raw: unknown): Headers {
 
 export async function sendHttpRequest(body: Record<string, unknown>): Promise<HttpSendResult> {
   const method = String(body.method ?? 'GET').toUpperCase();
-  if (!METHODS.has(method)) throw new ConfigError('Método HTTP inválido.');
+  if (!METHODS.has(method)) throw new ConfigError('Invalid HTTP method.');
 
   const rawUrl = typeof body.url === 'string' ? body.url.trim() : '';
-  if (!rawUrl) throw new ConfigError('La URL es obligatoria.');
+  if (!rawUrl) throw new ConfigError('URL is required.');
 
   let url: URL;
   try {
     url = new URL(rawUrl);
   } catch {
-    throw new ConfigError('La URL no es válida.');
+    throw new ConfigError('URL is not valid.');
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new ConfigError('Solo se permiten URLs http y https.');
+    throw new ConfigError('Only http and https URLs are allowed.');
   }
   if (url.hostname === '169.254.169.254' || url.hostname === 'metadata.google.internal') {
-    throw new ConfigError('Ese host está bloqueado por seguridad.');
+    throw new ConfigError('That host is blocked for security reasons.');
   }
 
   const headers = normalizeHeaders(body.headers);
@@ -88,11 +88,11 @@ export async function sendHttpRequest(body: Record<string, unknown>): Promise<Ht
     });
   } catch (err) {
     if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
-      throw new ConfigError(`La request superó los ${TIMEOUT_MS / 1000}s.`, 504);
+      throw new ConfigError(`Request exceeded ${TIMEOUT_MS / 1000}s.`, 504);
     }
     const cause = (err as { cause?: { code?: string } })?.cause?.code;
     const detail = err instanceof Error ? err.message : String(err);
-    throw new ConfigError(`No pude conectar: ${detail}${cause ? ` (${cause})` : ''}`, 502);
+    throw new ConfigError(`Could not connect: ${detail}${cause ? ` (${cause})` : ''}`, 502);
   }
 
   let buffer: Buffer;
@@ -100,7 +100,7 @@ export async function sendHttpRequest(body: Record<string, unknown>): Promise<Ht
     buffer = Buffer.from(await response.arrayBuffer());
   } catch (err) {
     throw new ConfigError(
-      `No pude leer la respuesta: ${err instanceof Error ? err.message : String(err)}`,
+      `Could not read the response: ${err instanceof Error ? err.message : String(err)}`,
       502,
     );
   }
@@ -118,7 +118,7 @@ export async function sendHttpRequest(body: Record<string, unknown>): Promise<Ht
     headers: [...response.headers.entries()].map(([key, value]) => ({ key, value })),
     body: isText
       ? slice.toString('utf8')
-      : `<contenido binario: ${buffer.length} bytes>`,
+      : `<binary content: ${buffer.length} bytes>`,
     contentType,
     size: buffer.length,
     truncated,

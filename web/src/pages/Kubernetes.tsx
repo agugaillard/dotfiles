@@ -23,19 +23,19 @@ function Badge({ status }: { status: string }) {
 
 function SetupHelp() {
   return (
-    <Card title="Falta el kubeconfig">
+    <Card title="kubeconfig is missing">
       <p className="muted-block">
-        El dashboard lee el cluster con <code>@kubernetes/client-node</code>, así que no necesita{' '}
-        <code>kubectl</code> instalado. Busca el kubeconfig en <code>KUBECONFIG</code>, o si no, en{' '}
+        The dashboard reads the cluster with <code>@kubernetes/client-node</code>, so it does not need{' '}
+        <code>kubectl</code> installed. It looks for the kubeconfig in <code>KUBECONFIG</code>, or else in{' '}
         <code>~/.kube/config</code>.
       </p>
-      <pre className="snippet">{`# usar otro archivo
-K8S_CONFIG_PATH=~/.kube/mi-cluster.yaml npm run dev
+      <pre className="snippet">{`# use another file
+K8S_CONFIG_PATH=~/.kube/my-cluster.yaml npm run dev
 
-# elegir un contexto por defecto
-K8S_CONTEXT=mi-contexto npm run dev`}</pre>
+# choose a default context
+K8S_CONTEXT=my-context npm run dev`}</pre>
       <p className="muted-block">
-        Después recargá esta página. La integración es de solo lectura: lista pods, deployments, eventos y logs.
+        Then reload this page. The integration is read-only: it lists pods, deployments, events, and logs.
       </p>
     </Card>
   );
@@ -79,7 +79,7 @@ export default function Kubernetes() {
         server: null,
         version: null,
         contexts: [],
-        error: err instanceof Error ? err.message : 'No pude consultar la API',
+        error: err instanceof Error ? err.message : 'Could not query the API',
       });
     } finally {
       if (!silent) setStatusLoading(false);
@@ -109,8 +109,8 @@ export default function Kubernetes() {
       setDataError(null);
       setLastUpdated(new Date());
     } catch (err) {
-      setDataError(err instanceof Error ? err.message : 'No pude leer el cluster');
-      // Si el cluster dejó de responder, actualizamos el estado de conexión.
+      setDataError(err instanceof Error ? err.message : 'Could not read the cluster');
+      // If the cluster stopped responding, update the connection status.
       void loadStatus(context || undefined, true);
     } finally {
       setDataLoading(false);
@@ -128,7 +128,7 @@ export default function Kubernetes() {
     return () => clearInterval(timer);
   }, [loadData]);
 
-  // Si el cluster estaba caído, reintentamos la conexión sin intervención.
+  // If the cluster was down, retry the connection without intervention.
   useEffect(() => {
     if (!status?.configured || status.reachable) return;
     const timer = setInterval(() => {
@@ -146,7 +146,7 @@ export default function Kubernetes() {
       setLogsError(null);
     } catch (err) {
       setLogs('');
-      setLogsError(err instanceof Error ? err.message : 'No pude leer los logs');
+      setLogsError(err instanceof Error ? err.message : 'Could not read the logs');
     } finally {
       setLogsLoading(false);
     }
@@ -232,8 +232,8 @@ export default function Kubernetes() {
         <PageHeader
           icon="kubernetes"
           title="Kubernetes"
-          subtitle="Listá pods, deployments, eventos y logs sin salir del dashboard."
-          actions={<span className="pill pill-bad">sin kubeconfig</span>}
+          subtitle="List pods, deployments, events, and logs without leaving the dashboard."
+          actions={<span className="pill pill-bad">no kubeconfig</span>}
         />
         <SetupHelp />
         {status.error && <div className="alert mt">{status.error}</div>}
@@ -249,20 +249,20 @@ export default function Kubernetes() {
         subtitle={
           status?.reachable
             ? `${status.context}${status.cluster ? ` · ${status.cluster}` : ''}${status.version ? ` · ${status.version}` : ''}`
-            : 'Conectando con el cluster…'
+            : 'Connecting to the cluster…'
         }
         actions={
           <>
             {lastUpdated && (
               <span className="meta-info muted mono">
-                {dataLoading ? 'actualizando…' : `actualizado ${lastUpdated.toLocaleTimeString('es-AR')}`}
+                {dataLoading ? 'updating…' : `updated ${lastUpdated.toLocaleTimeString('en-US')}`}
               </span>
             )}
             <button className="btn" onClick={() => void loadStatus(context)} disabled={statusLoading}>
-              Reconectar
+              Reconnect
             </button>
             <span className={`pill ${status?.reachable ? 'pill-ok' : 'pill-bad'}`}>
-              {statusLoading ? 'conectando' : status?.reachable ? 'conectado' : 'sin conexión'}
+              {statusLoading ? 'connecting' : status?.reachable ? 'connected' : 'disconnected'}
             </span>
           </>
         }
@@ -270,10 +270,10 @@ export default function Kubernetes() {
 
       {status?.configured && !status.reachable && (
         <div className="alert">
-          {status.error ?? 'No pude hablar con el cluster.'}
+          {status.error ?? 'Could not talk to the cluster.'}
           <span className="alert-hint">
-            Revisá que el contexto <code>{status.context}</code> sea accesible desde esta máquina. Reintentando
-            automáticamente cada 15 segundos.
+            Check that the context <code>{status.context}</code> is reachable from this machine. Retrying
+            automatically every 15 seconds.
           </span>
         </div>
       )}
@@ -282,32 +282,32 @@ export default function Kubernetes() {
         <div className="alert">
           {dataError}
           <span className="alert-hint">
-            Puede ser un problema de permisos del contexto <code>{context}</code>.
+            It may be a permissions issue with the context <code>{context}</code>.
           </span>
         </div>
       )}
 
       <div className="grid grid-4">
-        <Card title="Pods" hint={namespace || 'todo el cluster'}>
+        <Card title="Pods" hint={namespace || 'whole cluster'}>
           <span className="big-number">{pods.length}</span>
           <span className="muted">
             {running} running
-            {unhealthy > 0 ? ` · ${unhealthy} con problemas` : ''}
+            {unhealthy > 0 ? ` · ${unhealthy} with problems` : ''}
           </span>
         </Card>
         <Card title="Restarts">
           <span className="big-number">{restarts}</span>
-          <span className="muted">suma de todos los contenedores</span>
+          <span className="muted">sum of all containers</span>
         </Card>
         <Card title="Deployments">
           <span className="big-number">
             {readyDeployments}/{deployments.length}
           </span>
-          <span className="muted">con todos sus pods listos</span>
+          <span className="muted">with all pods ready</span>
         </Card>
-        <Card title="Eventos">
+        <Card title="Events">
           <span className="big-number">{events.length}</span>
-          <span className="muted">{warnings} warnings en los últimos 100</span>
+          <span className="muted">{warnings} warnings in the last 100</span>
         </Card>
       </div>
 
@@ -315,7 +315,7 @@ export default function Kubernetes() {
         <div className="toolbar-group">
           {status && status.contexts.length > 1 && (
             <label className="field">
-              <span>Contexto</span>
+              <span>Context</span>
               <select
                 value={context}
                 onChange={(event) => {
@@ -338,7 +338,7 @@ export default function Kubernetes() {
           <label className="field">
             <span>Namespace</span>
             <select value={namespace} onChange={(event) => setNamespace(event.target.value)}>
-              <option value="">todos</option>
+              <option value="">all</option>
               {namespaces.map((ns) => (
                 <option key={ns} value={ns}>
                   {ns}
@@ -348,10 +348,10 @@ export default function Kubernetes() {
           </label>
 
           <label className="field grow">
-            <span>Buscar</span>
+            <span>Search</span>
             <input
               type="search"
-              placeholder="pod, deployment, imagen, nodo…"
+              placeholder="pod, deployment, image, node…"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
@@ -359,7 +359,7 @@ export default function Kubernetes() {
         </div>
 
         <button className="btn btn-ghost" onClick={() => void loadData()} disabled={dataLoading || !reachable}>
-          {dataLoading ? 'Cargando…' : 'Refrescar'}
+          {dataLoading ? 'Loading…' : 'Refresh'}
         </button>
       </div>
 
@@ -370,7 +370,7 @@ export default function Kubernetes() {
             className={`tab${tab === item ? ' is-active' : ''}`}
             onClick={() => setTab(item)}
           >
-            {item === 'pods' ? 'Pods' : item === 'deployments' ? 'Deployments' : 'Eventos'}
+            {item === 'pods' ? 'Pods' : item === 'deployments' ? 'Deployments' : 'Events'}
             <span className="tab-count">
               {item === 'pods' ? pods.length : item === 'deployments' ? deployments.length : events.length}
             </span>
@@ -383,13 +383,13 @@ export default function Kubernetes() {
           <table className="table">
             <thead>
               <tr>
-                <th>Nombre</th>
+                <th>Name</th>
                 <th>Namespace</th>
-                <th>Estado</th>
+                <th>Status</th>
                 <th>Ready</th>
                 <th className="num">Restarts</th>
-                <th>Nodo</th>
-                <th className="num">Edad</th>
+                <th>Node</th>
+                <th className="num">Age</th>
                 <th />
               </tr>
             </thead>
@@ -415,7 +415,7 @@ export default function Kubernetes() {
             </tbody>
           </table>
           {filteredPods.length === 0 && (
-            <p className="table-empty">{dataLoading ? 'Cargando pods…' : 'No hay pods que coincidan.'}</p>
+            <p className="table-empty">{dataLoading ? 'Loading pods…' : 'No matching pods.'}</p>
           )}
         </div>
       )}
@@ -425,13 +425,13 @@ export default function Kubernetes() {
           <table className="table">
             <thead>
               <tr>
-                <th>Nombre</th>
+                <th>Name</th>
                 <th>Namespace</th>
                 <th>Ready</th>
-                <th className="num">Actualizados</th>
-                <th className="num">Disponibles</th>
-                <th>Imágenes</th>
-                <th className="num">Edad</th>
+                <th className="num">Updated</th>
+                <th className="num">Available</th>
+                <th>Images</th>
+                <th className="num">Age</th>
               </tr>
             </thead>
             <tbody>
@@ -456,7 +456,7 @@ export default function Kubernetes() {
             </tbody>
           </table>
           {filteredDeployments.length === 0 && (
-            <p className="table-empty">{dataLoading ? 'Cargando deployments…' : 'No hay deployments que coincidan.'}</p>
+            <p className="table-empty">{dataLoading ? 'Loading deployments…' : 'No matching deployments.'}</p>
           )}
         </div>
       )}
@@ -466,12 +466,12 @@ export default function Kubernetes() {
           <table className="table">
             <thead>
               <tr>
-                <th>Tipo</th>
-                <th>Razón</th>
-                <th>Objeto</th>
+                <th>Type</th>
+                <th>Reason</th>
+                <th>Object</th>
                 <th>Namespace</th>
-                <th>Mensaje</th>
-                <th className="num">Edad</th>
+                <th>Message</th>
+                <th className="num">Age</th>
               </tr>
             </thead>
             <tbody>
@@ -494,7 +494,7 @@ export default function Kubernetes() {
             </tbody>
           </table>
           {filteredEvents.length === 0 && (
-            <p className="table-empty">{dataLoading ? 'Cargando eventos…' : 'No hay eventos que coincidan.'}</p>
+            <p className="table-empty">{dataLoading ? 'Loading events…' : 'No matching events.'}</p>
           )}
         </div>
       )}
@@ -509,7 +509,7 @@ export default function Kubernetes() {
                   {logPod.namespace} · {logPod.status} · {logPod.ready} ready
                 </p>
               </div>
-              <button className="icon-btn" onClick={() => setLogPod(null)} aria-label="Cerrar">
+              <button className="icon-btn" onClick={() => setLogPod(null)} aria-label="Close">
                 ✕
               </button>
             </header>
@@ -528,10 +528,10 @@ export default function Kubernetes() {
               )}
               <div className="drawer-actions">
                 <button className="btn btn-ghost btn-sm" onClick={() => void loadLogs()} disabled={logsLoading}>
-                  {logsLoading ? 'Cargando…' : 'Refrescar'}
+                  {logsLoading ? 'Loading…' : 'Refresh'}
                 </button>
                 <button className="btn btn-ghost btn-sm" onClick={() => void copyLogs()} disabled={!logs}>
-                  {copied ? 'Copiado' : 'Copiar'}
+                  {copied ? 'Copied' : 'Copy'}
                 </button>
               </div>
             </div>
@@ -539,14 +539,14 @@ export default function Kubernetes() {
             {logsError ? (
               <div className="alert alert-tight">{logsError}</div>
             ) : (
-              <pre className="log-view">{logsLoading && !logs ? 'Cargando logs…' : logs || 'Sin logs.'}</pre>
+              <pre className="log-view">{logsLoading && !logs ? 'Loading logs…' : logs || 'No logs.'}</pre>
             )}
 
             <footer className="drawer-foot">
               <span className="image-line" title={logPod.containers[0]?.image}>
                 {logPod.containers[0]?.image ?? ''}
               </span>
-              <span className="muted mono">últimas 200 líneas</span>
+              <span className="muted mono">last 200 lines</span>
             </footer>
           </aside>
         </div>

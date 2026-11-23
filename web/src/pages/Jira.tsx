@@ -28,24 +28,24 @@ function SetupHelp({ error }: { error?: string }) {
     <>
       <section className="settings-block">
         <div className="settings-block-head">
-          <h2>Falta configurar Jira</h2>
-          <p>La integración es de solo lectura y las credenciales quedan en el backend.</p>
+          <h2>Jira is not configured</h2>
+          <p>The integration is read-only and credentials stay in the backend.</p>
         </div>
         <pre className="snippet">{`# .env — Jira Cloud
-JIRA_BASE_URL=https://tuempresa.atlassian.net
-JIRA_EMAIL=vos@tuempresa.com
+JIRA_BASE_URL=https://yourcompany.atlassian.net
+JIRA_EMAIL=you@yourcompany.com
 JIRA_API_TOKEN=...
 
-# Jira Server / Data Center (PAT, sin JIRA_EMAIL)
+# Jira Server / Data Center (PAT, without JIRA_EMAIL)
 # JIRA_API_VERSION=2
 # JIRA_API_TOKEN=...
 
-# opcional
+# optional
 # JIRA_PROJECTS=ABC,DEF
-# JIRA_JQL_FILTER=labels = equipo-x`}</pre>
+# JIRA_JQL_FILTER=labels = team-x`}</pre>
         <p className="muted-block">
-          El token se genera en Atlassian Account → Security → API tokens. Después de guardarlo,
-          recargá esta página.
+          Generate the token at Atlassian Account → Security → API tokens. After saving it,
+          reload this page.
         </p>
       </section>
       {error && <div className="alert mt">{error}</div>}
@@ -78,7 +78,7 @@ export default function Jira() {
         baseUrl: null,
         auth: null,
         projects: [],
-        error: err instanceof Error ? err.message : 'No pude consultar Jira',
+        error: err instanceof Error ? err.message : 'Could not query Jira',
       });
     } finally {
       if (!silent) setStatusLoading(false);
@@ -93,7 +93,7 @@ export default function Jira() {
       setError(null);
       setLastUpdated(new Date());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude leer Jira');
+      setError(err instanceof Error ? err.message : 'Could not read Jira');
       void loadStatus(true);
     } finally {
       setLoading(false);
@@ -156,8 +156,8 @@ export default function Jira() {
         <PageHeader
           icon="jira"
           title="Jira"
-          subtitle="Tus issues asignados y reportados."
-          actions={<span className="pill pill-bad">sin credenciales</span>}
+          subtitle="Your assigned and reported issues."
+          actions={<span className="pill pill-bad">no credentials</span>}
         />
         <SetupHelp error={status.error} />
       </>
@@ -172,13 +172,13 @@ export default function Jira() {
         subtitle={
           status?.reachable
             ? `${status.name ?? '—'} · ${status.baseUrl ?? ''}`
-            : 'Conectando con Jira…'
+            : 'Connecting to Jira…'
         }
         actions={
           <>
             {lastUpdated && (
               <span className="meta-info muted mono">
-                {loading ? 'actualizando…' : `actualizado ${lastUpdated.toLocaleTimeString('es-AR')}`}
+                {loading ? 'updating…' : `updated ${lastUpdated.toLocaleTimeString('en-US')}`}
               </span>
             )}
             <button
@@ -190,10 +190,10 @@ export default function Jira() {
               }}
               disabled={loading}
             >
-              Refrescar
+              Refresh
             </button>
             <span className={`pill ${status?.reachable ? 'pill-ok' : 'pill-bad'}`}>
-              {statusLoading ? 'conectando' : status?.reachable ? 'conectado' : 'sin conexión'}
+              {statusLoading ? 'connecting' : status?.reachable ? 'connected' : 'disconnected'}
             </span>
           </>
         }
@@ -201,9 +201,9 @@ export default function Jira() {
 
       {status?.configured && !status.reachable && (
         <div className="alert">
-          {status.error ?? 'No pude autenticar contra Jira.'}
+          {status.error ?? 'Could not authenticate with Jira.'}
           <span className="alert-hint">
-            Revisá la URL, el email y el token. Reintentando automáticamente cada 30 segundos.
+            Check the URL, email, and token. Retrying automatically every 30 seconds.
           </span>
         </div>
       )}
@@ -213,31 +213,31 @@ export default function Jira() {
       <div className="grid grid-4">
         <section className="card">
           <div className="card-head">
-            <h2>Asignados</h2>
+            <h2>Assigned</h2>
           </div>
           <span className="big-number">{overview?.errors.assigned ? '—' : (overview?.assigned.length ?? 0)}</span>
-          <span className="muted">issues abiertos para vos</span>
+          <span className="muted">open issues for you</span>
         </section>
         <section className="card">
           <div className="card-head">
-            <h2>Reportados</h2>
+            <h2>Reported</h2>
           </div>
           <span className="big-number">{overview?.errors.reported ? '—' : (overview?.reported.length ?? 0)}</span>
-          <span className="muted">abiertos por vos</span>
+          <span className="muted">opened by you</span>
         </section>
         <section className="card">
           <div className="card-head">
-            <h2>Prioridad alta</h2>
+            <h2>High priority</h2>
           </div>
           <span className="big-number">{highPriority}</span>
           <span className="muted">High / Highest / Blocker</span>
         </section>
         <section className="card">
           <div className="card-head">
-            <h2>Vencidos</h2>
+            <h2>Overdue</h2>
           </div>
           <span className="big-number">{overdue}</span>
-          <span className="muted">con due date pasada</span>
+          <span className="muted">past due date</span>
         </section>
       </div>
 
@@ -245,9 +245,9 @@ export default function Jira() {
         <div className="toolbar-group">
           {projects.length > 0 && (
             <label className="field">
-              <span>Proyecto</span>
+              <span>Project</span>
               <select value={project} onChange={(event) => setProject(event.target.value)}>
-                <option value="">todos</option>
+                <option value="">all</option>
                 {projects.map((item) => (
                   <option key={item} value={item}>
                     {item}
@@ -257,10 +257,10 @@ export default function Jira() {
             </label>
           )}
           <label className="field grow">
-            <span>Buscar</span>
+            <span>Search</span>
             <input
               type="search"
-              placeholder="clave, título, estado, asignado…"
+              placeholder="key, title, status, assignee…"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
@@ -275,7 +275,7 @@ export default function Jira() {
             className={`tab${tab === item ? ' is-active' : ''}`}
             onClick={() => setTab(item)}
           >
-            {item === 'assigned' ? 'Asignados' : 'Reportados'}
+            {item === 'assigned' ? 'Assigned' : 'Reported'}
             <span className="tab-count">
               {item === 'assigned'
                 ? (overview?.assigned.length ?? 0)
@@ -291,12 +291,12 @@ export default function Jira() {
           <thead>
             <tr>
               <th>Ticket</th>
-              <th>Tipo</th>
-              <th>Estado</th>
-              <th>Prioridad</th>
-              <th>Proyecto</th>
-              {tab === 'reported' && <th>Asignado</th>}
-              <th className="num">Actualizado</th>
+              <th>Type</th>
+              <th>Status</th>
+              <th>Priority</th>
+              <th>Project</th>
+              {tab === 'reported' && <th>Assignee</th>}
+              <th className="num">Updated</th>
               <th />
             </tr>
           </thead>
@@ -309,7 +309,7 @@ export default function Jira() {
                       <a className="row-link mono strong" href={issue.url} target="_blank" rel="noreferrer">
                         {issue.key}
                       </a>
-                      {isOverdue(issue) && <span className="badge badge-bad draft-badge">vencido</span>}
+                      {isOverdue(issue) && <span className="badge badge-bad draft-badge">overdue</span>}
                     </span>
                     <span className="sub" title={issue.summary}>
                       {issue.summary}
@@ -329,7 +329,7 @@ export default function Jira() {
                   {formatAge(Math.max(0, (Date.now() - new Date(issue.updated).getTime()) / 1000))}
                 </td>
                 <td className="actions-cell">
-                  <a className="icon-link" href={issue.url} target="_blank" rel="noreferrer" aria-label="Abrir en Jira">
+                  <a className="icon-link" href={issue.url} target="_blank" rel="noreferrer" aria-label="Open in Jira">
                     ↗
                   </a>
                 </td>
@@ -340,16 +340,16 @@ export default function Jira() {
         {filtered.length === 0 && (
           <p className="table-empty">
             {loading
-              ? 'Cargando issues…'
+              ? 'Loading issues…'
               : tab === 'assigned'
-                ? 'No tenés issues asignados abiertos. 🎉'
-                : 'No hay issues reportados abiertos.'}
+                ? 'You have no open assigned issues. 🎉'
+                : 'No open reported issues.'}
           </p>
         )}
       </div>
 
       <p className="terminal-hint">
-        Solo lectura.{status?.projects.length ? ` Proyectos configurados: ${status.projects.join(', ')}.` : ''}
+        Read-only.{status?.projects.length ? ` Configured projects: ${status.projects.join(', ')}.` : ''}
       </p>
     </>
   );

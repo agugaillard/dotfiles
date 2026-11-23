@@ -24,7 +24,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
       const body = (await res.json()) as { error?: string };
       if (body.error) detail = body.error;
     } catch {
-      // respuesta sin JSON
+      // response without JSON
     }
     throw new Error(detail);
   }

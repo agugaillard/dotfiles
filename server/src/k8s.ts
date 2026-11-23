@@ -72,7 +72,7 @@ function timeout<T>(promise: Promise<T>): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const guard = new Promise<never>((_, reject) => {
     timer = setTimeout(
-      () => reject(new KubeError(`El cluster no respondió en ${REQUEST_TIMEOUT_MS / 1000}s`)),
+      () => reject(new KubeError(`The cluster did not respond within ${REQUEST_TIMEOUT_MS / 1000}s`)),
       REQUEST_TIMEOUT_MS,
     );
     timer.unref();
@@ -106,24 +106,24 @@ function networkMessage(err: unknown): string | undefined {
   const code = causeCode(err);
   if (!code) return undefined;
   const messages: Record<string, string> = {
-    ECONNREFUSED: 'No pude conectar con el cluster: conexión rechazada (ECONNREFUSED)',
-    ENOTFOUND: 'No pude resolver el host del cluster (ENOTFOUND)',
-    EAI_AGAIN: 'El DNS del cluster no está disponible (EAI_AGAIN)',
-    ETIMEDOUT: 'Timeout de red conectando al cluster (ETIMEDOUT)',
-    EHOSTUNREACH: 'El host del cluster no es alcanzable (EHOSTUNREACH)',
-    ENETUNREACH: 'No hay ruta de red hacia el cluster (ENETUNREACH)',
-    UND_ERR_CONNECT_TIMEOUT: 'Timeout de red conectando al cluster',
-    CERT_HAS_EXPIRED: 'El certificado del cluster está vencido',
-    DEPTH_ZERO_SELF_SIGNED_CERT: 'El certificado TLS del cluster es self-signed y no es confiable',
-    SELF_SIGNED_CERT_IN_CHAIN: 'La cadena TLS del cluster tiene un certificado no confiable',
+    ECONNREFUSED: 'Could not connect to the cluster: connection refused (ECONNREFUSED)',
+    ENOTFOUND: 'Could not resolve cluster host (ENOTFOUND)',
+    EAI_AGAIN: 'Cluster DNS is unavailable (EAI_AGAIN)',
+    ETIMEDOUT: 'Network timeout connecting to the cluster (ETIMEDOUT)',
+    EHOSTUNREACH: 'Cluster host is unreachable (EHOSTUNREACH)',
+    ENETUNREACH: 'No network route to the cluster (ENETUNREACH)',
+    UND_ERR_CONNECT_TIMEOUT: 'Network timeout connecting to the cluster',
+    CERT_HAS_EXPIRED: 'Cluster certificate has expired',
+    DEPTH_ZERO_SELF_SIGNED_CERT: 'Cluster TLS certificate is self-signed and untrusted',
+    SELF_SIGNED_CERT_IN_CHAIN: 'Cluster TLS chain contains an untrusted certificate',
   };
-  return messages[code] ?? `Error de red conectando al cluster (${code})`;
+  return messages[code] ?? `Network error connecting to the cluster (${code})`;
 }
 
 export function toKubeError(err: unknown): KubeError {
   if (err instanceof KubeError) return err;
   const raw = err as { message?: string; code?: number; statusCode?: number; body?: unknown };
-  const rawMessage = raw?.message ?? 'Error desconocido hablando con Kubernetes';
+  const rawMessage = raw?.message ?? 'Unknown error communicating with Kubernetes';
   const httpCode = Number(rawMessage.match(/HTTP-Code:\s*(\d+)/)?.[1] ?? 0) || undefined;
 
   let body = raw?.body ?? parseErrorBody(rawMessage);
@@ -131,7 +131,7 @@ export function toKubeError(err: unknown): KubeError {
     try {
       body = JSON.parse(body);
     } catch {
-      // body no era JSON
+      // body was not JSON
     }
   }
 
@@ -149,7 +149,7 @@ export function toKubeError(err: unknown): KubeError {
     bodyMessage ??
     usefulMessage ??
     (httpCode
-      ? `Kubernetes respondió ${httpCode}`
+      ? `Kubernetes responded ${httpCode}`
       : (networkMessage(err) ?? rawMessage.replace(/^Error:\s*/, '')));
 
   return new KubeError(
@@ -209,18 +209,18 @@ function loadConfig(context?: string): KubeConfig {
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     throw new KubeError(
-      `No pude leer el kubeconfig (${configPath ?? 'KUBECONFIG o ~/.kube/config'}): ${detail}`,
+      `Could not read the kubeconfig (${configPath ?? 'KUBECONFIG or ~/.kube/config'}): ${detail}`,
     );
   }
 
   const contexts = kc.getContexts();
   if (contexts.length === 0) {
-    throw new KubeError('El kubeconfig no tiene contextos configurados');
+    throw new KubeError('The kubeconfig has no contexts configured');
   }
 
   const selected = context || process.env.K8S_CONTEXT || kc.getCurrentContext();
   if (!contexts.some((ctx) => ctx.name === selected)) {
-    throw new KubeError(`El contexto "${selected}" no existe en el kubeconfig`);
+    throw new KubeError(`The context "${selected}" does not exist in the kubeconfig`);
   }
   kc.setCurrentContext(selected);
 

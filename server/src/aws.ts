@@ -221,7 +221,7 @@ function timeout<T>(promise: Promise<T>, service: string): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const guard = new Promise<never>((_, reject) => {
     timer = setTimeout(
-      () => reject(new Error(`${service} no respondió en ${REQUEST_TIMEOUT_MS / 1000}s`)),
+      () => reject(new Error(`${service} did not respond within ${REQUEST_TIMEOUT_MS / 1000}s`)),
       REQUEST_TIMEOUT_MS,
     );
     timer.unref();
@@ -236,13 +236,13 @@ function toAwsMessage(err: unknown, profile: string | null): string {
 
   if (/expired|ExpiredToken/i.test(name) || /session.*expired|token.*expired/i.test(message)) {
     const hint = profile ? `aws sso login --profile ${profile}` : 'aws sso login';
-    return `${message} (probá: ${hint})`;
+    return `${message} (try: ${hint})`;
   }
   if (/CredentialsProviderError|ProfileNotFound|Credential/i.test(name)) {
-    return `${message} Revisá ~/.aws/credentials, ~/.aws/config o las variables AWS_*`;
+    return `${message} Check ~/.aws/credentials, ~/.aws/config, or AWS_* environment variables`;
   }
   if (/AccessDenied|UnauthorizedOperation|Forbidden/i.test(name)) {
-    return `${name}: ${message} Faltan permisos IAM para esta operación.`;
+    return `${name}: ${message} Missing IAM permissions for this operation.`;
   }
   return message;
 }
@@ -273,7 +273,7 @@ export async function getAwsStatus(
     return {
       ...base,
       error:
-        'No encontré credenciales de AWS. Configurá ~/.aws/credentials, un perfil SSO o variables AWS_ACCESS_KEY_ID / AWS_PROFILE.',
+        'No AWS credentials found. Configure ~/.aws/credentials, an SSO profile, or AWS_ACCESS_KEY_ID / AWS_PROFILE.',
     };
   }
 
@@ -384,7 +384,7 @@ export async function getAwsResources(
 
   if (!configured) {
     const error =
-      'No encontré credenciales de AWS. Configurá ~/.aws/credentials, un perfil SSO o variables AWS_ACCESS_KEY_ID / AWS_PROFILE.';
+      'No AWS credentials found. Configure ~/.aws/credentials, an SSO profile, or AWS_ACCESS_KEY_ID / AWS_PROFILE.';
     return {
       profile,
       region,

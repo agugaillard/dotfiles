@@ -124,7 +124,7 @@ function createSession(id: string): TerminalSession {
   shellProcess.onExit(({ exitCode }) => {
     if (session.idleTimer) clearTimeout(session.idleTimer);
     sessions.delete(session.id);
-    session.client?.close(1000, `proceso terminado (${exitCode})`);
+    session.client?.close(1000, `process exited (${exitCode})`);
     session.client = null;
   });
 
@@ -137,14 +137,14 @@ function killSession(id: string): void {
   sessions.delete(id);
   if (session.idleTimer) clearTimeout(session.idleTimer);
   try {
-    session.client?.close(1000, 'sesión cerrada');
+    session.client?.close(1000, 'session closed');
   } catch {
-    // ya estaba cerrada
+    // already closed
   }
   try {
     session.pty.kill();
   } catch {
-    // ya terminó
+    // already exited
   }
 }
 
@@ -207,7 +207,7 @@ export function attachTerminal(server: Server): void {
         session = createSession(sessionId);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        ws.close(1011, `No pude abrir el shell: ${message}`);
+        ws.close(1011, `Could not open the shell: ${message}`);
         return;
       }
     }
@@ -215,7 +215,7 @@ export function attachTerminal(server: Server): void {
     if (session.client && session.client !== ws) {
       const previous = session.client;
       session.client = null;
-      previous.close(1000, 'reemplazada por otra conexión');
+      previous.close(1000, 'replaced by another connection');
     }
 
     session.client = ws;
@@ -258,7 +258,7 @@ export function attachTerminal(server: Server): void {
         try {
           session.pty.resize(cols, rows);
         } catch {
-          // la terminal ya no existe
+          // the terminal no longer exists
         }
       }
     });
@@ -278,5 +278,5 @@ export function attachTerminal(server: Server): void {
 
 export function terminalStartupWarning(): string | null {
   if (!TERMINAL_ENABLED || loopbackHosts.has(host) || process.platform === 'win32') return null;
-  return `[terminal] ATENCIÓN: está habilitada en ${host}, no en localhost. Cualquiera con acceso puede abrir un shell.`;
+  return `[terminal] WARNING: enabled on ${host}, not localhost. Anyone with access can open a shell.`;
 }

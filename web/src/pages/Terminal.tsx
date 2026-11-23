@@ -106,7 +106,7 @@ function TerminalSession({ resolved }: { resolved: 'light' | 'dark' }) {
       try {
         fit.fit();
       } catch {
-        // el contenedor puede no estar visible todavía
+        // the container may not be visible yet
       }
     };
     fitNow();
@@ -139,7 +139,7 @@ function TerminalSession({ resolved }: { resolved: 'light' | 'dark' }) {
     socket.onclose = (event) => {
       if (disposed) return;
       const detail = event.reason ? `: ${event.reason}` : '';
-      term.write(`\r\n\x1b[2m[conexión cerrada${detail}]\x1b[0m\r\n`);
+      term.write(`\r\n\x1b[2m[connection closed${detail}]\x1b[0m\r\n`);
     };
 
     const dataSubscription = term.onData((data) => {
@@ -230,7 +230,7 @@ export default function TerminalPage() {
         if (alive) setInfo(data);
       })
       .catch((err: unknown) => {
-        if (alive) setError(err instanceof Error ? err.message : 'No pude consultar la terminal');
+        if (alive) setError(err instanceof Error ? err.message : 'Could not query the terminal');
       });
     return () => {
       alive = false;
@@ -242,7 +242,7 @@ export default function TerminalPage() {
     return (
       <>
         <PageHeader icon="terminal" title="Terminal" />
-        <p className="connection-empty">Consultando el estado de la terminal…</p>
+        <p className="connection-empty">Checking terminal status…</p>
       </>
     );
   }
@@ -262,8 +262,8 @@ export default function TerminalPage() {
         <PageHeader icon="terminal" title="Terminal" />
         <section className="placeholder">
           <p>
-            La terminal está deshabilitada. Para activarla, iniciá el backend con{' '}
-            <code>TERMINAL_ENABLED=true</code>. Por seguridad solo se permite desde localhost.
+            The terminal is disabled. To enable it, start the backend with{' '}
+            <code>TERMINAL_ENABLED=true</code>. For security, it is only allowed from localhost.
           </p>
         </section>
       </>
@@ -276,8 +276,8 @@ export default function TerminalPage() {
 
       {info && !info.loopback && (
         <div className="alert">
-          La terminal está habilitada en <code>{info.host}</code>, no en localhost. Cualquiera con
-          acceso a esa interfaz puede abrir un shell.
+          The terminal is enabled on <code>{info.host}</code>, not localhost. Anyone with
+          access to that interface can open a shell.
         </div>
       )}
 

@@ -12,7 +12,7 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 const LANGUAGES: { value: CodeLanguage; label: string }[] = [
   { value: 'markdown', label: 'Markdown' },
-  { value: 'text', label: 'Texto' },
+  { value: 'text', label: 'Text' },
   { value: 'javascript', label: 'JavaScript' },
   { value: 'typescript', label: 'TypeScript' },
   { value: 'python', label: 'Python' },
@@ -30,7 +30,7 @@ function wordsIn(text: string): number {
 }
 
 function noteLabel(note: ScratchpadNote): string {
-  return note.title.trim() || 'Sin título';
+  return note.title.trim() || 'Untitled';
 }
 
 export default function Scratchpad() {
@@ -135,7 +135,7 @@ export default function Scratchpad() {
       }
     } catch (err) {
       setStatus('error');
-      setError(err instanceof Error ? err.message : 'No pude guardar la nota');
+      setError(err instanceof Error ? err.message : 'Could not save the note');
     }
   };
 
@@ -188,7 +188,7 @@ export default function Scratchpad() {
       })
       .catch((err: unknown) => {
         if (alive) {
-          setError(err instanceof Error ? err.message : 'No pude cargar las notas');
+          setError(err instanceof Error ? err.message : 'Could not load notes');
           setStatus('error');
         }
       });
@@ -216,7 +216,7 @@ export default function Scratchpad() {
         panelCollapsed ? '1' : '0',
       );
     } catch {
-      // sin localStorage
+      // no localStorage
     }
   }, [panelCollapsed]);
 
@@ -266,7 +266,7 @@ export default function Scratchpad() {
       const detail = await api.scratchpad.get(id);
       applyDetail(detail);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude abrir la nota');
+      setError(err instanceof Error ? err.message : 'Could not open the note');
       setStatus('error');
     }
   };
@@ -280,7 +280,7 @@ export default function Scratchpad() {
       applyDetail(detail);
       window.setTimeout(() => titleRef.current?.focus(), 0);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude crear la nota');
+      setError(err instanceof Error ? err.message : 'Could not create the note');
       setStatus('error');
     }
   };
@@ -288,7 +288,7 @@ export default function Scratchpad() {
   const deleteNote = async () => {
     const id = selectedRef.current;
     if (!id) return;
-    if (!window.confirm('¿Eliminar esta nota?')) return;
+    if (!window.confirm('Delete this note?')) return;
     clearTimer();
     dirty.current = false;
     setLoaded(false);
@@ -305,7 +305,7 @@ export default function Scratchpad() {
         applyDetail(detail);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude eliminar la nota');
+      setError(err instanceof Error ? err.message : 'Could not delete the note');
       setStatus('error');
     }
   };
@@ -315,19 +315,19 @@ export default function Scratchpad() {
       await deleteNote();
       return;
     }
-    if (!window.confirm(`¿Eliminar "${noteLabel(note)}"?`)) return;
+    if (!window.confirm(`Delete "${noteLabel(note)}"?`)) return;
     clearTimer();
     await flushCurrent();
     try {
       await api.scratchpad.remove(note.id);
       setNotes((current) => current.filter((item) => item.id !== note.id));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude eliminar la nota');
+      setError(err instanceof Error ? err.message : 'Could not delete the note');
     }
   };
 
   const createFolder = async (parentId: number | null) => {
-    const name = window.prompt(parentId ? 'Nombre de la subcarpeta' : 'Nombre de la carpeta')?.trim();
+    const name = window.prompt(parentId ? 'Subfolder name' : 'Folder name')?.trim();
     if (!name) return;
     try {
       const folder = await api.scratchpad.folders.create(name, parentId);
@@ -340,12 +340,12 @@ export default function Scratchpad() {
       });
       setActiveFolderId(folder.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude crear la carpeta');
+      setError(err instanceof Error ? err.message : 'Could not create the folder');
     }
   };
 
   const renameFolder = async (folder: ScratchpadFolder) => {
-    const name = window.prompt('Nuevo nombre', folder.name)?.trim();
+    const name = window.prompt('New name', folder.name)?.trim();
     if (!name || name === folder.name) return;
     try {
       const updated = await api.scratchpad.folders.update(folder.id, name);
@@ -353,12 +353,12 @@ export default function Scratchpad() {
         current.map((item) => (item.id === folder.id ? updated : item)),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude renombrar la carpeta');
+      setError(err instanceof Error ? err.message : 'Could not rename the folder');
     }
   };
 
   const removeFolder = async (folder: ScratchpadFolder) => {
-    if (!window.confirm(`¿Eliminar la carpeta "${folder.name}" y todas sus notas?`)) return;
+    if (!window.confirm(`Delete the folder "${folder.name}" and all its notes?`)) return;
     clearTimer();
     dirty.current = false;
     try {
@@ -370,7 +370,7 @@ export default function Scratchpad() {
         else await createNote();
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude eliminar la carpeta');
+      setError(err instanceof Error ? err.message : 'Could not delete the folder');
     }
   };
 
@@ -402,13 +402,13 @@ export default function Scratchpad() {
       >
         <span className="http-saved-text">
           <strong>{noteLabel(note)}</strong>
-          <small>{note.preview || 'Vacío'}</small>
+          <small>{note.preview || 'Empty'}</small>
         </span>
       </button>
       <button
         className="http-saved-delete"
         type="button"
-        title="Eliminar nota"
+        title="Delete note"
         onClick={() => void removeNote(note)}
       >
         ✕
@@ -432,7 +432,7 @@ export default function Scratchpad() {
                   className="http-folder-toggle"
                   type="button"
                   onClick={() => toggleFolder(folder.id)}
-                  aria-label={isExpanded ? 'Contraer carpeta' : 'Expandir carpeta'}
+                  aria-label={isExpanded ? 'Collapse folder' : 'Expand folder'}
                 >
                   {isExpanded ? '▾' : '▸'}
                 </button>
@@ -447,13 +447,13 @@ export default function Scratchpad() {
                   <span>{folder.name}</span>
                 </button>
                 <span className="http-folder-actions">
-                  <button type="button" title="Nueva subcarpeta" onClick={() => void createFolder(folder.id)}>
+                  <button type="button" title="New subfolder" onClick={() => void createFolder(folder.id)}>
                     +
                   </button>
-                  <button type="button" title="Renombrar" onClick={() => void renameFolder(folder)}>
+                  <button type="button" title="Rename" onClick={() => void renameFolder(folder)}>
                     ✎
                   </button>
-                  <button type="button" title="Eliminar" onClick={() => void removeFolder(folder)}>
+                  <button type="button" title="Delete" onClick={() => void removeFolder(folder)}>
                     ✕
                   </button>
                 </span>
@@ -468,22 +468,22 @@ export default function Scratchpad() {
 
   const statusText =
     status === 'saving'
-      ? 'Guardando…'
+      ? 'Saving…'
       : status === 'error'
-        ? 'No se pudo guardar'
+        ? 'Could not save'
         : savedAt
-          ? `Guardado ${new Date(savedAt).toLocaleTimeString('es-AR', {
+          ? `Saved ${new Date(savedAt).toLocaleTimeString('en-US', {
               hour: '2-digit',
               minute: '2-digit',
             })}`
-          : 'Sin guardar';
+          : 'Unsaved';
 
   return (
     <div className="scratchpad-page">
       <PageHeader
         icon="note"
         title="Scratchpad"
-        subtitle="Tus notas, con carpetas y resaltado por lenguaje."
+        subtitle="Your notes, with folders and per-language highlighting."
         actions={
           <>
             <span className={`scratchpad-status${status === 'error' ? ' is-error' : ''}`}>
@@ -494,7 +494,7 @@ export default function Scratchpad() {
               type="button"
               onClick={() => setPanelCollapsed((value) => !value)}
             >
-              {panelCollapsed ? 'Mostrar panel' : 'Ocultar panel'}
+              {panelCollapsed ? 'Show panel' : 'Hide panel'}
             </button>
           </>
         }
@@ -509,16 +509,16 @@ export default function Scratchpad() {
         <aside className="http-list">
           <div className="http-list-head">
             <button className="btn btn-sm" type="button" onClick={() => void createNote()}>
-              + Nota
+              + Note
             </button>
             <button className="btn btn-sm" type="button" onClick={() => void createFolder(activeFolderId)}>
-              + Carpeta
+              + Folder
             </button>
           </div>
           <div className="http-saved-list">
             {renderTree(null, 0)}
             {notes.length === 0 && folders.length === 0 && (
-              <p className="http-empty">No hay notas.</p>
+              <p className="http-empty">No notes.</p>
             )}
           </div>
         </aside>
@@ -533,14 +533,14 @@ export default function Scratchpad() {
                 value={title}
                 disabled={!loaded}
                 maxLength={200}
-                placeholder="Sin título"
+                placeholder="Untitled"
                 onChange={(event) => setTitle(event.target.value)}
                 onBlur={() => void flushCurrent()}
               />
               <select
                 className="http-folder-select scratchpad-language-select"
                 value={language}
-                title="Lenguaje"
+                title="Language"
                 disabled={!loaded}
                 onChange={(event) => setLanguage(event.target.value as CodeLanguage)}
               >
@@ -553,7 +553,7 @@ export default function Scratchpad() {
               <select
                 className="http-folder-select"
                 value={folderId ?? ''}
-                title="Carpeta"
+                title="Folder"
                 disabled={!loaded}
                 onChange={(event) => {
                   const value = event.target.value ? Number(event.target.value) : null;
@@ -561,7 +561,7 @@ export default function Scratchpad() {
                   setActiveFolderId(value);
                 }}
               >
-                <option value="">Sin carpeta</option>
+                <option value="">No folder</option>
                 {flattenedFolders.map(({ folder, depth }) => (
                   <option key={folder.id} value={folder.id}>
                     {'— '.repeat(depth)}
@@ -577,14 +577,14 @@ export default function Scratchpad() {
                 height="100%"
                 value={content}
                 onChange={setContent}
-                placeholderText="Escribí acá…"
+                placeholderText="Type here…"
               />
             </div>
           </div>
 
           <div className="scratchpad-footer">
             <span>
-              {wordsIn(content)} palabra(s) · {content.length} caracteres
+              {wordsIn(content)} word(s) · {content.length} characters
             </span>
             <button
               className="btn btn-sm btn-danger"
@@ -592,7 +592,7 @@ export default function Scratchpad() {
               onClick={() => void deleteNote()}
               disabled={!loaded}
             >
-              Eliminar nota
+              Delete note
             </button>
           </div>
         </div>

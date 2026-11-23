@@ -29,7 +29,7 @@ export default function CommandPalette({
     const go = (path: string, label: string, icon: IconName): Command => ({
       id: `nav-${path}`,
       label,
-      hint: 'Ir a',
+      hint: 'Go to',
       icon,
       run: () => {
         navigate(path);
@@ -38,20 +38,20 @@ export default function CommandPalette({
     });
 
     return [
-      go('/', 'Ir a Resumen', 'home'),
-      { ...go('/terminal', 'Ir a Terminal', 'terminal'), hint: 'Ctrl+`' },
-      go('/github', 'Ir a GitHub', 'github'),
-      go('/jira', 'Ir a Jira', 'jira'),
-      go('/kubernetes', 'Ir a Kubernetes', 'kubernetes'),
-      go('/aws', 'Ir a AWS', 'aws'),
-      go('/sql', 'Ir a SQL', 'database'),
-      go('/http', 'Ir a HTTP', 'http'),
-      go('/scratchpad', 'Ir a Scratchpad', 'note'),
-      go('/settings', 'Ir a Ajustes', 'settings'),
+      go('/', 'Go to Overview', 'home'),
+      { ...go('/terminal', 'Go to Terminal', 'terminal'), hint: 'Ctrl+`' },
+      go('/github', 'Go to GitHub', 'github'),
+      go('/jira', 'Go to Jira', 'jira'),
+      go('/kubernetes', 'Go to Kubernetes', 'kubernetes'),
+      go('/aws', 'Go to AWS', 'aws'),
+      go('/sql', 'Go to SQL', 'database'),
+      go('/http', 'Go to HTTP', 'http'),
+      go('/scratchpad', 'Go to Scratchpad', 'note'),
+      go('/settings', 'Go to Settings', 'settings'),
       {
         id: 'theme-system',
-        label: 'Usar tema del sistema',
-        hint: mode === 'system' ? 'Tema · actual' : 'Tema',
+        label: 'Use system theme',
+        hint: mode === 'system' ? 'Theme · current' : 'Theme',
         icon: 'system',
         run: () => {
           setMode('system');
@@ -60,8 +60,8 @@ export default function CommandPalette({
       },
       {
         id: 'theme-light',
-        label: 'Usar tema claro',
-        hint: mode === 'light' ? 'Tema · actual' : 'Tema',
+        label: 'Use light theme',
+        hint: mode === 'light' ? 'Theme · current' : 'Theme',
         icon: 'sun',
         run: () => {
           setMode('light');
@@ -70,8 +70,8 @@ export default function CommandPalette({
       },
       {
         id: 'theme-dark',
-        label: 'Usar tema oscuro',
-        hint: mode === 'dark' ? 'Tema · actual' : 'Tema',
+        label: 'Use dark theme',
+        hint: mode === 'dark' ? 'Theme · current' : 'Theme',
         icon: 'moon',
         run: () => {
           setMode('dark');
@@ -80,8 +80,8 @@ export default function CommandPalette({
       },
       {
         id: 'reload',
-        label: 'Recargar dashboard',
-        hint: 'Acción',
+        label: 'Reload dashboard',
+        hint: 'Action',
         icon: 'system',
         run: () => window.location.reload(),
       },
@@ -138,7 +138,7 @@ export default function CommandPalette({
         className="palette"
         role="dialog"
         aria-modal="true"
-        aria-label="Paleta de comandos"
+        aria-label="Command palette"
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="palette-input-row">
@@ -146,7 +146,7 @@ export default function CommandPalette({
           <input
             ref={inputRef}
             className="palette-input"
-            placeholder="Buscar comandos…"
+            placeholder="Search commands…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
@@ -184,14 +184,14 @@ export default function CommandPalette({
             </button>
           ))}
           {filtered.length === 0 && (
-            <p className="palette-empty">No hay comandos para “{query.trim()}”.</p>
+            <p className="palette-empty">No commands found for “{query.trim()}”.</p>
           )}
         </div>
 
         <div className="palette-footer">
-          <span>↑↓ navegar</span>
-          <span>Enter abrir</span>
-          <span>Esc cerrar</span>
+          <span>↑↓ navigate</span>
+          <span>Enter open</span>
+          <span>Esc close</span>
         </div>
       </div>
     </div>

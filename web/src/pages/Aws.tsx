@@ -18,7 +18,7 @@ function ageFrom(iso: string | null): string {
 
 function dateFrom(iso: string | null): string {
   if (!iso) return '—';
-  return new Date(iso).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' });
+  return new Date(iso).toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 function instanceTone(state: string): string {
@@ -31,21 +31,21 @@ function instanceTone(state: string): string {
 function SetupHelp({ error }: { error?: string }) {
   return (
     <>
-      <Card title="Falta configurar AWS">
+      <Card title="AWS is not configured">
         <p className="muted-block">
-          El dashboard usa las mismas credenciales que el AWS CLI: perfiles de <code>~/.aws/config</code> y{' '}
-          <code>~/.aws/credentials</code>, SSO ya logueado, o variables de entorno. Es de solo lectura.
+          The dashboard uses the same credentials as the AWS CLI: profiles from <code>~/.aws/config</code> and{' '}
+          <code>~/.aws/credentials</code>, an active SSO session, or environment variables. It is read-only.
         </p>
-        <pre className="snippet">{`# perfil clásico
-aws configure --profile mi-perfil
+        <pre className="snippet">{`# classic profile
+aws configure --profile my-profile
 
-# perfil SSO
-aws sso login --profile mi-perfil
+# SSO profile
+aws sso login --profile my-profile
 
-# o variables de entorno
+# or environment variables
 AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... AWS_REGION=us-east-1 npm run dev`}</pre>
         <p className="muted-block">
-          Después recargá esta página. También podés fijar <code>AWS_PROFILE</code> y <code>AWS_REGION</code> en el{' '}
+          Then reload this page. You can also set <code>AWS_PROFILE</code> and <code>AWS_REGION</code> in the{' '}
           <code>.env</code>.
         </p>
       </Card>
@@ -85,7 +85,7 @@ export default function Aws() {
         region: nextRegion ?? '',
         regions: nextRegion ? [nextRegion] : [],
         profiles: [],
-        error: err instanceof Error ? err.message : 'No pude consultar AWS',
+        error: err instanceof Error ? err.message : 'Could not query AWS',
       });
     } finally {
       if (!silent) setStatusLoading(false);
@@ -107,7 +107,7 @@ export default function Aws() {
       setError(null);
       setLastUpdated(new Date());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude leer los recursos de AWS');
+      setError(err instanceof Error ? err.message : 'Could not read AWS resources');
       void loadStatus(profile || undefined, region || undefined, true);
     } finally {
       setLoading(false);
@@ -194,15 +194,15 @@ export default function Aws() {
         <PageHeader
           icon="aws"
           title="AWS"
-          subtitle="EC2, S3, Lambda y alarmas de CloudWatch, sin salir del dashboard."
-          actions={<span className="pill pill-bad">sin credenciales</span>}
+          subtitle="EC2, S3, Lambda, and CloudWatch alarms without leaving the dashboard."
+          actions={<span className="pill pill-bad">no credentials</span>}
         />
         <SetupHelp error={status.error} />
       </>
     );
   }
 
-  const profileLabel = status?.profile ?? 'variables de entorno';
+  const profileLabel = status?.profile ?? 'environment variables';
   const activeTab: Tab = tab;
 
   return (
@@ -213,13 +213,13 @@ export default function Aws() {
         subtitle={
           status?.reachable
             ? `${status.account ?? '—'} · ${profileLabel} · ${status.region}`
-            : 'Conectando con AWS…'
+            : 'Connecting to AWS…'
         }
         actions={
           <>
             {lastUpdated && (
               <span className="meta-info muted mono">
-                {loading ? 'actualizando…' : `actualizado ${lastUpdated.toLocaleTimeString('es-AR')}`}
+                {loading ? 'updating…' : `updated ${lastUpdated.toLocaleTimeString('en-US')}`}
               </span>
             )}
             <button
@@ -230,7 +230,7 @@ export default function Aws() {
               }}
               disabled={loading}
             >
-              Refrescar
+              Refresh
             </button>
             <span
               className={`pill ${
@@ -238,12 +238,12 @@ export default function Aws() {
               }`}
             >
               {statusLoading
-                ? 'conectando'
+                ? 'connecting'
                 : status?.reachable
-                  ? 'conectado'
+                  ? 'connected'
                   : status?.configured === false
-                    ? 'sin credenciales'
-                    : 'sin conexión'}
+                    ? 'no credentials'
+                    : 'disconnected'}
             </span>
           </>
         }
@@ -251,10 +251,10 @@ export default function Aws() {
 
       {status?.configured && !status.reachable && (
         <div className="alert">
-          {status.error ?? 'No pude autenticar contra AWS.'}
+          {status.error ?? 'Could not authenticate with AWS.'}
           <span className="alert-hint">
-            Si usás SSO, renová la sesión con <code>aws sso login --profile {status.profile ?? 'mi-perfil'}</code>.
-            Reintentando automáticamente cada 20 segundos.
+            If you use SSO, renew the session with <code>aws sso login --profile {status.profile ?? 'my-profile'}</code>.
+            Retrying automatically every 20 seconds.
           </span>
         </div>
       )}
@@ -264,7 +264,7 @@ export default function Aws() {
       <div className="grid grid-4">
         <Card title="EC2" hint={status?.region}>
           <span className="big-number">{ec2?.error ? '—' : (ec2?.items.length ?? 0)}</span>
-          <span className="muted">{ec2?.error ? 'sin datos' : `${running} running`}</span>
+          <span className="muted">{ec2?.error ? 'no data' : `${running} running`}</span>
         </Card>
         <Card title="S3">
           <span className="big-number">{s3?.error ? '—' : (s3?.items.length ?? 0)}</span>
@@ -272,11 +272,11 @@ export default function Aws() {
         </Card>
         <Card title="Lambda">
           <span className="big-number">{lambda?.error ? '—' : (lambda?.items.length ?? 0)}</span>
-          <span className="muted">funciones</span>
+          <span className="muted">functions</span>
         </Card>
-        <Card title="Alarmas">
+        <Card title="Alarms">
           <span className="big-number">{alarms?.error ? '—' : (alarms?.items.length ?? 0)}</span>
-          <span className="muted">en estado ALARM</span>
+          <span className="muted">in ALARM state</span>
         </Card>
       </div>
 
@@ -284,9 +284,9 @@ export default function Aws() {
         <div className="toolbar-group">
           {status && status.profiles.length > 0 && (
             <label className="field">
-              <span>Perfil</span>
+              <span>Profile</span>
               <select value={profile} onChange={(event) => changeProfile(event.target.value)}>
-                <option value="">automático</option>
+                <option value="">automatic</option>
                 {status.profiles.map((item) => (
                   <option key={item} value={item}>
                     {item}
@@ -297,7 +297,7 @@ export default function Aws() {
           )}
 
           <label className="field">
-            <span>Región</span>
+            <span>Region</span>
             <select value={region} onChange={(event) => setRegion(event.target.value)}>
               {status?.regions.map((item) => (
                 <option key={item} value={item}>
@@ -308,17 +308,17 @@ export default function Aws() {
           </label>
 
           <label className="field grow">
-            <span>Buscar</span>
+            <span>Search</span>
             <input
               type="search"
               placeholder={
                 activeTab === 'ec2'
-                  ? 'nombre, id, tipo, estado, AZ…'
+                  ? 'name, id, type, state, AZ…'
                   : activeTab === 's3'
                     ? 'bucket…'
                     : activeTab === 'lambda'
-                      ? 'función, runtime…'
-                      : 'alarma, métrica, namespace…'
+                      ? 'function, runtime…'
+                      : 'alarm, metric, namespace…'
               }
               value={search}
               onChange={(event) => setSearch(event.target.value)}
@@ -334,7 +334,7 @@ export default function Aws() {
             className={`tab${tab === item ? ' is-active' : ''}`}
             onClick={() => setTab(item)}
           >
-            {item === 'ec2' ? 'EC2' : item === 's3' ? 'S3' : item === 'lambda' ? 'Lambda' : 'Alarmas'}
+            {item === 'ec2' ? 'EC2' : item === 's3' ? 'S3' : item === 'lambda' ? 'Lambda' : 'Alarms'}
             <span className="tab-count">
               {item === 'ec2'
                 ? (ec2?.items.length ?? 0)
@@ -354,14 +354,14 @@ export default function Aws() {
           <table className="table">
             <thead>
               <tr>
-                <th>Nombre</th>
+                <th>Name</th>
                 <th>ID</th>
-                <th>Estado</th>
-                <th>Tipo</th>
+                <th>State</th>
+                <th>Type</th>
                 <th>AZ</th>
-                <th>IP privada</th>
-                <th>IP pública</th>
-                <th className="num">Edad</th>
+                <th>Private IP</th>
+                <th>Public IP</th>
+                <th className="num">Age</th>
               </tr>
             </thead>
             <tbody>
@@ -383,7 +383,7 @@ export default function Aws() {
           </table>
           {ec2Items.length === 0 && !ec2?.error && (
             <p className="table-empty">
-              {loading ? 'Cargando instancias…' : 'No hay instancias en esta región.'}
+              {loading ? 'Loading instances…' : 'No instances in this region.'}
             </p>
           )}
         </div>
@@ -396,8 +396,8 @@ export default function Aws() {
             <thead>
               <tr>
                 <th>Bucket</th>
-                <th>Creado</th>
-                <th className="num">Edad</th>
+                <th>Created</th>
+                <th className="num">Age</th>
               </tr>
             </thead>
             <tbody>
@@ -411,7 +411,7 @@ export default function Aws() {
             </tbody>
           </table>
           {bucketItems.length === 0 && !s3?.error && (
-            <p className="table-empty">{loading ? 'Cargando buckets…' : 'No hay buckets.'}</p>
+            <p className="table-empty">{loading ? 'Loading buckets…' : 'No buckets.'}</p>
           )}
         </div>
       )}
@@ -422,12 +422,12 @@ export default function Aws() {
           <table className="table">
             <thead>
               <tr>
-                <th>Función</th>
+                <th>Function</th>
                 <th>Runtime</th>
-                <th className="num">Memoria</th>
+                <th className="num">Memory</th>
                 <th className="num">Timeout</th>
-                <th className="num">Código</th>
-                <th className="num">Modificada</th>
+                <th className="num">Code</th>
+                <th className="num">Modified</th>
               </tr>
             </thead>
             <tbody>
@@ -444,7 +444,7 @@ export default function Aws() {
             </tbody>
           </table>
           {lambdaItems.length === 0 && !lambda?.error && (
-            <p className="table-empty">{loading ? 'Cargando funciones…' : 'No hay funciones Lambda.'}</p>
+            <p className="table-empty">{loading ? 'Loading functions…' : 'No Lambda functions.'}</p>
           )}
         </div>
       )}
@@ -455,12 +455,12 @@ export default function Aws() {
           <table className="table">
             <thead>
               <tr>
-                <th>Alarma</th>
-                <th>Estado</th>
-                <th>Métrica</th>
+                <th>Alarm</th>
+                <th>State</th>
+                <th>Metric</th>
                 <th>Namespace</th>
-                <th>Condición</th>
-                <th className="num">Actualizada</th>
+                <th>Condition</th>
+                <th className="num">Updated</th>
               </tr>
             </thead>
             <tbody>
@@ -483,7 +483,7 @@ export default function Aws() {
           </table>
           {alarmItems.length === 0 && !alarms?.error && (
             <p className="table-empty">
-              {loading ? 'Cargando alarmas…' : 'No hay alarmas en estado ALARM. 🎉'}
+              {loading ? 'Loading alarms…' : 'No alarms in ALARM state. 🎉'}
             </p>
           )}
         </div>

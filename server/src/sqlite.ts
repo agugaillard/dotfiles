@@ -57,7 +57,7 @@ export function getConfigDatabaseInfo(): SqliteConfigInfo {
           | undefined;
         rows = Number(count?.total ?? 0);
       } catch {
-        // algunas vistas pueden fallar al contarse
+        // some views may fail to be counted
       }
       return {
         name: table.name,
@@ -70,16 +70,16 @@ export function getConfigDatabaseInfo(): SqliteConfigInfo {
 }
 
 function normalizeSql(raw: unknown): string {
-  if (typeof raw !== 'string') throw new ConfigError('La query es obligatoria.');
+  if (typeof raw !== 'string') throw new ConfigError('Query is required.');
 
   const sql = raw.trim().replace(/;\s*$/, '');
-  if (!sql) throw new ConfigError('La query está vacía.');
-  if (sql.includes(';')) throw new ConfigError('Solo se permite una sentencia por vez.');
+  if (!sql) throw new ConfigError('Query is empty.');
+  if (sql.includes(';')) throw new ConfigError('Only one statement is allowed at a time.');
 
   const withoutComments = sql.replace(/^(?:\s*--[^\n]*\n|\s*\/\*[\s\S]*?\*\/)*\s*/, '');
   const firstWord = withoutComments.split(/\s+/, 1)[0]?.toLowerCase();
   if (!firstWord || !['select', 'with', 'explain'].includes(firstWord)) {
-    throw new ConfigError('La base de configuración es de solo lectura: usá SELECT, WITH o EXPLAIN.');
+    throw new ConfigError('The configuration database is read-only: use SELECT, WITH, or EXPLAIN.');
   }
 
   return sql;
@@ -114,7 +114,7 @@ export function runConfigQuery(rawSql: unknown, requestedLimit: unknown): Sqlite
       }
       const mapped: Record<string, unknown> = {};
       for (const column of columns) {
-        mapped[column] = sensitive.has(column) ? '[oculto]' : serializeValue(row[column]);
+        mapped[column] = sensitive.has(column) ? '[hidden]' : serializeValue(row[column]);
       }
       rows.push(mapped);
     }

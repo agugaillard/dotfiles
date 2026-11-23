@@ -1,5 +1,5 @@
-// Levanta el dashboard con un fake local para previsualizar AWS o GitHub.
-// Uso: node scripts/demo.mjs aws | github
+// Starts the dashboard with a local fake to preview AWS, GitHub, or Jira.
+// Usage: node scripts/demo.mjs aws | github | jira
 import { spawn } from 'node:child_process';
 import net from 'node:net';
 
@@ -43,7 +43,7 @@ const modes = {
 
 const mode = modes[modeName];
 if (!mode) {
-  console.error(`[demo] modo desconocido: ${modeName}. Usá "aws" o "github".`);
+  console.error(`[demo] unknown mode: ${modeName}. Use "aws", "github", or "jira".`);
   process.exit(1);
 }
 
@@ -61,13 +61,13 @@ async function pickFree(preferred, envName) {
   const explicit = process.env[envName];
   if (explicit) {
     const port = Number(explicit);
-    if (!(await isFree(port))) throw new Error(`El puerto ${port} de ${envName} está ocupado`);
+    if (!(await isFree(port))) throw new Error(`Port ${port} for ${envName} is busy`);
     return port;
   }
   for (let port = preferred; port < preferred + 50; port += 1) {
     if (await isFree(port)) return port;
   }
-  throw new Error(`No encontré un puerto libre a partir de ${preferred}`);
+  throw new Error(`Could not find a free port starting at ${preferred}`);
 }
 
 const fakePort = await pickFree(mode.preferred.fake, 'DEMO_FAKE_PORT');
@@ -96,8 +96,8 @@ const children = [
   run('npm', ['run', 'dev', '-w', 'web', '--', '--port', String(webPort), '--strictPort']),
 ];
 
-console.log(`\n[demo] ${mode.label} con datos falsos: http://localhost:${webPort}${mode.path}`);
-console.log('[demo] Ctrl+C para cortar.\n');
+console.log(`\n[demo] ${mode.label} with fake data: http://localhost:${webPort}${mode.path}`);
+console.log('[demo] Press Ctrl+C to stop.\n');
 
 let stopping = false;
 function killTree(child) {
@@ -126,7 +126,7 @@ process.on('SIGTERM', () => stop(0));
 for (const child of children) {
   child.on('exit', (code) => {
     if (code && !stopping) {
-      console.error(`[demo] un proceso terminó con código ${code}`);
+      console.error(`[demo] a process exited with code ${code}`);
       stop(code);
     }
   });

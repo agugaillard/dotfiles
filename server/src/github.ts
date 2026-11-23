@@ -99,9 +99,9 @@ function friendlyError(err: unknown): GithubError {
   if (err instanceof GithubError) return err;
   const raw = err as { name?: string; message?: string };
   if (raw?.name === 'TimeoutError' || raw?.name === 'AbortError') {
-    return new GithubError(`GitHub no respondió en ${REQUEST_TIMEOUT_MS / 1000}s`);
+    return new GithubError(`GitHub did not respond within ${REQUEST_TIMEOUT_MS / 1000}s`);
   }
-  return new GithubError(raw?.message ?? 'Error desconocido hablando con GitHub');
+  return new GithubError(raw?.message ?? 'Unknown error communicating with GitHub');
 }
 
 function rateFromHeaders(headers: Headers): GithubRate | null {
@@ -143,18 +143,18 @@ async function githubFetch<T>(
       const body = (await response.json()) as { message?: string };
       if (body.message) detail = body.message;
     } catch {
-      // respuesta sin JSON
+      // response without JSON
     }
 
     if (response.status === 401) {
-      detail = 'Token de GitHub inválido, vencido o sin acceso. Revisá GITHUB_TOKEN.';
+      detail = 'Invalid, expired, or unauthorized GitHub token. Check GITHUB_TOKEN.';
     } else if (
       (response.status === 403 || response.status === 429) &&
       response.headers.get('x-ratelimit-remaining') === '0'
     ) {
       const reset = Number(response.headers.get('x-ratelimit-reset') ?? 0);
-      const when = reset ? new Date(reset * 1000).toLocaleTimeString('es-AR') : 'más tarde';
-      detail = `Rate limit de GitHub agotado. Se renueva a las ${when}.`;
+      const when = reset ? new Date(reset * 1000).toLocaleTimeString('en-US') : 'later';
+      detail = `GitHub rate limit exhausted. Resets at ${when}.`;
     }
 
     throw new GithubError(detail, response.status);
@@ -191,7 +191,7 @@ async function githubGraphql<T>(query: string): Promise<{ data: T; headers: Head
       payload?.errors?.map((item) => item.message).filter(Boolean).join('; ') ||
       `${response.status} ${response.statusText}`;
     if (response.status === 401) {
-      throw new GithubError('Token de GitHub inválido, vencido o sin acceso.', 401);
+      throw new GithubError('Invalid, expired, or unauthorized GitHub token.', 401);
     }
     throw new GithubError(detail, response.status);
   }
@@ -219,7 +219,7 @@ export async function getGithubStatus(): Promise<GithubStatus> {
     return {
       ...base,
       error:
-        'No hay token de GitHub. Creá un token fine-grained de solo lectura y ponelo en GITHUB_TOKEN dentro de .env.',
+        'No GitHub token. Create a read-only fine-grained token and set GITHUB_TOKEN in .env.',
     };
   }
 
@@ -385,7 +385,7 @@ async function fetchRuns(): Promise<{ repos: string[]; items: GithubRun[]; error
   }
 
   if (repos.length === 0) {
-    return { repos: [], items: [], error: 'No encontré repositorios para consultar Actions.' };
+    return { repos: [], items: [], error: 'No repositories found to query Actions.' };
   }
 
   const results = await Promise.allSettled(
@@ -435,8 +435,8 @@ export async function getGithubOverview(): Promise<GithubOverview> {
       runs: [],
       rate: null,
       errors: {
-        pullRequests: 'Falta GITHUB_TOKEN.',
-        runs: 'Falta GITHUB_TOKEN.',
+        pullRequests: 'GITHUB_TOKEN is missing.',
+        runs: 'GITHUB_TOKEN is missing.',
       },
     };
   }

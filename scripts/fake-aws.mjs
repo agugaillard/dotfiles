@@ -1,5 +1,5 @@
-// Fake local de AWS para previsualizar el dashboard sin credenciales.
-// Cubre STS, EC2, S3, Lambda y CloudWatch (JSON protocol).
+// Local AWS fake to preview the dashboard without credentials.
+// Covers STS, EC2, S3, Lambda, and CloudWatch (JSON protocol).
 import http from 'node:http';
 
 const sts = `<?xml version="1.0" encoding="UTF-8"?>
@@ -127,5 +127,5 @@ const server = http.createServer((req, res) => {
 const PORT = Number(process.env.DEMO_FAKE_PORT ?? 3998);
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`[demo] fake AWS escuchando en http://127.0.0.1:${PORT}`);
+  console.log(`[demo] fake AWS listening on http://127.0.0.1:${PORT}`);
 });

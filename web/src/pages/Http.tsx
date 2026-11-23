@@ -188,7 +188,7 @@ export default function Http() {
         if (list[0] && !initialDraft) await loadRequest(list[0].id);
       })
       .catch((err: unknown) => {
-        if (alive) setError(err instanceof Error ? err.message : 'No pude cargar los requests');
+        if (alive) setError(err instanceof Error ? err.message : 'Could not load requests');
       });
     return () => {
       alive = false;
@@ -220,7 +220,7 @@ export default function Http() {
       try {
         sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, result: null }));
       } catch {
-        // sin sessionStorage
+        // no sessionStorage
       }
     }
   }, [
@@ -240,7 +240,7 @@ export default function Http() {
     try {
       localStorage.setItem('xj-http-panel-collapsed', panelCollapsed ? '1' : '0');
     } catch {
-      // sin localStorage
+      // no localStorage
     }
   }, [panelCollapsed]);
 
@@ -256,7 +256,7 @@ export default function Http() {
       setBody(JSON.stringify(JSON.parse(body), null, 2));
       setError(null);
     } catch {
-      setError('El body no es JSON válido.');
+      setError('Body is not valid JSON.');
     }
   };
 
@@ -282,7 +282,7 @@ export default function Http() {
 
   const send = async () => {
     if (!url.trim()) {
-      setError('Ingresá una URL.');
+      setError('Enter a URL.');
       return;
     }
     setSending(true);
@@ -292,7 +292,7 @@ export default function Http() {
       setResponseTab('body');
     } catch (err) {
       setResult(null);
-      setError(err instanceof Error ? err.message : 'No pude enviar la request');
+      setError(err instanceof Error ? err.message : 'Could not send the request');
     } finally {
       setSending(false);
     }
@@ -300,7 +300,7 @@ export default function Http() {
 
   const save = async () => {
     if (!url.trim()) {
-      setError('Ingresá una URL antes de guardar.');
+      setError('Enter a URL before saving.');
       return;
     }
     try {
@@ -324,15 +324,15 @@ export default function Http() {
           ? current.map((item) => (item.id === data.id ? summary : item))
           : [summary, ...current];
       });
-      setSaveMessage('Guardado');
+      setSaveMessage('Saved');
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude guardar el request');
+      setError(err instanceof Error ? err.message : 'Could not save the request');
     }
   };
 
   const createFolder = async (parentId: number | null) => {
-    const nameValue = window.prompt(parentId ? 'Nombre de la subcarpeta' : 'Nombre de la carpeta')?.trim();
+    const nameValue = window.prompt(parentId ? 'Subfolder name' : 'Folder name')?.trim();
     if (!nameValue) return;
     try {
       const folder = await api.http.folders.create(nameValue, parentId);
@@ -345,12 +345,12 @@ export default function Http() {
       });
       setActiveFolderId(folder.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude crear la carpeta');
+      setError(err instanceof Error ? err.message : 'Could not create the folder');
     }
   };
 
   const renameFolder = async (folder: HttpFolder) => {
-    const nameValue = window.prompt('Nuevo nombre', folder.name)?.trim();
+    const nameValue = window.prompt('New name', folder.name)?.trim();
     if (!nameValue || nameValue === folder.name) return;
     try {
       const updated = await api.http.folders.update(folder.id, nameValue);
@@ -358,19 +358,19 @@ export default function Http() {
         current.map((item) => (item.id === folder.id ? updated : item)),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude renombrar la carpeta');
+      setError(err instanceof Error ? err.message : 'Could not rename the folder');
     }
   };
 
   const removeFolder = async (folder: HttpFolder) => {
-    if (!window.confirm(`¿Eliminar la carpeta "${folder.name}" y todo su contenido?`)) return;
+    if (!window.confirm(`Delete the folder "${folder.name}" and all its contents?`)) return;
     try {
       await api.http.folders.remove(folder.id);
       setActiveFolderId(null);
       const list = await refreshLists();
       if (selectedId && !list.some((item) => item.id === selectedId)) newRequest(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude eliminar la carpeta');
+      setError(err instanceof Error ? err.message : 'Could not delete the folder');
     }
   };
 
@@ -389,9 +389,9 @@ export default function Http() {
         ...current,
       ]);
       await loadRequest(data.id);
-      setSaveMessage('Duplicado');
+      setSaveMessage('Duplicated');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude duplicar el request');
+      setError(err instanceof Error ? err.message : 'Could not duplicate the request');
     }
   };
 
@@ -407,12 +407,12 @@ export default function Http() {
       setActiveFolderId(copy.id);
       await refreshLists();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude duplicar la carpeta');
+      setError(err instanceof Error ? err.message : 'Could not duplicate the folder');
     }
   };
 
   const remove = async (item: SavedHttpRequestSummary) => {
-    if (!window.confirm(`¿Eliminar "${item.name}"?`)) return;
+    if (!window.confirm(`Delete "${item.name}"?`)) return;
     try {
       await api.http.requests.remove(item.id);
       const remaining = saved.filter((entry) => entry.id !== item.id);
@@ -422,7 +422,7 @@ export default function Http() {
         else newRequest(null);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude eliminar el request');
+      setError(err instanceof Error ? err.message : 'Could not delete the request');
     }
   };
 
@@ -469,7 +469,7 @@ export default function Http() {
       <button
         className="http-saved-duplicate"
         type="button"
-        title="Duplicar request"
+        title="Duplicate request"
         onClick={() => void duplicateRequest(item)}
       >
         ⧉
@@ -477,7 +477,7 @@ export default function Http() {
       <button
         className="http-saved-delete"
         type="button"
-        title="Eliminar request"
+        title="Delete request"
         onClick={() => void remove(item)}
       >
         ✕
@@ -501,7 +501,7 @@ export default function Http() {
                   className="http-folder-toggle"
                   type="button"
                   onClick={() => toggleFolder(folder.id)}
-                  aria-label={isExpanded ? 'Contraer carpeta' : 'Expandir carpeta'}
+                  aria-label={isExpanded ? 'Collapse folder' : 'Expand folder'}
                 >
                   {isExpanded ? '▾' : '▸'}
                 </button>
@@ -519,22 +519,22 @@ export default function Http() {
                 <span className="http-folder-actions">
                   <button
                     type="button"
-                    title="Nueva subcarpeta"
+                    title="New subfolder"
                     onClick={() => void createFolder(folder.id)}
                   >
                     +
                   </button>
                   <button
                     type="button"
-                    title="Duplicar carpeta"
+                    title="Duplicate folder"
                     onClick={() => void duplicateFolder(folder)}
                   >
                     ⧉
                   </button>
-                  <button type="button" title="Renombrar" onClick={() => void renameFolder(folder)}>
+                  <button type="button" title="Rename" onClick={() => void renameFolder(folder)}>
                     ✎
                   </button>
-                  <button type="button" title="Eliminar" onClick={() => void removeFolder(folder)}>
+                  <button type="button" title="Delete" onClick={() => void removeFolder(folder)}>
                     ✕
                   </button>
                 </span>
@@ -552,7 +552,7 @@ export default function Http() {
       <PageHeader
         icon="http"
         title="HTTP"
-        subtitle="Hacé requests y guardalas en carpetas."
+        subtitle="Send requests and save them in folders."
         actions={
           <>
             {saveMessage && <span className="scratchpad-status">{saveMessage}</span>}
@@ -561,7 +561,7 @@ export default function Http() {
               type="button"
               onClick={() => setPanelCollapsed((value) => !value)}
             >
-              {panelCollapsed ? 'Mostrar panel' : 'Ocultar panel'}
+              {panelCollapsed ? 'Show panel' : 'Hide panel'}
             </button>
           </>
         }
@@ -575,13 +575,13 @@ export default function Http() {
               + Request
             </button>
             <button className="btn btn-sm" type="button" onClick={() => void createFolder(activeFolderId)}>
-              + Carpeta
+              + Folder
             </button>
           </div>
           <div className="http-saved-list">
             {renderTree(null, 0)}
             {saved.length === 0 && folders.length === 0 && (
-              <p className="http-empty">No hay requests guardadas.</p>
+              <p className="http-empty">No saved requests.</p>
             )}
           </div>
         </aside>
@@ -610,7 +610,7 @@ export default function Http() {
                 }}
               />
               <button className="btn btn-primary" type="button" onClick={() => void send()} disabled={sending}>
-                {sending ? 'Enviando…' : 'Enviar'}
+                {sending ? 'Sending…' : 'Send'}
               </button>
             </div>
 
@@ -619,20 +619,20 @@ export default function Http() {
                 className="http-name"
                 value={name}
                 maxLength={200}
-                placeholder="Nombre para guardar"
+                placeholder="Name to save"
                 onChange={(event) => setName(event.target.value)}
               />
               <select
                 className="http-folder-select"
                 value={folderId ?? ''}
-                title="Carpeta"
+                title="Folder"
                 onChange={(event) => {
                   const value = event.target.value ? Number(event.target.value) : null;
                   setFolderId(value);
                   setActiveFolderId(value);
                 }}
               >
-                <option value="">Sin carpeta</option>
+                <option value="">No folder</option>
                 {flattenedFolders.map(({ folder, depth }) => (
                   <option key={folder.id} value={folder.id}>
                     {'— '.repeat(depth)}
@@ -641,7 +641,7 @@ export default function Http() {
                 ))}
               </select>
               <button className="btn" type="button" onClick={() => void save()}>
-                {selectedId ? 'Guardar cambios' : 'Guardar'}
+                {selectedId ? 'Save changes' : 'Save'}
               </button>
             </div>
 
@@ -674,13 +674,13 @@ export default function Http() {
                     />
                     <input
                       value={header.value}
-                      placeholder="Valor"
+                      placeholder="Value"
                       onChange={(event) => updateHeader(index, 'value', event.target.value)}
                     />
                     <button
                       className="http-header-remove"
                       type="button"
-                      title="Quitar header"
+                      title="Remove header"
                       onClick={() =>
                         setHeaders((current) =>
                           current.length === 1
@@ -704,9 +704,9 @@ export default function Http() {
             ) : (
               <>
                 <div className="http-body-toolbar">
-                  <span className="sql-hint">Ctrl+Enter para enviar</span>
+                  <span className="sql-hint">Ctrl+Enter to send</span>
                   <button className="btn btn-sm" type="button" onClick={formatBody}>
-                    Formatear JSON
+                    Format JSON
                   </button>
                 </div>
                 <CodeEditor
@@ -717,8 +717,8 @@ export default function Http() {
                   onRun={() => void send()}
                   placeholderText={
                     method === 'GET' || method === 'HEAD'
-                      ? 'GET y HEAD no envían body.'
-                      : '{"clave": "valor"}'
+                      ? 'GET and HEAD do not send a body.'
+                      : '{"key": "value"}'
                   }
                 />
               </>
@@ -729,7 +729,7 @@ export default function Http() {
 
           <section className="http-card http-response">
             <div className="http-response-head">
-              <h2>Respuesta</h2>
+              <h2>Response</h2>
               {result && (
                 <div className="http-response-meta">
                   <span className={`badge badge-${responseTone(result.status)}`}>
@@ -738,7 +738,7 @@ export default function Http() {
                   <span>{result.durationMs} ms</span>
                   <span>{result.size} bytes</span>
                   <button className="btn btn-sm" type="button" onClick={() => void copyBody()}>
-                    {copied ? 'Copiado' : 'Copiar'}
+                    {copied ? 'Copied' : 'Copy'}
                   </button>
                 </div>
               )}
@@ -766,7 +766,7 @@ export default function Http() {
 
                 {responseTab === 'body' ? (
                   <>
-                    {result.truncated && <p className="sql-hint">Respuesta truncada a 2 MB.</p>}
+                    {result.truncated && <p className="sql-hint">Response truncated to 2 MB.</p>}
                     <pre className="http-response-body">{prettyBody(result)}</pre>
                   </>
                 ) : (
@@ -782,7 +782,7 @@ export default function Http() {
               </>
             ) : (
               <p className="connection-empty">
-                {sending ? 'Esperando respuesta…' : 'Enviá una request para ver el resultado.'}
+                {sending ? 'Waiting for response…' : 'Send a request to see the result.'}
               </p>
             )}
           </section>
@@ -790,7 +790,7 @@ export default function Http() {
       </div>
 
       <p className="terminal-hint">
-        El request lo hace el backend. Solo http/https, timeout de 30 s y hasta 2 MB de respuesta.
+        The backend makes the request. Only http/https, 30 s timeout, and up to 2 MB of response.
       </p>
     </div>
   );

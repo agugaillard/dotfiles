@@ -65,7 +65,7 @@ export default function Sql() {
 
   const buildConfigSchema = (info: Awaited<ReturnType<typeof api.sql.config>>): SqlSchema => ({
     kind: 'sqlite',
-    label: 'Configuración local',
+    label: 'Local configuration',
     path: info.path,
     readOnly: true,
     tables: info.tables,
@@ -81,7 +81,7 @@ export default function Sql() {
     setSchemaError(null);
     try {
       if (key === 'config') {
-        if (!configSchema) throw new Error('No pude leer la configuración local.');
+        if (!configSchema) throw new Error('Could not read the local configuration.');
         setSchema(configSchema);
         setSelection('config');
         return;
@@ -92,7 +92,7 @@ export default function Sql() {
     } catch (err) {
       setSchema(null);
       setSelection(key);
-      setSchemaError(err instanceof Error ? err.message : 'No pude leer el esquema');
+      setSchemaError(err instanceof Error ? err.message : 'Could not read the schema');
     } finally {
       setLoadingSchema(false);
     }
@@ -160,7 +160,7 @@ export default function Sql() {
               if (!alive) return;
               setSelection('config');
               setSchema(local);
-              setSchemaError(err instanceof Error ? err.message : 'No pude leer la conexión guardada');
+              setSchemaError(err instanceof Error ? err.message : 'Could not read the saved connection');
             } finally {
               if (alive) setLoadingSchema(false);
             }
@@ -179,7 +179,7 @@ export default function Sql() {
         }
       } catch (err) {
         if (alive) {
-          setError(err instanceof Error ? err.message : 'No pude abrir la base local');
+          setError(err instanceof Error ? err.message : 'Could not open the local database');
           setLoadingSchema(false);
         }
       }
@@ -201,7 +201,7 @@ export default function Sql() {
     try {
       localStorage.setItem('xj-sql-panel-collapsed', panelCollapsed ? '1' : '0');
     } catch {
-      // sin localStorage
+      // no localStorage
     }
   }, [panelCollapsed]);
 
@@ -213,7 +213,7 @@ export default function Sql() {
       setSql(formatSql(sql, { language: dialect }));
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude formatear la query');
+      setError(err instanceof Error ? err.message : 'Could not format the query');
     }
   };
 
@@ -224,7 +224,7 @@ export default function Sql() {
       setResult(await execute(selection, text, limit));
     } catch (err) {
       setResult(null);
-      setError(err instanceof Error ? err.message : 'No pude ejecutar la query');
+      setError(err instanceof Error ? err.message : 'Could not run the query');
     } finally {
       setRunning(false);
     }
@@ -259,7 +259,7 @@ export default function Sql() {
         connections.some((connection) => String(connection.id) === detail.connectionKey);
       await loadSchemaOnly(exists ? detail.connectionKey : 'config');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude abrir la query');
+      setError(err instanceof Error ? err.message : 'Could not open the query');
     }
   };
 
@@ -274,7 +274,7 @@ export default function Sql() {
 
   const saveQuery = async () => {
     if (!sql.trim()) {
-      setError('Escribí una query antes de guardar.');
+      setError('Write a query before saving.');
       return;
     }
     const payload = {
@@ -301,10 +301,10 @@ export default function Sql() {
           ? current.map((item) => (item.id === data.id ? summary : item))
           : [summary, ...current];
       });
-      setSaveMessage('Guardada');
+      setSaveMessage('Saved');
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude guardar la query');
+      setError(err instanceof Error ? err.message : 'Could not save the query');
     }
   };
 
@@ -322,14 +322,14 @@ export default function Sql() {
         ...current,
       ]);
       await loadSavedQuery(data.id);
-      setSaveMessage('Duplicada');
+      setSaveMessage('Duplicated');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude duplicar la query');
+      setError(err instanceof Error ? err.message : 'Could not duplicate the query');
     }
   };
 
   const removeQuery = async (query: SavedSqlQuerySummary) => {
-    if (!window.confirm(`¿Eliminar la query "${query.name}"?`)) return;
+    if (!window.confirm(`Delete the query "${query.name}"?`)) return;
     try {
       await api.sql.queries.remove(query.id);
       const remaining = queries.filter((item) => item.id !== query.id);
@@ -339,12 +339,12 @@ export default function Sql() {
         else newQuery();
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude eliminar la query');
+      setError(err instanceof Error ? err.message : 'Could not delete the query');
     }
   };
 
   const createFolder = async (parentId: number | null) => {
-    const name = window.prompt(parentId ? 'Nombre de la subcarpeta' : 'Nombre de la carpeta')?.trim();
+    const name = window.prompt(parentId ? 'Subfolder name' : 'Folder name')?.trim();
     if (!name) return;
     try {
       const folder = await api.sql.folders.create(name, parentId);
@@ -357,12 +357,12 @@ export default function Sql() {
       });
       setActiveFolderId(folder.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude crear la carpeta');
+      setError(err instanceof Error ? err.message : 'Could not create the folder');
     }
   };
 
   const renameFolder = async (folder: SqlQueryFolder) => {
-    const name = window.prompt('Nuevo nombre', folder.name)?.trim();
+    const name = window.prompt('New name', folder.name)?.trim();
     if (!name || name === folder.name) return;
     try {
       const updated = await api.sql.folders.update(folder.id, name);
@@ -370,7 +370,7 @@ export default function Sql() {
         current.map((item) => (item.id === folder.id ? updated : item)),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude renombrar la carpeta');
+      setError(err instanceof Error ? err.message : 'Could not rename the folder');
     }
   };
 
@@ -380,19 +380,19 @@ export default function Sql() {
       setActiveFolderId(copy.id);
       await refreshLists();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude duplicar la carpeta');
+      setError(err instanceof Error ? err.message : 'Could not duplicate the folder');
     }
   };
 
   const removeFolder = async (folder: SqlQueryFolder) => {
-    if (!window.confirm(`¿Eliminar la carpeta "${folder.name}" y todas sus queries?`)) return;
+    if (!window.confirm(`Delete the folder "${folder.name}" and all its queries?`)) return;
     try {
       await api.sql.folders.remove(folder.id);
       setActiveFolderId(null);
       const list = await refreshLists();
       if (selectedQueryId && !list.some((item) => item.id === selectedQueryId)) newQuery();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude eliminar la carpeta');
+      setError(err instanceof Error ? err.message : 'Could not delete the folder');
     }
   };
 
@@ -418,8 +418,8 @@ export default function Sql() {
   }, [queryFolders]);
 
   const connectionLabel = (key: string) => {
-    if (key === 'config') return 'Configuración local';
-    return connections.find((connection) => String(connection.id) === key)?.name ?? 'Conexión eliminada';
+    if (key === 'config') return 'Local configuration';
+    return connections.find((connection) => String(connection.id) === key)?.name ?? 'Deleted connection';
   };
 
   const queryItem = (query: SavedSqlQuerySummary, depth: number) => (
@@ -438,7 +438,7 @@ export default function Sql() {
       <button
         className="http-saved-duplicate"
         type="button"
-        title="Duplicar query"
+        title="Duplicate query"
         onClick={() => void duplicateQuery(query)}
       >
         ⧉
@@ -446,7 +446,7 @@ export default function Sql() {
       <button
         className="http-saved-delete"
         type="button"
-        title="Eliminar query"
+        title="Delete query"
         onClick={() => void removeQuery(query)}
       >
         ✕
@@ -470,7 +470,7 @@ export default function Sql() {
                   className="http-folder-toggle"
                   type="button"
                   onClick={() => toggleFolder(folder.id)}
-                  aria-label={isExpanded ? 'Contraer carpeta' : 'Expandir carpeta'}
+                  aria-label={isExpanded ? 'Collapse folder' : 'Expand folder'}
                 >
                   {isExpanded ? '▾' : '▸'}
                 </button>
@@ -485,16 +485,16 @@ export default function Sql() {
                   <span>{folder.name}</span>
                 </button>
                 <span className="http-folder-actions">
-                  <button type="button" title="Nueva subcarpeta" onClick={() => void createFolder(folder.id)}>
+                  <button type="button" title="New subfolder" onClick={() => void createFolder(folder.id)}>
                     +
                   </button>
-                  <button type="button" title="Duplicar" onClick={() => void duplicateFolder(folder)}>
+                  <button type="button" title="Duplicate" onClick={() => void duplicateFolder(folder)}>
                     ⧉
                   </button>
-                  <button type="button" title="Renombrar" onClick={() => void renameFolder(folder)}>
+                  <button type="button" title="Rename" onClick={() => void renameFolder(folder)}>
                     ✎
                   </button>
-                  <button type="button" title="Eliminar" onClick={() => void removeFolder(folder)}>
+                  <button type="button" title="Delete" onClick={() => void removeFolder(folder)}>
                     ✕
                   </button>
                 </span>
@@ -512,7 +512,7 @@ export default function Sql() {
       <PageHeader
         icon="database"
         title="SQL"
-        subtitle="Consultas de solo lectura sobre tus conexiones."
+        subtitle="Read-only queries against your connections."
         actions={
           <>
             {saveMessage && <span className="scratchpad-status">{saveMessage}</span>}
@@ -521,7 +521,7 @@ export default function Sql() {
               type="button"
               onClick={() => setPanelCollapsed((value) => !value)}
             >
-              {panelCollapsed ? 'Mostrar panel' : 'Ocultar panel'}
+              {panelCollapsed ? 'Show panel' : 'Hide panel'}
             </button>
           </>
         }
@@ -535,13 +535,13 @@ export default function Sql() {
                 + Query
               </button>
               <button className="btn btn-sm" type="button" onClick={() => void createFolder(activeFolderId)}>
-                + Carpeta
+                + Folder
               </button>
             </div>
             <div className="http-saved-list">
               {renderTree(null, 0)}
               {queries.length === 0 && queryFolders.length === 0 && (
-                <p className="http-empty">No hay queries guardadas.</p>
+                <p className="http-empty">No saved queries.</p>
               )}
             </div>
           </aside>
@@ -551,26 +551,26 @@ export default function Sql() {
           <section className="settings-block">
             <div className="settings-block-head settings-block-head-row">
               <div>
-                <h2>Conexión</h2>
+                <h2>Connection</h2>
                 <p>
                   {schema
                     ? `${schema.kind} · ${schema.path ?? schema.label}`
-                    : 'Elegí una conexión guardada.'}
+                    : 'Choose a saved connection.'}
                 </p>
               </div>
               <Link className="inline-link" to="/settings">
-                Administrar conexiones
+                Manage connections
               </Link>
             </div>
 
             <label className="field sql-connection-select">
-              <span>Conexión</span>
+              <span>Connection</span>
               <select
                 value={selection}
                 disabled={loadingSchema}
                 onChange={(event) => void selectConnection(event.target.value)}
               >
-                <option value="config">Configuración local (SQLite)</option>
+                <option value="config">Local configuration (SQLite)</option>
                 {connections.map((connection) => (
                   <option key={connection.id} value={connection.id}>
                     {connection.name} · {connection.driver}
@@ -594,9 +594,9 @@ export default function Sql() {
                   {table.rows !== null && <span className="sql-table-count">{table.rows}</span>}
                 </button>
               ))}
-              {loadingSchema && <span className="sql-hint">Leyendo esquema…</span>}
+              {loadingSchema && <span className="sql-hint">Reading schema…</span>}
               {!loadingSchema && schema?.tables.length === 0 && (
-                <span className="sql-hint">No hay tablas visibles.</span>
+                <span className="sql-hint">No visible tables.</span>
               )}
             </div>
           </section>
@@ -606,9 +606,9 @@ export default function Sql() {
               <span>Query</span>
               <div className="sql-editor-tools">
                 <button className="btn btn-sm" type="button" onClick={formatQuery}>
-                  Formatear
+                  Format
                 </button>
-                <span className="sql-hint">Ctrl+Enter para ejecutar</span>
+                <span className="sql-hint">Ctrl+Enter to run</span>
               </div>
             </div>
 
@@ -617,20 +617,20 @@ export default function Sql() {
                 className="http-name"
                 value={queryName}
                 maxLength={200}
-                placeholder="Nombre para guardar"
+                placeholder="Name to save"
                 onChange={(event) => setQueryName(event.target.value)}
               />
               <select
                 className="http-folder-select"
                 value={queryFolderId ?? ''}
-                title="Carpeta"
+                title="Folder"
                 onChange={(event) => {
                   const value = event.target.value ? Number(event.target.value) : null;
                   setQueryFolderId(value);
                   setActiveFolderId(value);
                 }}
               >
-                <option value="">Sin carpeta</option>
+                <option value="">No folder</option>
                 {flattenedFolders.map(({ folder, depth }) => (
                   <option key={folder.id} value={folder.id}>
                     {'— '.repeat(depth)}
@@ -639,7 +639,7 @@ export default function Sql() {
                 ))}
               </select>
               <button className="btn" type="button" onClick={() => void saveQuery()}>
-                {selectedQueryId ? 'Guardar cambios' : 'Guardar query'}
+                {selectedQueryId ? 'Save changes' : 'Save query'}
               </button>
             </div>
 
@@ -648,21 +648,21 @@ export default function Sql() {
               value={sql}
               onChange={setSql}
               onRun={() => void run()}
-              placeholderText="SELECT * FROM tabla LIMIT 100;"
+              placeholderText="SELECT * FROM table LIMIT 100;"
             />
             <div className="sql-actions">
               <label className="field sql-limit">
-                <span>Límite</span>
+                <span>Limit</span>
                 <select value={limit} onChange={(event) => setLimit(Number(event.target.value))}>
                   {LIMITS.map((value) => (
                     <option key={value} value={value}>
-                      {value} filas
+                      {value} rows
                     </option>
                   ))}
                 </select>
               </label>
               <button className="btn btn-primary" type="button" onClick={() => void run()} disabled={running}>
-                {running ? 'Ejecutando…' : 'Ejecutar'}
+                {running ? 'Running…' : 'Run'}
               </button>
             </div>
           </section>
@@ -671,11 +671,11 @@ export default function Sql() {
 
           <section className="sql-result">
             <div className="sql-result-head">
-              <h2>Resultado</h2>
+              <h2>Result</h2>
               {result && (
                 <span className="sql-hint">
-                  {result.rows.length} fila(s) · {result.elapsedMs} ms
-                  {result.truncated ? ' · truncado' : ''}
+                  {result.rows.length} row(s) · {result.elapsedMs} ms
+                  {result.truncated ? ' · truncated' : ''}
                 </span>
               )}
             </div>
@@ -698,7 +698,7 @@ export default function Sql() {
                           return (
                             <td
                               key={column}
-                              className={value === null || value === '[oculto]' ? 'sql-null' : 'mono'}
+                              className={value === null || value === '[hidden]' ? 'sql-null' : 'mono'}
                               title={cellValue(value)}
                             >
                               {cellValue(value)}
@@ -709,20 +709,20 @@ export default function Sql() {
                     ))}
                   </tbody>
                 </table>
-                {result.rows.length === 0 && <p className="table-empty">La query no devolvió filas.</p>}
+                {result.rows.length === 0 && <p className="table-empty">The query returned no rows.</p>}
               </div>
             ) : (
               <p className="connection-empty">
-                {running ? 'Ejecutando…' : 'Elegí una tabla o escribí una query para empezar.'}
+                {running ? 'Running…' : 'Choose a table or write a query to get started.'}
               </p>
             )}
           </section>
 
           <p className="terminal-hint">
-            Las conexiones se consultan en modo lectura. Las columnas sensibles del archivo de
-            configuración se muestran como <code>[oculto]</code>. Administrá las conexiones en{' '}
+            Connections are queried in read-only mode. Sensitive columns in the configuration
+            file are shown as <code>[hidden]</code>. Manage connections in{' '}
             <Link className="inline-link" to="/settings">
-              Ajustes
+              Settings
             </Link>
             .
           </p>

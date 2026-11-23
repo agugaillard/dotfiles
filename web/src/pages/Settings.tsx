@@ -37,7 +37,7 @@ const emptyForm: FormState = {
 };
 
 function summary(connection: DbConnection): string {
-  if (connection.driver === 'sqlite') return connection.filePath ?? 'sin archivo';
+  if (connection.driver === 'sqlite') return connection.filePath ?? 'no file';
   return `${connection.host ?? '—'}:${connection.port ?? '—'}/${connection.database ?? '—'}`;
 }
 
@@ -60,7 +60,7 @@ export default function Settings() {
       setConnections(list);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude cargar la configuración');
+      setError(err instanceof Error ? err.message : 'Could not load settings');
     } finally {
       setLoading(false);
     }
@@ -133,30 +133,30 @@ export default function Settings() {
       setForm(null);
       await load();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'No pude guardar la conexión');
+      setFormError(err instanceof Error ? err.message : 'Could not save the connection');
     } finally {
       setSaving(false);
     }
   };
 
   const remove = async (connection: DbConnection) => {
-    if (!window.confirm(`¿Eliminar la conexión "${connection.name}"?`)) return;
+    if (!window.confirm(`Delete the connection "${connection.name}"?`)) return;
     try {
       await api.settings.connections.remove(connection.id);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pude eliminar la conexión');
+      setError(err instanceof Error ? err.message : 'Could not delete the connection');
     }
   };
 
   return (
     <div className="settings-page">
-      <PageHeader icon="settings" title="Ajustes" subtitle="Preferencias y conexiones del dashboard." />
+      <PageHeader icon="settings" title="Settings" subtitle="Preferences and dashboard connections." />
 
       <section className="settings-block">
         <div className="settings-block-head">
-          <h2>Apariencia</h2>
-          <p>Elegí cómo se ve el dashboard. La preferencia se guarda en este navegador.</p>
+          <h2>Appearance</h2>
+          <p>Choose how the dashboard looks. The preference is saved in this browser.</p>
         </div>
         <ThemePicker />
       </section>
@@ -164,12 +164,12 @@ export default function Settings() {
       <section className="settings-block">
         <div className="settings-block-head settings-block-head-row">
           <div>
-            <h2>Conexiones SQL</h2>
-            <p>Se guardan en el archivo de configuración local. Las contraseñas quedan en ese archivo.</p>
+            <h2>SQL connections</h2>
+            <p>They are saved in the local configuration file. Passwords remain in that file.</p>
           </div>
           {!form && (
             <button className="btn" type="button" onClick={openCreate}>
-              Agregar conexión
+              Add connection
             </button>
           )}
         </div>
@@ -177,9 +177,9 @@ export default function Settings() {
         {error && <div className="alert">{error}</div>}
 
         {loading ? (
-          <p className="connection-empty">Cargando…</p>
+          <p className="connection-empty">Loading…</p>
         ) : connections.length === 0 && !form ? (
-          <p className="connection-empty">Todavía no hay conexiones guardadas.</p>
+          <p className="connection-empty">No saved connections yet.</p>
         ) : (
           <div className="connection-list">
             {connections.map((connection) => (
@@ -192,19 +192,19 @@ export default function Settings() {
                   <span className="connection-meta">
                     {summary(connection)}
                     {connection.username ? ` · ${connection.username}` : ''}
-                    {connection.hasPassword ? ' · con contraseña' : ''}
+                    {connection.hasPassword ? ' · with password' : ''}
                   </span>
                 </div>
                 <div className="connection-actions">
                   <button className="btn btn-sm" type="button" onClick={() => openEdit(connection)}>
-                    Editar
+                    Edit
                   </button>
                   <button
                     className="btn btn-sm btn-danger"
                     type="button"
                     onClick={() => void remove(connection)}
                   >
-                    Eliminar
+                    Delete
                   </button>
                 </div>
               </div>
@@ -222,18 +222,18 @@ export default function Settings() {
           >
             <div className="form-grid">
               <label className="field">
-                <span>Nombre</span>
+                <span>Name</span>
                 <input
                   required
                   maxLength={80}
                   value={form.name}
-                  placeholder="Producción"
+                  placeholder="Production"
                   onChange={(event) => setForm({ ...form, name: event.target.value })}
                 />
               </label>
 
               <label className="field">
-                <span>Motor</span>
+                <span>Driver</span>
                 <select
                   value={form.driver}
                   onChange={(event) => changeDriver(event.target.value as DbDriver)}
@@ -246,11 +246,11 @@ export default function Settings() {
 
               {form.driver === 'sqlite' ? (
                 <label className="field full">
-                  <span>Archivo</span>
+                  <span>File</span>
                   <input
                     required
                     value={form.filePath}
-                    placeholder="~/datos/app.sqlite"
+                    placeholder="~/data/app.sqlite"
                     onChange={(event) => setForm({ ...form, filePath: event.target.value })}
                   />
                 </label>
@@ -267,7 +267,7 @@ export default function Settings() {
                   </label>
 
                   <label className="field">
-                    <span>Puerto</span>
+                    <span>Port</span>
                     <input
                       type="number"
                       min={1}
@@ -278,7 +278,7 @@ export default function Settings() {
                   </label>
 
                   <label className="field">
-                    <span>Base de datos</span>
+                    <span>Database</span>
                     <input
                       required
                       value={form.database}
@@ -288,7 +288,7 @@ export default function Settings() {
                   </label>
 
                   <label className="field">
-                    <span>Usuario</span>
+                    <span>Username</span>
                     <input
                       value={form.username}
                       placeholder="postgres"
@@ -297,12 +297,12 @@ export default function Settings() {
                   </label>
 
                   <label className="field">
-                    <span>Contraseña</span>
+                    <span>Password</span>
                     <input
                       type="password"
                       autoComplete="new-password"
                       value={form.password}
-                      placeholder={form.id ? 'Sin cambios' : 'Opcional'}
+                      placeholder={form.id ? 'Unchanged' : 'Optional'}
                       onChange={(event) => setForm({ ...form, password: event.target.value })}
                     />
                   </label>
@@ -313,7 +313,7 @@ export default function Settings() {
                       checked={form.ssl}
                       onChange={(event) => setForm({ ...form, ssl: event.target.checked })}
                     />
-                    Usar SSL
+                    Use SSL
                   </label>
                 </>
               )}
@@ -323,10 +323,10 @@ export default function Settings() {
 
             <div className="form-actions">
               <button className="btn" type="button" onClick={() => setForm(null)}>
-                Cancelar
+                Cancel
               </button>
               <button className="btn btn-primary" type="submit" disabled={saving}>
-                {saving ? 'Guardando…' : form.id ? 'Guardar cambios' : 'Crear conexión'}
+                {saving ? 'Saving…' : form.id ? 'Save changes' : 'Create connection'}
               </button>
             </div>
           </form>
@@ -335,17 +335,17 @@ export default function Settings() {
 
       <section className="settings-block">
         <div className="settings-block-head">
-          <h2>Almacenamiento</h2>
-          <p>La configuración de la app vive en un archivo SQLite local.</p>
+          <h2>Storage</h2>
+          <p>App configuration lives in a local SQLite file.</p>
         </div>
         <p className="settings-note">
-          Archivo: <code>{storage?.databasePath ?? 'cargando…'}</code>
+          File: <code>{storage?.databasePath ?? 'loading…'}</code>
           <br />
-          Contiene {storage?.connections ?? 0} conexión(es). Está protegido por los permisos del
-          sistema de archivos; no lo subas al repositorio.
+          Contains {storage?.connections ?? 0} connection(s). It is protected by filesystem
+          permissions; do not commit it to the repository.
           <br />
           <Link className="inline-link" to="/sql">
-            Abrir en SQL
+            Open in SQL
           </Link>
         </p>
       </section>

@@ -159,7 +159,7 @@ export default function CodeEditor({
         EditorView.lineWrapping,
         placeholder(
           placeholderText ??
-            (language === 'json' ? '{ }' : language === 'sql' ? 'SELECT ...' : 'Escribí acá…'),
+            (language === 'json' ? '{ }' : language === 'sql' ? 'SELECT ...' : 'Type here…'),
         ),
         keymap.of([
           {

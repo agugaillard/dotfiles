@@ -118,7 +118,7 @@ async function jiraFetch<T>(
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    throw new JiraError(`No pude conectar con Jira: ${message}`);
+    throw new JiraError(`Could not connect to Jira: ${message}`);
   }
 
   const text = await response.text();
@@ -126,21 +126,21 @@ async function jiraFetch<T>(
   try {
     payload = text ? JSON.parse(text) : null;
   } catch {
-    // respuesta no JSON
+    // non-JSON response
   }
 
   if (!response.ok) {
     let message = errorDetail(payload) ?? `${response.status} ${response.statusText}`;
     if (response.status === 401) {
       message =
-        'Jira rechazó las credenciales. Revisá JIRA_EMAIL / JIRA_API_TOKEN y que el token siga vigente.';
+        'Jira rejected the credentials. Check JIRA_EMAIL / JIRA_API_TOKEN and that the token is still valid.';
     } else if (response.status === 403) {
-      message = 'El token de Jira no tiene permisos para esta operación.';
+      message = 'The Jira token does not have permission for this operation.';
     } else if (response.status === 404) {
-      message = 'No encontré la API de Jira. Revisá JIRA_BASE_URL y JIRA_API_VERSION.';
+      message = 'Could not find the Jira API. Check JIRA_BASE_URL and JIRA_API_VERSION.';
     } else if (response.status === 429) {
       const retry = response.headers.get('retry-after');
-      message = `Jira limitó los pedidos (429).${retry ? ` Reintentá en ${retry}s.` : ''}`;
+      message = `Jira rate limited the requests (429).${retry ? ` Retry in ${retry}s.` : ''}`;
     }
     throw new JiraError(message, response.status);
   }
@@ -164,7 +164,7 @@ export async function getJiraStatus(): Promise<JiraStatus> {
     return {
       ...base,
       error:
-        'Faltan credenciales de Jira. Configurá JIRA_BASE_URL y JIRA_API_TOKEN (y JIRA_EMAIL si usás Jira Cloud).',
+        'Missing Jira credentials. Configure JIRA_BASE_URL and JIRA_API_TOKEN (and JIRA_EMAIL if using Jira Cloud).',
     };
   }
 
@@ -184,7 +184,7 @@ export async function getJiraStatus(): Promise<JiraStatus> {
   } catch (err) {
     return {
       ...base,
-      error: err instanceof Error ? err.message : 'No pude autenticar contra Jira',
+      error: err instanceof Error ? err.message : 'Could not authenticate with Jira',
     };
   }
 }
@@ -223,7 +223,7 @@ function mapIssue(issue: JiraRawIssue): JiraIssue {
   const fields = issue.fields ?? {};
   return {
     key: issue.key,
-    summary: fields.summary ?? '(sin título)',
+    summary: fields.summary ?? '(untitled)',
     status: fields.status?.name ?? '—',
     statusCategory: fields.status?.statusCategory?.key ?? 'new',
     priority: fields.priority?.name ?? '—',
@@ -283,7 +283,7 @@ async function searchIssues(kind: 'assigned' | 'reported'): Promise<JiraIssue[]>
     }
   }
 
-  throw lastError instanceof Error ? lastError : new JiraError('No pude buscar issues en Jira');
+  throw lastError instanceof Error ? lastError : new JiraError('Could not search Jira issues');
 }
 
 export async function getJiraOverview(): Promise<JiraOverview> {
@@ -292,8 +292,8 @@ export async function getJiraOverview(): Promise<JiraOverview> {
       assigned: [],
       reported: [],
       errors: {
-        assigned: 'Faltan JIRA_BASE_URL y JIRA_API_TOKEN.',
-        reported: 'Faltan JIRA_BASE_URL y JIRA_API_TOKEN.',
+        assigned: 'JIRA_BASE_URL and JIRA_API_TOKEN are missing.',
+        reported: 'JIRA_BASE_URL and JIRA_API_TOKEN are missing.',
       },
     };
   }

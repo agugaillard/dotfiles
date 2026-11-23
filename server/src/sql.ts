@@ -49,17 +49,17 @@ function limitOf(value: unknown): number {
 }
 
 function normalizeReadOnlySql(raw: unknown): string {
-  if (typeof raw !== 'string') throw new ConfigError('La query es obligatoria.');
+  if (typeof raw !== 'string') throw new ConfigError('Query is required.');
 
   const sql = raw.trim().replace(/;\s*$/, '');
-  if (!sql) throw new ConfigError('La query está vacía.');
-  if (sql.includes(';')) throw new ConfigError('Solo se permite una sentencia por vez.');
+  if (!sql) throw new ConfigError('Query is empty.');
+  if (sql.includes(';')) throw new ConfigError('Only one statement is allowed at a time.');
 
   const withoutComments = sql.replace(/^(?:\s*--[^\n]*\n|\s*\/\*[\s\S]*?\*\/)*\s*/, '');
   const firstWord = withoutComments.split(/\s+/, 1)[0]?.toLowerCase();
   if (!firstWord || !['select', 'with', 'explain', 'show', 'describe', 'desc'].includes(firstWord)) {
     throw new ConfigError(
-      'Las conexiones se consultan en modo lectura: usá SELECT, WITH, EXPLAIN, SHOW o DESCRIBE.',
+      'Connections are queried in read-only mode: use SELECT, WITH, EXPLAIN, SHOW, or DESCRIBE.',
     );
   }
 
@@ -80,7 +80,7 @@ function errorMessage(err: unknown): ConfigError {
 }
 
 function describe(connection: DbConnection): string {
-  if (connection.driver === 'sqlite') return connection.filePath ?? 'sin archivo';
+  if (connection.driver === 'sqlite') return connection.filePath ?? 'no file';
   return `${connection.host ?? '—'}:${connection.port ?? '—'}/${connection.database ?? '—'}`;
 }
 
@@ -111,7 +111,7 @@ function sqliteSchema(filePath: string, connection: DbConnection): SqlSchema {
             | undefined;
           rows = Number(count?.total ?? 0);
         } catch {
-          // una vista puede no poder contarse
+          // a view may not be countable
         }
         return {
           name: table.name,
@@ -221,7 +221,7 @@ export async function getConnectionSchema(id: number): Promise<SqlSchema> {
   const connection = getConnectionForQuery(id);
   try {
     if (connection.driver === 'sqlite') {
-      if (!connection.filePath) throw new ConfigError('La conexión SQLite no tiene archivo.');
+      if (!connection.filePath) throw new ConfigError('SQLite connection has no file.');
       return sqliteSchema(connection.filePath, connection);
     }
     if (connection.driver === 'postgres') return await pgSchema(connection);
@@ -243,7 +243,7 @@ export async function runConnectionQuery(
 
   try {
     if (connection.driver === 'sqlite') {
-      if (!connection.filePath) throw new ConfigError('La conexión SQLite no tiene archivo.');
+      if (!connection.filePath) throw new ConfigError('SQLite connection has no file.');
       const db = new DatabaseSync(resolveSqlitePath(connection.filePath), { readOnly: true });
       try {
         db.exec('PRAGMA query_only = ON;');
