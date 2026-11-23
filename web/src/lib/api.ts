@@ -245,65 +245,6 @@ export type JiraStatus = {
   error?: string;
 };
 
-export type OrcaAgent = {
-  type: string;
-  state: string;
-  conversation: string;
-  prompt: string;
-  tool: string | null;
-  updatedAt: number | null;
-};
-
-export type OrcaWorktree = {
-  id: string;
-  name: string;
-  repo: string;
-  path: string;
-  branch: string;
-  status: string;
-  active: boolean;
-  unread: boolean;
-  pinned: boolean;
-  archived: boolean;
-  lastActivityAt: number | null;
-  liveTerminals: number;
-  agents: OrcaAgent[];
-};
-
-export type OrcaTerminal = {
-  id: string;
-  title: string;
-  cwd: string;
-  agent: string | null;
-  worktreeId: string | null;
-  active: boolean;
-};
-
-export type OrcaStatus = {
-  available: boolean;
-  running: boolean;
-  version: string | null;
-  runtimeId: string | null;
-  runtimeState: string | null;
-  pid: number | null;
-  cli: string;
-  error?: string;
-};
-
-export type OrcaOverview = {
-  worktrees: OrcaWorktree[];
-  terminals: OrcaTerminal[];
-  agents: (OrcaAgent & { worktree: string; repo: string })[];
-  totals: {
-    worktrees: number;
-    active: number;
-    agents: number;
-    workingAgents: number;
-    terminals: number;
-  };
-  errors: { worktrees?: string; terminals?: string };
-};
-
 export type JiraOverview = {
   assigned: JiraIssue[];
   reported: JiraIssue[];
@@ -502,10 +443,6 @@ export const api = {
   jira: {
     status: () => getJson<JiraStatus>('/api/jira/status'),
     overview: () => getJson<JiraOverview>('/api/jira/overview'),
-  },
-  orca: {
-    status: () => getJson<OrcaStatus>('/api/orca/status'),
-    overview: () => getJson<OrcaOverview>('/api/orca/overview'),
   },
   http: {
     send: (input: {

@@ -16,7 +16,6 @@ import {
 import { getAwsResources, getAwsStatus } from './aws.js';
 import { getGithubOverview, getGithubStatus } from './github.js';
 import { getJiraOverview, getJiraStatus } from './jira.js';
-import { getOrcaOverview, getOrcaStatus } from './orca.js';
 import {
   ConfigError,
   createConnection,
@@ -491,12 +490,6 @@ app.get('/api/aws/resources', (req, res) =>
 app.get('/api/github/status', (_req, res) => serviceRoute(res, () => getGithubStatus()));
 
 app.get('/api/github/overview', (_req, res) => serviceRoute(res, () => getGithubOverview()));
-
-// --------------------------------------------------------------------- Orca
-
-app.get('/api/orca/status', (_req, res) => serviceRoute(res, () => getOrcaStatus()));
-
-app.get('/api/orca/overview', (_req, res) => serviceRoute(res, () => getOrcaOverview()));
 
 // --------------------------------------------------------------------- Jira
 
