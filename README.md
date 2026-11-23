@@ -199,7 +199,8 @@ shows every container (running or stopped) with:
 
 - State, health, image, command, ports, uptime, and Compose project/service.
 - Live CPU, memory, network, block I/O, and PID stats.
-- Actions: start, stop, restart, and a logs drawer with tail selection.
+- Actions: start, stop, restart, delete, and a logs drawer with tail selection.
+- An images tab with repository, tag, ID, size, usage count, and delete.
 - A details tab with environment variables, labels, mounts, networks, ports, and
   Compose metadata. Nothing is masked.
 
@@ -215,12 +216,16 @@ Endpoints:
 GET  /api/docker/status
 GET  /api/docker/overview
 GET  /api/docker/containers/:id/logs?tail=200
-POST /api/docker/containers/:id/action        { "action": "start|stop|restart" }
-POST /api/docker/compose/:project/action     { "action": "up|start|stop|restart|down", "service": "api" }
+POST   /api/docker/containers/:id/action     { "action": "start|stop|restart" }
+DELETE /api/docker/containers/:id?force=true
+DELETE /api/docker/images/:id?force=true
+POST   /api/docker/compose/:project/action  { "action": "up|start|stop|restart|down", "service": "api" }
 ```
 
-The backend runs fixed CLI arguments with timeouts; container IDs, project
-names, services, and actions are validated. Set `DOCKER_BIN` if `docker` is not
+Containers and images can be deleted from the UI with confirmation; `force`
+removes running containers or images still used by containers. The backend runs
+fixed CLI arguments with timeouts; container IDs, image IDs, project names,
+services, and actions are validated. Set `DOCKER_BIN` if `docker` is not
 on `PATH`. No authentication is included: keep `HOST=127.0.0.1` or expose it
 only through a trusted network.
 

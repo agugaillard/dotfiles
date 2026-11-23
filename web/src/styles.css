@@ -3941,3 +3941,11 @@ code {
     gap: 4px;
   }
 }
+
+.link-btn-danger {
+  color: var(--danger-text);
+}
+
+.link-btn-danger:hover {
+  background: var(--danger-soft);
+}

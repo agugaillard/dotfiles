@@ -462,6 +462,17 @@ export type DockerContainer = {
   networks: string[];
 };
 
+export type DockerImage = {
+  id: string;
+  repository: string;
+  tag: string;
+  digest: string | null;
+  size: string;
+  createdAt: string;
+  createdSince: string;
+  containers: number;
+};
+
 export type DockerStats = {
   cpuPercent: number | null;
   memoryUsage: string | null;
@@ -506,6 +517,7 @@ export type DockerStatus = {
 export type DockerOverview = {
   containers: DockerContainer[];
   projects: DockerComposeProject[];
+  images: DockerImage[];
   stats: Record<string, DockerStats>;
   totals: {
     containers: number;
@@ -832,6 +844,16 @@ export const api = {
         `/api/docker/containers/${encodeURIComponent(id)}/action`,
         'POST',
         { action },
+      ),
+    removeContainer: (id: string, force = false) =>
+      requestJson<{ ok: true; id: string; action: string }>(
+        `/api/docker/containers/${encodeURIComponent(id)}${query({ force: force ? 'true' : undefined })}`,
+        { method: 'DELETE' },
+      ),
+    removeImage: (id: string, force = false) =>
+      requestJson<{ ok: true; id: string; action: string }>(
+        `/api/docker/images/${encodeURIComponent(id)}${query({ force: force ? 'true' : undefined })}`,
+        { method: 'DELETE' },
       ),
     composeAction: (
       project: string,

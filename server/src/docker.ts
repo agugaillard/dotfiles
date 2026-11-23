@@ -61,6 +61,17 @@ export type DockerContainer = {
   networks: string[];
 };
 
+export type DockerImage = {
+  id: string;
+  repository: string;
+  tag: string;
+  digest: string | null;
+  size: string;
+  createdAt: string;
+  createdSince: string;
+  containers: number;
+};
+
 export type DockerStats = {
   cpuPercent: number | null;
   memoryUsage: string | null;
@@ -90,6 +101,7 @@ export type DockerComposeProject = {
 export type DockerOverview = {
   containers: DockerContainer[];
   projects: DockerComposeProject[];
+  images: DockerImage[];
   stats: Record<string, DockerStats>;
   totals: {
     containers: number;
@@ -162,6 +174,18 @@ function friendlyError(err: unknown): DockerError {
   }
   if (/no such container/i.test(detail)) {
     return new DockerError('Container not found.', 404);
+  }
+  if (/no such image/i.test(detail)) {
+    return new DockerError('Image not found.', 404);
+  }
+  if (/image is being used by/i.test(detail)) {
+    return new DockerError(
+      'Image is still used by a container. Remove the container first or force delete the image.',
+      409,
+    );
+  }
+  if (/container is running/i.test(detail)) {
+    return new DockerError('Container is running. Stop it first or force delete it.', 409);
   }
   return new DockerError(lastLines || raw?.message || 'Docker command failed.', 502);
 }
@@ -534,9 +558,48 @@ async function getDockerStats(
   }
 }
 
-async function countImages(): Promise<number> {
-  const ids = lines(await runDocker(['image', 'ls', '--format', '{{.ID}}'], { timeout: 10_000 }));
-  return new Set(ids).size;
+type RawImage = {
+  ID?: string;
+  Repository?: string;
+  Tag?: string;
+  Digest?: string;
+  Size?: string;
+  CreatedAt?: string;
+  CreatedSince?: string;
+  Containers?: string;
+};
+
+export async function getDockerImages(): Promise<DockerImage[]> {
+  const raw = await runDocker(
+    ['image', 'ls', '--no-trunc', '--digests', '--format', '{{json .}}'],
+    { timeout: 10_000 },
+  );
+  const images: DockerImage[] = [];
+  for (const line of lines(raw)) {
+    let item: RawImage;
+    try {
+      item = JSON.parse(line) as RawImage;
+    } catch {
+      continue;
+    }
+    const id = String(item.ID ?? '').trim();
+    if (!id) continue;
+    images.push({
+      id,
+      repository: item.Repository ?? '<none>',
+      tag: item.Tag ?? '<none>',
+      digest: item.Digest && item.Digest !== '<none>' ? item.Digest : null,
+      size: item.Size ?? '—',
+      createdAt: item.CreatedAt ?? '',
+      createdSince: item.CreatedSince ?? '',
+      containers: Number(item.Containers ?? 0),
+    });
+  }
+  return images.sort((a, b) => {
+    const aDangling = a.repository === '<none>' ? 1 : 0;
+    const bDangling = b.repository === '<none>' ? 1 : 0;
+    return aDangling - bDangling || a.repository.localeCompare(b.repository) || a.tag.localeCompare(b.tag);
+  });
 }
 
 async function countVolumes(): Promise<number> {
@@ -548,7 +611,7 @@ export async function getDockerOverview(): Promise<DockerOverview> {
   const projects = await getDockerComposeProjects(containers);
   const [statsResult, imagesResult, volumesResult] = await Promise.allSettled([
     getDockerStats(containers),
-    countImages(),
+    getDockerImages(),
     countVolumes(),
   ]);
 
@@ -556,9 +619,11 @@ export async function getDockerOverview(): Promise<DockerOverview> {
   const statsError =
     statsResult.status === 'fulfilled' ? statsResult.value.error : statsResult.reason?.message;
 
+  const images = imagesResult.status === 'fulfilled' ? imagesResult.value : [];
   return {
     containers,
     projects,
+    images,
     stats,
     totals: {
       containers: containers.length,
@@ -569,7 +634,7 @@ export async function getDockerOverview(): Promise<DockerOverview> {
         (container) => container.state === 'running' && container.health === 'unhealthy',
       ).length,
       projects: projects.length,
-      images: imagesResult.status === 'fulfilled' ? imagesResult.value : 0,
+      images: images.length,
       volumes: volumesResult.status === 'fulfilled' ? volumesResult.value : 0,
     },
     errors: {
@@ -584,14 +649,31 @@ export async function getDockerOverview(): Promise<DockerOverview> {
   };
 }
 
+function containerId(raw: string): string {
+  const id = String(raw ?? '').trim();
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(id)) {
+    throw new DockerError('Invalid container ID.', 400);
+  }
+  return id;
+}
+
+function imageId(raw: string): string {
+  const id = String(raw ?? '').trim();
+  if (!/^[A-Za-z0-9][A-Za-z0-9:/@_.-]*$/.test(id)) {
+    throw new DockerError('Invalid image ID or reference.', 400);
+  }
+  return id;
+}
+
+function truthy(value: unknown): boolean {
+  return value === true || value === 'true' || value === '1' || value === 1;
+}
+
 export async function getDockerLogs(
   rawId: string,
   rawTail: unknown,
 ): Promise<{ id: string; tail: number; logs: string }> {
-  const id = String(rawId ?? '').trim();
-  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(id)) {
-    throw new DockerError('Invalid container ID.', 400);
-  }
+  const id = containerId(rawId);
   const parsedTail = Number(rawTail ?? 200);
   const tail = Number.isFinite(parsedTail)
     ? Math.min(Math.max(Math.trunc(parsedTail), 1), 2_000)
@@ -607,10 +689,7 @@ export async function dockerContainerAction(
   rawId: string,
   rawAction: unknown,
 ): Promise<DockerActionResult> {
-  const id = String(rawId ?? '').trim();
-  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(id)) {
-    throw new DockerError('Invalid container ID.', 400);
-  }
+  const id = containerId(rawId);
   const action = String(rawAction ?? '');
   if (!CONTAINER_ACTIONS.has(action)) {
     throw new DockerError('Invalid container action.', 400);
@@ -619,6 +698,26 @@ export async function dockerContainerAction(
     timeout: action === 'start' ? 30_000 : 60_000,
   });
   return { ok: true, id, action };
+}
+
+export async function removeDockerContainer(
+  rawId: string,
+  rawForce: unknown,
+): Promise<DockerActionResult> {
+  const id = containerId(rawId);
+  const force = truthy(rawForce);
+  await runDocker(['rm', ...(force ? ['-f'] : []), id], { timeout: 60_000 });
+  return { ok: true, id, action: 'remove' };
+}
+
+export async function removeDockerImage(
+  rawId: string,
+  rawForce: unknown,
+): Promise<DockerActionResult> {
+  const id = imageId(rawId);
+  const force = truthy(rawForce);
+  await runDocker(['image', 'rm', ...(force ? ['-f'] : []), id], { timeout: 60_000 });
+  return { ok: true, id, action: 'remove' };
 }
 
 export async function dockerComposeAction(

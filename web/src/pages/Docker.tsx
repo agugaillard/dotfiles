@@ -5,6 +5,7 @@ import {
   formatAge,
   type DockerComposeProject,
   type DockerContainer,
+  type DockerImage,
   type DockerMount,
   type DockerOverview,
   type DockerPort,
@@ -155,7 +156,7 @@ export default function DockerPage() {
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
-  const [tab, setTab] = useState<'containers' | 'compose'>('containers');
+  const [tab, setTab] = useState<'containers' | 'compose' | 'images'>('containers');
   const [search, setSearch] = useState('');
   const [stateFilter, setStateFilter] = useState<StateFilter>('all');
   const [projectFilter, setProjectFilter] = useState('');
@@ -285,6 +286,46 @@ export default function DockerPage() {
     }
   };
 
+  const removeContainer = async (container: DockerContainer) => {
+    const force = container.state === 'running';
+    const message = force
+      ? `Delete ${container.name}? It is running and will be force-removed.`
+      : `Delete ${container.name}?`;
+    if (!window.confirm(message)) return;
+    setActing(`delete:${container.id}`);
+    try {
+      await api.docker.removeContainer(container.id, force);
+      setNotice(`${container.name}: deleted`);
+      if (logContainer?.id === container.id) setLogContainer(null);
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete the container');
+    } finally {
+      setActing(null);
+    }
+  };
+
+  const removeImage = async (image: DockerImage) => {
+    const force = image.containers > 0;
+    const tagged = image.repository !== '<none>' && image.tag !== '<none>';
+    const label = tagged ? `${image.repository}:${image.tag}` : image.id;
+    const reference = tagged ? label : image.id;
+    const message = force
+      ? `Delete ${label}? It is used by ${image.containers} container(s); it will be force-removed.`
+      : `Delete ${label}?`;
+    if (!window.confirm(message)) return;
+    setActing(`image:${image.id}:${image.tag}`);
+    try {
+      await api.docker.removeImage(reference, force);
+      setNotice(`${label}: deleted`);
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete the image');
+    } finally {
+      setActing(null);
+    }
+  };
+
   const actProject = async (
     project: DockerComposeProject,
     action: ComposeAction,
@@ -313,6 +354,7 @@ export default function DockerPage() {
 
   const containers = overview?.containers ?? [];
   const projects = overview?.projects ?? [];
+  const images = overview?.images ?? [];
   const term = search.trim().toLowerCase();
 
   const filteredContainers = useMemo(
@@ -353,6 +395,24 @@ export default function DockerPage() {
           .includes(term);
       }),
     [projects, term],
+  );
+
+  const filteredImages = useMemo(
+    () =>
+      images.filter((image) => {
+        if (!term) return true;
+        return [
+          image.repository,
+          image.tag,
+          image.id,
+          image.digest ?? '',
+          image.size,
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(term);
+      }),
+    [images, term],
   );
 
   if (!statusLoading && status && !status.available) {
@@ -459,6 +519,14 @@ export default function DockerPage() {
         >
           Compose
           <span className="tab-count">{filteredProjects.length}</span>
+        </button>
+        <button
+          className={`tab${tab === 'images' ? ' is-active' : ''}`}
+          type="button"
+          onClick={() => setTab('images')}
+        >
+          Images
+          <span className="tab-count">{filteredImages.length}</span>
         </button>
       </div>
 
@@ -622,6 +690,14 @@ export default function DockerPage() {
                               Start
                             </button>
                           )}
+                          <button
+                            className="link-btn link-btn-danger"
+                            type="button"
+                            disabled={Boolean(acting)}
+                            onClick={() => void removeContainer(container)}
+                          >
+                            Delete
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -632,6 +708,58 @@ export default function DockerPage() {
           )}
           {filteredContainers.length === 0 && !loading && !statusLoading && (
             <p className="table-empty">No containers match the current filters.</p>
+          )}
+        </div>
+      )}
+
+      {tab === 'images' && (
+        <div className="table-wrap">
+          {overview?.errors.images && (
+            <div className="alert alert-tight">Images: {overview.errors.images}</div>
+          )}
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Repository</th>
+                <th>Tag</th>
+                <th>ID</th>
+                <th>Size</th>
+                <th className="num">Containers</th>
+                <th>Created</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {filteredImages.map((image) => (
+                <tr key={`${image.id}:${image.repository}:${image.tag}`}>
+                  <td className="mono strong">
+                    {image.repository === '<none>' ? '(dangling)' : image.repository}
+                  </td>
+                  <td className="mono dim">{image.tag === '<none>' ? '—' : image.tag}</td>
+                  <td className="mono dim" title={image.digest ?? image.id}>
+                    {image.id.replace(/^sha256:/, '').slice(0, 12)}
+                  </td>
+                  <td className="mono dim">{image.size}</td>
+                  <td className="num mono dim">{image.containers}</td>
+                  <td className="mono dim">{image.createdSince || '—'}</td>
+                  <td className="actions-cell">
+                    <div className="docker-row-actions">
+                      <button
+                        className="link-btn link-btn-danger"
+                        type="button"
+                        disabled={Boolean(acting)}
+                        onClick={() => void removeImage(image)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {filteredImages.length === 0 && !loading && (
+            <p className="table-empty">No images match the current filters.</p>
           )}
         </div>
       )}
@@ -768,8 +896,9 @@ export default function DockerPage() {
       )}
 
       <p className="terminal-hint">
-        Read-write through the Docker CLI. Compose actions use the project files detected from
-        container labels and <code>docker compose ls</code>.
+        Read-write through the Docker CLI. Containers and images can be deleted with
+        confirmation. Compose actions use the project files detected from container labels and{' '}
+        <code>docker compose ls</code>.
       </p>
 
       {logContainer && (

@@ -90,6 +90,8 @@ import {
   getDockerLogs,
   getDockerOverview,
   getDockerStatus,
+  removeDockerContainer,
+  removeDockerImage,
 } from './docker.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -585,6 +587,14 @@ app.post('/api/docker/containers/:id/action', (req, res) =>
     const body = (req.body ?? {}) as { action?: unknown };
     return dockerContainerAction(req.params.id, body.action);
   }),
+);
+
+app.delete('/api/docker/containers/:id', (req, res) =>
+  dockerRoute(res, () => removeDockerContainer(req.params.id, queryString(req, 'force'))),
+);
+
+app.delete('/api/docker/images/:id', (req, res) =>
+  dockerRoute(res, () => removeDockerImage(req.params.id, queryString(req, 'force'))),
 );
 
 app.post('/api/docker/compose/:project/action', (req, res) =>
