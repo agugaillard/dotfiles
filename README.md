@@ -28,7 +28,7 @@ xj/
 ├── data/            # local SQLite file (git-ignored)
 ├── web/             # Vite SPA
 │   └── src/
-│       ├── pages/   # Overview, Terminal, GitHub, Jira, Kubernetes, AWS, SQL, HTTP, Scratchpad, Settings
+│       ├── pages/   # Overview, Terminal, GitHub, Jira, Kubernetes, AWS, SQL, Redis, HTTP, Services, Scratchpad, Settings
 │       ├── lib/     # API client and helpers
 │       └── components.tsx
 └── package.json     # workspaces + root scripts
@@ -114,6 +114,9 @@ Tables:
 - `http_folders`: nested folders to organize requests.
 - `http_requests`: saved HTTP requests (method, URL, JSON headers, body, and
   folder).
+- `http_environments`: named HTTP environments with `{{variable}}` key/value pairs.
+- `redis_connections`: Redis connection configs (host, port, DB index, ACL username, password, TLS).
+- `service_catalog`: personal catalog of services/repos, URLs, local paths, tags, frequent commands, and runbook notes.
 
 Endpoints:
 
@@ -287,12 +290,10 @@ Security:
 
 ## Command palette
 
-`Ctrl+Shift+P` (or `Cmd+Shift+P`) opens a palette to navigate and run actions: go
-to any section, change the theme, or reload the dashboard.
+`Ctrl+Shift+P` (or `Cmd+Shift+P`) and `Ctrl+K` (or `Cmd+K` outside the terminal) open a global command palette to navigate, switch themes, and jump directly to saved items:
 
+- Search across sections, Service Catalog entries, Scratchpad notes, saved HTTP requests, saved SQL queries, SQL connections, and Redis connections.
 - `↑`/`↓` to move, `Enter` to run, `Esc` to close.
-- Filters by command name.
-- Each command shows its category (`Go to`, `Theme`, `Action`).
 - `Ctrl+`` (or `Cmd+``) goes straight to the Terminal.
 
 ## SQL
@@ -425,6 +426,23 @@ The overview queries open issues with `assignee = currentUser()` and
 
 Dark mode uses neutral grays; it has no blue tones.
 
+## Redis
+
+`/redis` is a read-only Redis browser and value inspector:
+
+- Manage connections in Settings (host, port, DB index, optional ACL username/password, TLS).
+- Server summary cards (`DBSIZE`, memory, version/uptime, connected clients, latency).
+- Non-blocking `SCAN` key browser with `MATCH` pattern and pagination.
+- Value inspector for `string` (with JSON formatting), `hash`, `list`, `set`, `zset`, and `stream`.
+
+## Service Catalog
+
+`/services` stores your repositories and services in SQLite:
+
+- Links for Prod, Staging, Repo, Docs/Swagger, Logs/Sentry, Metrics/Grafana, and Alerts.
+- Local path with 1-click **Open in VS Code** (`vscode://file/...`) and path copy.
+- Frequent commands with 1-click copy, tags filter, search, and runbook notes.
+
 ## Next steps
 
 - **Kubernetes**: write actions (restart, scale), CPU/memory metrics, and more
@@ -433,6 +451,5 @@ Dark mode uses neutral grays; it has no blue tones.
 - **GitHub**: notifications, assigned issues, job details per run, and write
   actions (comment/approve).
 - **Jira**: issues from my projects, sprints, and comments.
-- **SQL**: history and saved queries, optional write mode, and table/column
-  autocompletion.
-- **HTTP**: collections/folders, environment variables, and cookies.
+- **SQL**: query history, CSV/JSON export, and optional write mode.
+- **HTTP**: request history, cURL import, and cookies.

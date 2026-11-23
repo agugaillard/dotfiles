@@ -273,6 +273,149 @@ export type JiraTransitions = {
 
 export type HttpHeader = { key: string; value: string };
 
+export type HttpEnvVariable = {
+  key: string;
+  value: string;
+  enabled: boolean;
+  secret: boolean;
+};
+
+export type HttpEnvironment = {
+  id: number;
+  name: string;
+  variables: HttpEnvVariable[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type RedisConnection = {
+  id: number;
+  name: string;
+  host: string;
+  port: number;
+  db: number;
+  username: string | null;
+  tls: boolean;
+  hasPassword: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type RedisConnectionInput = {
+  name: string;
+  host: string;
+  port?: number;
+  db?: number;
+  username?: string;
+  password?: string;
+  tls?: boolean;
+};
+
+export type RedisServerInfo = {
+  connectionId: number;
+  label: string;
+  target: string;
+  db: number;
+  version: string | null;
+  mode: string | null;
+  uptimeSeconds: number | null;
+  connectedClients: number | null;
+  usedMemory: number | null;
+  usedMemoryHuman: string | null;
+  dbSize: number;
+  keyspace: Record<string, string>;
+  latencyMs: number;
+};
+
+export type RedisKeySummary = {
+  key: string;
+  type: string;
+  ttl: number;
+};
+
+export type RedisScanResult = {
+  cursor: string;
+  keys: RedisKeySummary[];
+  elapsedMs: number;
+};
+
+export type RedisKeyDetail = {
+  key: string;
+  type: string;
+  ttl: number;
+  memoryBytes: number | null;
+  length: number | null;
+  truncated: boolean;
+  value:
+    | string
+    | string[]
+    | { field: string; value: string }[]
+    | { member: string; score: string }[]
+    | { id: string; fields: { key: string; value: string }[] }[];
+};
+
+export type ServiceCommand = {
+  label: string;
+  command: string;
+};
+
+export type ServiceCatalogItem = {
+  id: number;
+  name: string;
+  description: string;
+  environment: string;
+  owner: string;
+  repoUrl: string;
+  localPath: string;
+  prodUrl: string;
+  stagingUrl: string;
+  docsUrl: string;
+  logsUrl: string;
+  metricsUrl: string;
+  alertsUrl: string;
+  commands: ServiceCommand[];
+  tags: string[];
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ServiceCatalogInput = {
+  name: string;
+  description?: string;
+  environment?: string;
+  owner?: string;
+  repoUrl?: string;
+  localPath?: string;
+  prodUrl?: string;
+  stagingUrl?: string;
+  docsUrl?: string;
+  logsUrl?: string;
+  metricsUrl?: string;
+  alertsUrl?: string;
+  commands?: ServiceCommand[];
+  tags?: string[];
+  notes?: string;
+};
+
+export type GlobalSearchIndex = {
+  notes: ScratchpadNote[];
+  httpRequests: SavedHttpRequestSummary[];
+  sqlQueries: SavedSqlQuerySummary[];
+  services: {
+    id: number;
+    name: string;
+    description: string;
+    owner: string;
+    tags: string[];
+    localPath: string;
+    prodUrl: string;
+    repoUrl: string;
+  }[];
+  sqlConnections: { id: number; name: string; driver: DbDriver }[];
+  redisConnections: { id: number; name: string; host: string; port: number; db: number }[];
+};
+
 export type HttpFolder = {
   id: number;
   name: string;
@@ -341,6 +484,9 @@ export type DbConnectionInput = {
 export type StorageInfo = {
   databasePath: string;
   connections: number;
+  redisConnections?: number;
+  services?: number;
+  httpEnvironments?: number;
 };
 
 export type TerminalStatus = {
@@ -478,7 +624,17 @@ export const api = {
       url: string;
       headers: HttpHeader[];
       body: string;
+      environmentId?: number | null;
     }) => sendJson<HttpSendResult>('/api/http/send', 'POST', input),
+    environments: {
+      list: () => getJson<HttpEnvironment[]>('/api/http/environments'),
+      create: (input: { name: string; variables: HttpEnvVariable[] }) =>
+        sendJson<HttpEnvironment>('/api/http/environments', 'POST', input),
+      update: (id: number, input: { name: string; variables: HttpEnvVariable[] }) =>
+        sendJson<HttpEnvironment>(`/api/http/environments/${id}`, 'PUT', input),
+      remove: (id: number) =>
+        requestJson<{ ok: boolean }>(`/api/http/environments/${id}`, { method: 'DELETE' }),
+    },
     requests: {
       list: () => getJson<SavedHttpRequestSummary[]>('/api/http/requests'),
       get: (id: number) => getJson<SavedHttpRequest>(`/api/http/requests/${id}`),
@@ -529,7 +685,36 @@ export const api = {
       remove: (id: number) =>
         requestJson<{ ok: boolean }>(`/api/settings/connections/${id}`, { method: 'DELETE' }),
     },
+    redis: {
+      list: () => getJson<RedisConnection[]>('/api/settings/redis'),
+      create: (input: RedisConnectionInput) =>
+        sendJson<RedisConnection>('/api/settings/redis', 'POST', input),
+      update: (id: number, input: RedisConnectionInput) =>
+        sendJson<RedisConnection>(`/api/settings/redis/${id}`, 'PATCH', input),
+      remove: (id: number) =>
+        requestJson<{ ok: boolean }>(`/api/settings/redis/${id}`, { method: 'DELETE' }),
+    },
   },
+  redis: {
+    info: (id: number) => getJson<RedisServerInfo>(`/api/redis/connections/${id}/info`),
+    keys: (id: number, pattern = '*', cursor = '0', count = 100) =>
+      getJson<RedisScanResult>(
+        `/api/redis/connections/${id}/keys${query({ pattern, cursor, count })}`,
+      ),
+    key: (id: number, key: string) =>
+      getJson<RedisKeyDetail>(`/api/redis/connections/${id}/key${query({ key })}`),
+  },
+  services: {
+    list: () => getJson<ServiceCatalogItem[]>('/api/services'),
+    get: (id: number) => getJson<ServiceCatalogItem>(`/api/services/${id}`),
+    create: (input: ServiceCatalogInput) =>
+      sendJson<ServiceCatalogItem>('/api/services', 'POST', input),
+    update: (id: number, input: ServiceCatalogInput) =>
+      sendJson<ServiceCatalogItem>(`/api/services/${id}`, 'PUT', input),
+    remove: (id: number) =>
+      requestJson<{ ok: boolean }>(`/api/services/${id}`, { method: 'DELETE' }),
+  },
+  search: () => getJson<GlobalSearchIndex>('/api/search'),
   terminal: {
     status: () => getJson<TerminalStatus>('/api/terminal/status'),
   },

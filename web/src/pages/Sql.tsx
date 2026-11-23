@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../components';
-import CodeEditor from '../CodeEditor';
+import CodeEditor, { type SqlCompletionSchema } from '../CodeEditor';
 import { format as formatSql } from 'sql-formatter';
 import {
   api,
@@ -34,12 +34,17 @@ function cellValue(value: unknown): string {
 }
 
 export default function Sql() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [connections, setConnections] = useState<DbConnection[]>([]);
   const [configSchema, setConfigSchema] = useState<SqlSchema | null>(null);
   const [selection, setSelection] = useState('config');
   const [schema, setSchema] = useState<SqlSchema | null>(null);
   const [loadingSchema, setLoadingSchema] = useState(true);
   const [schemaError, setSchemaError] = useState<string | null>(null);
+  const [initialized, setInitialized] = useState(false);
+
+  const queryParam = searchParams.get('query');
+  const connectionParam = searchParams.get('connection');
 
   const [queries, setQueries] = useState<SavedSqlQuerySummary[]>([]);
   const [queryFolders, setQueryFolders] = useState<SqlQueryFolder[]>([]);
@@ -133,8 +138,18 @@ export default function Sql() {
         setQueryFolders(folderList);
         setExpanded(new Set(folderList.map((folder) => folder.id)));
 
-        if (queryList[0]) {
-          const detail = await api.sql.queries.get(queryList[0].id);
+        const requestedQueryId = queryParam ? Number(queryParam) : null;
+        const requestedConnId = connectionParam ? String(connectionParam) : null;
+
+        const targetQuery =
+          requestedQueryId && queryList.some((item) => item.id === requestedQueryId)
+            ? queryList.find((item) => item.id === requestedQueryId) ?? null
+            : !requestedConnId
+              ? queryList[0] ?? null
+              : null;
+
+        if (targetQuery) {
+          const detail = await api.sql.queries.get(targetQuery.id);
           if (!alive) return;
           setSelectedQueryId(detail.id);
           setQueryName(detail.name);
@@ -165,12 +180,37 @@ export default function Sql() {
               if (alive) setLoadingSchema(false);
             }
           }
+          setInitialized(true);
+          return;
+        }
+
+        if (
+          requestedConnId &&
+          connectionList.some((connection) => String(connection.id) === requestedConnId)
+        ) {
+          try {
+            const next = await api.sql.connectionSchema(Number(requestedConnId));
+            if (!alive) return;
+            setSelection(requestedConnId);
+            setSchema(next);
+          } catch (err) {
+            if (!alive) return;
+            setSelection('config');
+            setSchema(local);
+            setSchemaError(err instanceof Error ? err.message : 'Could not read the connection');
+          } finally {
+            if (alive) {
+              setLoadingSchema(false);
+              setInitialized(true);
+            }
+          }
           return;
         }
 
         setSelection('config');
         setSchema(local);
         setLoadingSchema(false);
+        setInitialized(true);
         const first = config.tables.find((table) => table.name === 'app_settings') ?? config.tables[0];
         if (first) {
           const initial = `SELECT * FROM ${quoteIdentifier(first.name, 'sqlite')} LIMIT 100;`;
@@ -181,6 +221,7 @@ export default function Sql() {
         if (alive) {
           setError(err instanceof Error ? err.message : 'Could not open the local database');
           setLoadingSchema(false);
+          setInitialized(true);
         }
       }
     };
@@ -190,6 +231,25 @@ export default function Sql() {
       alive = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!initialized) return;
+    if (queryParam) {
+      const id = Number(queryParam);
+      if (Number.isInteger(id) && id !== selectedQueryId) {
+        void loadSavedQuery(id);
+      }
+      return;
+    }
+    if (connectionParam && connectionParam !== selection) {
+      const exists =
+        connectionParam === 'config' ||
+        connections.some((connection) => String(connection.id) === connectionParam);
+      if (exists) {
+        void selectConnection(connectionParam);
+      }
+    }
+  }, [queryParam, connectionParam, initialized]);
 
   useEffect(() => {
     if (!saveMessage) return;
@@ -237,10 +297,16 @@ export default function Sql() {
     void run(next);
   };
 
+  const sqlCompletionSchema = useMemo<SqlCompletionSchema | null>(
+    () => (schema ? { dialect: schema.kind, tables: schema.tables } : null),
+    [schema],
+  );
+
   const selectConnection = async (value: string) => {
     if (value === selection) return;
     setResult(null);
     setError(null);
+    setSearchParams({}, { replace: true });
     await loadSchemaOnly(value);
   };
 
@@ -608,7 +674,7 @@ export default function Sql() {
                 <button className="btn btn-sm" type="button" onClick={formatQuery}>
                   Format
                 </button>
-                <span className="sql-hint">Ctrl+Enter to run</span>
+                <span className="sql-hint">Ctrl+Space autocomplete · Ctrl+Enter to run</span>
               </div>
             </div>
 
@@ -645,6 +711,7 @@ export default function Sql() {
 
             <CodeEditor
               language="sql"
+              sqlSchema={sqlCompletionSchema}
               value={sql}
               onChange={setSql}
               onRun={() => void run()}

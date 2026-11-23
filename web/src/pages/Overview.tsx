@@ -8,6 +8,8 @@ const shortcuts = [
   { label: 'AWS', detail: 'EC2, S3, Lambda, and alarms', to: '/aws' },
   { label: 'GitHub', detail: 'Open PRs and Actions', to: '/github' },
   { label: 'SQL', detail: 'Run queries against your connections', to: '/sql' },
+  { label: 'Redis', detail: 'Browse keys and inspect values', to: '/redis' },
+  { label: 'Service Catalog', detail: 'Repos, URLs, local paths, and runbooks', to: '/services' },
 ];
 
 export default function Overview() {

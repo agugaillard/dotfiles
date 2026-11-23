@@ -97,6 +97,48 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   );
+
+  CREATE TABLE IF NOT EXISTS http_environments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    variables TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS redis_connections (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    host TEXT NOT NULL,
+    port INTEGER NOT NULL DEFAULT 6379,
+    db INTEGER NOT NULL DEFAULT 0,
+    username TEXT,
+    password TEXT,
+    tls INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS service_catalog (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    description TEXT NOT NULL DEFAULT '',
+    environment TEXT NOT NULL DEFAULT '',
+    owner TEXT NOT NULL DEFAULT '',
+    repo_url TEXT NOT NULL DEFAULT '',
+    local_path TEXT NOT NULL DEFAULT '',
+    prod_url TEXT NOT NULL DEFAULT '',
+    staging_url TEXT NOT NULL DEFAULT '',
+    docs_url TEXT NOT NULL DEFAULT '',
+    logs_url TEXT NOT NULL DEFAULT '',
+    metrics_url TEXT NOT NULL DEFAULT '',
+    alerts_url TEXT NOT NULL DEFAULT '',
+    commands TEXT NOT NULL DEFAULT '[]',
+    tags TEXT NOT NULL DEFAULT '[]',
+    notes TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
 `);
 
 db.prepare(
@@ -402,11 +444,32 @@ export function getConnectionForQuery(id: number): DbConnection & { password: st
   return { ...toPublic(row), password: row.password };
 }
 
-export function getStorageInfo(): { databasePath: string; connections: number } {
-  const row = db.prepare('SELECT COUNT(*) AS total FROM db_connections').get() as
+export function getStorageInfo(): {
+  databasePath: string;
+  connections: number;
+  redisConnections: number;
+  services: number;
+  httpEnvironments: number;
+} {
+  const sqlRow = db.prepare('SELECT COUNT(*) AS total FROM db_connections').get() as
     | { total: number | bigint }
     | undefined;
-  return { databasePath, connections: Number(row?.total ?? 0) };
+  const redisRow = db.prepare('SELECT COUNT(*) AS total FROM redis_connections').get() as
+    | { total: number | bigint }
+    | undefined;
+  const servicesRow = db.prepare('SELECT COUNT(*) AS total FROM service_catalog').get() as
+    | { total: number | bigint }
+    | undefined;
+  const envRow = db.prepare('SELECT COUNT(*) AS total FROM http_environments').get() as
+    | { total: number | bigint }
+    | undefined;
+  return {
+    databasePath,
+    connections: Number(sqlRow?.total ?? 0),
+    redisConnections: Number(redisRow?.total ?? 0),
+    services: Number(servicesRow?.total ?? 0),
+    httpEnvironments: Number(envRow?.total ?? 0),
+  };
 }
 
 export type ScratchpadFolder = {
@@ -908,13 +971,16 @@ function normalizeHttpRequest(raw: Record<string, unknown>): {
   const url = typeof raw.url === 'string' ? raw.url.trim() : '';
   if (!url) throw new ConfigError('URL is required.');
   if (url.length > 2048) throw new ConfigError('URL is too long.');
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      throw new Error('protocol');
+  const hasTemplateVar = /\{\{[^}]+\}\}/.test(url);
+  if (!hasTemplateVar) {
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        throw new Error('protocol');
+      }
+    } catch {
+      throw new ConfigError('URL must be http or https.');
     }
-  } catch {
-    throw new ConfigError('URL must be http or https.');
   }
 
   const headers: HttpHeader[] = [];
@@ -1297,4 +1363,578 @@ export function duplicateSqlQuery(id: number): SavedSqlQuery {
     connectionKey: source.connectionKey,
     folderId: source.folderId,
   });
+}
+
+
+// -------------------------------------------------------- HTTP Environments
+
+export type HttpEnvVariable = {
+  key: string;
+  value: string;
+  enabled: boolean;
+  secret: boolean;
+};
+
+export type HttpEnvironment = {
+  id: number;
+  name: string;
+  variables: HttpEnvVariable[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+type HttpEnvironmentRow = {
+  id: number;
+  name: string;
+  variables: string;
+  created_at: string;
+  updated_at: string;
+};
+
+function parseEnvVariables(raw: string): HttpEnvVariable[] {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+      .map((item) => ({
+        key: String(item.key ?? '').trim(),
+        value: String(item.value ?? ''),
+        enabled: item.enabled !== false,
+        secret: item.secret === true,
+      }))
+      .filter((item) => item.key.length > 0);
+  } catch {
+    return [];
+  }
+}
+
+function normalizeHttpEnvironment(raw: Record<string, unknown>): {
+  name: string;
+  variables: HttpEnvVariable[];
+} {
+  const name = asText(raw.name, 80);
+  if (!name) throw new ConfigError('Environment name is required.');
+
+  const variables: HttpEnvVariable[] = [];
+  if (Array.isArray(raw.variables)) {
+    for (const item of raw.variables) {
+      if (!item || typeof item !== 'object') continue;
+      const obj = item as Record<string, unknown>;
+      const key = String(obj.key ?? '').trim();
+      if (!key) continue;
+      variables.push({
+        key: key.slice(0, 120),
+        value: String(obj.value ?? '').slice(0, 8000),
+        enabled: obj.enabled !== false,
+        secret: obj.secret === true,
+      });
+      if (variables.length >= 200) break;
+    }
+  }
+
+  return { name, variables };
+}
+
+function toHttpEnvironment(row: HttpEnvironmentRow): HttpEnvironment {
+  return {
+    id: row.id,
+    name: row.name,
+    variables: parseEnvVariables(row.variables),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function listHttpEnvironments(): HttpEnvironment[] {
+  const rows = db
+    .prepare(
+      'SELECT id, name, variables, created_at, updated_at FROM http_environments ORDER BY name COLLATE NOCASE, id',
+    )
+    .all() as unknown as HttpEnvironmentRow[];
+  return rows.map(toHttpEnvironment);
+}
+
+export function getHttpEnvironment(id: number): HttpEnvironment {
+  const row = db
+    .prepare('SELECT id, name, variables, created_at, updated_at FROM http_environments WHERE id = ?')
+    .get(id) as HttpEnvironmentRow | undefined;
+  if (!row) throw new ConfigError('Environment does not exist.', 404);
+  return toHttpEnvironment(row);
+}
+
+export function createHttpEnvironment(raw: Record<string, unknown>): HttpEnvironment {
+  const input = normalizeHttpEnvironment(raw);
+  try {
+    const result = db
+      .prepare('INSERT INTO http_environments (name, variables) VALUES (?, ?)')
+      .run(input.name, JSON.stringify(input.variables));
+    return getHttpEnvironment(Number(result.lastInsertRowid));
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
+      throw new ConfigError('An environment with that name already exists.', 409);
+    }
+    throw err;
+  }
+}
+
+export function updateHttpEnvironment(id: number, raw: Record<string, unknown>): HttpEnvironment {
+  getHttpEnvironment(id);
+  const input = normalizeHttpEnvironment(raw);
+  try {
+    db.prepare(
+      `UPDATE http_environments SET
+         name = ?, variables = ?,
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       WHERE id = ?`,
+    ).run(input.name, JSON.stringify(input.variables), id);
+    return getHttpEnvironment(id);
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
+      throw new ConfigError('An environment with that name already exists.', 409);
+    }
+    throw err;
+  }
+}
+
+export function deleteHttpEnvironment(id: number): void {
+  const result = db.prepare('DELETE FROM http_environments WHERE id = ?').run(id);
+  if (Number(result.changes) === 0) throw new ConfigError('Environment does not exist.', 404);
+}
+
+// -------------------------------------------------------- Redis Connections
+
+export type RedisConnection = {
+  id: number;
+  name: string;
+  host: string;
+  port: number;
+  db: number;
+  username: string | null;
+  tls: boolean;
+  hasPassword: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type RedisConnectionRow = {
+  id: number;
+  name: string;
+  host: string;
+  port: number;
+  db: number;
+  username: string | null;
+  password: string | null;
+  tls: number;
+  created_at: string;
+  updated_at: string;
+};
+
+function toPublicRedis(row: RedisConnectionRow): RedisConnection {
+  return {
+    id: row.id,
+    name: row.name,
+    host: row.host,
+    port: row.port,
+    db: row.db,
+    username: row.username,
+    tls: row.tls === 1,
+    hasPassword: Boolean(row.password),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function normalizeRedisConnection(raw: Record<string, unknown>): {
+  name: string;
+  host: string;
+  port: number;
+  db: number;
+  username: string | null;
+  password: string | null;
+  tls: boolean;
+} {
+  const name = asText(raw.name, 80);
+  if (!name) throw new ConfigError('Connection name is required.');
+
+  const host = asText(raw.host, 255);
+  if (!host) throw new ConfigError('Host is required.');
+
+  const portValue =
+    raw.port === undefined || raw.port === null || raw.port === '' ? 6379 : Number(raw.port);
+  if (!Number.isInteger(portValue) || portValue < 1 || portValue > 65535) {
+    throw new ConfigError('Port must be a number between 1 and 65535.');
+  }
+
+  const dbValue =
+    raw.db === undefined || raw.db === null || raw.db === '' ? 0 : Number(raw.db);
+  if (!Number.isInteger(dbValue) || dbValue < 0 || dbValue > 128) {
+    throw new ConfigError('Database index must be an integer between 0 and 128.');
+  }
+
+  return {
+    name,
+    host,
+    port: portValue,
+    db: dbValue,
+    username: asText(raw.username, 255),
+    password: asPassword(raw.password),
+    tls: asBool(raw.tls),
+  };
+}
+
+const redisSelect = `
+  id, name, host, port, db, username, password, tls, created_at, updated_at
+`;
+
+function getRedisRow(id: number): RedisConnectionRow | undefined {
+  return db.prepare(`SELECT ${redisSelect} FROM redis_connections WHERE id = ?`).get(id) as
+    | RedisConnectionRow
+    | undefined;
+}
+
+export function listRedisConnections(): RedisConnection[] {
+  const rows = db
+    .prepare(`SELECT ${redisSelect} FROM redis_connections ORDER BY name COLLATE NOCASE`)
+    .all() as unknown as RedisConnectionRow[];
+  return rows.map(toPublicRedis);
+}
+
+export function createRedisConnection(raw: Record<string, unknown>): RedisConnection {
+  const input = normalizeRedisConnection(raw);
+  try {
+    const result = db
+      .prepare(
+        `INSERT INTO redis_connections
+         (name, host, port, db, username, password, tls)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.name,
+        input.host,
+        input.port,
+        input.db,
+        input.username,
+        input.password,
+        input.tls ? 1 : 0,
+      );
+    const row = getRedisRow(Number(result.lastInsertRowid));
+    if (!row) throw new ConfigError('Could not read the created Redis connection.', 500);
+    return toPublicRedis(row);
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
+      throw new ConfigError('A Redis connection with that name already exists.', 409);
+    }
+    throw err;
+  }
+}
+
+export function updateRedisConnection(id: number, raw: Record<string, unknown>): RedisConnection {
+  const existing = getRedisRow(id);
+  if (!existing) throw new ConfigError('Redis connection does not exist.', 404);
+  const input = normalizeRedisConnection(raw);
+  const password = input.password ?? existing.password;
+  try {
+    db.prepare(
+      `UPDATE redis_connections SET
+         name = ?, host = ?, port = ?, db = ?, username = ?, password = ?, tls = ?,
+         updated_at = datetime('now')
+       WHERE id = ?`,
+    ).run(
+      input.name,
+      input.host,
+      input.port,
+      input.db,
+      input.username,
+      password,
+      input.tls ? 1 : 0,
+      id,
+    );
+    const row = getRedisRow(id);
+    if (!row) throw new ConfigError('Could not read the updated Redis connection.', 500);
+    return toPublicRedis(row);
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
+      throw new ConfigError('A Redis connection with that name already exists.', 409);
+    }
+    throw err;
+  }
+}
+
+export function deleteRedisConnection(id: number): void {
+  const result = db.prepare('DELETE FROM redis_connections WHERE id = ?').run(id);
+  if (Number(result.changes) === 0) throw new ConfigError('Redis connection does not exist.', 404);
+}
+
+export function getRedisConnectionForClient(
+  id: number,
+): RedisConnection & { password: string | null } {
+  const row = getRedisRow(id);
+  if (!row) throw new ConfigError('Redis connection does not exist.', 404);
+  return { ...toPublicRedis(row), password: row.password };
+}
+
+// ---------------------------------------------------------- Service Catalog
+
+export type ServiceCommand = {
+  label: string;
+  command: string;
+};
+
+export type ServiceCatalogItem = {
+  id: number;
+  name: string;
+  description: string;
+  environment: string;
+  owner: string;
+  repoUrl: string;
+  localPath: string;
+  prodUrl: string;
+  stagingUrl: string;
+  docsUrl: string;
+  logsUrl: string;
+  metricsUrl: string;
+  alertsUrl: string;
+  commands: ServiceCommand[];
+  tags: string[];
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type ServiceCatalogRow = {
+  id: number;
+  name: string;
+  description: string;
+  environment: string;
+  owner: string;
+  repo_url: string;
+  local_path: string;
+  prod_url: string;
+  staging_url: string;
+  docs_url: string;
+  logs_url: string;
+  metrics_url: string;
+  alerts_url: string;
+  commands: string;
+  tags: string;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+};
+
+function parseServiceCommands(raw: string): ServiceCommand[] {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+      .map((item) => ({
+        label: String(item.label ?? '').trim(),
+        command: String(item.command ?? '').trim(),
+      }))
+      .filter((item) => item.command.length > 0);
+  } catch {
+    return [];
+  }
+}
+
+function parseStringArray(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((item) => String(item).trim()).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function normalizeOptionalUrl(value: unknown, fieldLabel: string): string {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text) return '';
+  if (text.length > 1000) throw new ConfigError(`${fieldLabel} is too long.`);
+  try {
+    const parsed = new URL(text);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error('protocol');
+    }
+    return text;
+  } catch {
+    throw new ConfigError(`${fieldLabel} must be a valid http or https URL.`);
+  }
+}
+
+function normalizeService(raw: Record<string, unknown>) {
+  const name = asText(raw.name, 120);
+  if (!name) throw new ConfigError('Service name is required.');
+
+  const commands: ServiceCommand[] = [];
+  if (Array.isArray(raw.commands)) {
+    for (const item of raw.commands) {
+      if (!item || typeof item !== 'object') continue;
+      const obj = item as Record<string, unknown>;
+      const command = String(obj.command ?? '').trim();
+      if (!command) continue;
+      const label = String(obj.label ?? '').trim().slice(0, 80) || command.slice(0, 40);
+      commands.push({ label, command: command.slice(0, 1000) });
+      if (commands.length >= 50) break;
+    }
+  }
+
+  const tagsSet = new Set<string>();
+  const rawTags = Array.isArray(raw.tags)
+    ? raw.tags
+    : typeof raw.tags === 'string'
+      ? raw.tags.split(',')
+      : [];
+  for (const tag of rawTags) {
+    const clean = String(tag).trim().slice(0, 40);
+    if (clean) tagsSet.add(clean);
+    if (tagsSet.size >= 20) break;
+  }
+
+  const notes = typeof raw.notes === 'string' ? raw.notes : '';
+  if (notes.length > 200_000) throw new ConfigError('Notes cannot exceed 200 KB.');
+
+  return {
+    name,
+    description: asText(raw.description, 400) ?? '',
+    environment: asText(raw.environment, 60) ?? '',
+    owner: asText(raw.owner, 120) ?? '',
+    repoUrl: normalizeOptionalUrl(raw.repoUrl, 'Repository URL'),
+    localPath: asText(raw.localPath, 500) ?? '',
+    prodUrl: normalizeOptionalUrl(raw.prodUrl, 'Production URL'),
+    stagingUrl: normalizeOptionalUrl(raw.stagingUrl, 'Staging URL'),
+    docsUrl: normalizeOptionalUrl(raw.docsUrl, 'Docs URL'),
+    logsUrl: normalizeOptionalUrl(raw.logsUrl, 'Logs URL'),
+    metricsUrl: normalizeOptionalUrl(raw.metricsUrl, 'Metrics URL'),
+    alertsUrl: normalizeOptionalUrl(raw.alertsUrl, 'Alerts URL'),
+    commands,
+    tags: [...tagsSet],
+    notes,
+  };
+}
+
+function toServiceItem(row: ServiceCatalogRow): ServiceCatalogItem {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    environment: row.environment,
+    owner: row.owner,
+    repoUrl: row.repo_url,
+    localPath: row.local_path,
+    prodUrl: row.prod_url,
+    stagingUrl: row.staging_url,
+    docsUrl: row.docs_url,
+    logsUrl: row.logs_url,
+    metricsUrl: row.metrics_url,
+    alertsUrl: row.alerts_url,
+    commands: parseServiceCommands(row.commands),
+    tags: parseStringArray(row.tags),
+    notes: row.notes,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+const serviceSelect = `
+  id, name, description, environment, owner, repo_url, local_path,
+  prod_url, staging_url, docs_url, logs_url, metrics_url, alerts_url,
+  commands, tags, notes, created_at, updated_at
+`;
+
+export function listServices(): ServiceCatalogItem[] {
+  const rows = db
+    .prepare(`SELECT ${serviceSelect} FROM service_catalog ORDER BY name COLLATE NOCASE, id`)
+    .all() as unknown as ServiceCatalogRow[];
+  return rows.map(toServiceItem);
+}
+
+export function getService(id: number): ServiceCatalogItem {
+  const row = db
+    .prepare(`SELECT ${serviceSelect} FROM service_catalog WHERE id = ?`)
+    .get(id) as ServiceCatalogRow | undefined;
+  if (!row) throw new ConfigError('Service does not exist.', 404);
+  return toServiceItem(row);
+}
+
+export function createService(raw: Record<string, unknown>): ServiceCatalogItem {
+  const input = normalizeService(raw);
+  try {
+    const result = db
+      .prepare(
+        `INSERT INTO service_catalog (
+           name, description, environment, owner, repo_url, local_path,
+           prod_url, staging_url, docs_url, logs_url, metrics_url, alerts_url,
+           commands, tags, notes
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.name,
+        input.description,
+        input.environment,
+        input.owner,
+        input.repoUrl,
+        input.localPath,
+        input.prodUrl,
+        input.stagingUrl,
+        input.docsUrl,
+        input.logsUrl,
+        input.metricsUrl,
+        input.alertsUrl,
+        JSON.stringify(input.commands),
+        JSON.stringify(input.tags),
+        input.notes,
+      );
+    return getService(Number(result.lastInsertRowid));
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
+      throw new ConfigError('A service with that name already exists.', 409);
+    }
+    throw err;
+  }
+}
+
+export function updateService(id: number, raw: Record<string, unknown>): ServiceCatalogItem {
+  getService(id);
+  const input = normalizeService(raw);
+  try {
+    db.prepare(
+      `UPDATE service_catalog SET
+         name = ?, description = ?, environment = ?, owner = ?, repo_url = ?, local_path = ?,
+         prod_url = ?, staging_url = ?, docs_url = ?, logs_url = ?, metrics_url = ?, alerts_url = ?,
+         commands = ?, tags = ?, notes = ?,
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       WHERE id = ?`,
+    ).run(
+      input.name,
+      input.description,
+      input.environment,
+      input.owner,
+      input.repoUrl,
+      input.localPath,
+      input.prodUrl,
+      input.stagingUrl,
+      input.docsUrl,
+      input.logsUrl,
+      input.metricsUrl,
+      input.alertsUrl,
+      JSON.stringify(input.commands),
+      JSON.stringify(input.tags),
+      input.notes,
+      id,
+    );
+    return getService(id);
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
+      throw new ConfigError('A service with that name already exists.', 409);
+    }
+    throw err;
+  }
+}
+
+export function deleteService(id: number): void {
+  const result = db.prepare('DELETE FROM service_catalog WHERE id = ?').run(id);
+  if (Number(result.changes) === 0) throw new ConfigError('Service does not exist.', 404);
 }

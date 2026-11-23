@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../components';
 import CodeEditor, { type CodeLanguage } from '../CodeEditor';
 import {
@@ -34,6 +35,8 @@ function noteLabel(note: ScratchpadNote): string {
 }
 
 export default function Scratchpad() {
+  const [searchParams] = useSearchParams();
+  const noteParam = searchParams.get('note');
   const [panelCollapsed, setPanelCollapsed] = useState(() => {
     try {
       return localStorage.getItem('xj-scratchpad-panel-collapsed') === '1';
@@ -182,7 +185,12 @@ export default function Scratchpad() {
           return;
         }
         setNotes(list);
-        const detail = await api.scratchpad.get(list[0].id);
+        const requestedId = noteParam ? Number(noteParam) : null;
+        const initialNote =
+          requestedId && list.some((item) => item.id === requestedId)
+            ? list.find((item) => item.id === requestedId) ?? list[0]
+            : list[0];
+        const detail = await api.scratchpad.get(initialNote.id);
         if (!alive) return;
         applyDetail(detail);
       })
@@ -196,6 +204,18 @@ export default function Scratchpad() {
       alive = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!noteParam || notes.length === 0) return;
+    const requestedId = Number(noteParam);
+    if (
+      Number.isInteger(requestedId) &&
+      requestedId !== selectedRef.current &&
+      notes.some((item) => item.id === requestedId)
+    ) {
+      void selectNote(requestedId);
+    }
+  }, [noteParam, notes]);
 
   useEffect(() => {
     latestTitle.current = title;

@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../components';
 import { Icon } from '../icons';
 import CodeEditor from '../CodeEditor';
 import {
   api,
+  type HttpEnvironment,
+  type HttpEnvVariable,
   type HttpFolder,
   type HttpHeader,
   type HttpSendResult,
@@ -13,6 +16,8 @@ import {
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 
 const DRAFT_KEY = 'xj-http-draft';
+const ENV_KEY = 'xj-http-env-id';
+const TEMPLATE_RE = /\{\{\s*([^{}\s][^{}]*?)\s*\}\}/g;
 
 type StoredDraft = {
   name: string;
@@ -67,6 +72,85 @@ function readDraft(): StoredDraft | null {
   }
 }
 
+function readStoredEnvId(): number | null {
+  try {
+    const raw = localStorage.getItem(ENV_KEY);
+    if (!raw) return null;
+    const parsed = Number(raw);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function resolveTemplate(
+  text: string,
+  env: HttpEnvironment | null,
+  maskSecrets = false,
+): { value: string; missing: string[] } {
+  const vars = new Map<string, HttpEnvVariable>();
+  if (env) {
+    for (const item of env.variables) {
+      if (item.enabled && item.key.trim()) {
+        vars.set(item.key.trim(), item);
+      }
+    }
+  }
+  const missing: string[] = [];
+  const value = text.replace(TEMPLATE_RE, (match, rawName: string) => {
+    const key = rawName.trim();
+    const found = vars.get(key);
+    if (!found) {
+      if (!missing.includes(key)) missing.push(key);
+      return match;
+    }
+    return maskSecrets && found.secret ? '••••••' : found.value;
+  });
+  return { value, missing };
+}
+
+function shellQuote(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`;
+}
+
+function buildCurlCommand(
+  method: string,
+  rawUrl: string,
+  headers: HttpHeader[],
+  body: string,
+  env: HttpEnvironment | null,
+): string {
+  const resolvedUrl = resolveTemplate(rawUrl.trim(), env, false).value;
+  const resolvedHeaders = headers
+    .filter((header) => header.key.trim())
+    .map((header) => ({
+      key: resolveTemplate(header.key.trim(), env, false).value,
+      value: resolveTemplate(header.value, env, false).value,
+    }));
+  const hasBody = method !== 'GET' && method !== 'HEAD' && body.length > 0;
+  const resolvedBody = hasBody ? resolveTemplate(body, env, false).value : '';
+
+  const parts: string[] = ['curl'];
+  if (method === 'HEAD') {
+    parts.push('-I');
+  } else if (method !== 'GET' || hasBody) {
+    parts.push(`-X ${method}`);
+  }
+  parts.push(shellQuote(resolvedUrl));
+
+  for (const header of resolvedHeaders) {
+    parts.push(`-H ${shellQuote(`${header.key}: ${header.value}`)}`);
+  }
+
+  if (hasBody) {
+    parts.push(`--data-raw ${shellQuote(resolvedBody)}`);
+  }
+
+  if (parts.length <= 2) return parts.join(' ');
+  const [first, ...rest] = parts;
+  return `${first} ${rest.join(' \\\n  ')}`;
+}
+
 const METHOD_TONE: Record<string, string> = {
   GET: 'ok',
   POST: 'warn',
@@ -96,7 +180,17 @@ function indent(depth: number): number {
   return 8 + depth * 14;
 }
 
+type EnvEditorState = {
+  id: number | null;
+  name: string;
+  variables: HttpEnvVariable[];
+};
+
+const emptyEnvRow: HttpEnvVariable = { key: '', value: '', enabled: true, secret: false };
+
 export default function Http() {
+  const [searchParams] = useSearchParams();
+  const requestParam = searchParams.get('request');
   const [initialDraft] = useState<StoredDraft | null>(readDraft);
   const [panelCollapsed, setPanelCollapsed] = useState(() => {
     try {
@@ -107,6 +201,13 @@ export default function Http() {
   });
   const [folders, setFolders] = useState<HttpFolder[]>([]);
   const [saved, setSaved] = useState<SavedHttpRequestSummary[]>([]);
+  const [environments, setEnvironments] = useState<HttpEnvironment[]>([]);
+  const [selectedEnvId, setSelectedEnvId] = useState<number | null>(readStoredEnvId);
+  const [envModalOpen, setEnvModalOpen] = useState(false);
+  const [envForm, setEnvForm] = useState<EnvEditorState | null>(null);
+  const [envError, setEnvError] = useState<string | null>(null);
+  const [savingEnv, setSavingEnv] = useState(false);
+
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [activeFolderId, setActiveFolderId] = useState<number | null>(
     initialDraft?.folderId ?? null,
@@ -131,6 +232,18 @@ export default function Http() {
   const [error, setError] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [curlCopied, setCurlCopied] = useState(false);
+  const [initialized, setInitialized] = useState(false);
+
+  const activeEnv = useMemo(
+    () => environments.find((env) => env.id === selectedEnvId) ?? null,
+    [environments, selectedEnvId],
+  );
+
+  const urlPreview = useMemo(() => {
+    if (!url.includes('{{')) return null;
+    return resolveTemplate(url, activeEnv, true);
+  }, [url, activeEnv]);
 
   const newRequest = (targetFolder: number | null = activeFolderId) => {
     setSelectedId(null);
@@ -179,16 +292,34 @@ export default function Http() {
 
   useEffect(() => {
     let alive = true;
-    Promise.all([api.http.requests.list(), api.http.folders.list()])
-      .then(async ([list, folderList]) => {
+    Promise.all([
+      api.http.requests.list(),
+      api.http.folders.list(),
+      api.http.environments.list(),
+    ])
+      .then(async ([list, folderList, envList]) => {
         if (!alive) return;
         setSaved(list);
         setFolders(folderList);
+        setEnvironments(envList);
+        setSelectedEnvId((current) =>
+          current && envList.some((env) => env.id === current) ? current : null,
+        );
         setExpanded(new Set(folderList.map((folder) => folder.id)));
-        if (list[0] && !initialDraft) await loadRequest(list[0].id);
+
+        const requestedId = requestParam ? Number(requestParam) : null;
+        if (requestedId && list.some((item) => item.id === requestedId)) {
+          await loadRequest(requestedId);
+        } else if (list[0] && !initialDraft) {
+          await loadRequest(list[0].id);
+        }
+        if (alive) setInitialized(true);
       })
       .catch((err: unknown) => {
-        if (alive) setError(err instanceof Error ? err.message : 'Could not load requests');
+        if (alive) {
+          setError(err instanceof Error ? err.message : 'Could not load requests');
+          setInitialized(true);
+        }
       });
     return () => {
       alive = false;
@@ -196,10 +327,31 @@ export default function Http() {
   }, []);
 
   useEffect(() => {
+    if (!initialized || !requestParam) return;
+    const requestedId = Number(requestParam);
+    if (
+      Number.isInteger(requestedId) &&
+      requestedId !== selectedId &&
+      saved.some((item) => item.id === requestedId)
+    ) {
+      void loadRequest(requestedId);
+    }
+  }, [requestParam, initialized, saved, selectedId]);
+
+  useEffect(() => {
     if (!saveMessage) return;
     const timer = window.setTimeout(() => setSaveMessage(null), 2200);
     return () => window.clearTimeout(timer);
   }, [saveMessage]);
+
+  useEffect(() => {
+    try {
+      if (selectedEnvId) localStorage.setItem(ENV_KEY, String(selectedEnvId));
+      else localStorage.removeItem(ENV_KEY);
+    } catch {
+      // no localStorage
+    }
+  }, [selectedEnvId]);
 
   useEffect(() => {
     const draft: StoredDraft = {
@@ -271,6 +423,22 @@ export default function Http() {
     }
   };
 
+  const copyCurl = async () => {
+    if (!url.trim()) {
+      setError('Enter a URL before exporting to cURL.');
+      return;
+    }
+    const command = buildCurlCommand(method, url, activeHeaders, body, activeEnv);
+    try {
+      await navigator.clipboard.writeText(command);
+      setCurlCopied(true);
+      setError(null);
+      window.setTimeout(() => setCurlCopied(false), 1800);
+    } catch {
+      setError('Could not copy cURL command to clipboard.');
+    }
+  };
+
   const payload = () => ({
     name: name.trim(),
     method,
@@ -288,7 +456,15 @@ export default function Http() {
     setSending(true);
     setError(null);
     try {
-      setResult(await api.http.send({ method, url: url.trim(), headers: activeHeaders, body }));
+      setResult(
+        await api.http.send({
+          method,
+          url: url.trim(),
+          headers: activeHeaders,
+          body,
+          environmentId: selectedEnvId,
+        }),
+      );
       setResponseTab('body');
     } catch (err) {
       setResult(null);
@@ -328,6 +504,91 @@ export default function Http() {
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save the request');
+    }
+  };
+
+  const openEnvModal = () => {
+    setEnvModalOpen(true);
+    setEnvError(null);
+    if (activeEnv) {
+      setEnvForm({
+        id: activeEnv.id,
+        name: activeEnv.name,
+        variables:
+          activeEnv.variables.length > 0 ? activeEnv.variables : [{ ...emptyEnvRow }],
+      });
+    } else if (environments[0]) {
+      const first = environments[0];
+      setEnvForm({
+        id: first.id,
+        name: first.name,
+        variables: first.variables.length > 0 ? first.variables : [{ ...emptyEnvRow }],
+      });
+    } else {
+      setEnvForm({ id: null, name: 'Local', variables: [{ ...emptyEnvRow }] });
+    }
+  };
+
+  const saveEnvironment = async () => {
+    if (!envForm) return;
+    setSavingEnv(true);
+    setEnvError(null);
+    const cleanedVars = envForm.variables
+      .map((item) => ({
+        key: item.key.trim(),
+        value: item.value,
+        enabled: item.enabled,
+        secret: item.secret,
+      }))
+      .filter((item) => item.key.length > 0);
+    try {
+      const savedEnv = envForm.id
+        ? await api.http.environments.update(envForm.id, {
+            name: envForm.name.trim(),
+            variables: cleanedVars,
+          })
+        : await api.http.environments.create({
+            name: envForm.name.trim(),
+            variables: cleanedVars,
+          });
+      const updatedList = await api.http.environments.list();
+      setEnvironments(updatedList);
+      setSelectedEnvId(savedEnv.id);
+      setEnvForm({
+        id: savedEnv.id,
+        name: savedEnv.name,
+        variables:
+          savedEnv.variables.length > 0 ? savedEnv.variables : [{ ...emptyEnvRow }],
+      });
+      setSaveMessage(`Env "${savedEnv.name}" saved`);
+    } catch (err) {
+      setEnvError(err instanceof Error ? err.message : 'Could not save environment');
+    } finally {
+      setSavingEnv(false);
+    }
+  };
+
+  const removeEnvironment = async (env: HttpEnvironment) => {
+    if (!window.confirm(`Delete environment "${env.name}"?`)) return;
+    try {
+      await api.http.environments.remove(env.id);
+      const updatedList = await api.http.environments.list();
+      setEnvironments(updatedList);
+      if (selectedEnvId === env.id) setSelectedEnvId(null);
+      if (updatedList[0]) {
+        setEnvForm({
+          id: updatedList[0].id,
+          name: updatedList[0].name,
+          variables:
+            updatedList[0].variables.length > 0
+              ? updatedList[0].variables
+              : [{ ...emptyEnvRow }],
+        });
+      } else {
+        setEnvForm({ id: null, name: '', variables: [{ ...emptyEnvRow }] });
+      }
+    } catch (err) {
+      setEnvError(err instanceof Error ? err.message : 'Could not delete environment');
     }
   };
 
@@ -436,15 +697,15 @@ export default function Http() {
   };
 
   const flattenedFolders = (() => {
-    const result: { folder: HttpFolder; depth: number }[] = [];
+    const list: { folder: HttpFolder; depth: number }[] = [];
     const walk = (parentId: number | null, depth: number) => {
       for (const folder of folders.filter((item) => item.parentId === parentId)) {
-        result.push({ folder, depth });
+        list.push({ folder, depth });
         walk(folder.id, depth + 1);
       }
     };
     walk(null, 0);
-    return result;
+    return list;
   })();
 
   const requestItem = (item: SavedHttpRequestSummary, depth: number) => (
@@ -552,10 +813,30 @@ export default function Http() {
       <PageHeader
         icon="http"
         title="HTTP"
-        subtitle="Send requests and save them in folders."
+        subtitle="Send requests, use {{variables}} per environment, and export to cURL."
         actions={
           <>
             {saveMessage && <span className="scratchpad-status">{saveMessage}</span>}
+            <select
+              className="http-env-select"
+              aria-label="HTTP environment"
+              title="Active environment"
+              value={selectedEnvId ?? ''}
+              onChange={(event) => {
+                const value = event.target.value ? Number(event.target.value) : null;
+                setSelectedEnvId(value);
+              }}
+            >
+              <option value="">No environment</option>
+              {environments.map((env) => (
+                <option key={env.id} value={env.id}>
+                  Env: {env.name} ({env.variables.filter((v) => v.enabled).length})
+                </option>
+              ))}
+            </select>
+            <button className="btn" type="button" onClick={openEnvModal}>
+              Environments
+            </button>
             <button
               className="btn"
               type="button"
@@ -569,28 +850,40 @@ export default function Http() {
 
       <div className={`http-layout${panelCollapsed ? ' is-collapsed' : ''}`}>
         {!panelCollapsed && (
-        <aside className="http-list">
-          <div className="http-list-head">
-            <button className="btn btn-sm" type="button" onClick={() => newRequest(activeFolderId)}>
-              + Request
-            </button>
-            <button className="btn btn-sm" type="button" onClick={() => void createFolder(activeFolderId)}>
-              + Folder
-            </button>
-          </div>
-          <div className="http-saved-list">
-            {renderTree(null, 0)}
-            {saved.length === 0 && folders.length === 0 && (
-              <p className="http-empty">No saved requests.</p>
-            )}
-          </div>
-        </aside>
+          <aside className="http-list">
+            <div className="http-list-head">
+              <button
+                className="btn btn-sm"
+                type="button"
+                onClick={() => newRequest(activeFolderId)}
+              >
+                + Request
+              </button>
+              <button
+                className="btn btn-sm"
+                type="button"
+                onClick={() => void createFolder(activeFolderId)}
+              >
+                + Folder
+              </button>
+            </div>
+            <div className="http-saved-list">
+              {renderTree(null, 0)}
+              {saved.length === 0 && folders.length === 0 && (
+                <p className="http-empty">No saved requests.</p>
+              )}
+            </div>
+          </aside>
         )}
 
         <div className="http-main">
           <section className="http-card">
             <div className="http-url-row">
-              <select className="http-method" value={method} onChange={(event) => setMethod(event.target.value)}>
+              <select
+                className="http-method"
+                value={method}
+                onChange={(event) => setMethod(event.target.value)}
+              >
                 {METHODS.map((item) => (
                   <option key={item} value={item}>
                     {item}
@@ -600,7 +893,7 @@ export default function Http() {
               <input
                 className="http-url"
                 value={url}
-                placeholder="https://api.example.com/endpoint"
+                placeholder="https://api.example.com/endpoint or {{baseUrl}}/endpoint"
                 onChange={(event) => setUrl(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') {
@@ -609,10 +902,27 @@ export default function Http() {
                   }
                 }}
               />
-              <button className="btn btn-primary" type="button" onClick={() => void send()} disabled={sending}>
+              <button
+                className="btn btn-primary"
+                type="button"
+                onClick={() => void send()}
+                disabled={sending}
+              >
                 {sending ? 'Sending…' : 'Send'}
               </button>
             </div>
+
+            {urlPreview && (
+              <div className="http-env-preview">
+                <span className="dim">Resolved:</span>
+                <code>{urlPreview.value}</code>
+                {urlPreview.missing.length > 0 && (
+                  <span className="http-env-warn">
+                    Missing: {urlPreview.missing.map((v) => `{{${v}}}`).join(', ')}
+                  </span>
+                )}
+              </div>
+            )}
 
             <div className="http-name-row">
               <input
@@ -640,6 +950,14 @@ export default function Http() {
                   </option>
                 ))}
               </select>
+              <button
+                className="btn"
+                type="button"
+                title="Copy request as cURL command"
+                onClick={() => void copyCurl()}
+              >
+                {curlCopied ? 'cURL copied' : 'Copy cURL'}
+              </button>
               <button className="btn" type="button" onClick={() => void save()}>
                 {selectedId ? 'Save changes' : 'Save'}
               </button>
@@ -674,7 +992,7 @@ export default function Http() {
                     />
                     <input
                       value={header.value}
-                      placeholder="Value"
+                      placeholder="Value (supports {{var}})"
                       onChange={(event) => updateHeader(index, 'value', event.target.value)}
                     />
                     <button
@@ -704,7 +1022,9 @@ export default function Http() {
             ) : (
               <>
                 <div className="http-body-toolbar">
-                  <span className="sql-hint">Ctrl+Enter to send</span>
+                  <span className="sql-hint">
+                    Supports {'{{var}}'} interpolation · Ctrl+Enter to send
+                  </span>
                   <button className="btn btn-sm" type="button" onClick={formatBody}>
                     Format JSON
                   </button>
@@ -789,8 +1109,220 @@ export default function Http() {
         </div>
       </div>
 
+      {envModalOpen && (
+        <div className="modal-backdrop" onMouseDown={() => setEnvModalOpen(false)}>
+          <div
+            className="move-dialog env-dialog"
+            role="dialog"
+            aria-modal="true"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <div className="move-dialog-head">
+              <div className="move-dialog-title">
+                <strong>HTTP Environments</strong>
+                <span className="muted">
+                  Use <code>{'{{variable}}'}</code> in URL, headers, or body.
+                </span>
+              </div>
+              <button
+                className="btn btn-sm"
+                type="button"
+                onClick={() => setEnvModalOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="env-dialog-content">
+              <aside className="env-sidebar">
+                <button
+                  className="btn btn-sm"
+                  type="button"
+                  onClick={() => {
+                    setEnvForm({ id: null, name: '', variables: [{ ...emptyEnvRow }] });
+                    setEnvError(null);
+                  }}
+                >
+                  + Environment
+                </button>
+                <div className="env-list">
+                  {environments.map((env) => (
+                    <div
+                      key={env.id}
+                      className={`http-saved${envForm?.id === env.id ? ' is-active' : ''}`}
+                    >
+                      <button
+                        type="button"
+                        className="http-saved-main"
+                        onClick={() => {
+                          setEnvForm({
+                            id: env.id,
+                            name: env.name,
+                            variables:
+                              env.variables.length > 0
+                                ? env.variables
+                                : [{ ...emptyEnvRow }],
+                          });
+                          setEnvError(null);
+                        }}
+                      >
+                        <span className="http-saved-text">
+                          <strong>{env.name}</strong>
+                          <small>{env.variables.length} var(s)</small>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="http-saved-delete"
+                        title="Delete environment"
+                        onClick={() => void removeEnvironment(env)}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </aside>
+
+              {envForm && (
+                <form
+                  className="env-editor"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void saveEnvironment();
+                  }}
+                >
+                  <label className="field">
+                    <span>Environment name</span>
+                    <input
+                      required
+                      maxLength={80}
+                      value={envForm.name}
+                      placeholder="local / staging / prod"
+                      onChange={(event) =>
+                        setEnvForm({ ...envForm, name: event.target.value })
+                      }
+                    />
+                  </label>
+
+                  <div className="env-vars">
+                    <div className="env-var-head">
+                      <span>On</span>
+                      <span>Variable</span>
+                      <span>Value</span>
+                      <span>Secret</span>
+                      <span />
+                    </div>
+                    {envForm.variables.map((item, idx) => (
+                      <div className="env-var-row" key={idx}>
+                        <input
+                          type="checkbox"
+                          checked={item.enabled}
+                          title="Enabled"
+                          onChange={(event) =>
+                            setEnvForm({
+                              ...envForm,
+                              variables: envForm.variables.map((v, i) =>
+                                i === idx ? { ...v, enabled: event.target.checked } : v,
+                              ),
+                            })
+                          }
+                        />
+                        <input
+                          value={item.key}
+                          placeholder="baseUrl"
+                          onChange={(event) =>
+                            setEnvForm({
+                              ...envForm,
+                              variables: envForm.variables.map((v, i) =>
+                                i === idx ? { ...v, key: event.target.value } : v,
+                              ),
+                            })
+                          }
+                        />
+                        <input
+                          type={item.secret ? 'password' : 'text'}
+                          value={item.value}
+                          placeholder="https://api.example.com"
+                          onChange={(event) =>
+                            setEnvForm({
+                              ...envForm,
+                              variables: envForm.variables.map((v, i) =>
+                                i === idx ? { ...v, value: event.target.value } : v,
+                              ),
+                            })
+                          }
+                        />
+                        <input
+                          type="checkbox"
+                          checked={item.secret}
+                          title="Mask in UI preview"
+                          onChange={(event) =>
+                            setEnvForm({
+                              ...envForm,
+                              variables: envForm.variables.map((v, i) =>
+                                i === idx ? { ...v, secret: event.target.checked } : v,
+                              ),
+                            })
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="http-header-remove"
+                          title="Remove variable"
+                          onClick={() =>
+                            setEnvForm({
+                              ...envForm,
+                              variables:
+                                envForm.variables.length === 1
+                                  ? [{ ...emptyEnvRow }]
+                                  : envForm.variables.filter((_, i) => i !== idx),
+                            })
+                          }
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() =>
+                        setEnvForm({
+                          ...envForm,
+                          variables: [...envForm.variables, { ...emptyEnvRow }],
+                        })
+                      }
+                    >
+                      + Variable
+                    </button>
+                  </div>
+
+                  {envError && <div className="alert">{envError}</div>}
+
+                  <div className="move-dialog-actions">
+                    <button
+                      className="btn btn-primary"
+                      type="submit"
+                      disabled={savingEnv}
+                    >
+                      {savingEnv
+                        ? 'Saving…'
+                        : envForm.id
+                          ? 'Save environment'
+                          : 'Create environment'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       <p className="terminal-hint">
-        The backend makes the request. Only http/https, 30 s timeout, and up to 2 MB of response.
+        The backend resolves environment variables and makes the request. Only http/https, 30 s
+        timeout, and up to 2 MB of response.
       </p>
     </div>
   );

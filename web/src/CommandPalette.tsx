@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Icon, type IconName } from './icons';
+import { api, type GlobalSearchIndex } from './lib/api';
 import { useTheme } from './theme';
 
 type Command = {
   id: string;
   label: string;
+  subtitle?: string;
   hint: string;
+  searchText: string;
   icon: IconName;
   run: () => void;
 };
@@ -22,14 +25,32 @@ export default function CommandPalette({
   const { mode, setMode } = useTheme();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
+  const [index, setIndex] = useState<GlobalSearchIndex | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
 
-  const commands = useMemo<Command[]>(() => {
-    const go = (path: string, label: string, icon: IconName): Command => ({
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    api
+      .search()
+      .then((data) => {
+        if (alive) setIndex(data);
+      })
+      .catch(() => {
+        // fallback to static commands if backend is unreachable
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open]);
+
+  const staticCommands = useMemo<Command[]>(() => {
+    const go = (path: string, label: string, icon: IconName, hint = 'Go to'): Command => ({
       id: `nav-${path}`,
       label,
-      hint: 'Go to',
+      hint,
+      searchText: `${label} ${hint} ${path}`.toLowerCase(),
       icon,
       run: () => {
         navigate(path);
@@ -39,19 +60,22 @@ export default function CommandPalette({
 
     return [
       go('/', 'Go to Overview', 'home'),
-      { ...go('/terminal', 'Go to Terminal', 'terminal'), hint: 'Ctrl+`' },
+      go('/terminal', 'Go to Terminal', 'terminal', 'Ctrl+`'),
       go('/github', 'Go to GitHub', 'github'),
       go('/jira', 'Go to Jira', 'jira'),
       go('/kubernetes', 'Go to Kubernetes', 'kubernetes'),
       go('/aws', 'Go to AWS', 'aws'),
       go('/sql', 'Go to SQL', 'database'),
+      go('/redis', 'Go to Redis', 'redis'),
       go('/http', 'Go to HTTP', 'http'),
+      go('/services', 'Go to Service Catalog', 'catalog'),
       go('/scratchpad', 'Go to Scratchpad', 'note'),
       go('/settings', 'Go to Settings', 'settings'),
       {
         id: 'theme-system',
         label: 'Use system theme',
         hint: mode === 'system' ? 'Theme · current' : 'Theme',
+        searchText: 'use system theme appearance',
         icon: 'system',
         run: () => {
           setMode('system');
@@ -62,6 +86,7 @@ export default function CommandPalette({
         id: 'theme-light',
         label: 'Use light theme',
         hint: mode === 'light' ? 'Theme · current' : 'Theme',
+        searchText: 'use light theme appearance',
         icon: 'sun',
         run: () => {
           setMode('light');
@@ -72,6 +97,7 @@ export default function CommandPalette({
         id: 'theme-dark',
         label: 'Use dark theme',
         hint: mode === 'dark' ? 'Theme · current' : 'Theme',
+        searchText: 'use dark theme appearance',
         icon: 'moon',
         run: () => {
           setMode('dark');
@@ -82,20 +108,133 @@ export default function CommandPalette({
         id: 'reload',
         label: 'Reload dashboard',
         hint: 'Action',
+        searchText: 'reload refresh dashboard action',
         icon: 'system',
         run: () => window.location.reload(),
       },
     ];
   }, [navigate, onClose, setMode, mode]);
 
+  const dynamicCommands = useMemo<Command[]>(() => {
+    if (!index) return [];
+    const list: Command[] = [];
+
+    for (const service of index.services) {
+      const subtitle = [service.owner, ...service.tags].filter(Boolean).join(' · ') || service.description;
+      list.push({
+        id: `service-${service.id}`,
+        label: service.name,
+        subtitle: subtitle || undefined,
+        hint: 'Service',
+        searchText: [
+          service.name,
+          service.description,
+          service.owner,
+          service.localPath,
+          ...service.tags,
+          'service catalog',
+        ]
+          .join(' ')
+          .toLowerCase(),
+        icon: 'catalog',
+        run: () => {
+          navigate(`/services?id=${service.id}`);
+          onClose();
+        },
+      });
+    }
+
+    for (const req of index.httpRequests) {
+      list.push({
+        id: `http-${req.id}`,
+        label: `${req.method} ${req.name}`,
+        subtitle: req.url,
+        hint: 'HTTP',
+        searchText: `${req.method} ${req.name} ${req.url} http request`.toLowerCase(),
+        icon: 'http',
+        run: () => {
+          navigate(`/http?request=${req.id}`);
+          onClose();
+        },
+      });
+    }
+
+    for (const item of index.sqlQueries) {
+      list.push({
+        id: `sql-query-${item.id}`,
+        label: item.name,
+        hint: 'SQL Query',
+        searchText: `${item.name} sql query`.toLowerCase(),
+        icon: 'database',
+        run: () => {
+          navigate(`/sql?query=${item.id}`);
+          onClose();
+        },
+      });
+    }
+
+    for (const conn of index.sqlConnections) {
+      list.push({
+        id: `sql-conn-${conn.id}`,
+        label: conn.name,
+        subtitle: conn.driver,
+        hint: 'SQL DB',
+        searchText: `${conn.name} ${conn.driver} sql connection database`.toLowerCase(),
+        icon: 'database',
+        run: () => {
+          navigate(`/sql?connection=${conn.id}`);
+          onClose();
+        },
+      });
+    }
+
+    for (const conn of index.redisConnections) {
+      list.push({
+        id: `redis-conn-${conn.id}`,
+        label: conn.name,
+        subtitle: `${conn.host}:${conn.port}/db${conn.db}`,
+        hint: 'Redis',
+        searchText: `${conn.name} ${conn.host} redis cache`.toLowerCase(),
+        icon: 'redis',
+        run: () => {
+          navigate(`/redis?connection=${conn.id}`);
+          onClose();
+        },
+      });
+    }
+
+    for (const note of index.notes) {
+      const title = note.title.trim() || 'Untitled note';
+      list.push({
+        id: `note-${note.id}`,
+        label: title,
+        subtitle: note.preview || note.language,
+        hint: 'Scratchpad',
+        searchText: `${title} ${note.preview} ${note.language} scratchpad note`.toLowerCase(),
+        icon: 'note',
+        run: () => {
+          navigate(`/scratchpad?note=${note.id}`);
+          onClose();
+        },
+      });
+    }
+
+    return list;
+  }, [index, navigate, onClose]);
+
   const normalized = query.trim().toLowerCase();
-  const filtered = useMemo(
-    () =>
-      commands.filter((command) =>
-        `${command.label} ${command.hint}`.toLowerCase().includes(normalized),
-      ),
-    [commands, normalized],
-  );
+  const filtered = useMemo(() => {
+    if (!normalized) {
+      return [...staticCommands, ...dynamicCommands.slice(0, 12)];
+    }
+    const tokens = normalized.split(/\s+/).filter(Boolean);
+    const matches = (cmd: Command) =>
+      tokens.every((token) => cmd.searchText.includes(token));
+
+    const staticMatches = staticCommands.filter(matches);
+    const dynamicMatches = dynamicCommands.filter(matches);
+    return [...dynamicMatches, ...staticMatches].slice(0, 40);
+  }, [staticCommands, dynamicCommands, normalized]);
 
   useEffect(() => {
     if (!open) return;
@@ -146,7 +285,7 @@ export default function CommandPalette({
           <input
             ref={inputRef}
             className="palette-input"
-            placeholder="Search commands…"
+            placeholder="Search sections, services, notes, HTTP requests, SQL queries, Redis…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
@@ -166,25 +305,30 @@ export default function CommandPalette({
         </div>
 
         <div className="palette-list" role="listbox">
-          {filtered.map((command, index) => (
+          {filtered.map((command, indexItem) => (
             <button
               key={command.id}
               type="button"
               role="option"
-              aria-selected={index === active}
-              className={`palette-item${index === active ? ' is-active' : ''}`}
-              onMouseEnter={() => setActive(index)}
+              aria-selected={indexItem === active}
+              className={`palette-item${indexItem === active ? ' is-active' : ''}`}
+              onMouseEnter={() => setActive(indexItem)}
               onClick={() => command.run()}
             >
               <span className="palette-item-icon">
                 <Icon name={command.icon} width={16} height={16} />
               </span>
-              <span className="palette-item-label">{command.label}</span>
+              <span className="palette-item-text">
+                <span className="palette-item-label">{command.label}</span>
+                {command.subtitle && (
+                  <span className="palette-item-subtitle">{command.subtitle}</span>
+                )}
+              </span>
               <span className="palette-item-hint">{command.hint}</span>
             </button>
           ))}
           {filtered.length === 0 && (
-            <p className="palette-empty">No commands found for “{query.trim()}”.</p>
+            <p className="palette-empty">No results found for “{query.trim()}”.</p>
           )}
         </div>
 

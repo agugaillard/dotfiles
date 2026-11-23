@@ -25,17 +25,23 @@ import {
 import {
   ConfigError,
   createConnection,
+  createHttpEnvironment,
   createHttpFolder,
   createHttpRequest,
+  createRedisConnection,
   createScratchpadFolder,
   createScratchpadNote,
+  createService,
   createSqlQuery,
   createSqlQueryFolder,
   deleteConnection,
+  deleteHttpEnvironment,
   deleteHttpFolder,
   deleteHttpRequest,
+  deleteRedisConnection,
   deleteScratchpadFolder,
   deleteScratchpadNote,
+  deleteService,
   deleteSqlQuery,
   deleteSqlQueryFolder,
   duplicateHttpFolder,
@@ -44,20 +50,27 @@ import {
   duplicateSqlQueryFolder,
   getHttpRequest,
   getScratchpadNote,
+  getService,
   getSqlQuery,
   getStorageInfo,
   listConnections,
+  listHttpEnvironments,
   listHttpFolders,
   listHttpRequests,
+  listRedisConnections,
   listScratchpadFolders,
   listScratchpadNotes,
+  listServices,
   listSqlQueries,
   listSqlQueryFolders,
   updateConnection,
+  updateHttpEnvironment,
   updateHttpFolder,
   updateHttpRequest,
+  updateRedisConnection,
   updateScratchpadFolder,
   updateScratchpadNote,
+  updateService,
   updateSqlQuery,
   updateSqlQueryFolder,
 } from './db.js';
@@ -69,6 +82,7 @@ import {
 import { getConfigDatabaseInfo, runConfigQuery } from './sqlite.js';
 import { getConnectionSchema, runConnectionQuery } from './sql.js';
 import { sendHttpRequest } from './http.js';
+import { getRedisInfo, getRedisKeyValue, scanRedisKeys } from './redis.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -405,6 +419,127 @@ app.post('/api/http/requests/:id/duplicate', (req, res) =>
 
 app.post('/api/http/send', (req, res) =>
   settingsRoute(res, () => sendHttpRequest((req.body ?? {}) as Record<string, unknown>)),
+);
+
+app.get('/api/http/environments', (_req, res) =>
+  settingsRoute(res, () => listHttpEnvironments()),
+);
+
+app.post('/api/http/environments', (req, res) =>
+  settingsRoute(res, () => createHttpEnvironment((req.body ?? {}) as Record<string, unknown>)),
+);
+
+app.put('/api/http/environments/:id', (req, res) =>
+  settingsRoute(res, () =>
+    updateHttpEnvironment(connectionId(req), (req.body ?? {}) as Record<string, unknown>),
+  ),
+);
+
+app.delete('/api/http/environments/:id', (req, res) =>
+  settingsRoute(res, () => {
+    deleteHttpEnvironment(connectionId(req));
+    return { ok: true };
+  }),
+);
+
+// ------------------------------------------------------------------ Redis
+
+app.get('/api/settings/redis', (_req, res) =>
+  settingsRoute(res, () => listRedisConnections()),
+);
+
+app.post('/api/settings/redis', (req, res) =>
+  settingsRoute(res, () => createRedisConnection((req.body ?? {}) as Record<string, unknown>)),
+);
+
+app.patch('/api/settings/redis/:id', (req, res) =>
+  settingsRoute(res, () =>
+    updateRedisConnection(connectionId(req), (req.body ?? {}) as Record<string, unknown>),
+  ),
+);
+
+app.delete('/api/settings/redis/:id', (req, res) =>
+  settingsRoute(res, () => {
+    deleteRedisConnection(connectionId(req));
+    return { ok: true };
+  }),
+);
+
+app.get('/api/redis/connections/:id/info', (req, res) =>
+  settingsRoute(res, () => getRedisInfo(connectionId(req))),
+);
+
+app.get('/api/redis/connections/:id/keys', (req, res) =>
+  settingsRoute(res, () => {
+    const pattern = queryString(req, 'pattern') ?? '*';
+    const cursor = queryString(req, 'cursor') ?? '0';
+    const count = Number(queryString(req, 'count') ?? 100);
+    return scanRedisKeys(connectionId(req), pattern, cursor, count);
+  }),
+);
+
+app.get('/api/redis/connections/:id/key', (req, res) =>
+  settingsRoute(res, () => {
+    const key = typeof req.query.key === 'string' ? req.query.key : '';
+    return getRedisKeyValue(connectionId(req), key);
+  }),
+);
+
+// -------------------------------------------------------- Service Catalog
+
+app.get('/api/services', (_req, res) => settingsRoute(res, () => listServices()));
+
+app.get('/api/services/:id', (req, res) =>
+  settingsRoute(res, () => getService(connectionId(req))),
+);
+
+app.post('/api/services', (req, res) =>
+  settingsRoute(res, () => createService((req.body ?? {}) as Record<string, unknown>)),
+);
+
+app.put('/api/services/:id', (req, res) =>
+  settingsRoute(res, () =>
+    updateService(connectionId(req), (req.body ?? {}) as Record<string, unknown>),
+  ),
+);
+
+app.delete('/api/services/:id', (req, res) =>
+  settingsRoute(res, () => {
+    deleteService(connectionId(req));
+    return { ok: true };
+  }),
+);
+
+// ---------------------------------------------------------- Global Search
+
+app.get('/api/search', (_req, res) =>
+  settingsRoute(res, () => ({
+    notes: listScratchpadNotes(),
+    httpRequests: listHttpRequests(),
+    sqlQueries: listSqlQueries(),
+    services: listServices().map((service) => ({
+      id: service.id,
+      name: service.name,
+      description: service.description,
+      owner: service.owner,
+      tags: service.tags,
+      localPath: service.localPath,
+      prodUrl: service.prodUrl,
+      repoUrl: service.repoUrl,
+    })),
+    sqlConnections: listConnections().map((c) => ({
+      id: c.id,
+      name: c.name,
+      driver: c.driver,
+    })),
+    redisConnections: listRedisConnections().map((c) => ({
+      id: c.id,
+      name: c.name,
+      host: c.host,
+      port: c.port,
+      db: c.db,
+    })),
+  })),
 );
 
 // ---------------------------------------------------------------- Kubernetes

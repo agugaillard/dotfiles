@@ -7,6 +7,8 @@ import {
   type DbConnection,
   type DbConnectionInput,
   type DbDriver,
+  type RedisConnection,
+  type RedisConnectionInput,
   type StorageInfo,
 } from '../lib/api';
 
@@ -23,6 +25,17 @@ type FormState = {
   filePath: string;
 };
 
+type RedisFormState = {
+  id: number | null;
+  name: string;
+  host: string;
+  port: string;
+  db: string;
+  username: string;
+  password: string;
+  tls: boolean;
+};
+
 const emptyForm: FormState = {
   id: null,
   name: '',
@@ -36,6 +49,17 @@ const emptyForm: FormState = {
   filePath: '',
 };
 
+const emptyRedisForm: RedisFormState = {
+  id: null,
+  name: '',
+  host: 'localhost',
+  port: '6379',
+  db: '0',
+  username: '',
+  password: '',
+  tls: false,
+};
+
 function summary(connection: DbConnection): string {
   if (connection.driver === 'sqlite') return connection.filePath ?? 'no file';
   return `${connection.host ?? '—'}:${connection.port ?? '—'}/${connection.database ?? '—'}`;
@@ -44,20 +68,28 @@ function summary(connection: DbConnection): string {
 export default function Settings() {
   const [storage, setStorage] = useState<StorageInfo | null>(null);
   const [connections, setConnections] = useState<DbConnection[]>([]);
+  const [redisConnections, setRedisConnections] = useState<RedisConnection[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
   const [form, setForm] = useState<FormState | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const [redisForm, setRedisForm] = useState<RedisFormState | null>(null);
+  const [redisFormError, setRedisFormError] = useState<string | null>(null);
+  const [savingRedis, setSavingRedis] = useState(false);
+
   const load = useCallback(async () => {
     try {
-      const [info, list] = await Promise.all([
+      const [info, list, redisList] = await Promise.all([
         api.settings.storage(),
         api.settings.connections.list(),
+        api.settings.redis.list(),
       ]);
       setStorage(info);
       setConnections(list);
+      setRedisConnections(redisList);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load settings');
@@ -146,6 +178,65 @@ export default function Settings() {
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete the connection');
+    }
+  };
+
+  const openCreateRedis = () => {
+    setRedisForm({ ...emptyRedisForm });
+    setRedisFormError(null);
+  };
+
+  const openEditRedis = (connection: RedisConnection) => {
+    setRedisForm({
+      id: connection.id,
+      name: connection.name,
+      host: connection.host,
+      port: String(connection.port),
+      db: String(connection.db),
+      username: connection.username ?? '',
+      password: '',
+      tls: connection.tls,
+    });
+    setRedisFormError(null);
+  };
+
+  const saveRedis = async () => {
+    if (!redisForm) return;
+    setSavingRedis(true);
+    setRedisFormError(null);
+
+    const input: RedisConnectionInput = {
+      name: redisForm.name,
+      host: redisForm.host,
+      port: Number(redisForm.port) || 6379,
+      db: Number(redisForm.db) || 0,
+      username: redisForm.username,
+      tls: redisForm.tls,
+    };
+    if (redisForm.password) input.password = redisForm.password;
+
+    try {
+      if (redisForm.id) {
+        await api.settings.redis.update(redisForm.id, input);
+      } else {
+        await api.settings.redis.create(input);
+      }
+      setRedisForm(null);
+      await load();
+    } catch (err) {
+      setRedisFormError(err instanceof Error ? err.message : 'Could not save Redis connection');
+    } finally {
+      setSavingRedis(false);
+    }
+  };
+
+  const removeRedis = async (connection: RedisConnection) => {
+    if (!window.confirm(`Delete the Redis connection "${connection.name}"?`)) return;
+    try {
+      await api.settings.redis.remove(connection.id);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete Redis connection');
     }
   };
 
@@ -334,6 +425,167 @@ export default function Settings() {
       </section>
 
       <section className="settings-block">
+        <div className="settings-block-head settings-block-head-row">
+          <div>
+            <h2>Redis connections</h2>
+            <p>Read-only key inspection for local, staging, or production Redis instances.</p>
+          </div>
+          {!redisForm && (
+            <button className="btn" type="button" onClick={openCreateRedis}>
+              Add Redis
+            </button>
+          )}
+        </div>
+
+        {loading ? (
+          <p className="connection-empty">Loading…</p>
+        ) : redisConnections.length === 0 && !redisForm ? (
+          <p className="connection-empty">No saved Redis connections yet.</p>
+        ) : (
+          <div className="connection-list">
+            {redisConnections.map((connection) => (
+              <div className="connection-row" key={connection.id}>
+                <div className="connection-main">
+                  <span>
+                    <strong>{connection.name}</strong>
+                    <span className="badge badge-neutral connection-driver">
+                      db{connection.db}
+                    </span>
+                    {connection.tls && (
+                      <span className="badge badge-ok connection-driver">TLS</span>
+                    )}
+                  </span>
+                  <span className="connection-meta">
+                    {connection.host}:{connection.port}
+                    {connection.username ? ` · ${connection.username}` : ''}
+                    {connection.hasPassword ? ' · with password' : ''}
+                  </span>
+                </div>
+                <div className="connection-actions">
+                  <Link className="btn btn-sm" to={`/redis?connection=${connection.id}`}>
+                    Open
+                  </Link>
+                  <button
+                    className="btn btn-sm"
+                    type="button"
+                    onClick={() => openEditRedis(connection)}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    className="btn btn-sm btn-danger"
+                    type="button"
+                    onClick={() => void removeRedis(connection)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {redisForm && (
+          <form
+            className="connection-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveRedis();
+            }}
+          >
+            <div className="form-grid">
+              <label className="field">
+                <span>Name</span>
+                <input
+                  required
+                  maxLength={80}
+                  value={redisForm.name}
+                  placeholder="Local Redis"
+                  onChange={(event) => setRedisForm({ ...redisForm, name: event.target.value })}
+                />
+              </label>
+
+              <label className="field">
+                <span>Host</span>
+                <input
+                  required
+                  value={redisForm.host}
+                  placeholder="localhost"
+                  onChange={(event) => setRedisForm({ ...redisForm, host: event.target.value })}
+                />
+              </label>
+
+              <label className="field">
+                <span>Port</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={redisForm.port}
+                  onChange={(event) => setRedisForm({ ...redisForm, port: event.target.value })}
+                />
+              </label>
+
+              <label className="field">
+                <span>Database index</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={128}
+                  value={redisForm.db}
+                  onChange={(event) => setRedisForm({ ...redisForm, db: event.target.value })}
+                />
+              </label>
+
+              <label className="field">
+                <span>Username (ACL)</span>
+                <input
+                  value={redisForm.username}
+                  placeholder="Optional"
+                  onChange={(event) =>
+                    setRedisForm({ ...redisForm, username: event.target.value })
+                  }
+                />
+              </label>
+
+              <label className="field">
+                <span>Password</span>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={redisForm.password}
+                  placeholder={redisForm.id ? 'Unchanged' : 'Optional'}
+                  onChange={(event) =>
+                    setRedisForm({ ...redisForm, password: event.target.value })
+                  }
+                />
+              </label>
+
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={redisForm.tls}
+                  onChange={(event) => setRedisForm({ ...redisForm, tls: event.target.checked })}
+                />
+                Use TLS
+              </label>
+            </div>
+
+            {redisFormError && <div className="alert mt">{redisFormError}</div>}
+
+            <div className="form-actions">
+              <button className="btn" type="button" onClick={() => setRedisForm(null)}>
+                Cancel
+              </button>
+              <button className="btn btn-primary" type="submit" disabled={savingRedis}>
+                {savingRedis ? 'Saving…' : redisForm.id ? 'Save changes' : 'Create connection'}
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
+
+      <section className="settings-block">
         <div className="settings-block-head">
           <h2>Storage</h2>
           <p>App configuration lives in a local SQLite file.</p>
@@ -341,7 +593,9 @@ export default function Settings() {
         <p className="settings-note">
           File: <code>{storage?.databasePath ?? 'loading…'}</code>
           <br />
-          Contains {storage?.connections ?? 0} connection(s). It is protected by filesystem
+          Contains {storage?.connections ?? 0} SQL connection(s),{' '}
+          {storage?.redisConnections ?? 0} Redis connection(s), {storage?.services ?? 0} service(s),
+          and {storage?.httpEnvironments ?? 0} HTTP environment(s). It is protected by filesystem
           permissions; do not commit it to the repository.
           <br />
           <Link className="inline-link" to="/sql">

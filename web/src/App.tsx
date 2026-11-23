@@ -11,7 +11,9 @@ import Settings from './pages/Settings';
 
 const TerminalPage = lazy(() => import('./pages/Terminal'));
 const Sql = lazy(() => import('./pages/Sql'));
+const RedisPage = lazy(() => import('./pages/Redis'));
 const Http = lazy(() => import('./pages/Http'));
+const ServicesPage = lazy(() => import('./pages/Services'));
 const Scratchpad = lazy(() => import('./pages/Scratchpad'));
 
 type NavItem = {
@@ -29,7 +31,9 @@ const navItems: NavItem[] = [
   { to: '/kubernetes', label: 'Kubernetes', icon: 'kubernetes' },
   { to: '/aws', label: 'AWS', icon: 'aws' },
   { to: '/sql', label: 'SQL', icon: 'database' },
+  { to: '/redis', label: 'Redis', icon: 'redis' },
   { to: '/http', label: 'HTTP', icon: 'http' },
+  { to: '/services', label: 'Services', icon: 'catalog' },
   { to: '/scratchpad', label: 'Scratchpad', icon: 'note' },
 ];
 
@@ -135,6 +139,19 @@ export default function App() {
         event.preventDefault();
         event.stopPropagation();
         setPaletteOpen((open) => !open);
+        return;
+      }
+
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.shiftKey &&
+        !event.altKey &&
+        event.key.toLowerCase() === 'k' &&
+        !(event.target instanceof HTMLElement && event.target.closest('.terminal-host'))
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        setPaletteOpen((open) => !open);
       }
     };
     window.addEventListener('keydown', onKey, true);
@@ -155,7 +172,9 @@ export default function App() {
             <Route path="/github" element={<Github />} />
             <Route path="/jira" element={<Jira />} />
             <Route path="/sql" element={<Sql />} />
+            <Route path="/redis" element={<RedisPage />} />
             <Route path="/http" element={<Http />} />
+            <Route path="/services" element={<ServicesPage />} />
             <Route path="/scratchpad" element={<Scratchpad />} />
             <Route path="/terminal" element={<TerminalPage />} />
             <Route path="/settings" element={<Settings />} />

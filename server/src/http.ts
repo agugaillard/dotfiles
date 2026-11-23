@@ -1,8 +1,20 @@
-import { ConfigError, type HttpHeader } from './db.js';
+import { ConfigError, getHttpEnvironment, type HttpHeader } from './db.js';
 
 const TIMEOUT_MS = 30_000;
 const MAX_RESPONSE_BYTES = 2_000_000;
 const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
+const TEMPLATE_RE = /\{\{\s*([^{}\s][^{}]*?)\s*\}\}/g;
+
+function interpolate(text: string, vars: Map<string, string>): { value: string; missing: string[] } {
+  const missing: string[] = [];
+  const value = text.replace(TEMPLATE_RE, (match, rawName: string) => {
+    const name = rawName.trim();
+    if (vars.has(name)) return vars.get(name) ?? '';
+    if (!missing.includes(name)) missing.push(name);
+    return match;
+  });
+  return { value, missing };
+}
 
 export type HttpSendResult = {
   status: number;
@@ -52,8 +64,30 @@ export async function sendHttpRequest(body: Record<string, unknown>): Promise<Ht
   const method = String(body.method ?? 'GET').toUpperCase();
   if (!METHODS.has(method)) throw new ConfigError('Invalid HTTP method.');
 
-  const rawUrl = typeof body.url === 'string' ? body.url.trim() : '';
-  if (!rawUrl) throw new ConfigError('URL is required.');
+  const vars = new Map<string, string>();
+  if (body.environmentId !== undefined && body.environmentId !== null && body.environmentId !== '') {
+    const envId = Number(body.environmentId);
+    if (!Number.isInteger(envId) || envId < 1) {
+      throw new ConfigError('Invalid environment ID.');
+    }
+    const env = getHttpEnvironment(envId);
+    for (const item of env.variables) {
+      if (item.enabled !== false && item.key.trim()) {
+        vars.set(item.key.trim(), item.value);
+      }
+    }
+  }
+
+  const rawUrlInput = typeof body.url === 'string' ? body.url.trim() : '';
+  if (!rawUrlInput) throw new ConfigError('URL is required.');
+
+  const urlInterp = interpolate(rawUrlInput, vars);
+  if (urlInterp.missing.length > 0) {
+    throw new ConfigError(
+      `Unresolved environment variable(s) in URL: ${urlInterp.missing.map((v) => `{{${v}}}`).join(', ')}.`,
+    );
+  }
+  const rawUrl = urlInterp.value.trim();
 
   let url: URL;
   try {
@@ -68,12 +102,23 @@ export async function sendHttpRequest(body: Record<string, unknown>): Promise<Ht
     throw new ConfigError('That host is blocked for security reasons.');
   }
 
-  const headers = normalizeHeaders(body.headers);
+  const rawHeaders = Array.isArray(body.headers)
+    ? body.headers.map((item) => {
+        if (!item || typeof item !== 'object') return item;
+        const header = item as HttpHeader;
+        return {
+          key: interpolate(String(header.key ?? ''), vars).value,
+          value: interpolate(String(header.value ?? ''), vars).value,
+        };
+      })
+    : body.headers;
+
+  const headers = normalizeHeaders(rawHeaders);
   const requestBody =
     method === 'GET' || method === 'HEAD'
       ? undefined
       : typeof body.body === 'string' && body.body.length > 0
-        ? body.body
+        ? interpolate(body.body, vars).value
         : undefined;
 
   const started = performance.now();
