@@ -11,12 +11,12 @@ const TERMINAL_FONT =
 
 const SESSION_STORAGE_KEY = 'xj-terminal-session';
 
-function terminalSessionId(): string {
+function terminalSessionId(storageKey: string): string {
   try {
-    const existing = sessionStorage.getItem(SESSION_STORAGE_KEY);
+    const existing = sessionStorage.getItem(storageKey);
     if (existing) return existing;
     const id = crypto.randomUUID();
-    sessionStorage.setItem(SESSION_STORAGE_KEY, id);
+    sessionStorage.setItem(storageKey, id);
     return id;
   } catch {
     return crypto.randomUUID();
@@ -75,7 +75,17 @@ function terminalTheme(mode: 'light' | 'dark') {
   };
 }
 
-function TerminalSession({ resolved }: { resolved: 'light' | 'dark' }) {
+export function TerminalSession({
+  resolved,
+  container,
+  shell = 'bash',
+  sessionKey = SESSION_STORAGE_KEY,
+}: {
+  resolved: 'light' | 'dark';
+  container?: string;
+  shell?: string;
+  sessionKey?: string;
+}) {
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const themeRef = useRef(resolved);
@@ -113,9 +123,14 @@ function TerminalSession({ resolved }: { resolved: 'light' | 'dark' }) {
     const raf = requestAnimationFrame(fitNow);
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const sessionId = terminalSessionId();
+    const sessionId = terminalSessionId(sessionKey);
+    const params = new URLSearchParams({ session: sessionId });
+    if (container) {
+      params.set('container', container);
+      params.set('shell', shell);
+    }
     const socket = new WebSocket(
-      `${protocol}//${window.location.host}/api/terminal?session=${encodeURIComponent(sessionId)}`,
+      `${protocol}//${window.location.host}/api/terminal?${params.toString()}`,
     );
     let disposed = false;
 
@@ -203,7 +218,7 @@ function TerminalSession({ resolved }: { resolved: 'light' | 'dark' }) {
       term.dispose();
       terminalRef.current = null;
     };
-  }, []);
+  }, [container, shell, sessionKey]);
 
   return (
     <div className="terminal-card">

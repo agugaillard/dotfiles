@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Card, PageHeader } from '../components';
+import { useTheme } from '../theme';
 import { useUI } from '../ui';
+import { TerminalSession } from './Terminal';
 import {
   api,
   formatAge,
@@ -197,6 +199,7 @@ function MountTable({ mounts }: { mounts: DockerMount[] }) {
 
 export default function DockerPage() {
   const ui = useUI();
+  const { resolved } = useTheme();
   const [status, setStatus] = useState<DockerStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [overview, setOverview] = useState<DockerOverview | null>(null);
@@ -215,6 +218,8 @@ export default function DockerPage() {
   const [selectedVolumes, setSelectedVolumes] = useState<Set<string>>(new Set());
 
   const [logContainer, setLogContainer] = useState<DockerContainer | null>(null);
+  const [shellContainer, setShellContainer] = useState<DockerContainer | null>(null);
+  const [terminalEnabled, setTerminalEnabled] = useState<boolean | null>(null);
   const [detailTab, setDetailTab] = useState<DetailTab>('logs');
   const [logTail, setLogTail] = useState(200);
   const [logs, setLogs] = useState('');
@@ -254,6 +259,21 @@ export default function DockerPage() {
   }, []);
 
   useEffect(() => {
+    let alive = true;
+    api.terminal
+      .status()
+      .then((info) => {
+        if (alive) setTerminalEnabled(info.enabled);
+      })
+      .catch(() => {
+        if (alive) setTerminalEnabled(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!status?.available) return;
     void loadOverview();
     const timer = window.setInterval(() => {
@@ -277,13 +297,16 @@ export default function DockerPage() {
   }, [notice]);
 
   useEffect(() => {
-    if (!logContainer) return;
+    if (!logContainer && !shellContainer) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setLogContainer(null);
+      if (event.key === 'Escape') {
+        setLogContainer(null);
+        setShellContainer(null);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [logContainer]);
+  }, [logContainer, shellContainer]);
 
   const loadLogs = async (container: DockerContainer, tail = logTail) => {
     setLogsLoading(true);
@@ -304,11 +327,17 @@ export default function DockerPage() {
   }, [logContainer, logTail, detailTab]);
 
   const openContainer = (container: DockerContainer) => {
+    setShellContainer(null);
     setLogContainer(container);
     setDetailTab('logs');
     setLogs('');
     setLogsError(null);
     setCopied(false);
+  };
+
+  const openShell = (container: DockerContainer) => {
+    setLogContainer(null);
+    setShellContainer(container);
   };
 
   const copyLogs = async () => {
@@ -361,6 +390,7 @@ export default function DockerPage() {
       await api.docker.removeContainer(container.id, force);
       setNotice(`${container.name}: deleted`);
       if (logContainer?.id === container.id) setLogContainer(null);
+      if (shellContainer?.id === container.id) setShellContainer(null);
       await loadOverview();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete the container');
@@ -677,6 +707,9 @@ export default function DockerPage() {
       }
       if (logContainer && targets.some((container) => container.id === logContainer.id)) {
         setLogContainer(null);
+      }
+      if (shellContainer && targets.some((container) => container.id === shellContainer.id)) {
+        setShellContainer(null);
       }
       await loadOverview();
     } finally {
@@ -1101,6 +1134,21 @@ export default function DockerPage() {
                       </td>
                       <td className="actions-cell">
                         <div className="docker-row-actions">
+                          {container.state === 'running' && (
+                            <button
+                              className="link-btn"
+                              type="button"
+                              title={
+                                terminalEnabled === false
+                                  ? 'Terminal is disabled on the backend'
+                                  : 'Open bash inside the container'
+                              }
+                              disabled={Boolean(acting) || terminalEnabled === false}
+                              onClick={() => openShell(container)}
+                            >
+                              Shell
+                            </button>
+                          )}
                           <button className="link-btn" type="button" onClick={() => openContainer(container)}>
                             Logs
                           </button>
@@ -1429,6 +1477,39 @@ export default function DockerPage() {
         confirmation. Compose actions use the project files detected from container labels and{' '}
         <code>docker compose ls</code>.
       </p>
+
+      {shellContainer && (
+        <div className="drawer-backdrop" onClick={() => setShellContainer(null)}>
+          <aside
+            className="drawer docker-shell-drawer"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="drawer-head">
+              <div>
+                <h2 className="mono">{shellContainer.name}</h2>
+                <p className="muted">bash · {shellContainer.image}</p>
+              </div>
+              <button
+                className="icon-btn"
+                type="button"
+                onClick={() => setShellContainer(null)}
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </header>
+            <div className="docker-shell-body">
+              <TerminalSession
+                key={shellContainer.name}
+                resolved={resolved}
+                container={shellContainer.name}
+                shell="bash"
+                sessionKey={`xj-docker-shell-${shellContainer.name}`}
+              />
+            </div>
+          </aside>
+        </div>
+      )}
 
       {logContainer && (
         <div className="drawer-backdrop" onClick={() => setLogContainer(null)}>

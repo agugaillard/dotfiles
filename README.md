@@ -199,7 +199,9 @@ shows every container (running or stopped) with:
 
 - State, health, image, command, ports, uptime, and Compose project/service.
 - Live CPU, memory, network, block I/O, and PID stats.
-- Actions: start, stop, restart, delete, and a logs drawer with tail selection.
+- Actions: start, stop, restart, delete, a logs drawer with tail selection, and a
+  **Shell** button that opens an interactive bash session inside a running
+  container using xterm over the terminal WebSocket.
 - Multi-select: check several containers, images, or volumes (or select all
   visible) and delete them together. There are also bulk prunes for stopped
   containers, unused images, and unused volumes.
@@ -320,6 +322,9 @@ the backend, and a WebSocket at `/api/terminal`.
 - The terminal theme follows the app's light/dark mode.
 - `GET /api/terminal/status` reports whether it is enabled, the shell, and how
   many active sessions there are.
+- Docker shells use the same WebSocket with `container` and `shell` query
+  parameters (`/api/terminal?session=...&container=<name>&shell=bash`); the
+  container name is validated and only `bash`/`sh` are accepted.
 
 Security:
 

@@ -3985,3 +3985,30 @@ code {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.docker-shell-drawer {
+  width: min(1100px, 96vw);
+}
+
+.docker-shell-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+}
+
+.docker-shell-body .terminal-card {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.docker-shell-body .terminal-host {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}

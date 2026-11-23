@@ -73,8 +73,12 @@ type TerminalSession = {
   cols: number;
   rows: number;
   lastUsed: number;
+  container: string | null;
   idleTimer?: NodeJS.Timeout;
 };
+
+const CONTAINER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+const DOCKER_SHELLS = new Set(['bash', 'sh']);
 
 const sessions = new Map<string, TerminalSession>();
 const MAX_BUFFER = 200_000;
@@ -89,18 +93,34 @@ function touchSession(session: TerminalSession): void {
   session.idleTimer.unref();
 }
 
-function createSession(id: string): TerminalSession {
-  const shellProcess = pty.spawn(TERMINAL_SHELL, [], {
-    name: 'xterm-256color',
-    cols: 80,
-    rows: 24,
-    cwd: projectRoot,
-    env: {
-      ...process.env,
-      TERM: 'xterm-256color',
-      COLORTERM: 'truecolor',
-    },
-  });
+function createSession(id: string, container: string | null, shell: string): TerminalSession {
+  const shellProcess = container
+    ? pty.spawn(
+        process.env.DOCKER_BIN ?? 'docker',
+        ['exec', '-i', '-t', '-e', 'TERM=xterm-256color', container, shell],
+        {
+          name: 'xterm-256color',
+          cols: 80,
+          rows: 24,
+          cwd: projectRoot,
+          env: {
+            ...process.env,
+            TERM: 'xterm-256color',
+            COLORTERM: 'truecolor',
+          },
+        },
+      )
+    : pty.spawn(TERMINAL_SHELL, [], {
+        name: 'xterm-256color',
+        cols: 80,
+        rows: 24,
+        cwd: projectRoot,
+        env: {
+          ...process.env,
+          TERM: 'xterm-256color',
+          COLORTERM: 'truecolor',
+        },
+      });
 
   const session: TerminalSession = {
     id,
@@ -110,6 +130,7 @@ function createSession(id: string): TerminalSession {
     cols: 80,
     rows: 24,
     lastUsed: Date.now(),
+    container,
   };
   sessions.set(id, session);
 
@@ -181,6 +202,18 @@ export function attachTerminal(server: Server): void {
       return;
     }
 
+    const container = url.searchParams.get('container') ?? '';
+    if (container && !CONTAINER_PATTERN.test(container)) {
+      reject(socket, '400 Bad Request');
+      return;
+    }
+
+    const shell = url.searchParams.get('shell') ?? 'bash';
+    if (container && !DOCKER_SHELLS.has(shell)) {
+      reject(socket, '400 Bad Request');
+      return;
+    }
+
     if (!sessions.has(sessionId) && sessions.size >= MAX_SESSIONS) {
       const detached = [...sessions.values()]
         .filter((session) => !session.client)
@@ -200,11 +233,17 @@ export function attachTerminal(server: Server): void {
   wss.on('connection', (ws: WebSocket, request) => {
     const url = new URL(request.url ?? '/', 'http://localhost');
     const sessionId = url.searchParams.get('session') ?? '';
+    const container = url.searchParams.get('container') || null;
+    const shell = url.searchParams.get('shell') ?? 'bash';
 
     let session = sessions.get(sessionId);
+    if (session && session.container !== container) {
+      killSession(sessionId);
+      session = undefined;
+    }
     if (!session) {
       try {
-        session = createSession(sessionId);
+        session = createSession(sessionId, container, shell);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         ws.close(1011, `Could not open the shell: ${message}`);
