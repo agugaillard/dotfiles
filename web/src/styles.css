@@ -734,6 +734,10 @@ code {
 }
 
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   height: 34px;
   padding: 0 12px;
   border-radius: 4px;
@@ -743,6 +747,7 @@ code {
   font-family: inherit;
   font-size: 14px;
   font-weight: 500;
+  line-height: 1;
   cursor: pointer;
   white-space: nowrap;
   transition: background 100ms ease, color 100ms ease;

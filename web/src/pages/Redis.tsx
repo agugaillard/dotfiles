@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Card, EmptyState, PageHeader, Skeleton } from '../components';
+import { EmptyState, PageHeader, Skeleton } from '../components';
 import { useUI } from '../ui';
 import {
   api,
@@ -478,37 +478,6 @@ export default function Redis() {
               </div>
             )}
           </section>
-
-          {info && (
-            <div className="grid grid-4 mt">
-              <Card title="Keys (DBSIZE)" hint={`db${info.db}`}>
-                <span className="big-number">{info.dbSize.toLocaleString()}</span>
-                <span className="muted">
-                  {activeConnection?.host}:{activeConnection?.port}
-                </span>
-              </Card>
-              <Card title="Memory" hint={info.mode ?? 'redis'}>
-                <span className="big-number">{info.usedMemoryHuman ?? '—'}</span>
-                <span className="muted">
-                  {info.usedMemory !== null ? formatBytes(info.usedMemory) : 'used memory'}
-                </span>
-              </Card>
-              <Card title="Version" hint={info.version ? `v${info.version}` : '—'}>
-                <span className="big-number">{info.version ?? '—'}</span>
-                <span className="muted">
-                  {info.uptimeSeconds !== null
-                    ? `up ${formatDuration(info.uptimeSeconds)}`
-                    : 'server'}
-                </span>
-              </Card>
-              <Card title="Clients">
-                <span className="big-number">
-                  {info.connectedClients !== null ? info.connectedClients : '—'}
-                </span>
-                <span className="muted">connected</span>
-              </Card>
-            </div>
-          )}
 
           <div className="redis-layout mt">
             <section className="http-card redis-keys-panel">
