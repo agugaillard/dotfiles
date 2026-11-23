@@ -1,7 +1,7 @@
 # xj dashboard
 
 Personal dashboard: a single place for the things I check every day
-(Kubernetes, SQL queries, host status, etc.).
+(Docker, Kubernetes, SQL queries, host status, etc.).
 
 ## Stack
 
@@ -28,7 +28,7 @@ xj/
 ├── data/            # local SQLite file (git-ignored)
 ├── web/             # Vite SPA
 │   └── src/
-│       ├── pages/   # Overview, Terminal, GitHub, Jira, Kubernetes, AWS, SQL, Redis, HTTP, Services, Scratchpad, Settings
+│       ├── pages/   # Overview, Terminal, Docker, GitHub, Jira, Kubernetes, AWS, SQL, Redis, HTTP, Services, Scratchpad, Settings
 │       ├── lib/     # API client and helpers
 │       └── components.tsx
 └── package.json     # workspaces + root scripts
@@ -81,6 +81,7 @@ created):
 | `DASHBOARD_NAME`  | `xj`                     | display name in the API                              |
 | `K8S_CONFIG_PATH` | `KUBECONFIG` or `~/.kube/config` | alternate kubeconfig; several files separated by `:` |
 | `K8S_CONTEXT`     | current context          | default context                                      |
+| `DOCKER_BIN`      | `docker`                 | Docker CLI binary                                    |
 | `AWS_PROFILE`     | `default` profile        | AWS profile to use                                   |
 | `AWS_REGION`      | profile region           | default AWS region                                   |
 | `GITHUB_TOKEN`    | —                        | GitHub PAT (read-only)                               |
@@ -190,6 +191,38 @@ refreshes every 15 seconds.
 
 If the cluster is unreachable, the page shows the kubeconfig or connection error
 instead of failing silently.
+
+## Docker
+
+`/docker` uses the Docker CLI, so there is no extra SDK or daemon library. It
+shows every container (running or stopped) with:
+
+- State, health, image, command, ports, uptime, and Compose project/service.
+- Live CPU, memory, network, block I/O, and PID stats.
+- Actions: start, stop, restart, and a logs drawer with tail selection.
+- A details tab with environment variables, labels, mounts, networks, ports, and
+  Compose metadata. Nothing is masked.
+
+Compose projects are detected from container labels plus `docker compose ls`:
+
+- Project and service state, container counts, working directory, and config files.
+- Actions for the whole project (`up`, `restart`, `stop`, `down`) and per service
+  (`start`, `restart`, `stop`).
+
+Endpoints:
+
+```
+GET  /api/docker/status
+GET  /api/docker/overview
+GET  /api/docker/containers/:id/logs?tail=200
+POST /api/docker/containers/:id/action        { "action": "start|stop|restart" }
+POST /api/docker/compose/:project/action     { "action": "up|start|stop|restart|down", "service": "api" }
+```
+
+The backend runs fixed CLI arguments with timeouts; container IDs, project
+names, services, and actions are validated. Set `DOCKER_BIN` if `docker` is not
+on `PATH`. No authentication is included: keep `HOST=127.0.0.1` or expose it
+only through a trusted network.
 
 ## AWS
 
@@ -451,5 +484,6 @@ Dark mode uses neutral grays; it has no blue tones.
 - **GitHub**: notifications, assigned issues, job details per run, and write
   actions (comment/approve).
 - **Jira**: issues from my projects, sprints, and comments.
+- **Docker**: image/volume/network browsers, follow logs, exec, and Compose build/pull.
 - **SQL**: query history, CSV/JSON export, and optional write mode.
 - **HTTP**: request history, cURL import, and cookies.

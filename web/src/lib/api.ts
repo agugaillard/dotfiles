@@ -416,6 +416,100 @@ export type GlobalSearchIndex = {
   redisConnections: { id: number; name: string; host: string; port: number; db: number }[];
 };
 
+export type DockerPort = {
+  privatePort: number;
+  publicPort: number | null;
+  type: string;
+  hostIp: string | null;
+};
+
+export type DockerMount = {
+  type: string;
+  source: string;
+  destination: string;
+  readWrite: boolean;
+};
+
+export type DockerContainer = {
+  id: string;
+  name: string;
+  image: string;
+  command: string;
+  state: string;
+  status: string;
+  health: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  ports: DockerPort[];
+  composeProject: string | null;
+  composeService: string | null;
+  composeWorkingDir: string | null;
+  composeConfigFiles: string[];
+  labels: Record<string, string>;
+  env: string[];
+  mounts: DockerMount[];
+  networks: string[];
+};
+
+export type DockerStats = {
+  cpuPercent: number | null;
+  memoryUsage: string | null;
+  memoryPercent: number | null;
+  netIO: string | null;
+  blockIO: string | null;
+  pids: number | null;
+};
+
+export type DockerComposeService = {
+  name: string;
+  containers: number;
+  running: number;
+  state: 'running' | 'partial' | 'stopped';
+};
+
+export type DockerComposeProject = {
+  name: string;
+  workingDir: string | null;
+  configFiles: string[];
+  services: DockerComposeService[];
+  containers: number;
+  running: number;
+  state: 'running' | 'partial' | 'stopped';
+};
+
+export type DockerStatus = {
+  available: boolean;
+  running: boolean;
+  version: string | null;
+  composeVersion: string | null;
+  context: string | null;
+  host: string | null;
+  rootDir: string | null;
+  containers: number;
+  runningContainers: number;
+  images: number;
+  volumes: number;
+  error?: string;
+};
+
+export type DockerOverview = {
+  containers: DockerContainer[];
+  projects: DockerComposeProject[];
+  stats: Record<string, DockerStats>;
+  totals: {
+    containers: number;
+    running: number;
+    paused: number;
+    stopped: number;
+    unhealthy: number;
+    projects: number;
+    images: number;
+    volumes: number;
+  };
+  errors: { stats?: string; images?: string; volumes?: string };
+};
+
 export type HttpFolder = {
   id: number;
   name: string;
@@ -713,6 +807,30 @@ export const api = {
       sendJson<ServiceCatalogItem>(`/api/services/${id}`, 'PUT', input),
     remove: (id: number) =>
       requestJson<{ ok: boolean }>(`/api/services/${id}`, { method: 'DELETE' }),
+  },
+  docker: {
+    status: () => getJson<DockerStatus>('/api/docker/status'),
+    overview: () => getJson<DockerOverview>('/api/docker/overview'),
+    logs: (id: string, tail = 200) =>
+      getJson<{ id: string; tail: number; logs: string }>(
+        `/api/docker/containers/${encodeURIComponent(id)}/logs${query({ tail })}`,
+      ),
+    action: (id: string, action: 'start' | 'stop' | 'restart') =>
+      sendJson<{ ok: true; id: string; action: string }>(
+        `/api/docker/containers/${encodeURIComponent(id)}/action`,
+        'POST',
+        { action },
+      ),
+    composeAction: (
+      project: string,
+      action: 'start' | 'stop' | 'restart' | 'up' | 'down',
+      service?: string,
+    ) =>
+      sendJson<{ ok: true; project: string; service: string | null; action: string }>(
+        `/api/docker/compose/${encodeURIComponent(project)}/action`,
+        'POST',
+        { action, service },
+      ),
   },
   search: () => getJson<GlobalSearchIndex>('/api/search'),
   terminal: {

@@ -10,6 +10,7 @@ import Jira from './pages/Jira';
 import Settings from './pages/Settings';
 
 const TerminalPage = lazy(() => import('./pages/Terminal'));
+const DockerPage = lazy(() => import('./pages/Docker'));
 const Sql = lazy(() => import('./pages/Sql'));
 const RedisPage = lazy(() => import('./pages/Redis'));
 const Http = lazy(() => import('./pages/Http'));
@@ -26,6 +27,7 @@ type NavItem = {
 const navItems: NavItem[] = [
   { to: '/', label: 'Overview', icon: 'home', end: true },
   { to: '/terminal', label: 'Terminal', icon: 'terminal' },
+  { to: '/docker', label: 'Docker', icon: 'docker' },
   { to: '/github', label: 'GitHub', icon: 'github' },
   { to: '/jira', label: 'Jira', icon: 'jira' },
   { to: '/kubernetes', label: 'Kubernetes', icon: 'kubernetes' },
@@ -177,6 +179,7 @@ export default function App() {
             <Route path="/services" element={<ServicesPage />} />
             <Route path="/scratchpad" element={<Scratchpad />} />
             <Route path="/terminal" element={<TerminalPage />} />
+            <Route path="/docker" element={<DockerPage />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

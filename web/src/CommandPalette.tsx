@@ -61,6 +61,7 @@ export default function CommandPalette({
     return [
       go('/', 'Go to Overview', 'home'),
       go('/terminal', 'Go to Terminal', 'terminal', 'Ctrl+`'),
+      go('/docker', 'Go to Docker', 'docker'),
       go('/github', 'Go to GitHub', 'github'),
       go('/jira', 'Go to Jira', 'jira'),
       go('/kubernetes', 'Go to Kubernetes', 'kubernetes'),

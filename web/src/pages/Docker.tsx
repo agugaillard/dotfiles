@@ -1,0 +1,938 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Card, PageHeader } from '../components';
+import {
+  api,
+  formatAge,
+  type DockerComposeProject,
+  type DockerContainer,
+  type DockerMount,
+  type DockerOverview,
+  type DockerPort,
+  type DockerStatus,
+} from '../lib/api';
+
+type ContainerAction = 'start' | 'stop' | 'restart';
+type ComposeAction = 'start' | 'stop' | 'restart' | 'up' | 'down';
+type StateFilter = 'all' | 'running' | 'stopped';
+type DetailTab = 'logs' | 'details';
+
+function emptyStatus(error?: string): DockerStatus {
+  return {
+    available: false,
+    running: false,
+    version: null,
+    composeVersion: null,
+    context: null,
+    host: null,
+    rootDir: null,
+    containers: 0,
+    runningContainers: 0,
+    images: 0,
+    volumes: 0,
+    ...(error ? { error } : {}),
+  };
+}
+
+function pastTense(action: ContainerAction | ComposeAction): string {
+  if (action === 'start') return 'started';
+  if (action === 'stop') return 'stopped';
+  if (action === 'restart') return 'restarted';
+  if (action === 'up') return 'started';
+  return 'stopped and removed';
+}
+
+function containerTone(container: DockerContainer): string {
+  if (container.health === 'unhealthy') return 'bad';
+  if (container.state === 'running') return container.health === 'starting' ? 'warn' : 'ok';
+  if (container.state === 'paused' || container.state === 'restarting') return 'warn';
+  if (container.state === 'dead') return 'bad';
+  return 'neutral';
+}
+
+function healthTone(health: string): string {
+  if (health === 'healthy') return 'ok';
+  if (health === 'unhealthy') return 'bad';
+  return 'warn';
+}
+
+function projectTone(project: DockerComposeProject): string {
+  if (project.state === 'running') return 'ok';
+  if (project.state === 'partial') return 'warn';
+  return 'neutral';
+}
+
+function ageFrom(value: string | null): string {
+  if (!value) return '—';
+  const timestamp = new Date(value).getTime();
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return '—';
+  return formatAge(Math.max(0, Math.round((Date.now() - timestamp) / 1000)));
+}
+
+function portLabel(port: DockerPort): string {
+  if (port.publicPort) {
+    return `${port.hostIp ?? '0.0.0.0'}:${port.publicPort}→${port.privatePort}/${port.type}`;
+  }
+  return `${port.privatePort}/${port.type}`;
+}
+
+function portsLabel(container: DockerContainer): string {
+  if (container.ports.length === 0) return '—';
+  const shown = container.ports.slice(0, 2).map(portLabel).join(', ');
+  const hidden = container.ports.length - 2;
+  return hidden > 0 ? `${shown} +${hidden}` : shown;
+}
+
+function splitEnv(value: string): { key: string; value: string } {
+  const index = value.indexOf('=');
+  if (index === -1) return { key: value, value: '' };
+  return { key: value.slice(0, index), value: value.slice(index + 1) };
+}
+
+function SetupHelp({ error }: { error?: string }) {
+  return (
+    <>
+      <Card title="Docker is not reachable">
+        <p className="muted-block">
+          The backend uses the Docker CLI. Make sure Docker is running and your user can access
+          the daemon socket. If the binary is not on <code>PATH</code>, set <code>DOCKER_BIN</code>.
+        </p>
+        <pre className="snippet">{`# .env
+DOCKER_BIN=docker
+# or
+DOCKER_BIN=/usr/bin/docker`}</pre>
+        <p className="muted-block">
+          Then restart the backend and reload this page. Docker Compose is optional; containers
+          still work without it.
+        </p>
+      </Card>
+      {error && <div className="alert mt">{error}</div>}
+    </>
+  );
+}
+
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <span>{label}</span>
+      <code>{value || '—'}</code>
+    </div>
+  );
+}
+
+function MountTable({ mounts }: { mounts: DockerMount[] }) {
+  if (mounts.length === 0) return <p className="muted">No mounts.</p>;
+  return (
+    <div className="table-wrap">
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Type</th>
+            <th>Source</th>
+            <th>Destination</th>
+            <th>Mode</th>
+          </tr>
+        </thead>
+        <tbody>
+          {mounts.map((mount, index) => (
+            <tr key={`${mount.destination}-${index}`}>
+              <td className="dim">{mount.type}</td>
+              <td className="mono dim">{mount.source}</td>
+              <td className="mono">{mount.destination}</td>
+              <td className="dim">{mount.readWrite ? 'rw' : 'ro'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export default function DockerPage() {
+  const [status, setStatus] = useState<DockerStatus | null>(null);
+  const [statusLoading, setStatusLoading] = useState(true);
+  const [overview, setOverview] = useState<DockerOverview | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+
+  const [tab, setTab] = useState<'containers' | 'compose'>('containers');
+  const [search, setSearch] = useState('');
+  const [stateFilter, setStateFilter] = useState<StateFilter>('all');
+  const [projectFilter, setProjectFilter] = useState('');
+  const [acting, setActing] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const [logContainer, setLogContainer] = useState<DockerContainer | null>(null);
+  const [detailTab, setDetailTab] = useState<DetailTab>('logs');
+  const [logTail, setLogTail] = useState(200);
+  const [logs, setLogs] = useState('');
+  const [logsLoading, setLogsLoading] = useState(false);
+  const [logsError, setLogsError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const loadStatus = async (silent = false) => {
+    if (!silent) setStatusLoading(true);
+    try {
+      setStatus(await api.docker.status());
+    } catch (err) {
+      setStatus(emptyStatus(err instanceof Error ? err.message : 'Could not query Docker'));
+    } finally {
+      if (!silent) setStatusLoading(false);
+    }
+  };
+
+  const loadOverview = async () => {
+    if (!status?.available) return;
+    setLoading(true);
+    try {
+      const data = await api.docker.overview();
+      setOverview(data);
+      setError(null);
+      setLastUpdated(new Date());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not read Docker');
+      void loadStatus(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadStatus();
+  }, []);
+
+  useEffect(() => {
+    if (!status?.available) return;
+    void loadOverview();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void loadOverview();
+    }, 15_000);
+    return () => window.clearInterval(timer);
+  }, [status?.available]);
+
+  useEffect(() => {
+    if (!status?.available) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void loadStatus(true);
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [status?.available]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
+    if (!logContainer) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setLogContainer(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [logContainer]);
+
+  const loadLogs = async (container: DockerContainer, tail = logTail) => {
+    setLogsLoading(true);
+    setLogsError(null);
+    try {
+      const data = await api.docker.logs(container.id, tail);
+      setLogs(data.logs);
+    } catch (err) {
+      setLogs('');
+      setLogsError(err instanceof Error ? err.message : 'Could not read logs');
+    } finally {
+      setLogsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (logContainer && detailTab === 'logs') void loadLogs(logContainer, logTail);
+  }, [logContainer, logTail, detailTab]);
+
+  const openContainer = (container: DockerContainer) => {
+    setLogContainer(container);
+    setDetailTab('logs');
+    setLogs('');
+    setLogsError(null);
+    setCopied(false);
+  };
+
+  const copyLogs = async () => {
+    try {
+      await navigator.clipboard.writeText(logs);
+      setCopied(true);
+      setNotice('Logs copied');
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setError('Could not copy logs');
+    }
+  };
+
+  const act = async (container: DockerContainer, action: ContainerAction) => {
+    if (action === 'stop' && !window.confirm(`Stop ${container.name}?`)) return;
+    const key = `${container.id}:${action}`;
+    setActing(key);
+    try {
+      await api.docker.action(container.id, action);
+      setNotice(`${container.name}: ${pastTense(action)}`);
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Docker action failed');
+    } finally {
+      setActing(null);
+    }
+  };
+
+  const actProject = async (
+    project: DockerComposeProject,
+    action: ComposeAction,
+    service?: string,
+  ) => {
+    if (action === 'stop' || action === 'down') {
+      const label = `${action === 'down' ? 'Bring down' : 'Stop'} ${project.name}${
+        service ? ` / ${service}` : ''
+      }?`;
+      if (!window.confirm(label)) return;
+    }
+    const key = `compose:${project.name}:${action}:${service ?? ''}`;
+    setActing(key);
+    try {
+      await api.docker.composeAction(project.name, action, service);
+      setNotice(
+        `${project.name}${service ? ` / ${service}` : ''}: ${pastTense(action)}`,
+      );
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Compose action failed');
+    } finally {
+      setActing(null);
+    }
+  };
+
+  const containers = overview?.containers ?? [];
+  const projects = overview?.projects ?? [];
+  const term = search.trim().toLowerCase();
+
+  const filteredContainers = useMemo(
+    () =>
+      containers.filter((container) => {
+        if (stateFilter === 'running' && container.state !== 'running') return false;
+        if (stateFilter === 'stopped' && container.state === 'running') return false;
+        if (projectFilter && container.composeProject !== projectFilter) return false;
+        if (!term) return true;
+        return [
+          container.name,
+          container.image,
+          container.command,
+          container.state,
+          container.composeProject ?? '',
+          container.composeService ?? '',
+          ...container.ports.map(portLabel),
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(term);
+      }),
+    [containers, stateFilter, projectFilter, term],
+  );
+
+  const filteredProjects = useMemo(
+    () =>
+      projects.filter((project) => {
+        if (!term) return true;
+        return [
+          project.name,
+          project.workingDir ?? '',
+          ...project.configFiles,
+          ...project.services.map((service) => service.name),
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(term);
+      }),
+    [projects, term],
+  );
+
+  if (!statusLoading && status && !status.available) {
+    return (
+      <>
+        <PageHeader
+          icon="docker"
+          title="Docker"
+          subtitle="Containers, Compose projects, logs, and stats."
+          actions={<span className="pill pill-bad">not available</span>}
+        />
+        <SetupHelp error={status.error} />
+      </>
+    );
+  }
+
+  const totals = overview?.totals;
+  const running = totals?.running ?? status?.runningContainers ?? 0;
+  const containerCount = totals?.containers ?? status?.containers ?? 0;
+  const projectCount = totals?.projects ?? projects.length;
+  const unhealthy = totals?.unhealthy ?? 0;
+
+  return (
+    <>
+      <PageHeader
+        icon="docker"
+        title="Docker"
+        subtitle={
+          status?.available
+            ? `Docker ${status.version ?? ''}${status.composeVersion ? ` · Compose ${status.composeVersion}` : ''}${status.context ? ` · ${status.context}` : ''}`
+            : 'Connecting to Docker…'
+        }
+        actions={
+          <>
+            {notice && <span className="pill pill-ok">{notice}</span>}
+            {lastUpdated && (
+              <span className="meta-info muted mono">
+                {loading ? 'updating…' : `updated ${lastUpdated.toLocaleTimeString('en-US')}`}
+              </span>
+            )}
+            <button
+              className="btn"
+              type="button"
+              onClick={() => {
+                void loadStatus(true);
+                void loadOverview();
+              }}
+              disabled={loading || statusLoading}
+            >
+              Refresh
+            </button>
+            <span className={`pill ${status?.available ? 'pill-ok' : 'pill-bad'}`}>
+              {statusLoading ? 'connecting' : status?.available ? 'connected' : 'disconnected'}
+            </span>
+          </>
+        }
+      />
+
+      {error && <div className="alert">{error}</div>}
+      {overview?.errors.stats && (
+        <div className="alert alert-tight">Stats: {overview.errors.stats}</div>
+      )}
+      {unhealthy > 0 && (
+        <div className="alert alert-tight">{unhealthy} container(s) reporting unhealthy.</div>
+      )}
+
+      <div className="grid grid-4">
+        <Card title="Containers" hint={status?.host}>
+          <span className="big-number">{running}</span>
+          <span className="muted">
+            running of {containerCount}
+            {totals ? ` · ${totals.stopped} stopped` : ''}
+          </span>
+        </Card>
+        <Card title="Compose" hint={status?.composeVersion ? 'available' : 'not installed'}>
+          <span className="big-number">{projectCount}</span>
+          <span className="muted">
+            {projects.reduce((sum, project) => sum + project.services.length, 0)} services
+          </span>
+        </Card>
+        <Card title="Images">
+          <span className="big-number">{totals?.images ?? status?.images ?? 0}</span>
+          <span className="muted">local images</span>
+        </Card>
+        <Card title="Volumes">
+          <span className="big-number">{totals?.volumes ?? status?.volumes ?? 0}</span>
+          <span className="muted">local volumes</span>
+        </Card>
+      </div>
+
+      <div className="tabs">
+        <button
+          className={`tab${tab === 'containers' ? ' is-active' : ''}`}
+          type="button"
+          onClick={() => setTab('containers')}
+        >
+          Containers
+          <span className="tab-count">{filteredContainers.length}</span>
+        </button>
+        <button
+          className={`tab${tab === 'compose' ? ' is-active' : ''}`}
+          type="button"
+          onClick={() => setTab('compose')}
+        >
+          Compose
+          <span className="tab-count">{filteredProjects.length}</span>
+        </button>
+      </div>
+
+      <div className="toolbar">
+        <div className="toolbar-group">
+          <label className="field grow">
+            <span>Search</span>
+            <input
+              type="search"
+              placeholder="container, image, compose service, port…"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </label>
+
+          {tab === 'containers' && (
+            <>
+              <label className="field">
+                <span>State</span>
+                <select
+                  value={stateFilter}
+                  onChange={(event) => setStateFilter(event.target.value as StateFilter)}
+                >
+                  <option value="all">all</option>
+                  <option value="running">running</option>
+                  <option value="stopped">stopped</option>
+                </select>
+              </label>
+
+              {projects.length > 0 && (
+                <label className="field">
+                  <span>Compose project</span>
+                  <select
+                    value={projectFilter}
+                    onChange={(event) => setProjectFilter(event.target.value)}
+                  >
+                    <option value="">all</option>
+                    {projects.map((project) => (
+                      <option key={project.name} value={project.name}>
+                        {project.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </>
+          )}
+        </div>
+
+        <button
+          className="btn btn-ghost"
+          type="button"
+          onClick={() => void loadOverview()}
+          disabled={loading || !status?.available}
+        >
+          {loading ? 'Loading…' : 'Refresh'}
+        </button>
+      </div>
+
+      {tab === 'containers' && (
+        <div className="table-wrap">
+          {statusLoading || (loading && !overview) ? (
+            <p className="table-empty">Loading containers…</p>
+          ) : (
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Container</th>
+                  <th>Image</th>
+                  <th>State</th>
+                  <th>Ports</th>
+                  <th className="num">CPU</th>
+                  <th className="num">Memory</th>
+                  <th className="num">Age</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {filteredContainers.map((container) => {
+                  const stats = overview?.stats[container.id];
+                  return (
+                    <tr key={container.id}>
+                      <td>
+                        <div className="cell-stack">
+                          <span className="mono strong">{container.name}</span>
+                          <span className="sub">
+                            {container.composeProject
+                              ? `${container.composeProject} / ${container.composeService ?? '—'}`
+                              : container.id.slice(0, 12)}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="mono dim docker-image-cell" title={container.image}>
+                        {container.image}
+                      </td>
+                      <td>
+                        <div className="cell-stack">
+                          <span>
+                            <span className={`badge badge-${containerTone(container)}`}>
+                              {container.state}
+                            </span>
+                            {container.health && (
+                              <span
+                                className={`badge badge-${healthTone(container.health)} draft-badge`}
+                              >
+                                {container.health}
+                              </span>
+                            )}
+                          </span>
+                          <span className="sub">{container.status}</span>
+                        </div>
+                      </td>
+                      <td className="mono dim docker-ports-cell" title={container.ports.map(portLabel).join('\n')}>
+                        {portsLabel(container)}
+                      </td>
+                      <td className="num mono">
+                        {stats?.cpuPercent !== null && stats?.cpuPercent !== undefined
+                          ? `${stats.cpuPercent.toFixed(1)}%`
+                          : '—'}
+                      </td>
+                      <td className="num mono dim">
+                        {stats?.memoryUsage ?? '—'}
+                        {stats?.memoryPercent !== null && stats?.memoryPercent !== undefined
+                          ? ` · ${stats.memoryPercent.toFixed(1)}%`
+                          : ''}
+                      </td>
+                      <td className="num mono dim">
+                        {ageFrom(container.state === 'running' ? container.startedAt : container.createdAt)}
+                      </td>
+                      <td className="actions-cell">
+                        <div className="docker-row-actions">
+                          <button className="link-btn" type="button" onClick={() => openContainer(container)}>
+                            Logs
+                          </button>
+                          {container.state === 'running' ? (
+                            <>
+                              <button
+                                className="link-btn"
+                                type="button"
+                                disabled={Boolean(acting)}
+                                onClick={() => void act(container, 'restart')}
+                              >
+                                Restart
+                              </button>
+                              <button
+                                className="link-btn"
+                                type="button"
+                                disabled={Boolean(acting)}
+                                onClick={() => void act(container, 'stop')}
+                              >
+                                Stop
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              className="link-btn"
+                              type="button"
+                              disabled={Boolean(acting)}
+                              onClick={() => void act(container, 'start')}
+                            >
+                              Start
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+          {filteredContainers.length === 0 && !loading && !statusLoading && (
+            <p className="table-empty">No containers match the current filters.</p>
+          )}
+        </div>
+      )}
+
+      {tab === 'compose' && (
+        <div className="docker-projects">
+          {filteredProjects.length === 0 && !loading && (
+            <p className="table-empty">No Compose projects found.</p>
+          )}
+
+          {filteredProjects.map((project) => (
+            <Card
+              key={project.name}
+              title={project.name}
+              hint={
+                <span className={`badge badge-${projectTone(project)}`}>
+                  {project.state}
+                </span>
+              }
+              className="docker-project"
+            >
+              <div className="docker-project-meta">
+                <span className="mono dim" title={project.configFiles.join('\n')}>
+                  {project.workingDir ?? project.configFiles[0] ?? 'working directory unavailable'}
+                </span>
+                <span className="muted">
+                  {project.running}/{project.containers} containers
+                </span>
+              </div>
+
+              <div className="docker-project-actions">
+                <button
+                  className="btn btn-sm"
+                  type="button"
+                  disabled={Boolean(acting) || !status?.composeVersion}
+                  onClick={() => void actProject(project, 'up')}
+                >
+                  Up
+                </button>
+                <button
+                  className="btn btn-sm"
+                  type="button"
+                  disabled={Boolean(acting) || !status?.composeVersion || project.running === 0}
+                  onClick={() => void actProject(project, 'restart')}
+                >
+                  Restart
+                </button>
+                <button
+                  className="btn btn-sm"
+                  type="button"
+                  disabled={Boolean(acting) || !status?.composeVersion || project.running === 0}
+                  onClick={() => void actProject(project, 'stop')}
+                >
+                  Stop
+                </button>
+                <button
+                  className="btn btn-sm btn-danger"
+                  type="button"
+                  disabled={Boolean(acting) || !status?.composeVersion}
+                  onClick={() => void actProject(project, 'down')}
+                >
+                  Down
+                </button>
+              </div>
+
+              {project.services.length > 0 ? (
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Service</th>
+                        <th className="num">Containers</th>
+                        <th>State</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {project.services.map((service) => (
+                        <tr key={service.name}>
+                          <td className="mono strong">{service.name}</td>
+                          <td className="num mono dim">
+                            {service.running}/{service.containers}
+                          </td>
+                          <td>
+                            <span className={`badge badge-${service.state === 'running' ? 'ok' : service.state === 'partial' ? 'warn' : 'neutral'}`}>
+                              {service.state}
+                            </span>
+                          </td>
+                          <td className="actions-cell">
+                            <div className="docker-row-actions">
+                              {service.running < service.containers && (
+                                <button
+                                  className="link-btn"
+                                  type="button"
+                                  disabled={Boolean(acting) || !status?.composeVersion}
+                                  onClick={() => void actProject(project, 'start', service.name)}
+                                >
+                                  Start
+                                </button>
+                              )}
+                              {service.running > 0 && (
+                                <>
+                                  <button
+                                    className="link-btn"
+                                    type="button"
+                                    disabled={Boolean(acting) || !status?.composeVersion}
+                                    onClick={() => void actProject(project, 'restart', service.name)}
+                                  >
+                                    Restart
+                                  </button>
+                                  <button
+                                    className="link-btn"
+                                    type="button"
+                                    disabled={Boolean(acting) || !status?.composeVersion}
+                                    onClick={() => void actProject(project, 'stop', service.name)}
+                                  >
+                                    Stop
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="table-empty">No containers. Use Up to start the project.</p>
+              )}
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <p className="terminal-hint">
+        Read-write through the Docker CLI. Compose actions use the project files detected from
+        container labels and <code>docker compose ls</code>.
+      </p>
+
+      {logContainer && (
+        <div className="drawer-backdrop" onClick={() => setLogContainer(null)}>
+          <aside className="drawer" onClick={(event) => event.stopPropagation()}>
+            <header className="drawer-head">
+              <div>
+                <h2 className="mono">{logContainer.name}</h2>
+                <p className="muted">
+                  {logContainer.status} · {logContainer.image}
+                </p>
+              </div>
+              <button className="icon-btn" type="button" onClick={() => setLogContainer(null)} aria-label="Close">
+                ✕
+              </button>
+            </header>
+
+            <div className="tabs docker-drawer-tabs">
+              <button
+                className={`tab${detailTab === 'logs' ? ' is-active' : ''}`}
+                type="button"
+                onClick={() => setDetailTab('logs')}
+              >
+                Logs
+              </button>
+              <button
+                className={`tab${detailTab === 'details' ? ' is-active' : ''}`}
+                type="button"
+                onClick={() => setDetailTab('details')}
+              >
+                Details
+              </button>
+            </div>
+
+            {detailTab === 'logs' ? (
+              <>
+                <div className="drawer-toolbar">
+                  <label className="field docker-tail-field">
+                    <span>Lines</span>
+                    <select
+                      value={logTail}
+                      onChange={(event) => setLogTail(Number(event.target.value))}
+                    >
+                      {[100, 200, 500, 1000, 2000].map((value) => (
+                        <option key={value} value={value}>
+                          last {value}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="drawer-actions">
+                    <button
+                      className="btn btn-ghost btn-sm"
+                      type="button"
+                      onClick={() => void loadLogs(logContainer, logTail)}
+                      disabled={logsLoading}
+                    >
+                      {logsLoading ? 'Loading…' : 'Refresh'}
+                    </button>
+                    <button
+                      className="btn btn-ghost btn-sm"
+                      type="button"
+                      onClick={() => void copyLogs()}
+                      disabled={!logs}
+                    >
+                      {copied ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                </div>
+
+                {logsError ? (
+                  <div className="alert alert-tight">{logsError}</div>
+                ) : (
+                  <pre className="log-view">
+                    {logsLoading && !logs ? 'Loading logs…' : logs || 'No logs.'}
+                  </pre>
+                )}
+
+                <footer className="drawer-foot">
+                  <span className="image-line" title={logContainer.command}>
+                    {logContainer.command}
+                  </span>
+                  <span className="muted mono">last {logTail} lines</span>
+                </footer>
+              </>
+            ) : (
+              <div className="docker-details">
+                <section>
+                  <h3>Environment</h3>
+                  {logContainer.env.length > 0 ? (
+                    <div className="http-response-headers">
+                      {logContainer.env.map((entry) => {
+                        const pair = splitEnv(entry);
+                        return <DetailRow key={entry} label={pair.key} value={pair.value} />;
+                      })}
+                    </div>
+                  ) : (
+                    <p className="muted">No environment variables.</p>
+                  )}
+                </section>
+
+                <section>
+                  <h3>Labels</h3>
+                  {Object.keys(logContainer.labels).length > 0 ? (
+                    <div className="http-response-headers">
+                      {Object.entries(logContainer.labels).map(([key, value]) => (
+                        <DetailRow key={key} label={key} value={value} />
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="muted">No labels.</p>
+                  )}
+                </section>
+
+                <section>
+                  <h3>Ports</h3>
+                  {logContainer.ports.length > 0 ? (
+                    <div className="http-response-headers">
+                      {logContainer.ports.map((port, index) => (
+                        <DetailRow key={`${portLabel(port)}-${index}`} label={portLabel(port)} value={port.hostIp ?? ''} />
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="muted">No published ports.</p>
+                  )}
+                </section>
+
+                <section>
+                  <h3>Mounts</h3>
+                  <MountTable mounts={logContainer.mounts} />
+                </section>
+
+                <section>
+                  <h3>Networks</h3>
+                  <p className="mono dim">
+                    {logContainer.networks.length > 0 ? logContainer.networks.join(', ') : '—'}
+                  </p>
+                </section>
+
+                <section>
+                  <h3>Compose</h3>
+                  <div className="http-response-headers">
+                    <DetailRow label="project" value={logContainer.composeProject ?? ''} />
+                    <DetailRow label="service" value={logContainer.composeService ?? ''} />
+                    <DetailRow label="working dir" value={logContainer.composeWorkingDir ?? ''} />
+                    <DetailRow label="config files" value={logContainer.composeConfigFiles.join(', ')} />
+                  </div>
+                </section>
+
+                <section>
+                  <h3>Container</h3>
+                  <div className="http-response-headers">
+                    <DetailRow label="id" value={logContainer.id} />
+                    <DetailRow label="created" value={logContainer.createdAt} />
+                    <DetailRow label="started" value={logContainer.startedAt ?? ''} />
+                    <DetailRow label="finished" value={logContainer.finishedAt ?? ''} />
+                  </div>
+                </section>
+              </div>
+            )}
+          </aside>
+        </div>
+      )}
+    </>
+  );
+}

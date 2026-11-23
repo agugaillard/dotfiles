@@ -3229,3 +3229,94 @@ code {
     grid-template-columns: 1fr;
   }
 }
+
+/* Docker -------------------------------------------------------------- */
+
+.docker-loading {
+  padding: 18px;
+}
+
+.docker-image-cell {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.docker-ports-cell {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.docker-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: nowrap;
+  width: max-content;
+  margin-left: auto;
+}
+
+.docker-projects {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.docker-project-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+}
+
+.docker-project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+
+.docker-drawer-tabs {
+  margin: 0;
+  padding: 0 20px;
+}
+
+.docker-tail-field {
+  min-width: 110px;
+}
+
+.docker-details {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 16px 20px;
+}
+
+.docker-details h3 {
+  margin: 0 0 7px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.docker-details p {
+  margin: 0;
+}
+
+@media (max-width: 860px) {
+  .docker-project-meta {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+}

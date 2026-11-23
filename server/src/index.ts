@@ -83,6 +83,14 @@ import { getConfigDatabaseInfo, runConfigQuery } from './sqlite.js';
 import { getConnectionSchema, runConnectionQuery } from './sql.js';
 import { sendHttpRequest } from './http.js';
 import { getRedisInfo, getRedisKeyValue, scanRedisKeys } from './redis.js';
+import {
+  dockerComposeAction,
+  dockerContainerAction,
+  DockerError,
+  getDockerLogs,
+  getDockerOverview,
+  getDockerStatus,
+} from './docker.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -540,6 +548,42 @@ app.get('/api/search', (_req, res) =>
       db: c.db,
     })),
   })),
+);
+
+// ------------------------------------------------------------------- Docker
+
+async function dockerRoute(res: Response, fn: () => Promise<unknown>) {
+  res.set('Cache-Control', 'no-store');
+  try {
+    res.json(await fn());
+  } catch (err) {
+    const status =
+      err instanceof DockerError && err.status && err.status >= 400 && err.status < 600
+        ? err.status
+        : 502;
+    res.status(status).json({ error: err instanceof Error ? err.message : String(err) });
+  }
+}
+
+app.get('/api/docker/status', (_req, res) => dockerRoute(res, () => getDockerStatus()));
+
+app.get('/api/docker/overview', (_req, res) => dockerRoute(res, () => getDockerOverview()));
+
+app.get('/api/docker/containers/:id/logs', (req, res) =>
+  dockerRoute(res, () => getDockerLogs(req.params.id, queryString(req, 'tail'))),
+);
+
+app.post('/api/docker/containers/:id/action', (req, res) =>
+  dockerRoute(res, () => {
+    const body = (req.body ?? {}) as { action?: unknown };
+    return dockerContainerAction(req.params.id, body.action);
+  }),
+);
+
+app.post('/api/docker/compose/:project/action', (req, res) =>
+  dockerRoute(res, () =>
+    dockerComposeAction(req.params.project, (req.body ?? {}) as Record<string, unknown>),
+  ),
 );
 
 // ---------------------------------------------------------------- Kubernetes
