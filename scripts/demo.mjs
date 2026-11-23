@@ -25,6 +25,7 @@ const modes = {
     preferred: { fake: 3997, api: 3020, web: 5185 },
     env: (fakePort) => ({
       GITHUB_TOKEN: 'demo',
+      GITHUB_REPOS: 'acme/api,acme/web,acme/infra',
       GITHUB_API_URL: `http://127.0.0.1:${fakePort}`,
     }),
   },

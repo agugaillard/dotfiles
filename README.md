@@ -84,8 +84,7 @@ created):
 | `AWS_PROFILE`     | `default` profile        | AWS profile to use                                   |
 | `AWS_REGION`      | profile region           | default AWS region                                   |
 | `GITHUB_TOKEN`    | —                        | GitHub PAT (read-only)                               |
-| `GITHUB_REPOS`    | auto-detected by activity | `owner/repo,owner/repo` list                        |
-| `GITHUB_REPO_LIMIT` | `5`                    | recent repos to query when `GITHUB_REPOS` is not set |
+| `GITHUB_REPOS`    | —                        | repos to query Actions for (`owner/repo,owner/repo`) |
 | `JIRA_BASE_URL`   | —                        | your Jira Cloud or Server URL                        |
 | `JIRA_EMAIL`      | —                        | email for Basic auth (Jira Cloud)                    |
 | `JIRA_API_TOKEN`  | —                        | API token or PAT; used as Bearer when there is no email |
@@ -243,9 +242,9 @@ PRs it shows:
 
 Actions:
 
-- If you set `GITHUB_REPOS=owner/repo,...`, it queries those repos.
-- Otherwise it takes the `GITHUB_REPO_LIMIT` (5 by default) most recent repos
-  where you have activity and fetches the latest runs from each.
+- `GITHUB_REPOS` is required for Actions: list the repos you care about with
+  `GITHUB_REPOS=owner/repo,...` and it queries exactly those, with no hidden cap.
+- PRs keep working without `GITHUB_REPOS`; the list only controls Actions.
 - Filters for all / failing / in progress, by repo, and search.
 
 Fine-grained token permissions: Metadata, Contents, Issues, Pull requests,
@@ -253,7 +252,7 @@ Actions, and Checks (read). For GitHub Enterprise, `GITHUB_API_URL` and
 `GITHUB_GRAPHQL_URL` let you point at another API.
 
 Data refreshes every 60 s. To avoid wasting quota, the overview uses a single
-GraphQL query for PRs and queries Actions only for the selected repos.
+GraphQL query for PRs and queries Actions only for the repos in `GITHUB_REPOS`.
 
 ## Terminal
 

@@ -55,9 +55,8 @@ function SetupHelp({ error }: { error?: string }) {
         </p>
         <pre className="snippet">{`# .env
 GITHUB_TOKEN=github_pat_...
-# optional: limit repos and count
-GITHUB_REPOS=owner/repo1,owner/repo2
-GITHUB_REPO_LIMIT=5`}</pre>
+# repositories to query Actions for
+GITHUB_REPOS=owner/repo1,owner/repo2`}</pre>
         <p className="muted-block">
           Create a <a className="inline-link" href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noreferrer">fine-grained token</a>{' '}
           read-only token with Metadata, Contents, Issues, Pull requests, Actions, and Checks permissions on the

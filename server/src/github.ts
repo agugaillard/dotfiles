@@ -90,11 +90,6 @@ export function configuredRepos(): string[] {
     .filter((repo) => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo));
 }
 
-function repoLimit(): number {
-  const value = Number(process.env.GITHUB_REPO_LIMIT ?? 5);
-  return Number.isFinite(value) ? Math.min(Math.max(Math.trunc(value), 1), 20) : 5;
-}
-
 function friendlyError(err: unknown): GithubError {
   if (err instanceof GithubError) return err;
   const raw = err as { name?: string; message?: string };
@@ -353,16 +348,6 @@ async function fetchPullRequests(): Promise<{ items: GithubPullRequest[]; rate: 
   };
 }
 
-async function discoverRepos(): Promise<string[]> {
-  const configured = configuredRepos();
-  if (configured.length > 0) return configured;
-
-  const { data } = await githubFetch<{ full_name: string }[]>(
-    `/user/repos?affiliation=owner,collaborator,organization_member&sort=updated&per_page=${repoLimit()}`,
-  );
-  return data.map((repo) => repo.full_name).filter(Boolean);
-}
-
 type RestRun = {
   id: number;
   name: string | null;
@@ -377,15 +362,14 @@ type RestRun = {
 };
 
 async function fetchRuns(): Promise<{ repos: string[]; items: GithubRun[]; error?: string }> {
-  let repos: string[] = [];
-  try {
-    repos = await discoverRepos();
-  } catch (err) {
-    return { repos: [], items: [], error: friendlyError(err).message };
-  }
-
+  const repos = configuredRepos();
   if (repos.length === 0) {
-    return { repos: [], items: [], error: 'No repositories found to query Actions.' };
+    return {
+      repos: [],
+      items: [],
+      error:
+        'No repositories configured. Set GITHUB_REPOS in .env (for example owner/repo1,owner/repo2).',
+    };
   }
 
   const results = await Promise.allSettled(
