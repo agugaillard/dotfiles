@@ -3971,3 +3971,17 @@ code {
 .docker-select-cell input {
   cursor: pointer;
 }
+
+.docker-mount-cell {
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.docker-labels-cell {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

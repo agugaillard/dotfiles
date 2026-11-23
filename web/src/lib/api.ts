@@ -435,6 +435,7 @@ export type DockerPort = {
 
 export type DockerMount = {
   type: string;
+  name: string;
   source: string;
   destination: string;
   readWrite: boolean;
@@ -470,6 +471,15 @@ export type DockerImage = {
   size: string;
   createdAt: string;
   createdSince: string;
+  containers: number;
+};
+
+export type DockerVolume = {
+  name: string;
+  driver: string;
+  mountpoint: string;
+  scope: string;
+  labels: Record<string, string>;
   containers: number;
 };
 
@@ -514,7 +524,7 @@ export type DockerStatus = {
   error?: string;
 };
 
-export type DockerBulkAction = 'pruneContainers' | 'pruneImages';
+export type DockerBulkAction = 'pruneContainers' | 'pruneImages' | 'pruneVolumes';
 
 export type DockerBulkResult = {
   ok: true;
@@ -527,6 +537,7 @@ export type DockerOverview = {
   containers: DockerContainer[];
   projects: DockerComposeProject[];
   images: DockerImage[];
+  volumes: DockerVolume[];
   stats: Record<string, DockerStats>;
   totals: {
     containers: number;
@@ -862,6 +873,11 @@ export const api = {
     removeImage: (id: string, force = false) =>
       requestJson<{ ok: true; id: string; action: string }>(
         `/api/docker/images/${encodeURIComponent(id)}${query({ force: force ? 'true' : undefined })}`,
+        { method: 'DELETE' },
+      ),
+    removeVolume: (name: string, force = false) =>
+      requestJson<{ ok: true; id: string; action: string }>(
+        `/api/docker/volumes/${encodeURIComponent(name)}${query({ force: force ? 'true' : undefined })}`,
         { method: 'DELETE' },
       ),
     bulk: (action: DockerBulkAction) =>

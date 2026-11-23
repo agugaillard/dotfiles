@@ -12,6 +12,7 @@ import {
   type DockerOverview,
   type DockerPort,
   type DockerStatus,
+  type DockerVolume,
 } from '../lib/api';
 
 type ContainerAction = 'start' | 'stop' | 'restart';
@@ -99,6 +100,11 @@ function imageReference(image: DockerImage): string {
   return image.repository !== '<none>' && image.tag !== '<none>'
     ? `${image.repository}:${image.tag}`
     : image.id;
+}
+
+function labelText(labels: Record<string, string>): string {
+  const entries = Object.entries(labels).map(([key, value]) => (value ? `${key}=${value}` : key));
+  return entries.length > 0 ? entries.join(', ') : '—';
 }
 
 function SelectAllCheckbox({
@@ -198,7 +204,7 @@ export default function DockerPage() {
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
-  const [tab, setTab] = useState<'containers' | 'compose' | 'images'>('containers');
+  const [tab, setTab] = useState<'containers' | 'compose' | 'images' | 'volumes'>('containers');
   const [search, setSearch] = useState('');
   const [stateFilter, setStateFilter] = useState<StateFilter>('all');
   const [projectFilter, setProjectFilter] = useState('');
@@ -206,6 +212,7 @@ export default function DockerPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [selectedContainers, setSelectedContainers] = useState<Set<string>>(new Set());
   const [selectedImages, setSelectedImages] = useState<Set<string>>(new Set());
+  const [selectedVolumes, setSelectedVolumes] = useState<Set<string>>(new Set());
 
   const [logContainer, setLogContainer] = useState<DockerContainer | null>(null);
   const [detailTab, setDetailTab] = useState<DetailTab>('logs');
@@ -387,6 +394,29 @@ export default function DockerPage() {
     }
   };
 
+  const removeVolume = async (volume: DockerVolume) => {
+    const force = volume.containers > 0;
+    const ok = await ui.confirm({
+      title: `Delete volume ${volume.name}?`,
+      message: force
+        ? `It is used by ${volume.containers} container(s) and will be force-removed.`
+        : 'This cannot be undone. The volume data will be deleted.',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
+    setActing(`volume:${volume.name}`);
+    try {
+      await api.docker.removeVolume(volume.name, force);
+      setNotice(`${volume.name}: deleted`);
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete the volume');
+    } finally {
+      setActing(null);
+    }
+  };
+
   const actProject = async (
     project: DockerComposeProject,
     action: ComposeAction,
@@ -424,6 +454,7 @@ export default function DockerPage() {
   const containers = overview?.containers ?? [];
   const projects = overview?.projects ?? [];
   const images = overview?.images ?? [];
+  const volumes = overview?.volumes ?? [];
   const term = search.trim().toLowerCase();
 
   const filteredContainers = useMemo(
@@ -484,6 +515,24 @@ export default function DockerPage() {
     [images, term],
   );
 
+  const filteredVolumes = useMemo(
+    () =>
+      volumes.filter((volume) => {
+        if (!term) return true;
+        return [
+          volume.name,
+          volume.driver,
+          volume.scope,
+          volume.mountpoint,
+          ...Object.entries(volume.labels).map(([key, value]) => `${key}=${value}`),
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(term);
+      }),
+    [volumes, term],
+  );
+
   const selectedContainerTargets = useMemo(
     () => containers.filter((container) => selectedContainers.has(container.id)),
     [containers, selectedContainers],
@@ -492,6 +541,11 @@ export default function DockerPage() {
   const selectedImageTargets = useMemo(
     () => images.filter((image) => selectedImages.has(imageKey(image))),
     [images, selectedImages],
+  );
+
+  const selectedVolumeTargets = useMemo(
+    () => volumes.filter((volume) => selectedVolumes.has(volume.name)),
+    [volumes, selectedVolumes],
   );
 
   const visibleContainerIds = filteredContainers.map((container) => container.id);
@@ -503,6 +557,12 @@ export default function DockerPage() {
   const allImagesSelected =
     visibleImageKeys.length > 0 && visibleImageKeys.every((key) => selectedImages.has(key));
   const someImagesSelected = visibleImageKeys.some((key) => selectedImages.has(key));
+
+  const visibleVolumeNames = filteredVolumes.map((volume) => volume.name);
+  const allVolumesSelected =
+    visibleVolumeNames.length > 0 &&
+    visibleVolumeNames.every((name) => selectedVolumes.has(name));
+  const someVolumesSelected = visibleVolumeNames.some((name) => selectedVolumes.has(name));
 
   const toggleContainer = (id: string) => {
     setSelectedContainers((current) => {
@@ -530,15 +590,36 @@ export default function DockerPage() {
     setSelectedImages(allImagesSelected ? new Set() : new Set(visibleImageKeys));
   };
 
+  const toggleVolume = (name: string) => {
+    setSelectedVolumes((current) => {
+      const next = new Set(current);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  };
+
+  const toggleAllVolumes = () => {
+    setSelectedVolumes(allVolumesSelected ? new Set() : new Set(visibleVolumeNames));
+  };
+
   const bulk = async (action: DockerBulkAction) => {
     const stopped = containers.filter((container) => container.state !== 'running').length;
     const unused = images.filter((image) => image.containers === 0).length;
+    const unusedVolumes = volumes.filter((volume) => volume.containers === 0).length;
     const message =
       action === 'pruneContainers'
         ? `Remove ${stopped} stopped container(s)?`
-        : `Remove ${unused} unused image(s)?`;
+        : action === 'pruneImages'
+          ? `Remove ${unused} unused image(s)?`
+          : `Remove ${unusedVolumes} unused volume(s)?`;
     const ok = await ui.confirm({
-      title: action === 'pruneContainers' ? 'Remove stopped containers?' : 'Prune unused images?',
+      title:
+        action === 'pruneContainers'
+          ? 'Remove stopped containers?'
+          : action === 'pruneImages'
+            ? 'Prune unused images?'
+            : 'Prune unused volumes?',
       message,
       confirmLabel: 'Remove',
       danger: true,
@@ -596,6 +677,45 @@ export default function DockerPage() {
       }
       if (logContainer && targets.some((container) => container.id === logContainer.id)) {
         setLogContainer(null);
+      }
+      await loadOverview();
+    } finally {
+      setActing(null);
+    }
+  };
+
+  const deleteSelectedVolumes = async () => {
+    const targets = selectedVolumeTargets;
+    if (targets.length === 0) return;
+    const force = targets.some((volume) => volume.containers > 0);
+    const ok = await ui.confirm({
+      title: `Delete ${targets.length} volume(s)?`,
+      message: force
+        ? 'Volumes in use will be force-removed. This cannot be undone.'
+        : 'This cannot be undone. The volume data will be deleted.',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
+    setActing('selected:volumes');
+    try {
+      const results = await Promise.allSettled(
+        targets.map((volume) => api.docker.removeVolume(volume.name, volume.containers > 0)),
+      );
+      const failed = results.filter((result) => result.status === 'rejected');
+      const failedNames = targets
+        .filter((_, index) => results[index].status === 'rejected')
+        .map((volume) => volume.name);
+      setSelectedVolumes(new Set(failedNames));
+      if (failed.length > 0) {
+        const first = failed[0] as PromiseRejectedResult;
+        setError(
+          `${failed.length} of ${targets.length} volume(s) could not be deleted. ${
+            first.reason instanceof Error ? first.reason.message : String(first.reason)
+          }`,
+        );
+      } else {
+        setNotice(`${targets.length} volume(s) deleted`);
       }
       await loadOverview();
     } finally {
@@ -755,6 +875,14 @@ export default function DockerPage() {
           Images
           <span className="tab-count">{filteredImages.length}</span>
         </button>
+        <button
+          className={`tab${tab === 'volumes' ? ' is-active' : ''}`}
+          type="button"
+          onClick={() => setTab('volumes')}
+        >
+          Volumes
+          <span className="tab-count">{filteredVolumes.length}</span>
+        </button>
       </div>
 
       <div className="toolbar">
@@ -846,6 +974,29 @@ export default function DockerPage() {
                 Delete selected
                 {selectedImageTargets.length > 0
                   ? ` (${selectedImageTargets.length})`
+                  : ''}
+              </button>
+            </>
+          )}
+          {tab === 'volumes' && (
+            <>
+              <button
+                className="btn btn-sm"
+                type="button"
+                onClick={() => void bulk('pruneVolumes')}
+                disabled={Boolean(acting) || loading}
+              >
+                Prune unused
+              </button>
+              <button
+                className="btn btn-sm btn-danger"
+                type="button"
+                onClick={() => void deleteSelectedVolumes()}
+                disabled={Boolean(acting) || loading || selectedVolumeTargets.length === 0}
+              >
+                Delete selected
+                {selectedVolumeTargets.length > 0
+                  ? ` (${selectedVolumeTargets.length})`
                   : ''}
               </button>
             </>
@@ -1069,6 +1220,75 @@ export default function DockerPage() {
           </table>
           {filteredImages.length === 0 && !loading && (
             <p className="table-empty">No images match the current filters.</p>
+          )}
+        </div>
+      )}
+
+      {tab === 'volumes' && (
+        <div className="table-wrap">
+          {overview?.errors.volumes && (
+            <div className="alert alert-tight">Volumes: {overview.errors.volumes}</div>
+          )}
+          <table className="table">
+            <thead>
+              <tr>
+                <th className="docker-select-cell">
+                  <SelectAllCheckbox
+                    checked={allVolumesSelected}
+                    indeterminate={!allVolumesSelected && someVolumesSelected}
+                    onChange={toggleAllVolumes}
+                    label="Select all volumes"
+                    disabled={visibleVolumeNames.length === 0}
+                  />
+                </th>
+                <th>Name</th>
+                <th>Driver</th>
+                <th>Mountpoint</th>
+                <th className="num">Containers</th>
+                <th>Labels</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {filteredVolumes.map((volume) => (
+                <tr key={volume.name}>
+                  <td className="docker-select-cell">
+                    <input
+                      type="checkbox"
+                      checked={selectedVolumes.has(volume.name)}
+                      onChange={() => toggleVolume(volume.name)}
+                      aria-label={`Select ${volume.name}`}
+                    />
+                  </td>
+                  <td className="mono strong">{volume.name}</td>
+                  <td className="mono dim" title={`${volume.driver} · ${volume.scope}`}>
+                    {volume.driver}
+                  </td>
+                  <td className="mono dim docker-mount-cell" title={volume.mountpoint}>
+                    {volume.mountpoint || '—'}
+                  </td>
+                  <td className="num mono dim">{volume.containers}</td>
+                  <td className="dim docker-labels-cell" title={labelText(volume.labels)}>
+                    {labelText(volume.labels)}
+                  </td>
+                  <td className="actions-cell">
+                    <div className="docker-row-actions">
+                      <button
+                        className="link-btn link-btn-danger"
+                        type="button"
+                        disabled={Boolean(acting)}
+                        onClick={() => void removeVolume(volume)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {filteredVolumes.length === 0 && !loading && (
+            <p className="table-empty">No volumes match the current filters.</p>
           )}
         </div>
       )}

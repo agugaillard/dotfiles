@@ -93,6 +93,7 @@ import {
   getDockerStatus,
   removeDockerContainer,
   removeDockerImage,
+  removeDockerVolume,
 } from './docker.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -596,6 +597,10 @@ app.delete('/api/docker/containers/:id', (req, res) =>
 
 app.delete('/api/docker/images/:id', (req, res) =>
   dockerRoute(res, () => removeDockerImage(req.params.id, queryString(req, 'force'))),
+);
+
+app.delete('/api/docker/volumes/:name', (req, res) =>
+  dockerRoute(res, () => removeDockerVolume(req.params.name, queryString(req, 'force'))),
 );
 
 app.post('/api/docker/bulk', (req, res) =>

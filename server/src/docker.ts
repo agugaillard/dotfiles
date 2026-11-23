@@ -9,7 +9,11 @@ const CLI_TIMEOUT_MS = 15_000;
 const MAX_BUFFER = 64 * 1024 * 1024;
 const CONTAINER_ACTIONS = new Set(['start', 'stop', 'restart']);
 const COMPOSE_ACTIONS = new Set(['start', 'stop', 'restart', 'up', 'down']);
-const BULK_ACTIONS = new Set<DockerBulkAction>(['pruneContainers', 'pruneImages']);
+const BULK_ACTIONS = new Set<DockerBulkAction>([
+  'pruneContainers',
+  'pruneImages',
+  'pruneVolumes',
+]);
 
 export type DockerStatus = {
   available: boolean;
@@ -35,6 +39,7 @@ export type DockerPort = {
 
 export type DockerMount = {
   type: string;
+  name: string;
   source: string;
   destination: string;
   readWrite: boolean;
@@ -73,6 +78,15 @@ export type DockerImage = {
   containers: number;
 };
 
+export type DockerVolume = {
+  name: string;
+  driver: string;
+  mountpoint: string;
+  scope: string;
+  labels: Record<string, string>;
+  containers: number;
+};
+
 export type DockerStats = {
   cpuPercent: number | null;
   memoryUsage: string | null;
@@ -103,6 +117,7 @@ export type DockerOverview = {
   containers: DockerContainer[];
   projects: DockerComposeProject[];
   images: DockerImage[];
+  volumes: DockerVolume[];
   stats: Record<string, DockerStats>;
   totals: {
     containers: number;
@@ -121,7 +136,7 @@ export type DockerOverview = {
   };
 };
 
-export type DockerBulkAction = 'pruneContainers' | 'pruneImages';
+export type DockerBulkAction = 'pruneContainers' | 'pruneImages' | 'pruneVolumes';
 
 export type DockerBulkResult = {
   ok: true;
@@ -196,6 +211,12 @@ function friendlyError(err: unknown): DockerError {
   }
   if (/container is running/i.test(detail)) {
     return new DockerError('Container is running. Stop it first or force delete it.', 409);
+  }
+  if (/no such volume/i.test(detail)) {
+    return new DockerError('Volume not found.', 404);
+  }
+  if (/volume is in use/i.test(detail)) {
+    return new DockerError('Volume is in use by a container. Remove the container first.', 409);
   }
   return new DockerError(lastLines || raw?.message || 'Docker command failed.', 502);
 }
@@ -283,6 +304,7 @@ type DockerInspect = {
   };
   Mounts?: {
     Type?: string;
+    Name?: string;
     Source?: string;
     Destination?: string;
     RW?: boolean;
@@ -336,6 +358,7 @@ function mapContainer(raw: DockerInspect): DockerContainer {
     env: raw.Config?.Env ?? [],
     mounts: (raw.Mounts ?? []).map((mount) => ({
       type: mount.Type ?? '—',
+      name: mount.Name ?? '',
       source: mount.Source ?? '—',
       destination: mount.Destination ?? '—',
       readWrite: Boolean(mount.RW),
@@ -615,8 +638,62 @@ export async function getDockerImages(): Promise<DockerImage[]> {
   });
 }
 
-async function countVolumes(): Promise<number> {
-  return lines(await runDocker(['volume', 'ls', '-q'], { timeout: 10_000 })).length;
+type RawVolume = {
+  Name?: string;
+  Driver?: string;
+  Mountpoint?: string;
+  Scope?: string;
+  Labels?: string;
+};
+
+function parseLabels(value: string | undefined): Record<string, string> {
+  const labels: Record<string, string> = {};
+  for (const pair of (value ?? '').split(',')) {
+    const trimmed = pair.trim();
+    if (!trimmed) continue;
+    const index = trimmed.indexOf('=');
+    if (index === -1) labels[trimmed] = '';
+    else labels[trimmed.slice(0, index)] = trimmed.slice(index + 1);
+  }
+  return labels;
+}
+
+export async function getDockerVolumes(
+  containersInput?: DockerContainer[],
+): Promise<DockerVolume[]> {
+  const containers = containersInput ?? (await getDockerContainers());
+  const usage = new Map<string, number>();
+  for (const container of containers) {
+    for (const mount of container.mounts) {
+      if (mount.type === 'volume' && mount.name) {
+        usage.set(mount.name, (usage.get(mount.name) ?? 0) + 1);
+      }
+    }
+  }
+
+  const raw = await runDocker(['volume', 'ls', '--format', '{{json .}}'], {
+    timeout: 10_000,
+  });
+  const volumes: DockerVolume[] = [];
+  for (const line of lines(raw)) {
+    let item: RawVolume;
+    try {
+      item = JSON.parse(line) as RawVolume;
+    } catch {
+      continue;
+    }
+    const name = String(item.Name ?? '').trim();
+    if (!name) continue;
+    volumes.push({
+      name,
+      driver: item.Driver ?? '—',
+      mountpoint: item.Mountpoint ?? '',
+      scope: item.Scope ?? '—',
+      labels: parseLabels(item.Labels),
+      containers: usage.get(name) ?? 0,
+    });
+  }
+  return volumes.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function getDockerOverview(): Promise<DockerOverview> {
@@ -625,7 +702,7 @@ export async function getDockerOverview(): Promise<DockerOverview> {
   const [statsResult, imagesResult, volumesResult] = await Promise.allSettled([
     getDockerStats(containers),
     getDockerImages(),
-    countVolumes(),
+    getDockerVolumes(containers),
   ]);
 
   const stats = statsResult.status === 'fulfilled' ? statsResult.value.stats : {};
@@ -633,10 +710,12 @@ export async function getDockerOverview(): Promise<DockerOverview> {
     statsResult.status === 'fulfilled' ? statsResult.value.error : statsResult.reason?.message;
 
   const images = imagesResult.status === 'fulfilled' ? imagesResult.value : [];
+  const volumes = volumesResult.status === 'fulfilled' ? volumesResult.value : [];
   return {
     containers,
     projects,
     images,
+    volumes,
     stats,
     totals: {
       containers: containers.length,
@@ -648,7 +727,7 @@ export async function getDockerOverview(): Promise<DockerOverview> {
       ).length,
       projects: projects.length,
       images: images.length,
-      volumes: volumesResult.status === 'fulfilled' ? volumesResult.value : 0,
+      volumes: volumes.length,
     },
     errors: {
       ...(statsError ? { stats: String(statsError) } : {}),
@@ -733,6 +812,19 @@ export async function removeDockerImage(
   return { ok: true, id, action: 'remove' };
 }
 
+export async function removeDockerVolume(
+  rawName: string,
+  rawForce: unknown,
+): Promise<DockerActionResult> {
+  const name = String(rawName ?? '').trim();
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(name)) {
+    throw new DockerError('Invalid volume name.', 400);
+  }
+  const force = truthy(rawForce);
+  await runDocker(['volume', 'rm', ...(force ? ['-f'] : []), name], { timeout: 60_000 });
+  return { ok: true, id: name, action: 'remove' };
+}
+
 export async function dockerBulkAction(rawAction: unknown): Promise<DockerBulkResult> {
   const action = String(rawAction ?? '') as DockerBulkAction;
   if (!BULK_ACTIONS.has(action)) {
@@ -747,9 +839,16 @@ export async function dockerBulkAction(rawAction: unknown): Promise<DockerBulkRe
     return { ok: true, action, count, output };
   }
 
-  const images = await getDockerImages();
-  const count = images.filter((image) => image.containers === 0).length;
-  const output = await runDocker(['image', 'prune', '-a', '-f'], { timeout: 120_000 });
+  if (action === 'pruneImages') {
+    const images = await getDockerImages();
+    const count = images.filter((image) => image.containers === 0).length;
+    const output = await runDocker(['image', 'prune', '-a', '-f'], { timeout: 120_000 });
+    return { ok: true, action, count, output };
+  }
+
+  const volumes = await getDockerVolumes();
+  const count = volumes.filter((volume) => volume.containers === 0).length;
+  const output = await runDocker(['volume', 'prune', '-f'], { timeout: 120_000 });
   return { ok: true, action, count, output };
 }
 
