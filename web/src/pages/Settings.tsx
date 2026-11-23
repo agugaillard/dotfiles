@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PageHeader } from '../components';
+import { PageHeader, Skeleton } from '../components';
 import { ThemePicker } from '../theme';
+import { useUI } from '../ui';
 import {
   api,
   type DbConnection,
@@ -34,6 +35,7 @@ type RedisFormState = {
   username: string;
   password: string;
   tls: boolean;
+  readOnly: boolean;
 };
 
 const emptyForm: FormState = {
@@ -58,6 +60,7 @@ const emptyRedisForm: RedisFormState = {
   username: '',
   password: '',
   tls: false,
+  readOnly: false,
 };
 
 function summary(connection: DbConnection): string {
@@ -66,6 +69,7 @@ function summary(connection: DbConnection): string {
 }
 
 export default function Settings() {
+  const ui = useUI();
   const [storage, setStorage] = useState<StorageInfo | null>(null);
   const [connections, setConnections] = useState<DbConnection[]>([]);
   const [redisConnections, setRedisConnections] = useState<RedisConnection[]>([]);
@@ -159,8 +163,10 @@ export default function Settings() {
     try {
       if (form.id) {
         await api.settings.connections.update(form.id, input);
+        ui.toast('SQL connection updated', 'ok');
       } else {
         await api.settings.connections.create(input);
+        ui.toast('SQL connection created', 'ok');
       }
       setForm(null);
       await load();
@@ -172,10 +178,17 @@ export default function Settings() {
   };
 
   const remove = async (connection: DbConnection) => {
-    if (!window.confirm(`Delete the connection "${connection.name}"?`)) return;
+    const ok = await ui.confirm({
+      title: 'Delete SQL connection',
+      message: `Delete "${connection.name}"?`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.settings.connections.remove(connection.id);
       await load();
+      ui.toast(`Deleted "${connection.name}"`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete the connection');
     }
@@ -196,6 +209,7 @@ export default function Settings() {
       username: connection.username ?? '',
       password: '',
       tls: connection.tls,
+      readOnly: connection.readOnly,
     });
     setRedisFormError(null);
   };
@@ -212,14 +226,17 @@ export default function Settings() {
       db: Number(redisForm.db) || 0,
       username: redisForm.username,
       tls: redisForm.tls,
+      readOnly: redisForm.readOnly,
     };
     if (redisForm.password) input.password = redisForm.password;
 
     try {
       if (redisForm.id) {
         await api.settings.redis.update(redisForm.id, input);
+        ui.toast('Redis connection updated', 'ok');
       } else {
         await api.settings.redis.create(input);
+        ui.toast('Redis connection created', 'ok');
       }
       setRedisForm(null);
       await load();
@@ -231,10 +248,17 @@ export default function Settings() {
   };
 
   const removeRedis = async (connection: RedisConnection) => {
-    if (!window.confirm(`Delete the Redis connection "${connection.name}"?`)) return;
+    const ok = await ui.confirm({
+      title: 'Delete Redis connection',
+      message: `Delete "${connection.name}"?`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.settings.redis.remove(connection.id);
       await load();
+      ui.toast(`Deleted "${connection.name}"`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete Redis connection');
     }
@@ -268,7 +292,7 @@ export default function Settings() {
         {error && <div className="alert">{error}</div>}
 
         {loading ? (
-          <p className="connection-empty">Loading…</p>
+          <Skeleton lines={3} height={18} />
         ) : connections.length === 0 && !form ? (
           <p className="connection-empty">No saved connections yet.</p>
         ) : (
@@ -428,7 +452,7 @@ export default function Settings() {
         <div className="settings-block-head settings-block-head-row">
           <div>
             <h2>Redis connections</h2>
-            <p>Read-only key inspection for local, staging, or production Redis instances.</p>
+            <p>Browse keys and run Redis commands. Mark sensitive instances as read-only.</p>
           </div>
           {!redisForm && (
             <button className="btn" type="button" onClick={openCreateRedis}>
@@ -438,7 +462,7 @@ export default function Settings() {
         </div>
 
         {loading ? (
-          <p className="connection-empty">Loading…</p>
+          <Skeleton lines={2} height={18} />
         ) : redisConnections.length === 0 && !redisForm ? (
           <p className="connection-empty">No saved Redis connections yet.</p>
         ) : (
@@ -453,6 +477,9 @@ export default function Settings() {
                     </span>
                     {connection.tls && (
                       <span className="badge badge-ok connection-driver">TLS</span>
+                    )}
+                    {connection.readOnly && (
+                      <span className="badge badge-warn connection-driver">read-only</span>
                     )}
                   </span>
                   <span className="connection-meta">
@@ -568,6 +595,17 @@ export default function Settings() {
                   onChange={(event) => setRedisForm({ ...redisForm, tls: event.target.checked })}
                 />
                 Use TLS
+              </label>
+
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={redisForm.readOnly}
+                  onChange={(event) =>
+                    setRedisForm({ ...redisForm, readOnly: event.target.checked })
+                  }
+                />
+                Read-only (block write commands)
               </label>
             </div>
 

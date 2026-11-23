@@ -82,7 +82,7 @@ import {
 import { getConfigDatabaseInfo, runConfigQuery } from './sqlite.js';
 import { getConnectionSchema, runConnectionQuery } from './sql.js';
 import { sendHttpRequest } from './http.js';
-import { getRedisInfo, getRedisKeyValue, scanRedisKeys } from './redis.js';
+import { getRedisInfo, getRedisKeyValue, runRedisCommand, scanRedisKeys } from './redis.js';
 import {
   dockerComposeAction,
   dockerContainerAction,
@@ -490,6 +490,13 @@ app.get('/api/redis/connections/:id/key', (req, res) =>
   settingsRoute(res, () => {
     const key = typeof req.query.key === 'string' ? req.query.key : '';
     return getRedisKeyValue(connectionId(req), key);
+  }),
+);
+
+app.post('/api/redis/connections/:id/command', (req, res) =>
+  settingsRoute(res, () => {
+    const body = (req.body ?? {}) as { command?: unknown };
+    return runRedisCommand(connectionId(req), body.command);
   }),
 );
 

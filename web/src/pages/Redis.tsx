@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Card, PageHeader } from '../components';
+import { Card, EmptyState, PageHeader, Skeleton } from '../components';
+import { useUI } from '../ui';
 import {
   api,
   formatBytes,
@@ -20,6 +21,16 @@ const TYPE_TONE: Record<string, string> = {
   stream: 'bad',
 };
 
+const DESTRUCTIVE_COMMANDS = new Set(['FLUSHDB', 'FLUSHALL', 'SWAPDB', 'CONFIG', 'ACL']);
+
+type ConsoleEntry = {
+  id: number;
+  input: string;
+  output: string;
+  error: boolean;
+  elapsedMs: number | null;
+};
+
 function formatTtl(ttl: number): string {
   if (ttl === -1) return 'no expiry';
   if (ttl < 0) return '—';
@@ -36,7 +47,32 @@ function tryPrettyJson(text: string): string {
   }
 }
 
+function formatCommandOutput(value: unknown, indent = ''): string {
+  if (value === null || value === undefined) return `${indent}(nil)`;
+  if (typeof value === 'number') return `${indent}(integer) ${value}`;
+  if (typeof value === 'boolean') return `${indent}${value ? 'true' : 'false'}`;
+  if (typeof value === 'string') {
+    const pretty = tryPrettyJson(value);
+    if (pretty !== value) return pretty;
+    return `${indent}${value}`;
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0) return `${indent}(empty array)`;
+    return value
+      .map((item, index) => {
+        const prefix = `${indent}${index + 1}) `;
+        if (Array.isArray(item)) {
+          return `${prefix}\n${formatCommandOutput(item, `${indent}   `)}`;
+        }
+        return `${prefix}${formatCommandOutput(item, '')}`;
+      })
+      .join('\n');
+  }
+  return `${indent}${JSON.stringify(value, null, 2)}`;
+}
+
 export default function Redis() {
+  const ui = useUI();
   const [searchParams, setSearchParams] = useSearchParams();
   const [connections, setConnections] = useState<RedisConnection[]>([]);
   const [loadingConnections, setLoadingConnections] = useState(true);
@@ -56,7 +92,13 @@ export default function Redis() {
   const [keyDetail, setKeyDetail] = useState<RedisKeyDetail | null>(null);
   const [loadingKey, setLoadingKey] = useState(false);
   const [keyError, setKeyError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+
+  const [commandInput, setCommandInput] = useState('');
+  const [runningCommand, setRunningCommand] = useState(false);
+  const [consoleLog, setConsoleLog] = useState<ConsoleEntry[]>([]);
+  const [history, setHistory] = useState<string[]>([]);
+  const [historyIndex, setHistoryIndex] = useState<number>(-1);
+  const nextEntryId = useRef(1);
 
   const connectionParam = searchParams.get('connection');
 
@@ -174,10 +216,89 @@ export default function Redis() {
         : JSON.stringify(keyDetail.value, null, 2);
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
+      ui.toast('Value copied', 'ok');
     } catch {
-      setCopied(false);
+      ui.toast('Could not copy value', 'danger');
+    }
+  };
+
+  const executeCommand = async () => {
+    const trimmed = commandInput.trim();
+    if (!trimmed || !selectedConnectionId || runningCommand) return;
+
+    const firstToken = trimmed.split(/\s+/, 1)[0]?.toUpperCase() ?? '';
+    if (DESTRUCTIVE_COMMANDS.has(firstToken)) {
+      const ok = await ui.confirm({
+        title: `Run ${firstToken}?`,
+        message: `You are about to execute "${trimmed}" on "${activeConnection?.name ?? 'Redis'}".`,
+        confirmLabel: `Run ${firstToken}`,
+        danger: true,
+      });
+      if (!ok) return;
+    }
+
+    setRunningCommand(true);
+    setHistory((current) => [trimmed, ...current.filter((item) => item !== trimmed)].slice(0, 50));
+    setHistoryIndex(-1);
+
+    try {
+      const res = await api.redis.command(selectedConnectionId, trimmed);
+      setConsoleLog((current) => [
+        {
+          id: nextEntryId.current++,
+          input: trimmed,
+          output: formatCommandOutput(res.result),
+          error: false,
+          elapsedMs: res.elapsedMs,
+        },
+        ...current.slice(0, 29),
+      ]);
+      setCommandInput('');
+
+      if (res.mutated) {
+        void api.redis
+          .info(selectedConnectionId)
+          .then(setInfo)
+          .catch(() => {});
+        void scanKeys(selectedConnectionId, pattern, '0', false);
+        if (selectedKey) {
+          void inspectKey(selectedConnectionId, selectedKey);
+        }
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Command failed';
+      setConsoleLog((current) => [
+        {
+          id: nextEntryId.current++,
+          input: trimmed,
+          output: message,
+          error: true,
+          elapsedMs: null,
+        },
+        ...current.slice(0, 29),
+      ]);
+    } finally {
+      setRunningCommand(false);
+    }
+  };
+
+  const handleConsoleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'ArrowUp') {
+      if (history.length === 0) return;
+      event.preventDefault();
+      const next = Math.min(historyIndex + 1, history.length - 1);
+      setHistoryIndex(next);
+      setCommandInput(history[next] ?? '');
+    } else if (event.key === 'ArrowDown') {
+      if (historyIndex <= 0) {
+        setHistoryIndex(-1);
+        setCommandInput('');
+      } else {
+        event.preventDefault();
+        const next = historyIndex - 1;
+        setHistoryIndex(next);
+        setCommandInput(history[next] ?? '');
+      }
     }
   };
 
@@ -186,9 +307,12 @@ export default function Redis() {
       <PageHeader
         icon="redis"
         title="Redis"
-        subtitle="Read-only key browser and value inspector."
+        subtitle="Key browser, value inspector, and command console."
         actions={
           <>
+            {activeConnection?.readOnly && (
+              <span className="badge badge-warn">Read-only</span>
+            )}
             {info && <span className="pill pill-ok">Connected · {info.latencyMs} ms</span>}
             {infoError && !info && <span className="pill pill-bad">Disconnected</span>}
             <Link className="btn" to="/settings">
@@ -209,17 +333,20 @@ export default function Redis() {
       />
 
       {loadingConnections ? (
-        <p className="connection-empty">Loading connections…</p>
+        <div className="card">
+          <Skeleton lines={4} />
+        </div>
       ) : connections.length === 0 ? (
-        <section className="placeholder">
-          <p>
-            No Redis connections configured yet. Add a connection in{' '}
-            <Link className="inline-link" to="/settings">
-              Settings
-            </Link>{' '}
-            to browse keys and inspect values in read-only mode.
-          </p>
-        </section>
+        <EmptyState
+          icon="redis"
+          title="No Redis connections configured"
+          description="Add a local, staging, or production Redis connection in Settings to browse keys, inspect values, and run commands."
+          action={
+            <Link className="btn btn-primary" to="/settings">
+              Add Redis connection
+            </Link>
+          }
+        />
       ) : (
         <>
           <div className="toolbar">
@@ -238,6 +365,7 @@ export default function Redis() {
                   {connections.map((conn) => (
                     <option key={conn.id} value={conn.id}>
                       {conn.name} ({conn.host}:{conn.port}/{conn.db})
+                      {conn.readOnly ? ' · read-only' : ''}
                     </option>
                   ))}
                 </select>
@@ -273,11 +401,91 @@ export default function Redis() {
 
           {infoError && <div className="alert mt">{infoError}</div>}
 
+          <section className="http-card redis-console mt">
+            <div className="redis-panel-head">
+              <h2>Command Console</h2>
+              <div className="redis-inspector-actions">
+                <span className="sql-hint">↑↓ history · quotes supported</span>
+                {consoleLog.length > 0 && (
+                  <button
+                    className="btn btn-sm"
+                    type="button"
+                    onClick={() => setConsoleLog([])}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <form
+              className="redis-console-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void executeCommand();
+              }}
+            >
+              <span className="redis-console-prompt" aria-hidden="true">
+                &gt;
+              </span>
+              <input
+                className="redis-console-input"
+                value={commandInput}
+                placeholder='SET asd 123  ·  GET asd  ·  HSET user:1 name "Ada"  ·  DEL asd'
+                disabled={!selectedConnectionId || runningCommand}
+                onChange={(event) => setCommandInput(event.target.value)}
+                onKeyDown={handleConsoleKeyDown}
+              />
+              <button
+                className="btn btn-primary"
+                type="submit"
+                disabled={!selectedConnectionId || runningCommand || !commandInput.trim()}
+              >
+                {runningCommand ? 'Running…' : 'Run'}
+              </button>
+            </form>
+
+            {consoleLog.length > 0 && (
+              <div className="redis-console-log">
+                {consoleLog.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className={`redis-console-entry${entry.error ? ' is-error' : ''}`}
+                  >
+                    <div className="redis-console-entry-head">
+                      <code className="redis-console-cmd">&gt; {entry.input}</code>
+                      <div className="redis-console-entry-meta">
+                        {entry.elapsedMs !== null && <span>{entry.elapsedMs} ms</span>}
+                        <button
+                          type="button"
+                          className="link-btn"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(entry.output);
+                              ui.toast('Output copied', 'ok');
+                            } catch {
+                              // clipboard unavailable
+                            }
+                          }}
+                        >
+                          Copy
+                        </button>
+                      </div>
+                    </div>
+                    <pre className="redis-console-output">{entry.output}</pre>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
           {info && (
             <div className="grid grid-4 mt">
               <Card title="Keys (DBSIZE)" hint={`db${info.db}`}>
                 <span className="big-number">{info.dbSize.toLocaleString()}</span>
-                <span className="muted">{activeConnection?.host}:{activeConnection?.port}</span>
+                <span className="muted">
+                  {activeConnection?.host}:{activeConnection?.port}
+                </span>
               </Card>
               <Card title="Memory" hint={info.mode ?? 'redis'}>
                 <span className="big-number">{info.usedMemoryHuman ?? '—'}</span>
@@ -382,7 +590,7 @@ export default function Redis() {
                       type="button"
                       onClick={() => void copyDetailValue()}
                     >
-                      {copied ? 'Copied' : 'Copy'}
+                      Copy
                     </button>
                   </div>
                 )}
@@ -391,13 +599,19 @@ export default function Redis() {
               {keyError && <div className="alert mt">{keyError}</div>}
 
               {loadingKey ? (
-                <p className="connection-empty">Loading value…</p>
+                <div className="mt">
+                  <Skeleton lines={5} height={16} />
+                </div>
               ) : !keyDetail ? (
-                <p className="connection-empty">Select a key from the list to inspect its value.</p>
+                <EmptyState
+                  icon="redis"
+                  title="No key selected"
+                  description="Pick a key from the left list to inspect its type, TTL, and value."
+                />
               ) : (
                 <div className="redis-value-wrap">
                   {keyDetail.truncated && (
-                    <p className="sql-hint">Value truncated for display (read-only preview).</p>
+                    <p className="sql-hint">Value truncated for display.</p>
                   )}
 
                   {keyDetail.type === 'string' && typeof keyDetail.value === 'string' && (
@@ -506,8 +720,8 @@ export default function Redis() {
       )}
 
       <p className="terminal-hint">
-        Redis connections are inspected in read-only mode using <code>SCAN</code>. Manage
-        connections in{' '}
+        Key scanning uses non-blocking <code>SCAN</code>. You can enable read-only mode per
+        connection in{' '}
         <Link className="inline-link" to="/settings">
           Settings
         </Link>

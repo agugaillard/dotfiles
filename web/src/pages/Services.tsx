@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { PageHeader } from '../components';
+import { EmptyState, PageHeader, Skeleton } from '../components';
+import { Icon } from '../icons';
+import { useUI } from '../ui';
 import {
   api,
   type ServiceCatalogInput,
@@ -87,6 +89,7 @@ function serviceLinks(service: ServiceCatalogItem): { label: string; url: string
 }
 
 export default function Services() {
+  const ui = useUI();
   const [searchParams, setSearchParams] = useSearchParams();
   const [services, setServices] = useState<ServiceCatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -98,7 +101,6 @@ export default function Services() {
   const [form, setForm] = useState<ServiceFormState | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const idParam = searchParams.get('id');
 
@@ -158,13 +160,12 @@ export default function Services() {
     [services, selectedId],
   );
 
-  const copyText = async (key: string, text: string) => {
+  const copyText = async (label: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      setCopiedKey(key);
-      window.setTimeout(() => setCopiedKey((current) => (current === key ? null : current)), 1500);
+      ui.toast(`Copied ${label}`, 'ok');
     } catch {
-      // clipboard unavailable
+      ui.toast('Could not copy to clipboard', 'danger');
     }
   };
 
@@ -214,6 +215,7 @@ export default function Services() {
       await load();
       setSelectedId(saved.id);
       setSearchParams({ id: String(saved.id) }, { replace: true });
+      ui.toast(form.id ? `Updated "${saved.name}"` : `Added "${saved.name}"`, 'ok');
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Could not save service');
     } finally {
@@ -222,7 +224,13 @@ export default function Services() {
   };
 
   const removeService = async (item: ServiceCatalogItem) => {
-    if (!window.confirm(`Delete service "${item.name}"?`)) return;
+    const ok = await ui.confirm({
+      title: 'Delete service',
+      message: `Delete "${item.name}" from your service catalog?`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.services.remove(item.id);
       if (selectedId === item.id) {
@@ -230,6 +238,7 @@ export default function Services() {
         setSearchParams({}, { replace: true });
       }
       await load();
+      ui.toast(`Deleted "${item.name}"`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete service');
     }
@@ -290,17 +299,50 @@ export default function Services() {
       </div>
 
       {loading ? (
-        <p className="connection-empty mt">Loading services…</p>
+        <div className="service-grid mt">
+          <div className="card">
+            <Skeleton lines={4} />
+          </div>
+          <div className="card">
+            <Skeleton lines={4} />
+          </div>
+          <div className="card">
+            <Skeleton lines={4} />
+          </div>
+        </div>
       ) : services.length === 0 ? (
-        <section className="placeholder mt">
-          <p>
-            No services in your catalog yet. Add your repositories, production/staging URLs,
-            observability links (Grafana, Sentry, Swagger), local checkout paths, and common
-            commands so you never have to hunt for them in Slack.
-          </p>
-        </section>
+        <div className="mt">
+          <EmptyState
+            icon="catalog"
+            title="No services in your catalog yet"
+            description="Add your repositories, production/staging URLs, observability links, local paths for VS Code, and frequent runbook commands."
+            action={
+              <button className="btn btn-primary" type="button" onClick={openCreate}>
+                + Add your first service
+              </button>
+            }
+          />
+        </div>
       ) : filtered.length === 0 ? (
-        <p className="connection-empty mt">No services match your current filter.</p>
+        <div className="mt">
+          <EmptyState
+            icon="search"
+            title="No matching services"
+            description="Try clearing your search or tag filter."
+            action={
+              <button
+                className="btn"
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  setActiveTag('');
+                }}
+              >
+                Clear filters
+              </button>
+            }
+          />
+        </div>
       ) : (
         <div className="service-grid mt">
           {filtered.map((item) => {
@@ -374,9 +416,9 @@ export default function Services() {
                       <button
                         className="btn btn-sm"
                         type="button"
-                        onClick={() => void copyText(`path-${item.id}`, item.localPath)}
+                        onClick={() => void copyText('path', item.localPath)}
                       >
-                        {copiedKey === `path-${item.id}` ? 'Copied' : 'Copy path'}
+                        Copy path
                       </button>
                     </div>
                   </div>
@@ -393,9 +435,9 @@ export default function Services() {
                           <button
                             className="btn btn-sm"
                             type="button"
-                            onClick={() => void copyText(key, cmd.command)}
+                            onClick={() => void copyText(cmd.label || 'command', cmd.command)}
                           >
-                            {copiedKey === key ? 'Copied' : 'Copy'}
+                            Copy
                           </button>
                         </div>
                       );
@@ -487,9 +529,9 @@ export default function Services() {
                       <button
                         className="btn btn-sm"
                         type="button"
-                        onClick={() => void copyText('detail-path', selected.localPath)}
+                        onClick={() => void copyText('path', selected.localPath)}
                       >
-                        {copiedKey === 'detail-path' ? 'Copied' : 'Copy'}
+                        Copy
                       </button>
                     </div>
                   </div>
@@ -528,9 +570,9 @@ export default function Services() {
                           <button
                             className="btn btn-sm"
                             type="button"
-                            onClick={() => void copyText(key, cmd.command)}
+                            onClick={() => void copyText(cmd.label || 'command', cmd.command)}
                           >
-                            {copiedKey === key ? 'Copied' : 'Copy'}
+                            Copy
                           </button>
                         </div>
                       );
@@ -727,7 +769,7 @@ export default function Services() {
                           })
                         }
                       >
-                        ✕
+                        <Icon name="x" width={12} height={12} />
                       </button>
                     </div>
                   ))}

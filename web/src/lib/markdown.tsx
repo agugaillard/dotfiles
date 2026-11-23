@@ -1,0 +1,202 @@
+import type { ReactNode } from 'react';
+
+function renderInline(text: string): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  const pattern =
+    /(`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*]+\*|_[^_]+_|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let key = 0;
+
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index));
+    }
+    const token = match[0];
+    if (token.startsWith('`')) {
+      nodes.push(<code key={key++}>{token.slice(1, -1)}</code>);
+    } else if (token.startsWith('**') || token.startsWith('__')) {
+      nodes.push(<strong key={key++}>{token.slice(2, -2)}</strong>);
+    } else if (token.startsWith('~~')) {
+      nodes.push(<del key={key++}>{token.slice(2, -2)}</del>);
+    } else if (token.startsWith('*') || token.startsWith('_')) {
+      nodes.push(<em key={key++}>{token.slice(1, -1)}</em>);
+    } else if (match[2] && match[3]) {
+      nodes.push(
+        <a key={key++} className="inline-link" href={match[3]} target="_blank" rel="noreferrer">
+          {match[2]}
+        </a>,
+      );
+    } else {
+      nodes.push(token);
+    }
+    lastIndex = pattern.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+  return nodes;
+}
+
+export function MarkdownPreview({ content }: { content: string }) {
+  if (!content.trim()) {
+    return <p className="connection-empty">Nothing to preview yet.</p>;
+  }
+
+  const lines = content.replace(/\r\n/g, '\n').split('\n');
+  const blocks: ReactNode[] = [];
+  let i = 0;
+  let key = 0;
+
+  while (i < lines.length) {
+    const line = lines[i] ?? '';
+
+    // Fenced code block
+    if (/^```/.test(line.trim())) {
+      const codeLines: string[] = [];
+      i += 1;
+      while (i < lines.length && !/^```/.test((lines[i] ?? '').trim())) {
+        codeLines.push(lines[i] ?? '');
+        i += 1;
+      }
+      i += 1; // skip closing fence
+      blocks.push(
+        <pre key={key++} className="md-code-block">
+          <code>{codeLines.join('\n')}</code>
+        </pre>,
+      );
+      continue;
+    }
+
+    // Blank line
+    if (!line.trim()) {
+      i += 1;
+      continue;
+    }
+
+    // Horizontal rule
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(line.trim())) {
+      blocks.push(<hr key={key++} />);
+      i += 1;
+      continue;
+    }
+
+    // Heading
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+    if (heading) {
+      const level = heading[1].length;
+      const text = renderInline(heading[2]);
+      if (level === 1) blocks.push(<h1 key={key++}>{text}</h1>);
+      else if (level === 2) blocks.push(<h2 key={key++}>{text}</h2>);
+      else if (level === 3) blocks.push(<h3 key={key++}>{text}</h3>);
+      else blocks.push(<h4 key={key++}>{text}</h4>);
+      i += 1;
+      continue;
+    }
+
+    // Blockquote
+    if (/^>\s?/.test(line)) {
+      const quoteLines: string[] = [];
+      while (i < lines.length && /^>\s?/.test(lines[i] ?? '')) {
+        quoteLines.push((lines[i] ?? '').replace(/^>\s?/, ''));
+        i += 1;
+      }
+      blocks.push(<blockquote key={key++}>{renderInline(quoteLines.join(' '))}</blockquote>);
+      continue;
+    }
+
+    // Table
+    if (
+      line.includes('|') &&
+      i + 1 < lines.length &&
+      /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i + 1] ?? '')
+    ) {
+      const parseRow = (row: string) =>
+        row
+          .trim()
+          .replace(/^\|/, '')
+          .replace(/\|$/, '')
+          .split('|')
+          .map((cell) => cell.trim());
+      const headers = parseRow(line);
+      i += 2;
+      const rows: string[][] = [];
+      while (i < lines.length && (lines[i] ?? '').includes('|') && (lines[i] ?? '').trim()) {
+        rows.push(parseRow(lines[i] ?? ''));
+        i += 1;
+      }
+      blocks.push(
+        <div key={key++} className="table-wrap md-table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                {headers.map((cell, idx) => (
+                  <th key={idx}>{renderInline(cell)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, rIdx) => (
+                <tr key={rIdx}>
+                  {headers.map((_, cIdx) => (
+                    <td key={cIdx}>{renderInline(row[cIdx] ?? '')}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      );
+      continue;
+    }
+
+    // Unordered list
+    if (/^\s*[-*+]\s+/.test(line)) {
+      const items: ReactNode[] = [];
+      while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i] ?? '')) {
+        const raw = (lines[i] ?? '').replace(/^\s*[-*+]\s+/, '');
+        const checkbox = /^\[( |x|X)\]\s+(.*)$/.exec(raw);
+        if (checkbox) {
+          const checked = checkbox[1].toLowerCase() === 'x';
+          items.push(
+            <li key={items.length} className="md-task-item">
+              <input type="checkbox" checked={checked} readOnly />
+              <span>{renderInline(checkbox[2])}</span>
+            </li>,
+          );
+        } else {
+          items.push(<li key={items.length}>{renderInline(raw)}</li>);
+        }
+        i += 1;
+      }
+      blocks.push(<ul key={key++}>{items}</ul>);
+      continue;
+    }
+
+    // Ordered list
+    if (/^\s*\d+\.\s+/.test(line)) {
+      const items: ReactNode[] = [];
+      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i] ?? '')) {
+        items.push(<li key={items.length}>{renderInline((lines[i] ?? '').replace(/^\s*\d+\.\s+/, ''))}</li>);
+        i += 1;
+      }
+      blocks.push(<ol key={key++}>{items}</ol>);
+      continue;
+    }
+
+    // Paragraph
+    const paragraphLines: string[] = [];
+    while (
+      i < lines.length &&
+      (lines[i] ?? '').trim() &&
+      !/^(```|#{1,6}\s|>\s?|\s*[-*+]\s+|\s*\d+\.\s+|(-{3,}|\*{3,}|_{3,})$)/.test(lines[i] ?? '')
+    ) {
+      paragraphLines.push(lines[i] ?? '');
+      i += 1;
+    }
+    blocks.push(<p key={key++}>{renderInline(paragraphLines.join(' '))}</p>);
+  }
+
+  return <div className="md-preview">{blocks}</div>;
+}

@@ -461,12 +461,13 @@ Dark mode uses neutral grays; it has no blue tones.
 
 ## Redis
 
-`/redis` is a read-only Redis browser and value inspector:
+`/redis` is a Redis browser, value inspector, and command console:
 
-- Manage connections in Settings (host, port, DB index, optional ACL username/password, TLS).
+- Manage connections in Settings (host, port, DB index, optional ACL username/password, TLS, and optional **Read-only** lock).
 - Server summary cards (`DBSIZE`, memory, version/uptime, connected clients, latency).
 - Non-blocking `SCAN` key browser with `MATCH` pattern and pagination.
 - Value inspector for `string` (with JSON formatting), `hash`, `list`, `set`, `zset`, and `stream`.
+- Command console (`SET`, `GET`, `DEL`, `HSET`, `EXPIRE`, etc.) with quoted argument parsing, `↑`/`↓` history, destructive command confirmation (`FLUSHDB`, `FLUSHALL`, `CONFIG`, `ACL`), and auto-refresh on mutations.
 
 ## Service Catalog
 

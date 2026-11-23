@@ -28,6 +28,7 @@ export default function CommandPalette({
   const [index, setIndex] = useState<GlobalSearchIndex | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
+  const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
     if (!open) return;
@@ -255,6 +256,11 @@ export default function CommandPalette({
 
   useEffect(() => {
     if (!open) return;
+    itemRefs.current[active]?.scrollIntoView({ block: 'nearest' });
+  }, [active, open]);
+
+  useEffect(() => {
+    if (!open) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -309,6 +315,9 @@ export default function CommandPalette({
           {filtered.map((command, indexItem) => (
             <button
               key={command.id}
+              ref={(el) => {
+                itemRefs.current[indexItem] = el;
+              }}
               type="button"
               role="option"
               aria-selected={indexItem === active}

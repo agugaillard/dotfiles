@@ -51,19 +51,6 @@ function Shell({
   return (
     <div className={`shell${collapsed ? ' is-sidebar-collapsed' : ''}`}>
       <aside className={`sidebar${collapsed ? ' is-collapsed' : ''}`}>
-        <div className="sidebar-head">
-          <button
-            className="sidebar-toggle"
-            type="button"
-            onClick={onToggle}
-            title={collapsed ? 'Show menu' : 'Hide menu'}
-            aria-label={collapsed ? 'Show menu' : 'Hide menu'}
-            aria-expanded={!collapsed}
-          >
-            <Icon name={collapsed ? 'chevron-right' : 'chevron-left'} />
-          </button>
-        </div>
-
         <nav className="nav">
           {navItems.map((item) => (
             <NavLink
@@ -92,6 +79,18 @@ function Shell({
             </span>
             <span className="nav-text">Settings</span>
           </NavLink>
+          <div className="sidebar-toggle-row">
+            <button
+              className="sidebar-toggle"
+              type="button"
+              onClick={onToggle}
+              title={collapsed ? 'Show menu' : 'Hide menu'}
+              aria-label={collapsed ? 'Show menu' : 'Hide menu'}
+              aria-expanded={!collapsed}
+            >
+              <Icon name={collapsed ? 'chevron-right' : 'chevron-left'} />
+            </button>
+          </div>
         </div>
       </aside>
 

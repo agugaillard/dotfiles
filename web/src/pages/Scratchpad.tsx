@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../components';
+import { Icon } from '../icons';
 import CodeEditor, { type CodeLanguage } from '../CodeEditor';
+import { MarkdownPreview } from '../lib/markdown';
+import { useUI } from '../ui';
 import {
   api,
   type ScratchpadFolder,
@@ -35,6 +38,7 @@ function noteLabel(note: ScratchpadNote): string {
 }
 
 export default function Scratchpad() {
+  const ui = useUI();
   const [searchParams] = useSearchParams();
   const noteParam = searchParams.get('note');
   const [panelCollapsed, setPanelCollapsed] = useState(() => {
@@ -44,6 +48,9 @@ export default function Scratchpad() {
       return false;
     }
   });
+  const [treeFilter, setTreeFilter] = useState('');
+  const [previewMode, setPreviewMode] = useState(false);
+
   const [folders, setFolders] = useState<ScratchpadFolder[]>([]);
   const [notes, setNotes] = useState<ScratchpadNote[]>([]);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
@@ -76,15 +83,17 @@ export default function Scratchpad() {
   };
 
   const applyDetail = (detail: ScratchpadNoteDetail) => {
+    const nextLang = (detail.language as CodeLanguage) || 'markdown';
     setTitle(detail.title);
     setContent(detail.content);
     setFolderId(detail.folderId);
     setActiveFolderId(detail.folderId);
-    setLanguage((detail.language as CodeLanguage) || 'markdown');
+    setLanguage(nextLang);
+    if (nextLang !== 'markdown') setPreviewMode(false);
     latestTitle.current = detail.title;
     latestContent.current = detail.content;
     latestFolder.current = detail.folderId;
-    latestLanguage.current = (detail.language as CodeLanguage) || 'markdown';
+    latestLanguage.current = nextLang;
     selectedRef.current = detail.id;
     setSelectedId(detail.id);
     setSavedAt(detail.updatedAt);
@@ -242,6 +251,7 @@ export default function Scratchpad() {
 
   useEffect(() => {
     latestLanguage.current = language;
+    if (language !== 'markdown') setPreviewMode(false);
   }, [language]);
 
   useEffect(() => {
@@ -298,6 +308,7 @@ export default function Scratchpad() {
       const detail = await api.scratchpad.create('', '', activeFolderId, language);
       setNotes((current) => [detail, ...current]);
       applyDetail(detail);
+      setPreviewMode(false);
       window.setTimeout(() => titleRef.current?.focus(), 0);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create the note');
@@ -308,7 +319,13 @@ export default function Scratchpad() {
   const deleteNote = async () => {
     const id = selectedRef.current;
     if (!id) return;
-    if (!window.confirm('Delete this note?')) return;
+    const ok = await ui.confirm({
+      title: 'Delete note',
+      message: 'Delete this note? This cannot be undone.',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     clearTimer();
     dirty.current = false;
     setLoaded(false);
@@ -324,6 +341,7 @@ export default function Scratchpad() {
         setNotes([detail]);
         applyDetail(detail);
       }
+      ui.toast('Note deleted');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete the note');
       setStatus('error');
@@ -335,19 +353,31 @@ export default function Scratchpad() {
       await deleteNote();
       return;
     }
-    if (!window.confirm(`Delete "${noteLabel(note)}"?`)) return;
+    const ok = await ui.confirm({
+      title: 'Delete note',
+      message: `Delete "${noteLabel(note)}"?`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     clearTimer();
     await flushCurrent();
     try {
       await api.scratchpad.remove(note.id);
       setNotes((current) => current.filter((item) => item.id !== note.id));
+      ui.toast('Note deleted');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete the note');
     }
   };
 
   const createFolder = async (parentId: number | null) => {
-    const name = window.prompt(parentId ? 'Subfolder name' : 'Folder name')?.trim();
+    const name = await ui.prompt({
+      title: parentId ? 'New subfolder' : 'New folder',
+      label: 'Folder name',
+      placeholder: 'Runbooks',
+      confirmLabel: 'Create',
+    });
     if (!name) return;
     try {
       const folder = await api.scratchpad.folders.create(name, parentId);
@@ -359,26 +389,39 @@ export default function Scratchpad() {
         return next;
       });
       setActiveFolderId(folder.id);
+      ui.toast(`Folder "${folder.name}" created`, 'ok');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create the folder');
     }
   };
 
   const renameFolder = async (folder: ScratchpadFolder) => {
-    const name = window.prompt('New name', folder.name)?.trim();
+    const name = await ui.prompt({
+      title: 'Rename folder',
+      label: 'New name',
+      initialValue: folder.name,
+      confirmLabel: 'Rename',
+    });
     if (!name || name === folder.name) return;
     try {
       const updated = await api.scratchpad.folders.update(folder.id, name);
       setFolders((current) =>
         current.map((item) => (item.id === folder.id ? updated : item)),
       );
+      ui.toast('Folder renamed', 'ok');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not rename the folder');
     }
   };
 
   const removeFolder = async (folder: ScratchpadFolder) => {
-    if (!window.confirm(`Delete the folder "${folder.name}" and all its notes?`)) return;
+    const ok = await ui.confirm({
+      title: 'Delete folder',
+      message: `Delete "${folder.name}" and all its notes?`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     clearTimer();
     dirty.current = false;
     try {
@@ -389,6 +432,7 @@ export default function Scratchpad() {
         if (list[0]) await selectNote(list[0].id);
         else await createNote();
       }
+      ui.toast('Folder deleted');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete the folder');
     }
@@ -412,6 +456,14 @@ export default function Scratchpad() {
   };
   walkFolders(null, 0);
 
+  const normalizedFilter = treeFilter.trim().toLowerCase();
+  const filteredNotes = useMemo(() => {
+    if (!normalizedFilter) return notes;
+    return notes.filter((note) =>
+      `${note.title} ${note.preview} ${note.language}`.toLowerCase().includes(normalizedFilter),
+    );
+  }, [notes, normalizedFilter]);
+
   const noteItem = (note: ScratchpadNote, depth: number) => (
     <div key={note.id} className={`http-saved${note.id === selectedId ? ' is-active' : ''}`}>
       <button
@@ -431,7 +483,7 @@ export default function Scratchpad() {
         title="Delete note"
         onClick={() => void removeNote(note)}
       >
-        ✕
+        <Icon name="x" width={13} height={13} />
       </button>
     </div>
   );
@@ -454,7 +506,7 @@ export default function Scratchpad() {
                   onClick={() => toggleFolder(folder.id)}
                   aria-label={isExpanded ? 'Collapse folder' : 'Expand folder'}
                 >
-                  {isExpanded ? '▾' : '▸'}
+                  <Icon name={isExpanded ? 'chevron-down' : 'chevron-right'} width={12} height={12} />
                 </button>
                 <button
                   className="http-folder-main"
@@ -464,17 +516,18 @@ export default function Scratchpad() {
                     if (!isExpanded) toggleFolder(folder.id);
                   }}
                 >
+                  <Icon name="folder" width={14} height={14} />
                   <span>{folder.name}</span>
                 </button>
                 <span className="http-folder-actions">
                   <button type="button" title="New subfolder" onClick={() => void createFolder(folder.id)}>
-                    +
+                    <Icon name="plus" width={12} height={12} />
                   </button>
                   <button type="button" title="Rename" onClick={() => void renameFolder(folder)}>
-                    ✎
+                    <Icon name="edit" width={12} height={12} />
                   </button>
                   <button type="button" title="Delete" onClick={() => void removeFolder(folder)}>
-                    ✕
+                    <Icon name="x" width={12} height={12} />
                   </button>
                 </span>
               </div>
@@ -503,12 +556,22 @@ export default function Scratchpad() {
       <PageHeader
         icon="note"
         title="Scratchpad"
-        subtitle="Your notes, with folders and per-language highlighting."
+        subtitle="Your notes, with folders, syntax highlighting, and Markdown preview."
         actions={
           <>
             <span className={`scratchpad-status${status === 'error' ? ' is-error' : ''}`}>
               {statusText}
             </span>
+            {language === 'markdown' && (
+              <button
+                className={`btn btn-icon-label${previewMode ? ' is-active' : ''}`}
+                type="button"
+                onClick={() => setPreviewMode((value) => !value)}
+              >
+                <Icon name={previewMode ? 'code' : 'eye'} width={14} height={14} />
+                <span>{previewMode ? 'Edit' : 'Preview'}</span>
+              </button>
+            )}
             <button
               className="btn"
               type="button"
@@ -526,22 +589,45 @@ export default function Scratchpad() {
         className={`http-layout scratchpad-layout${panelCollapsed ? ' is-collapsed' : ''}`}
       >
         {!panelCollapsed && (
-        <aside className="http-list">
-          <div className="http-list-head">
-            <button className="btn btn-sm" type="button" onClick={() => void createNote()}>
-              + Note
-            </button>
-            <button className="btn btn-sm" type="button" onClick={() => void createFolder(activeFolderId)}>
-              + Folder
-            </button>
-          </div>
-          <div className="http-saved-list">
-            {renderTree(null, 0)}
-            {notes.length === 0 && folders.length === 0 && (
-              <p className="http-empty">No notes.</p>
-            )}
-          </div>
-        </aside>
+          <aside className="http-list">
+            <div className="http-list-head">
+              <button className="btn btn-sm" type="button" onClick={() => void createNote()}>
+                + Note
+              </button>
+              <button
+                className="btn btn-sm"
+                type="button"
+                onClick={() => void createFolder(activeFolderId)}
+              >
+                + Folder
+              </button>
+            </div>
+            <div className="tree-filter-wrap">
+              <Icon name="search" width={13} height={13} className="tree-filter-icon" />
+              <input
+                className="tree-filter-input"
+                value={treeFilter}
+                placeholder="Filter notes…"
+                onChange={(event) => setTreeFilter(event.target.value)}
+              />
+            </div>
+            <div className="http-saved-list">
+              {normalizedFilter ? (
+                filteredNotes.length > 0 ? (
+                  filteredNotes.map((note) => noteItem(note, 0))
+                ) : (
+                  <p className="http-empty">No matching notes.</p>
+                )
+              ) : (
+                <>
+                  {renderTree(null, 0)}
+                  {notes.length === 0 && folders.length === 0 && (
+                    <p className="http-empty">No notes.</p>
+                  )}
+                </>
+              )}
+            </div>
+          </aside>
         )}
 
         <div className="http-main">
@@ -591,14 +677,20 @@ export default function Scratchpad() {
               </select>
             </div>
             <div className="scratchpad-editor-wrap">
-              <CodeEditor
-                key={`${selectedId ?? 'new'}-${language}`}
-                language={language}
-                height="100%"
-                value={content}
-                onChange={setContent}
-                placeholderText="Type here…"
-              />
+              {previewMode && language === 'markdown' ? (
+                <div className="scratchpad-preview-pane">
+                  <MarkdownPreview content={content} />
+                </div>
+              ) : (
+                <CodeEditor
+                  key={`${selectedId ?? 'new'}-${language}`}
+                  language={language}
+                  height="100%"
+                  value={content}
+                  onChange={setContent}
+                  placeholderText="Type here…"
+                />
+              )}
             </div>
           </div>
 

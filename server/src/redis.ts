@@ -345,3 +345,244 @@ export async function getRedisKeyValue(id: number, rawKey: string): Promise<Redi
     };
   });
 }
+
+
+const BLOCKED_COMMANDS = new Set([
+  'SUBSCRIBE',
+  'PSUBSCRIBE',
+  'SSUBSCRIBE',
+  'MONITOR',
+  'SHUTDOWN',
+  'DEBUG',
+  'BLPOP',
+  'BRPOP',
+  'BLMOVE',
+  'BRPOPLPUSH',
+  'BZPOPMIN',
+  'BZPOPMAX',
+  'BZMPOP',
+  'BLMPOP',
+  'SLAVEOF',
+  'REPLICAOF',
+]);
+
+const READ_ONLY_COMMANDS = new Set([
+  'PING',
+  'ECHO',
+  'TIME',
+  'INFO',
+  'DBSIZE',
+  'EXISTS',
+  'TYPE',
+  'TTL',
+  'PTTL',
+  'EXPIRETIME',
+  'PEXPIRETIME',
+  'RANDOMKEY',
+  'SCAN',
+  'KEYS',
+  'GET',
+  'MGET',
+  'STRLEN',
+  'GETRANGE',
+  'SUBSTR',
+  'GETBIT',
+  'BITCOUNT',
+  'BITPOS',
+  'HGET',
+  'HMGET',
+  'HGETALL',
+  'HKEYS',
+  'HVALS',
+  'HLEN',
+  'HEXISTS',
+  'HSCAN',
+  'HSTRLEN',
+  'LRANGE',
+  'LLEN',
+  'LINDEX',
+  'LPOS',
+  'SMEMBERS',
+  'SCARD',
+  'SISMEMBER',
+  'SMISMEMBER',
+  'SRANDMEMBER',
+  'SSCAN',
+  'SUNION',
+  'SINTER',
+  'SDIFF',
+  'ZRANGE',
+  'ZREVRANGE',
+  'ZRANGEBYSCORE',
+  'ZREVRANGEBYSCORE',
+  'ZRANGEBYLEX',
+  'ZCARD',
+  'ZCOUNT',
+  'ZLEXCOUNT',
+  'ZSCORE',
+  'ZMSCORE',
+  'ZRANK',
+  'ZREVRANK',
+  'ZSCAN',
+  'XLEN',
+  'XRANGE',
+  'XREVRANGE',
+  'XINFO',
+  'MEMORY',
+  'OBJECT',
+  'PFCOUNT',
+  'GEOPOS',
+  'GEODIST',
+  'GEOHASH',
+  'GEOSEARCH',
+]);
+
+export type RedisCommandResult = {
+  command: string;
+  args: string[];
+  result: unknown;
+  elapsedMs: number;
+  mutated: boolean;
+};
+
+export function parseRedisCommandLine(input: string): string[] {
+  const tokens: string[] = [];
+  let current = '';
+  let inSingle = false;
+  let inDouble = false;
+  let hasToken = false;
+
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i];
+
+    if (inSingle) {
+      if (ch === "'") {
+        inSingle = false;
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+
+    if (inDouble) {
+      if (ch === '"') {
+        inDouble = false;
+      } else if (ch === '\\' && i + 1 < input.length) {
+        const next = input[i + 1];
+        if (next === 'n') current += '\n';
+        else if (next === 'r') current += '\r';
+        else if (next === 't') current += '\t';
+        else current += next;
+        i += 1;
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+
+    if (/\s/.test(ch)) {
+      if (hasToken) {
+        tokens.push(current);
+        current = '';
+        hasToken = false;
+      }
+      continue;
+    }
+
+    if (ch === "'") {
+      inSingle = true;
+      hasToken = true;
+      continue;
+    }
+
+    if (ch === '"') {
+      inDouble = true;
+      hasToken = true;
+      continue;
+    }
+
+    if (ch === '\\' && i + 1 < input.length) {
+      current += input[i + 1];
+      hasToken = true;
+      i += 1;
+      continue;
+    }
+
+    current += ch;
+    hasToken = true;
+  }
+
+  if (inSingle || inDouble) {
+    throw new ConfigError('Unclosed quote in command.', 400);
+  }
+  if (hasToken) tokens.push(current);
+  return tokens;
+}
+
+function normalizeCommandOutput(value: unknown, depth = 0): unknown {
+  if (value === null || value === undefined) return null;
+  if (Buffer.isBuffer(value)) {
+    const text = value.toString('utf8');
+    return text.length > MAX_STRING_BYTES
+      ? `${text.slice(0, MAX_STRING_BYTES)}\n… (truncated)`
+      : text;
+  }
+  if (typeof value === 'string') {
+    return value.length > MAX_STRING_BYTES
+      ? `${value.slice(0, MAX_STRING_BYTES)}\n… (truncated)`
+      : value;
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') return value;
+  if (typeof value === 'bigint') return value.toString();
+  if (Array.isArray(value)) {
+    if (depth > 6) return '[nested array]';
+    const slice = value.slice(0, 500).map((item) => normalizeCommandOutput(item, depth + 1));
+    if (value.length > 500) slice.push(`… (${value.length - 500} more item(s))`);
+    return slice;
+  }
+  return String(value);
+}
+
+export async function runRedisCommand(
+  id: number,
+  rawCommand: unknown,
+): Promise<RedisCommandResult> {
+  if (typeof rawCommand !== 'string' || !rawCommand.trim()) {
+    throw new ConfigError('Enter a Redis command.', 400);
+  }
+  const tokens = parseRedisCommandLine(rawCommand.trim());
+  if (tokens.length === 0) {
+    throw new ConfigError('Enter a Redis command.', 400);
+  }
+
+  const command = tokens[0].toUpperCase();
+  const args = tokens.slice(1);
+
+  if (BLOCKED_COMMANDS.has(command)) {
+    throw new ConfigError(
+      `Command "${command}" is blocked in the web console (blocking or server-control command).`,
+      400,
+    );
+  }
+
+  return withRedis(id, async (client, connection) => {
+    if (connection.readOnly && !READ_ONLY_COMMANDS.has(command)) {
+      throw new ConfigError(
+        `Connection "${connection.name}" is marked read-only. Disable Read-only in Settings to run "${command}".`,
+        403,
+      );
+    }
+
+    const started = performance.now();
+    const rawResult = await client.call(command, ...args);
+    const elapsedMs = Math.round(performance.now() - started);
+
+    return {
+      command,
+      args,
+      result: normalizeCommandOutput(rawResult),
+      elapsedMs,
+      mutated: !READ_ONLY_COMMANDS.has(command),
+    };
+  });
+}

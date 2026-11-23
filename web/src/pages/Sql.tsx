@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { PageHeader } from '../components';
+import { EmptyState, PageHeader, Skeleton } from '../components';
+import { Icon } from '../icons';
 import CodeEditor, { type SqlCompletionSchema } from '../CodeEditor';
 import { format as formatSql } from 'sql-formatter';
+import { useUI } from '../ui';
 import {
   api,
   type DbConnection,
@@ -34,6 +36,7 @@ function cellValue(value: unknown): string {
 }
 
 export default function Sql() {
+  const ui = useUI();
   const [searchParams, setSearchParams] = useSearchParams();
   const [connections, setConnections] = useState<DbConnection[]>([]);
   const [configSchema, setConfigSchema] = useState<SqlSchema | null>(null);
@@ -45,6 +48,11 @@ export default function Sql() {
 
   const queryParam = searchParams.get('query');
   const connectionParam = searchParams.get('connection');
+
+  const [panelTab, setPanelTab] = useState<'queries' | 'schema'>('queries');
+  const [treeFilter, setTreeFilter] = useState('');
+  const [schemaFilter, setSchemaFilter] = useState('');
+  const [expandedTables, setExpandedTables] = useState<Set<string>>(new Set());
 
   const [queries, setQueries] = useState<SavedSqlQuerySummary[]>([]);
   const [queryFolders, setQueryFolders] = useState<SqlQueryFolder[]>([]);
@@ -66,7 +74,6 @@ export default function Sql() {
   const [result, setResult] = useState<SqliteQueryResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
-  const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
   const buildConfigSchema = (info: Awaited<ReturnType<typeof api.sql.config>>): SqlSchema => ({
     kind: 'sqlite',
@@ -84,6 +91,7 @@ export default function Sql() {
   const loadSchemaOnly = async (key: string) => {
     setLoadingSchema(true);
     setSchemaError(null);
+    setExpandedTables(new Set());
     try {
       if (key === 'config') {
         if (!configSchema) throw new Error('Could not read the local configuration.');
@@ -175,7 +183,9 @@ export default function Sql() {
               if (!alive) return;
               setSelection('config');
               setSchema(local);
-              setSchemaError(err instanceof Error ? err.message : 'Could not read the saved connection');
+              setSchemaError(
+                err instanceof Error ? err.message : 'Could not read the saved connection',
+              );
             } finally {
               if (alive) setLoadingSchema(false);
             }
@@ -252,12 +262,6 @@ export default function Sql() {
   }, [queryParam, connectionParam, initialized]);
 
   useEffect(() => {
-    if (!saveMessage) return;
-    const timer = window.setTimeout(() => setSaveMessage(null), 2200);
-    return () => window.clearTimeout(timer);
-  }, [saveMessage]);
-
-  useEffect(() => {
     try {
       localStorage.setItem('xj-sql-panel-collapsed', panelCollapsed ? '1' : '0');
     } catch {
@@ -295,6 +299,15 @@ export default function Sql() {
     const next = `SELECT * FROM ${quoteIdentifier(table.name, schema.kind)} LIMIT 100;`;
     setSql(next);
     void run(next);
+  };
+
+  const copyColumnName = async (columnName: string) => {
+    try {
+      await navigator.clipboard.writeText(columnName);
+      ui.toast(`Copied "${columnName}"`, 'ok');
+    } catch {
+      // clipboard unavailable
+    }
   };
 
   const sqlCompletionSchema = useMemo<SqlCompletionSchema | null>(
@@ -367,7 +380,7 @@ export default function Sql() {
           ? current.map((item) => (item.id === data.id ? summary : item))
           : [summary, ...current];
       });
-      setSaveMessage('Saved');
+      ui.toast('Query saved', 'ok');
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save the query');
@@ -388,14 +401,20 @@ export default function Sql() {
         ...current,
       ]);
       await loadSavedQuery(data.id);
-      setSaveMessage('Duplicated');
+      ui.toast('Query duplicated', 'ok');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not duplicate the query');
     }
   };
 
   const removeQuery = async (query: SavedSqlQuerySummary) => {
-    if (!window.confirm(`Delete the query "${query.name}"?`)) return;
+    const ok = await ui.confirm({
+      title: 'Delete query',
+      message: `Delete "${query.name}"? This cannot be undone.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.sql.queries.remove(query.id);
       const remaining = queries.filter((item) => item.id !== query.id);
@@ -404,13 +423,19 @@ export default function Sql() {
         if (remaining[0]) await loadSavedQuery(remaining[0].id);
         else newQuery();
       }
+      ui.toast('Query deleted');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete the query');
     }
   };
 
   const createFolder = async (parentId: number | null) => {
-    const name = window.prompt(parentId ? 'Subfolder name' : 'Folder name')?.trim();
+    const name = await ui.prompt({
+      title: parentId ? 'New subfolder' : 'New folder',
+      label: 'Folder name',
+      placeholder: 'Analytics',
+      confirmLabel: 'Create',
+    });
     if (!name) return;
     try {
       const folder = await api.sql.folders.create(name, parentId);
@@ -422,19 +447,26 @@ export default function Sql() {
         return next;
       });
       setActiveFolderId(folder.id);
+      ui.toast(`Folder "${folder.name}" created`, 'ok');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create the folder');
     }
   };
 
   const renameFolder = async (folder: SqlQueryFolder) => {
-    const name = window.prompt('New name', folder.name)?.trim();
+    const name = await ui.prompt({
+      title: 'Rename folder',
+      label: 'New name',
+      initialValue: folder.name,
+      confirmLabel: 'Rename',
+    });
     if (!name || name === folder.name) return;
     try {
       const updated = await api.sql.folders.update(folder.id, name);
       setQueryFolders((current) =>
         current.map((item) => (item.id === folder.id ? updated : item)),
       );
+      ui.toast('Folder renamed', 'ok');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not rename the folder');
     }
@@ -445,18 +477,26 @@ export default function Sql() {
       const copy = await api.sql.folders.duplicate(folder.id);
       setActiveFolderId(copy.id);
       await refreshLists();
+      ui.toast('Folder duplicated', 'ok');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not duplicate the folder');
     }
   };
 
   const removeFolder = async (folder: SqlQueryFolder) => {
-    if (!window.confirm(`Delete the folder "${folder.name}" and all its queries?`)) return;
+    const ok = await ui.confirm({
+      title: 'Delete folder',
+      message: `Delete "${folder.name}" and all its saved queries?`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.sql.folders.remove(folder.id);
       setActiveFolderId(null);
       const list = await refreshLists();
       if (selectedQueryId && !list.some((item) => item.id === selectedQueryId)) newQuery();
+      ui.toast('Folder deleted');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete the folder');
     }
@@ -471,22 +511,50 @@ export default function Sql() {
     });
   };
 
+  const toggleTable = (name: string) => {
+    setExpandedTables((current) => {
+      const next = new Set(current);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  };
+
   const flattenedFolders = useMemo(() => {
-    const result: { folder: SqlQueryFolder; depth: number }[] = [];
+    const list: { folder: SqlQueryFolder; depth: number }[] = [];
     const walk = (parentId: number | null, depth: number) => {
       for (const folder of queryFolders.filter((item) => item.parentId === parentId)) {
-        result.push({ folder, depth });
+        list.push({ folder, depth });
         walk(folder.id, depth + 1);
       }
     };
     walk(null, 0);
-    return result;
+    return list;
   }, [queryFolders]);
 
   const connectionLabel = (key: string) => {
     if (key === 'config') return 'Local configuration';
     return connections.find((connection) => String(connection.id) === key)?.name ?? 'Deleted connection';
   };
+
+  const normalizedFilter = treeFilter.trim().toLowerCase();
+  const filteredQueries = useMemo(() => {
+    if (!normalizedFilter) return queries;
+    return queries.filter((q) =>
+      `${q.name} ${connectionLabel(q.connectionKey)}`.toLowerCase().includes(normalizedFilter),
+    );
+  }, [queries, normalizedFilter, connections]);
+
+  const filteredTables = useMemo(() => {
+    const tables = schema?.tables ?? [];
+    const q = schemaFilter.trim().toLowerCase();
+    if (!q) return tables;
+    return tables.filter(
+      (table) =>
+        table.name.toLowerCase().includes(q) ||
+        table.columns.some((col) => col.name.toLowerCase().includes(q)),
+    );
+  }, [schema, schemaFilter]);
 
   const queryItem = (query: SavedSqlQuerySummary, depth: number) => (
     <div key={query.id} className={`http-saved${query.id === selectedQueryId ? ' is-active' : ''}`}>
@@ -507,7 +575,7 @@ export default function Sql() {
         title="Duplicate query"
         onClick={() => void duplicateQuery(query)}
       >
-        ⧉
+        <Icon name="copy" width={13} height={13} />
       </button>
       <button
         className="http-saved-delete"
@@ -515,7 +583,7 @@ export default function Sql() {
         title="Delete query"
         onClick={() => void removeQuery(query)}
       >
-        ✕
+        <Icon name="x" width={13} height={13} />
       </button>
     </div>
   );
@@ -538,7 +606,7 @@ export default function Sql() {
                   onClick={() => toggleFolder(folder.id)}
                   aria-label={isExpanded ? 'Collapse folder' : 'Expand folder'}
                 >
-                  {isExpanded ? '▾' : '▸'}
+                  <Icon name={isExpanded ? 'chevron-down' : 'chevron-right'} width={12} height={12} />
                 </button>
                 <button
                   className="http-folder-main"
@@ -548,20 +616,21 @@ export default function Sql() {
                     if (!isExpanded) toggleFolder(folder.id);
                   }}
                 >
+                  <Icon name="folder" width={14} height={14} />
                   <span>{folder.name}</span>
                 </button>
                 <span className="http-folder-actions">
                   <button type="button" title="New subfolder" onClick={() => void createFolder(folder.id)}>
-                    +
+                    <Icon name="plus" width={12} height={12} />
                   </button>
                   <button type="button" title="Duplicate" onClick={() => void duplicateFolder(folder)}>
-                    ⧉
+                    <Icon name="copy" width={12} height={12} />
                   </button>
                   <button type="button" title="Rename" onClick={() => void renameFolder(folder)}>
-                    ✎
+                    <Icon name="edit" width={12} height={12} />
                   </button>
                   <button type="button" title="Delete" onClick={() => void removeFolder(folder)}>
-                    ✕
+                    <Icon name="x" width={12} height={12} />
                   </button>
                 </span>
               </div>
@@ -578,60 +647,162 @@ export default function Sql() {
       <PageHeader
         icon="database"
         title="SQL"
-        subtitle="Read-only queries against your connections."
+        subtitle="Read-only queries with schema-aware autocompletion."
         actions={
-          <>
-            {saveMessage && <span className="scratchpad-status">{saveMessage}</span>}
-            <button
-              className="btn"
-              type="button"
-              onClick={() => setPanelCollapsed((value) => !value)}
-            >
-              {panelCollapsed ? 'Show panel' : 'Hide panel'}
-            </button>
-          </>
+          <button
+            className="btn"
+            type="button"
+            onClick={() => setPanelCollapsed((value) => !value)}
+          >
+            {panelCollapsed ? 'Show panel' : 'Hide panel'}
+          </button>
         }
       />
 
       <div className={`http-layout${panelCollapsed ? ' is-collapsed' : ''}`}>
         {!panelCollapsed && (
           <aside className="http-list">
-            <div className="http-list-head">
-              <button className="btn btn-sm" type="button" onClick={newQuery}>
-                + Query
+            <div className="panel-tabs">
+              <button
+                type="button"
+                className={`panel-tab${panelTab === 'queries' ? ' is-active' : ''}`}
+                onClick={() => setPanelTab('queries')}
+              >
+                Queries <span className="tab-count">{queries.length}</span>
               </button>
-              <button className="btn btn-sm" type="button" onClick={() => void createFolder(activeFolderId)}>
-                + Folder
+              <button
+                type="button"
+                className={`panel-tab${panelTab === 'schema' ? ' is-active' : ''}`}
+                onClick={() => setPanelTab('schema')}
+              >
+                Schema <span className="tab-count">{schema?.tables.length ?? 0}</span>
               </button>
             </div>
-            <div className="http-saved-list">
-              {renderTree(null, 0)}
-              {queries.length === 0 && queryFolders.length === 0 && (
-                <p className="http-empty">No saved queries.</p>
-              )}
-            </div>
+
+            {panelTab === 'queries' ? (
+              <>
+                <div className="http-list-head">
+                  <button className="btn btn-sm" type="button" onClick={newQuery}>
+                    + Query
+                  </button>
+                  <button
+                    className="btn btn-sm"
+                    type="button"
+                    onClick={() => void createFolder(activeFolderId)}
+                  >
+                    + Folder
+                  </button>
+                </div>
+                <div className="tree-filter-wrap">
+                  <Icon name="search" width={13} height={13} className="tree-filter-icon" />
+                  <input
+                    className="tree-filter-input"
+                    value={treeFilter}
+                    placeholder="Filter queries…"
+                    onChange={(event) => setTreeFilter(event.target.value)}
+                  />
+                </div>
+                <div className="http-saved-list">
+                  {normalizedFilter ? (
+                    filteredQueries.length > 0 ? (
+                      filteredQueries.map((query) => queryItem(query, 0))
+                    ) : (
+                      <p className="http-empty">No matching queries.</p>
+                    )
+                  ) : (
+                    <>
+                      {renderTree(null, 0)}
+                      {queries.length === 0 && queryFolders.length === 0 && (
+                        <p className="http-empty">No saved queries.</p>
+                      )}
+                    </>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="tree-filter-wrap">
+                  <Icon name="search" width={13} height={13} className="tree-filter-icon" />
+                  <input
+                    className="tree-filter-input"
+                    value={schemaFilter}
+                    placeholder="Filter tables or columns…"
+                    onChange={(event) => setSchemaFilter(event.target.value)}
+                  />
+                </div>
+                <div className="http-saved-list schema-browser-list">
+                  {loadingSchema ? (
+                    <div className="schema-loading-pad">
+                      <Skeleton lines={5} height={16} />
+                    </div>
+                  ) : filteredTables.length === 0 ? (
+                    <p className="http-empty">
+                      {schema?.tables.length === 0 ? 'No visible tables.' : 'No matching tables.'}
+                    </p>
+                  ) : (
+                    filteredTables.map((table) => {
+                      const isExpanded =
+                        expandedTables.has(table.name) || schemaFilter.trim().length > 0;
+                      return (
+                        <div key={table.name} className="schema-table-group">
+                          <div className="schema-table-row">
+                            <button
+                              type="button"
+                              className="http-folder-toggle"
+                              onClick={() => toggleTable(table.name)}
+                              aria-label={isExpanded ? 'Collapse columns' : 'Expand columns'}
+                            >
+                              <Icon
+                                name={isExpanded ? 'chevron-down' : 'chevron-right'}
+                                width={12}
+                                height={12}
+                              />
+                            </button>
+                            <button
+                              type="button"
+                              className="schema-table-btn"
+                              title={`Run SELECT * FROM ${table.name}`}
+                              onClick={() => openTable(table)}
+                            >
+                              <Icon name="table" width={13} height={13} />
+                              <span className="schema-table-name">{table.name}</span>
+                              {table.rows !== null && (
+                                <span className="sql-table-count">{table.rows}</span>
+                              )}
+                            </button>
+                          </div>
+                          {isExpanded && (
+                            <div className="schema-columns">
+                              {table.columns.map((column) => (
+                                <button
+                                  key={column.name}
+                                  type="button"
+                                  className="schema-column-row"
+                                  title="Click to copy column name"
+                                  onClick={() => void copyColumnName(column.name)}
+                                >
+                                  <span className="mono">{column.name}</span>
+                                  <span className="schema-column-type">{column.type}</span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </>
+            )}
           </aside>
         )}
 
         <div className="http-main">
-          <section className="settings-block">
-            <div className="settings-block-head settings-block-head-row">
-              <div>
-                <h2>Connection</h2>
-                <p>
-                  {schema
-                    ? `${schema.kind} · ${schema.path ?? schema.label}`
-                    : 'Choose a saved connection.'}
-                </p>
-              </div>
-              <Link className="inline-link" to="/settings">
-                Manage connections
-              </Link>
-            </div>
-
-            <label className="field sql-connection-select">
-              <span>Connection</span>
+          <section className="sql-editor-block">
+            <div className="sql-connection-bar">
               <select
+                className="sql-connection-inline"
+                aria-label="SQL connection"
                 value={selection}
                 disabled={loadingSchema}
                 onChange={(event) => void selectConnection(event.target.value)}
@@ -643,47 +814,38 @@ export default function Sql() {
                   </option>
                 ))}
               </select>
-            </label>
-
-            {schemaError && <div className="alert mt">{schemaError}</div>}
-
-            <div className="sql-tables">
-              {schema?.tables.map((table) => (
-                <button
-                  key={table.name}
-                  type="button"
-                  className="btn btn-sm"
-                  title={table.columns.map((column) => `${column.name} ${column.type}`).join('\n')}
-                  onClick={() => openTable(table)}
-                >
-                  {table.name}
-                  {table.rows !== null && <span className="sql-table-count">{table.rows}</span>}
-                </button>
-              ))}
-              {loadingSchema && <span className="sql-hint">Reading schema…</span>}
-              {!loadingSchema && schema?.tables.length === 0 && (
-                <span className="sql-hint">No visible tables.</span>
-              )}
-            </div>
-          </section>
-
-          <section className="sql-editor-block">
-            <div className="sql-editor-head">
-              <span>Query</span>
+              <span className="sql-connection-detail">
+                {schema
+                  ? `${schema.tables.length} table(s) · ${schema.path ?? schema.label}`
+                  : loadingSchema
+                    ? 'Reading schema…'
+                    : 'Not connected'}
+              </span>
               <div className="sql-editor-tools">
-                <button className="btn btn-sm" type="button" onClick={formatQuery}>
-                  Format
+                <button
+                  className="btn btn-sm"
+                  type="button"
+                  onClick={() => {
+                    setPanelCollapsed(false);
+                    setPanelTab('schema');
+                  }}
+                >
+                  Browse schema
                 </button>
-                <span className="sql-hint">Ctrl+Space autocomplete · Ctrl+Enter to run</span>
+                <Link className="btn btn-sm" to="/settings">
+                  Connections
+                </Link>
               </div>
             </div>
 
-            <div className="sql-save-row">
+            {schemaError && <div className="alert mt">{schemaError}</div>}
+
+            <div className="sql-save-row mt">
               <input
                 className="http-name"
                 value={queryName}
                 maxLength={200}
-                placeholder="Name to save"
+                placeholder="Query name to save"
                 onChange={(event) => setQueryName(event.target.value)}
               />
               <select
@@ -704,8 +866,11 @@ export default function Sql() {
                   </option>
                 ))}
               </select>
-              <button className="btn" type="button" onClick={() => void saveQuery()}>
-                {selectedQueryId ? 'Save changes' : 'Save query'}
+              <button className="btn btn-sm" type="button" onClick={formatQuery}>
+                Format
+              </button>
+              <button className="btn btn-sm" type="button" onClick={() => void saveQuery()}>
+                {selectedQueryId ? 'Save changes' : 'Save'}
               </button>
             </div>
 
@@ -718,19 +883,32 @@ export default function Sql() {
               placeholderText="SELECT * FROM table LIMIT 100;"
             />
             <div className="sql-actions">
-              <label className="field sql-limit">
-                <span>Limit</span>
-                <select value={limit} onChange={(event) => setLimit(Number(event.target.value))}>
-                  {LIMITS.map((value) => (
-                    <option key={value} value={value}>
-                      {value} rows
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button className="btn btn-primary" type="button" onClick={() => void run()} disabled={running}>
-                {running ? 'Running…' : 'Run'}
-              </button>
+              <span className="sql-hint sql-actions-hint">
+                Ctrl+Space autocomplete · Ctrl+Enter to run
+              </span>
+              <div className="sql-actions-right">
+                <label className="field sql-limit">
+                  <select
+                    aria-label="Row limit"
+                    value={limit}
+                    onChange={(event) => setLimit(Number(event.target.value))}
+                  >
+                    {LIMITS.map((value) => (
+                      <option key={value} value={value}>
+                        {value} rows
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  className="btn btn-primary"
+                  type="button"
+                  onClick={() => void run()}
+                  disabled={running}
+                >
+                  {running ? 'Running…' : 'Run'}
+                </button>
+              </div>
             </div>
           </section>
 
@@ -747,7 +925,11 @@ export default function Sql() {
               )}
             </div>
 
-            {result && result.columns.length > 0 ? (
+            {running ? (
+              <div className="card">
+                <Skeleton lines={5} height={18} />
+              </div>
+            ) : result && result.columns.length > 0 ? (
               <div className="table-wrap sql-result-table">
                 <table className="table">
                   <thead>
@@ -776,12 +958,16 @@ export default function Sql() {
                     ))}
                   </tbody>
                 </table>
-                {result.rows.length === 0 && <p className="table-empty">The query returned no rows.</p>}
+                {result.rows.length === 0 && (
+                  <p className="table-empty">The query returned no rows.</p>
+                )}
               </div>
             ) : (
-              <p className="connection-empty">
-                {running ? 'Running…' : 'Choose a table or write a query to get started.'}
-              </p>
+              <EmptyState
+                icon="database"
+                title="No query results yet"
+                description="Write a SELECT query or open the Schema tab on the left to browse tables."
+              />
             )}
           </section>
 

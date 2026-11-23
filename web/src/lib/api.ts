@@ -296,6 +296,7 @@ export type RedisConnection = {
   db: number;
   username: string | null;
   tls: boolean;
+  readOnly: boolean;
   hasPassword: boolean;
   createdAt: string;
   updatedAt: string;
@@ -309,6 +310,15 @@ export type RedisConnectionInput = {
   username?: string;
   password?: string;
   tls?: boolean;
+  readOnly?: boolean;
+};
+
+export type RedisCommandResult = {
+  command: string;
+  args: string[];
+  result: unknown;
+  elapsedMs: number;
+  mutated: boolean;
 };
 
 export type RedisServerInfo = {
@@ -797,6 +807,8 @@ export const api = {
       ),
     key: (id: number, key: string) =>
       getJson<RedisKeyDetail>(`/api/redis/connections/${id}/key${query({ key })}`),
+    command: (id: number, command: string) =>
+      sendJson<RedisCommandResult>(`/api/redis/connections/${id}/command`, 'POST', { command }),
   },
   services: {
     list: () => getJson<ServiceCatalogItem[]>('/api/services'),

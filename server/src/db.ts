@@ -115,6 +115,7 @@ db.exec(`
     username TEXT,
     password TEXT,
     tls INTEGER NOT NULL DEFAULT 0,
+    read_only INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
@@ -190,6 +191,14 @@ const httpColumns = db.prepare('PRAGMA table_info(http_requests)').all() as unkn
 }[];
 if (!httpColumns.some((column) => column.name === 'folder_id')) {
   db.exec('ALTER TABLE http_requests ADD COLUMN folder_id INTEGER');
+}
+
+// Migration for existing databases: read_only column in redis_connections.
+const redisColumns = db.prepare('PRAGMA table_info(redis_connections)').all() as unknown as {
+  name: string;
+}[];
+if (!redisColumns.some((column) => column.name === 'read_only')) {
+  db.exec('ALTER TABLE redis_connections ADD COLUMN read_only INTEGER NOT NULL DEFAULT 0');
 }
 
 // The file contains connection passwords: only the owner should read it.
@@ -1512,6 +1521,7 @@ export type RedisConnection = {
   db: number;
   username: string | null;
   tls: boolean;
+  readOnly: boolean;
   hasPassword: boolean;
   createdAt: string;
   updatedAt: string;
@@ -1526,6 +1536,7 @@ type RedisConnectionRow = {
   username: string | null;
   password: string | null;
   tls: number;
+  read_only: number;
   created_at: string;
   updated_at: string;
 };
@@ -1539,6 +1550,7 @@ function toPublicRedis(row: RedisConnectionRow): RedisConnection {
     db: row.db,
     username: row.username,
     tls: row.tls === 1,
+    readOnly: row.read_only === 1,
     hasPassword: Boolean(row.password),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -1553,6 +1565,7 @@ function normalizeRedisConnection(raw: Record<string, unknown>): {
   username: string | null;
   password: string | null;
   tls: boolean;
+  readOnly: boolean;
 } {
   const name = asText(raw.name, 80);
   if (!name) throw new ConfigError('Connection name is required.');
@@ -1580,11 +1593,12 @@ function normalizeRedisConnection(raw: Record<string, unknown>): {
     username: asText(raw.username, 255),
     password: asPassword(raw.password),
     tls: asBool(raw.tls),
+    readOnly: asBool(raw.readOnly),
   };
 }
 
 const redisSelect = `
-  id, name, host, port, db, username, password, tls, created_at, updated_at
+  id, name, host, port, db, username, password, tls, read_only, created_at, updated_at
 `;
 
 function getRedisRow(id: number): RedisConnectionRow | undefined {
@@ -1606,8 +1620,8 @@ export function createRedisConnection(raw: Record<string, unknown>): RedisConnec
     const result = db
       .prepare(
         `INSERT INTO redis_connections
-         (name, host, port, db, username, password, tls)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+         (name, host, port, db, username, password, tls, read_only)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         input.name,
@@ -1617,6 +1631,7 @@ export function createRedisConnection(raw: Record<string, unknown>): RedisConnec
         input.username,
         input.password,
         input.tls ? 1 : 0,
+        input.readOnly ? 1 : 0,
       );
     const row = getRedisRow(Number(result.lastInsertRowid));
     if (!row) throw new ConfigError('Could not read the created Redis connection.', 500);
@@ -1637,7 +1652,7 @@ export function updateRedisConnection(id: number, raw: Record<string, unknown>):
   try {
     db.prepare(
       `UPDATE redis_connections SET
-         name = ?, host = ?, port = ?, db = ?, username = ?, password = ?, tls = ?,
+         name = ?, host = ?, port = ?, db = ?, username = ?, password = ?, tls = ?, read_only = ?,
          updated_at = datetime('now')
        WHERE id = ?`,
     ).run(
@@ -1648,6 +1663,7 @@ export function updateRedisConnection(id: number, raw: Record<string, unknown>):
       input.username,
       password,
       input.tls ? 1 : 0,
+      input.readOnly ? 1 : 0,
       id,
     );
     const row = getRedisRow(id);

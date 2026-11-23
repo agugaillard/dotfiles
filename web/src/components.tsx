@@ -66,6 +66,54 @@ export function Meter({ value, label }: { value: number; label?: string }) {
   );
 }
 
+export function Skeleton({
+  lines = 3,
+  height = 14,
+}: {
+  lines?: number;
+  height?: number;
+}) {
+  return (
+    <div className="skeleton-stack" aria-busy="true" aria-label="Loading">
+      {Array.from({ length: lines }, (_, index) => (
+        <span
+          key={index}
+          className="skeleton-bar"
+          style={{
+            height,
+            width: index === lines - 1 && lines > 1 ? '68%' : '100%',
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+export function EmptyState({
+  icon,
+  title,
+  description,
+  action,
+}: {
+  icon?: IconName;
+  title: string;
+  description?: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="empty-state">
+      {icon && (
+        <span className="empty-state-icon">
+          <Icon name={icon} width={24} height={24} />
+        </span>
+      )}
+      <strong>{title}</strong>
+      {description && <p>{description}</p>}
+      {action && <div className="empty-state-action">{action}</div>}
+    </div>
+  );
+}
+
 export function ComingSoon({ items }: { items: string[] }) {
   return (
     <ul className="roadmap">
