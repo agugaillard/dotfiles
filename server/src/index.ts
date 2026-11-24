@@ -16,11 +16,13 @@ import {
 import { getAwsResources, getAwsStatus } from './aws.js';
 import { getGithubOverview, getGithubStatus } from './github.js';
 import {
+  getJiraIssueDetail,
   getJiraOverview,
   getJiraStatus,
   getJiraTransitions,
   JiraError,
   transitionJiraIssue,
+  updateJiraIssue,
 } from './jira.js';
 import {
   ConfigError,
@@ -724,6 +726,16 @@ async function jiraRoute(res: Response, fn: () => Promise<unknown>) {
 app.get('/api/jira/status', (_req, res) => jiraRoute(res, () => getJiraStatus()));
 
 app.get('/api/jira/overview', (_req, res) => jiraRoute(res, () => getJiraOverview()));
+
+app.get('/api/jira/issues/:key', (req, res) =>
+  jiraRoute(res, () => getJiraIssueDetail(req.params.key)),
+);
+
+app.patch('/api/jira/issues/:key', (req, res) =>
+  jiraRoute(res, () =>
+    updateJiraIssue(req.params.key, (req.body ?? {}) as Record<string, unknown>),
+  ),
+);
 
 app.get('/api/jira/issues/:key/transitions', (req, res) =>
   jiraRoute(res, () => getJiraTransitions(req.params.key)),

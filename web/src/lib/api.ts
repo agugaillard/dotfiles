@@ -271,6 +271,41 @@ export type JiraTransitions = {
   transitions: JiraTransition[];
 };
 
+export type JiraComment = {
+  id: string;
+  author: string;
+  body: string;
+  created: string;
+  updated: string;
+};
+
+export type JiraSprintOption = {
+  id: string;
+  name: string;
+  state: string | null;
+};
+
+export type JiraUserOption = {
+  id: string;
+  name: string;
+  email: string | null;
+};
+
+export type JiraIssueDetail = JiraIssue & {
+  description: string;
+  estimate: number | string | null;
+  estimateKind: 'points' | 'time' | null;
+  estimateField: string | null;
+  sprint: JiraSprintOption | null;
+  sprintField: string | null;
+  assigneeId: string | null;
+  assigneeField: 'accountId' | 'name';
+  comments: JiraComment[];
+  sprints: JiraSprintOption[];
+  assignees: JiraUserOption[];
+  editable: { estimate: boolean; sprint: boolean; assignee: boolean };
+};
+
 export type HttpHeader = { key: string; value: string };
 
 export type HttpEnvVariable = {
@@ -745,6 +780,21 @@ export const api = {
   jira: {
     status: () => getJson<JiraStatus>('/api/jira/status'),
     overview: () => getJson<JiraOverview>('/api/jira/overview'),
+    detail: (key: string) =>
+      getJson<JiraIssueDetail>(`/api/jira/issues/${encodeURIComponent(key)}`),
+    update: (
+      key: string,
+      input: {
+        estimate?: number | string | null;
+        sprintId?: string | null;
+        assigneeId?: string | null;
+      },
+    ) =>
+      sendJson<JiraIssueDetail>(
+        `/api/jira/issues/${encodeURIComponent(key)}`,
+        'PATCH',
+        input,
+      ),
     transitions: (key: string) =>
       getJson<JiraTransitions>(`/api/jira/issues/${encodeURIComponent(key)}/transitions`),
     transition: (key: string, transitionId: string, fields?: Record<string, unknown>) =>

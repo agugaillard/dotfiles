@@ -4012,3 +4012,117 @@ code {
   height: auto;
   min-height: 0;
 }
+
+/* Jira issue detail --------------------------------------------------- */
+
+.jira-detail-drawer {
+  width: min(860px, 95vw);
+}
+
+.jira-detail-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.jira-detail-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px 28px;
+}
+
+.jira-detail-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--bg-raised);
+}
+
+.jira-detail-meta > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.jira-detail-meta .muted {
+  font-size: 11.5px;
+}
+
+.jira-detail-section {
+  margin-top: 22px;
+}
+
+.jira-detail-section h3 {
+  margin: 0 0 9px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.jira-detail-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.jira-detail-save {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.jira-detail-body .jira-detail-section > p:last-child,
+.jira-detail-body .jira-detail-section > div:last-child {
+  margin-bottom: 0;
+}
+
+.jira-comments {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.jira-comment {
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--bg-panel);
+}
+
+.jira-comment header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.jira-comment p {
+  margin: 0 0 6px;
+}
+
+.jira-comment p:last-child {
+  margin-bottom: 0;
+}
+
+.jira-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 860px) {
+  .jira-detail-meta,
+  .jira-detail-form {
+    grid-template-columns: 1fr;
+  }
+}

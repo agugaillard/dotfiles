@@ -440,6 +440,10 @@ The previous `scratchpad` table is migrated automatically to `scratchpad_notes`.
 - Refresh every 60 s.
 - Click a status badge to move the issue through the transitions allowed by its
   Jira workflow. Required fields (for example resolution) are requested inline.
+- Click **Open** to see the description and comments, and edit the assignee,
+  sprint, and estimate. Story points are detected automatically; Jira time
+  tracking is used as a fallback. Field IDs can be overridden with
+  `JIRA_ESTIMATE_FIELD` and `JIRA_SPRINT_FIELD`.
 
 Configuration:
 
@@ -453,11 +457,13 @@ With `JIRA_EMAIL` it uses Basic auth (Jira Cloud). Without an email it uses
 `Authorization: Bearer` (Jira Server/Data Center, with `JIRA_API_VERSION=2`).
 `JIRA_PROJECTS` and `JIRA_JQL_FILTER` narrow down the searches.
 
-Status transitions:
+Endpoints:
 
 ```
-GET  /api/jira/issues/:key/transitions
-POST /api/jira/issues/:key/transitions   { "transitionId": "31", "fields": { ... } }
+GET   /api/jira/issues/:key
+PATCH /api/jira/issues/:key              { "estimate": 5, "sprintId": "12", "assigneeId": "..." }
+GET   /api/jira/issues/:key/transitions
+POST  /api/jira/issues/:key/transitions  { "transitionId": "31", "fields": { ... } }
 ```
 
 The overview queries open issues with `assignee = currentUser()` and
@@ -501,7 +507,7 @@ Dark mode uses neutral grays; it has no blue tones.
 - **AWS**: ECS, RDS, ECR, costs, and composite alarms.
 - **GitHub**: notifications, assigned issues, job details per run, and write
   actions (comment/approve).
-- **Jira**: issues from my projects, sprints, and comments.
+- **Jira**: create issues, add comments, and a board/sprint view.
 - **Docker**: image/volume/network browsers, follow logs, exec, and Compose build/pull.
 - **SQL**: query history, CSV/JSON export, and optional write mode.
 - **HTTP**: request history, cURL import, and cookies.

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { PageHeader } from '../components';
+import { MarkdownPreview } from '../lib/markdown';
 import {
   api,
   formatAge,
   type JiraIssue,
+  type JiraIssueDetail,
   type JiraOverview,
   type JiraStatus,
   type JiraTransition,
@@ -34,6 +36,271 @@ function categoryTone(category: string): string {
 function isOverdue(issue: JiraIssue): boolean {
   if (!issue.due || issue.statusCategory === 'done') return false;
   return new Date(`${issue.due}T23:59:59`).getTime() < Date.now();
+}
+
+function timeAgo(value: string): string {
+  const timestamp = new Date(value).getTime();
+  if (!Number.isFinite(timestamp)) return '—';
+  return formatAge(Math.max(0, Math.round((Date.now() - timestamp) / 1000)));
+}
+
+function IssueDetailDrawer({
+  issueKey,
+  onClose,
+  onUpdated,
+}: {
+  issueKey: string;
+  onClose: () => void;
+  onUpdated: (detail: JiraIssueDetail) => void;
+}) {
+  const [detail, setDetail] = useState<JiraIssueDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [assigneeId, setAssigneeId] = useState('');
+  const [estimate, setEstimate] = useState('');
+  const [sprintId, setSprintId] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setError(null);
+    api.jira
+      .detail(issueKey)
+      .then((data) => {
+        if (!alive) return;
+        setDetail(data);
+        setAssigneeId(data.assigneeId ?? '');
+        setEstimate(data.estimate === null ? '' : String(data.estimate));
+        setSprintId(data.sprint?.id ?? '');
+        setLoading(false);
+      })
+      .catch((err: unknown) => {
+        if (!alive) return;
+        setError(err instanceof Error ? err.message : 'Could not load the ticket');
+        setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [issueKey]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !saving) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [saving, onClose]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const estimateValue = detail?.estimate === null || detail?.estimate === undefined ? '' : String(detail.estimate);
+  const changed = Boolean(
+    detail &&
+      ((detail.editable.assignee && assigneeId !== (detail.assigneeId ?? '')) ||
+        (detail.editable.estimate && estimate.trim() !== estimateValue) ||
+        (detail.editable.sprint && sprintId !== (detail.sprint?.id ?? ''))),
+  );
+
+  const save = async () => {
+    if (!detail || !changed || saving) return;
+    setSaving(true);
+    setError(null);
+    const input: {
+      assigneeId?: string | null;
+      estimate?: number | string | null;
+      sprintId?: string | null;
+    } = {};
+
+    if (detail.editable.assignee && assigneeId !== (detail.assigneeId ?? '')) {
+      input.assigneeId = assigneeId || null;
+    }
+    if (detail.editable.estimate && estimate.trim() !== estimateValue) {
+      if (!estimate.trim()) input.estimate = null;
+      else if (detail.estimateKind === 'points') {
+        const parsed = Number(estimate);
+        if (!Number.isFinite(parsed)) {
+          setError('Estimate must be a number.');
+          setSaving(false);
+          return;
+        }
+        input.estimate = parsed;
+      } else {
+        input.estimate = estimate.trim();
+      }
+    }
+    if (detail.editable.sprint && sprintId !== (detail.sprint?.id ?? '')) {
+      input.sprintId = sprintId || null;
+    }
+
+    try {
+      const updated = await api.jira.update(detail.key, input);
+      setDetail(updated);
+      setAssigneeId(updated.assigneeId ?? '');
+      setEstimate(updated.estimate === null ? '' : String(updated.estimate));
+      setSprintId(updated.sprint?.id ?? '');
+      setNotice('Saved');
+      onUpdated(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update the ticket');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="drawer-backdrop" onClick={() => !saving && onClose()}>
+      <aside
+        className="drawer jira-detail-drawer"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header className="drawer-head">
+          <div>
+            <h2 className="mono">{issueKey}</h2>
+            {detail && <p className="muted">{detail.summary}</p>}
+          </div>
+          <div className="jira-detail-head-actions">
+            {notice && <span className="scratchpad-status">{notice}</span>}
+            {detail && (
+              <span className={`badge badge-${statusTone(detail)}`}>{detail.status}</span>
+            )}
+            {detail && (
+              <a className="icon-link" href={detail.url} target="_blank" rel="noreferrer" aria-label="Open in Jira">
+                ↗
+              </a>
+            )}
+            <button className="icon-btn" type="button" onClick={onClose} aria-label="Close">
+              ✕
+            </button>
+          </div>
+        </header>
+
+        <div className="jira-detail-body">
+          {error && <div className="alert">{error}</div>}
+          {loading ? (
+            <p className="connection-empty">Loading ticket…</p>
+          ) : detail ? (
+            <>
+              <div className="jira-detail-meta">
+                <div><span className="muted">Type</span><strong>{detail.type}</strong></div>
+                <div><span className="muted">Priority</span><strong>{detail.priority}</strong></div>
+                <div><span className="muted">Project</span><strong>{detail.project}</strong></div>
+                <div><span className="muted">Reporter</span><strong>{detail.reporter}</strong></div>
+                <div><span className="muted">Created</span><strong>{detail.created ? timeAgo(detail.created) : '—'}</strong></div>
+                <div><span className="muted">Updated</span><strong>{detail.updated ? timeAgo(detail.updated) : '—'}</strong></div>
+              </div>
+
+              <section className="jira-detail-section">
+                <h3>Planning</h3>
+                <div className="jira-detail-form">
+                  <label className="field">
+                    <span>Assignee</span>
+                    <select
+                      value={assigneeId}
+                      disabled={!detail.editable.assignee || saving}
+                      onChange={(event) => setAssigneeId(event.target.value)}
+                    >
+                      <option value="">Unassigned</option>
+                      {detail.assignees.map((user) => (
+                        <option key={user.id} value={user.id}>
+                          {user.name}
+                          {user.email ? ` · ${user.email}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="field">
+                    <span>Sprint</span>
+                    <select
+                      value={sprintId}
+                      disabled={!detail.editable.sprint || saving}
+                      onChange={(event) => setSprintId(event.target.value)}
+                    >
+                      <option value="">No sprint</option>
+                      {detail.sprints.map((sprint) => (
+                        <option key={sprint.id} value={sprint.id}>
+                          {sprint.name}
+                          {sprint.state ? ` · ${sprint.state}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="field">
+                    <span>
+                      {detail.estimateKind === 'points'
+                        ? 'Story points'
+                        : detail.estimateKind === 'time'
+                          ? 'Original estimate'
+                          : 'Estimate'}
+                    </span>
+                    {detail.estimateKind ? (
+                      <input
+                        type={detail.estimateKind === 'points' ? 'number' : 'text'}
+                        value={estimate}
+                        disabled={!detail.editable.estimate || saving}
+                        placeholder={detail.estimateKind === 'time' ? '3h' : '—'}
+                        onChange={(event) => setEstimate(event.target.value)}
+                      />
+                    ) : (
+                      <p className="muted">No estimate field configured.</p>
+                    )}
+                  </label>
+                </div>
+                <div className="jira-detail-save">
+                  <button
+                    className="btn btn-primary"
+                    type="button"
+                    disabled={!changed || saving}
+                    onClick={() => void save()}
+                  >
+                    {saving ? 'Saving…' : 'Save changes'}
+                  </button>
+                </div>
+              </section>
+
+              <section className="jira-detail-section">
+                <h3>Description</h3>
+                {detail.description ? (
+                  <MarkdownPreview content={detail.description} />
+                ) : (
+                  <p className="muted">No description.</p>
+                )}
+              </section>
+
+              <section className="jira-detail-section">
+                <h3>Comments ({detail.comments.length})</h3>
+                {detail.comments.length === 0 ? (
+                  <p className="muted">No comments.</p>
+                ) : (
+                  <div className="jira-comments">
+                    {detail.comments.map((comment) => (
+                      <article className="jira-comment" key={comment.id}>
+                        <header>
+                          <strong>{comment.author}</strong>
+                          <span className="muted mono" title={comment.created}>
+                            {timeAgo(comment.created)}
+                          </span>
+                        </header>
+                        <MarkdownPreview content={comment.body} />
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </>
+          ) : null}
+        </div>
+      </aside>
+    </div>
+  );
 }
 
 function MoveDialog({
@@ -248,7 +515,9 @@ JIRA_API_TOKEN=...
 
 # optional
 # JIRA_PROJECTS=ABC,DEF
-# JIRA_JQL_FILTER=labels = team-x`}</pre>
+# JIRA_JQL_FILTER=labels = team-x
+# JIRA_ESTIMATE_FIELD=customfield_10016
+# JIRA_SPRINT_FIELD=customfield_10020`}</pre>
         <p className="muted-block">
           Generate the token at Atlassian Account → Security → API tokens. After saving it,
           reload this page.
@@ -270,6 +539,7 @@ export default function Jira() {
   const [search, setSearch] = useState('');
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [moveIssue, setMoveIssue] = useState<JiraIssue | null>(null);
+  const [detailKey, setDetailKey] = useState<string | null>(null);
   const [moveNotice, setMoveNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -557,9 +827,18 @@ export default function Jira() {
                   {formatAge(Math.max(0, (Date.now() - new Date(issue.updated).getTime()) / 1000))}
                 </td>
                 <td className="actions-cell">
-                  <a className="icon-link" href={issue.url} target="_blank" rel="noreferrer" aria-label="Open in Jira">
-                    ↗
-                  </a>
+                  <div className="jira-row-actions">
+                    <button
+                      className="link-btn"
+                      type="button"
+                      onClick={() => setDetailKey(issue.key)}
+                    >
+                      Open
+                    </button>
+                    <a className="icon-link" href={issue.url} target="_blank" rel="noreferrer" aria-label="Open in Jira">
+                      ↗
+                    </a>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -577,7 +856,7 @@ export default function Jira() {
       </div>
 
       <p className="terminal-hint">
-        Read-only except for status transitions.
+        Read-only except for status transitions, estimate, sprint, and assignee.
         {status?.projects.length ? ` Configured projects: ${status.projects.join(', ')}.` : ''}
       </p>
 
@@ -586,6 +865,17 @@ export default function Jira() {
           issue={moveIssue}
           onClose={() => setMoveIssue(null)}
           onMoved={handleMoved}
+        />
+      )}
+
+      {detailKey && (
+        <IssueDetailDrawer
+          issueKey={detailKey}
+          onClose={() => setDetailKey(null)}
+          onUpdated={(detail) => {
+            setMoveNotice(`${detail.key} updated`);
+            void loadOverview();
+          }}
         />
       )}
     </>
