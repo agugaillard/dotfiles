@@ -4126,3 +4126,34 @@ code {
     grid-template-columns: 1fr;
   }
 }
+
+/* HTTP cURL import ---------------------------------------------------- */
+
+.curl-import-dialog {
+  width: min(720px, 100%);
+}
+
+.curl-import-input {
+  width: 100%;
+  min-height: 220px;
+  resize: vertical;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.55;
+  outline: none;
+}
+
+.curl-import-input:focus {
+  border-color: var(--text-dim);
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.curl-import-actions {
+  display: flex;
+  gap: 8px;
+}

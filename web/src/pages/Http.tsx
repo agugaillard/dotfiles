@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { EmptyState, PageHeader, Skeleton } from '../components';
 import { Icon } from '../icons';
 import CodeEditor from '../CodeEditor';
+import { parseCurlCommand } from '../lib/curl';
 import { useUI } from '../ui';
 import {
   api,
@@ -243,6 +244,9 @@ export default function Http() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [initialized, setInitialized] = useState(false);
+  const [curlOpen, setCurlOpen] = useState(false);
+  const [curlInput, setCurlInput] = useState('');
+  const [curlError, setCurlError] = useState<string | null>(null);
 
   const activeEnv = useMemo(
     () => environments.find((env) => env.id === selectedEnvId) ?? null,
@@ -348,6 +352,15 @@ export default function Http() {
   }, [requestParam, initialized, saved, selectedId]);
 
   useEffect(() => {
+    if (!curlOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setCurlOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [curlOpen]);
+
+  useEffect(() => {
     try {
       if (selectedEnvId) localStorage.setItem(ENV_KEY, String(selectedEnvId));
       else localStorage.removeItem(ENV_KEY);
@@ -430,6 +443,27 @@ export default function Http() {
       ui.toast('Response copied', 'ok');
     } catch {
       ui.toast('Could not copy response', 'danger');
+    }
+  };
+
+  const importCurl = () => {
+    try {
+      const parsed = parseCurlCommand(curlInput);
+      setSelectedId(null);
+      setName('');
+      setMethod(parsed.method);
+      setUrl(parsed.url);
+      setHeaders(parsed.headers.length > 0 ? parsed.headers : [{ key: '', value: '' }]);
+      setBody(parsed.body);
+      setRequestTab(parsed.body ? 'body' : 'headers');
+      setResult(null);
+      setError(null);
+      setCurlError(null);
+      setCurlOpen(false);
+      setCurlInput('');
+      ui.toast('cURL imported', 'ok');
+    } catch (err) {
+      setCurlError(err instanceof Error ? err.message : 'Could not parse the cURL command');
     }
   };
 
@@ -864,7 +898,7 @@ export default function Http() {
       <PageHeader
         icon="http"
         title="HTTP"
-        subtitle="Send requests, use {{variables}} per environment, and export to cURL."
+        subtitle="Send requests, use {{variables}} per environment, and import/export cURL."
         actions={
           <>
             <select
@@ -1031,6 +1065,17 @@ export default function Http() {
                     </option>
                   ))}
                 </select>
+                <button
+                  className="btn btn-sm"
+                  type="button"
+                  title="Import a request from a cURL command"
+                  onClick={() => {
+                    setCurlError(null);
+                    setCurlOpen(true);
+                  }}
+                >
+                  Import cURL
+                </button>
                 <button
                   className="btn btn-sm"
                   type="button"
@@ -1402,6 +1447,62 @@ export default function Http() {
                 </form>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {curlOpen && (
+        <div className="modal-backdrop" onMouseDown={() => setCurlOpen(false)}>
+          <div
+            className="move-dialog curl-import-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Import cURL"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <header className="move-dialog-head">
+              <div className="move-dialog-title">
+                <strong>Import cURL</strong>
+                <span className="muted">Paste a curl command to load it into the editor.</span>
+              </div>
+            </header>
+            <div className="move-dialog-body">
+              <textarea
+                className="curl-import-input"
+                autoFocus
+                value={curlInput}
+                placeholder={`curl 'https://api.example.com/users' \\\n  -H 'Accept: application/json' \\\n  -H 'Content-Type: application/json' \\\n  -d '{"name":"Ada"}'`}
+                onChange={(event) => {
+                  setCurlInput(event.target.value);
+                  setCurlError(null);
+                }}
+                onKeyDown={(event) => {
+                  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+                    event.preventDefault();
+                    importCurl();
+                  }
+                }}
+              />
+              {curlError && <div className="alert mt">{curlError}</div>}
+            </div>
+            <footer className="move-dialog-footer">
+              <span className="muted">
+                Supports -X, -H, -d, --json, -u, -b, --url and line continuations.
+              </span>
+              <div className="curl-import-actions">
+                <button className="btn" type="button" onClick={() => setCurlOpen(false)}>
+                  Cancel
+                </button>
+                <button
+                  className="btn btn-primary"
+                  type="button"
+                  disabled={!curlInput.trim()}
+                  onClick={importCurl}
+                >
+                  Import
+                </button>
+              </div>
+            </footer>
           </div>
         </div>
       )}

@@ -386,6 +386,9 @@ MySQL is implemented but has not been tested against a real server yet.
 `/http` is a simple Postman-style HTTP client:
 
 - Method, URL, headers, and body.
+- **Import cURL** from a pasted command, with support for `-X`, `-H`, `-d`,
+  `--json`, `-u`, `-b`, `--url`, `-I`, `-G`, and line continuations.
+- **Copy cURL** to export the current request.
 - Body editor with JSON highlighting and a **Format JSON** button.
 - Sending happens from the backend (avoiding CORS) with a 30 s timeout and
   responses up to 2 MB.
@@ -510,4 +513,4 @@ Dark mode uses neutral grays; it has no blue tones.
 - **Jira**: create issues, add comments, and a board/sprint view.
 - **Docker**: image/volume/network browsers, follow logs, exec, and Compose build/pull.
 - **SQL**: query history, CSV/JSON export, and optional write mode.
-- **HTTP**: request history, cURL import, and cookies.
+- **HTTP**: request history and cookies.
