@@ -10,7 +10,13 @@ import {
   listDeployments,
   listEvents,
   listNamespaces,
+  listLogRecordings,
   listPods,
+  listTunnels,
+  startLogRecording,
+  startTunnel,
+  stopLogRecording,
+  stopTunnel,
   toKubeError,
 } from './k8s.js';
 import { getAwsResources, getAwsStatus } from './aws.js';
@@ -632,11 +638,15 @@ async function k8sRoute(res: Response, fn: () => Promise<unknown>) {
   } catch (err) {
     const kubeErr = toKubeError(err);
     const status =
-      kubeErr.statusCode === 401 || kubeErr.statusCode === 403
-        ? 403
-        : kubeErr.statusCode === 404
-          ? 404
-          : 502;
+      kubeErr.statusCode === 400
+        ? 400
+        : kubeErr.statusCode === 401 || kubeErr.statusCode === 403
+          ? 403
+          : kubeErr.statusCode === 404
+            ? 404
+            : kubeErr.statusCode === 409
+              ? 409
+              : 502;
     res.status(status).json({ error: kubeErr.message, statusCode: kubeErr.statusCode ?? null });
   }
 }
@@ -665,6 +675,28 @@ app.get('/api/k8s/events', (req, res) =>
   k8sRoute(res, () =>
     listEvents(queryString(req, 'context'), queryString(req, 'namespace')),
   ),
+);
+
+app.get('/api/k8s/tunnels', (_req, res) => k8sRoute(res, async () => listTunnels()));
+
+app.post('/api/k8s/tunnels', (req, res) =>
+  k8sRoute(res, () => startTunnel((req.body ?? {}) as Record<string, unknown>)),
+);
+
+app.delete('/api/k8s/tunnels/:id', (req, res) =>
+  k8sRoute(res, () => stopTunnel(req.params.id)),
+);
+
+app.get('/api/k8s/recordings', (_req, res) =>
+  k8sRoute(res, async () => listLogRecordings()),
+);
+
+app.post('/api/k8s/recordings', (req, res) =>
+  k8sRoute(res, () => startLogRecording((req.body ?? {}) as Record<string, unknown>)),
+);
+
+app.delete('/api/k8s/recordings/:id', (req, res) =>
+  k8sRoute(res, async () => stopLogRecording(req.params.id)),
 );
 
 app.get('/api/k8s/pods/:namespace/:name/logs', (req, res) =>

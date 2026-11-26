@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Card, PageHeader } from '../components';
+import { useUI } from '../ui';
 import {
   api,
   formatAge,
+  formatBytes,
   type Deployment,
   type KubeEvent,
+  type KubeLogRecording,
   type KubeStatus,
+  type KubeTunnel,
   type Pod,
 } from '../lib/api';
 
-type Tab = 'pods' | 'deployments' | 'events';
+type Tab = 'pods' | 'deployments' | 'events' | 'tunnels';
 
 function statusTone(status: string): string {
   if (['Running', 'Completed', 'Succeeded', 'Active'].includes(status)) return 'ok';
@@ -19,6 +23,12 @@ function statusTone(status: string): string {
 
 function Badge({ status }: { status: string }) {
   return <span className={`badge badge-${statusTone(status)}`}>{status}</span>;
+}
+
+function isoAge(value: string): string {
+  const timestamp = new Date(value).getTime();
+  if (!Number.isFinite(timestamp)) return '—';
+  return formatAge(Math.max(0, Math.round((Date.now() - timestamp) / 1000)));
 }
 
 function SetupHelp() {
@@ -35,19 +45,31 @@ K8S_CONFIG_PATH=~/.kube/my-cluster.yaml npm run dev
 # choose a default context
 K8S_CONTEXT=my-context npm run dev`}</pre>
       <p className="muted-block">
-        Then reload this page. The integration is read-only: it lists pods, deployments, events, and logs.
+        Then reload this page. Cluster browsing is read-only; tunnels and log recordings are handled locally.
       </p>
     </Card>
   );
 }
 
 export default function Kubernetes() {
+  const ui = useUI();
   const [status, setStatus] = useState<KubeStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [context, setContext] = useState('');
   const [namespace, setNamespace] = useState('');
 
   const [tab, setTab] = useState<Tab>('pods');
+  const [tunnels, setTunnels] = useState<KubeTunnel[]>([]);
+  const [recordings, setRecordings] = useState<KubeLogRecording[]>([]);
+  const [tunnelsError, setTunnelsError] = useState<string | null>(null);
+  const [tunnelBusy, setTunnelBusy] = useState<string | null>(null);
+  const [tunnelForm, setTunnelForm] = useState({
+    kind: 'pod' as 'pod' | 'service' | 'deployment',
+    namespace: '',
+    target: '',
+    remotePort: '8080',
+    localPort: '0',
+  });
   const [pods, setPods] = useState<Pod[]>([]);
   const [namespaces, setNamespaces] = useState<string[]>([]);
   const [deployments, setDeployments] = useState<Deployment[]>([]);
@@ -63,6 +85,34 @@ export default function Kubernetes() {
   const [logsError, setLogsError] = useState<string | null>(null);
   const [logsLoading, setLogsLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  const loadAux = useCallback(async () => {
+    try {
+      const [nextTunnels, nextRecordings] = await Promise.all([
+        api.k8s.tunnels.list(),
+        api.k8s.recordings.list(),
+      ]);
+      setTunnels(nextTunnels);
+      setRecordings(nextRecordings);
+      setTunnelsError(null);
+    } catch (err) {
+      setTunnelsError(err instanceof Error ? err.message : 'Could not load tunnels');
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAux();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void loadAux();
+    }, 10_000);
+    return () => window.clearInterval(timer);
+  }, [loadAux]);
+
+  useEffect(() => {
+    setTunnelForm((current) =>
+      current.namespace ? current : { ...current, namespace: namespace || 'default' },
+    );
+  }, [namespace]);
 
   const loadStatus = useCallback(async (ctx?: string, silent = false) => {
     if (!silent) setStatusLoading(true);
@@ -182,6 +232,133 @@ export default function Kubernetes() {
       setCopied(false);
     }
   };
+
+  const activeRecording = logPod
+    ? recordings.find(
+        (recording) =>
+          recording.status === 'recording' &&
+          recording.pod === logPod.name &&
+          recording.container === logContainer,
+      )
+    : undefined;
+
+  const startRecording = async () => {
+    if (!logPod || !logContainer) return;
+    const safeContext = (context || 'context').replace(/[^A-Za-z0-9_.-]+/g, '_');
+    const defaultPath = `data/logs/k8s/${safeContext}/${logPod.namespace}/${logPod.name}_${logContainer}.log`;
+    const filePath = await ui.prompt({
+      title: 'Record logs to file',
+      label: 'File path',
+      initialValue: defaultPath,
+      confirmLabel: 'Start recording',
+    });
+    if (filePath === null) return;
+    try {
+      const recording = await api.k8s.recordings.start({
+        context: context || undefined,
+        namespace: logPod.namespace,
+        pod: logPod.name,
+        container: logContainer,
+        filePath,
+      });
+      setRecordings((current) => [recording, ...current]);
+      ui.toast(`Recording logs to ${recording.filePath}`, 'ok');
+    } catch (err) {
+      ui.toast(err instanceof Error ? err.message : 'Could not start recording', 'danger');
+    }
+  };
+
+  const stopRecording = async (recording: KubeLogRecording) => {
+    try {
+      const result = await api.k8s.recordings.stop(recording.id);
+      setRecordings((current) =>
+        current.map((item) => (item.id === recording.id ? result.recording : item)),
+      );
+      ui.toast('Log recording stopped', 'ok');
+    } catch (err) {
+      ui.toast(err instanceof Error ? err.message : 'Could not stop recording', 'danger');
+    }
+  };
+
+  const startForward = async () => {
+    const namespaceValue = tunnelForm.namespace.trim();
+    const target = tunnelForm.target.trim();
+    const remotePort = Number(tunnelForm.remotePort);
+    const localPort = Number(tunnelForm.localPort || 0);
+    if (!namespaceValue || !target || !Number.isInteger(remotePort) || remotePort < 1) {
+      setTunnelsError('Enter a namespace, target, and target port.');
+      return;
+    }
+    setTunnelBusy('start');
+    setTunnelsError(null);
+    try {
+      const tunnel = await api.k8s.tunnels.start({
+        context: context || undefined,
+        namespace: namespaceValue,
+        kind: tunnelForm.kind,
+        target,
+        remotePort,
+        localPort: Number.isInteger(localPort) ? localPort : 0,
+      });
+      setTunnels((current) => [...current, tunnel]);
+      ui.toast(
+        `Forwarding 127.0.0.1:${tunnel.localPort} to ${tunnel.target}:${tunnel.remotePort}`,
+        'ok',
+      );
+      setTunnelForm((current) => ({ ...current, target: '' }));
+    } catch (err) {
+      setTunnelsError(err instanceof Error ? err.message : 'Could not start tunnel');
+    } finally {
+      setTunnelBusy(null);
+    }
+  };
+
+  const stopForward = async (tunnel: KubeTunnel) => {
+    const ok = await ui.confirm({
+      title: `Stop tunnel to ${tunnel.target}:${tunnel.remotePort}?`,
+      message: `Local port 127.0.0.1:${tunnel.localPort} will be closed.`,
+      confirmLabel: 'Stop tunnel',
+      danger: true,
+    });
+    if (!ok) return;
+    setTunnelBusy(tunnel.id);
+    try {
+      await api.k8s.tunnels.stop(tunnel.id);
+      setTunnels((current) => current.filter((item) => item.id !== tunnel.id));
+      ui.toast('Tunnel stopped', 'ok');
+    } catch (err) {
+      ui.toast(err instanceof Error ? err.message : 'Could not stop tunnel', 'danger');
+    } finally {
+      setTunnelBusy(null);
+    }
+  };
+
+  const openTunnelForPod = (pod: Pod) => {
+    setTunnelForm({
+      kind: 'pod',
+      namespace: pod.namespace,
+      target: pod.name,
+      remotePort: '8080',
+      localPort: '0',
+    });
+    setTab('tunnels');
+  };
+
+  const tunnelTargets = useMemo(() => {
+    const source =
+      tunnelForm.kind === 'pod'
+        ? pods
+        : tunnelForm.kind === 'deployment'
+          ? deployments
+          : [];
+    return source
+      .filter(
+        (item) =>
+          !tunnelForm.namespace || item.namespace === tunnelForm.namespace,
+      )
+      .map((item) => item.name)
+      .slice(0, 500);
+  }, [tunnelForm.kind, tunnelForm.namespace, pods, deployments]);
 
   const running = pods.filter((p) => p.status === 'Running').length;
   const unhealthy = pods.filter((p) => statusTone(p.status) === 'bad').length;
@@ -364,15 +541,27 @@ export default function Kubernetes() {
       </div>
 
       <div className="tabs">
-        {(['pods', 'deployments', 'events'] as Tab[]).map((item) => (
+        {(['pods', 'deployments', 'events', 'tunnels'] as Tab[]).map((item) => (
           <button
             key={item}
             className={`tab${tab === item ? ' is-active' : ''}`}
             onClick={() => setTab(item)}
           >
-            {item === 'pods' ? 'Pods' : item === 'deployments' ? 'Deployments' : 'Events'}
+            {item === 'pods'
+              ? 'Pods'
+              : item === 'deployments'
+                ? 'Deployments'
+                : item === 'events'
+                  ? 'Events'
+                  : 'Tunnels'}
             <span className="tab-count">
-              {item === 'pods' ? pods.length : item === 'deployments' ? deployments.length : events.length}
+              {item === 'pods'
+                ? pods.length
+                : item === 'deployments'
+                  ? deployments.length
+                  : item === 'events'
+                    ? events.length
+                    : tunnels.length}
             </span>
           </button>
         ))}
@@ -406,9 +595,14 @@ export default function Kubernetes() {
                   <td className="mono dim">{pod.node ?? '—'}</td>
                   <td className="num mono dim">{formatAge(pod.ageSeconds)}</td>
                   <td className="actions-cell">
-                    <button className="link-btn" onClick={() => openLogs(pod)}>
-                      logs
-                    </button>
+                    <div className="kube-row-actions">
+                      <button className="link-btn" onClick={() => openLogs(pod)}>
+                        logs
+                      </button>
+                      <button className="link-btn" onClick={() => openTunnelForPod(pod)}>
+                        forward
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -499,6 +693,236 @@ export default function Kubernetes() {
         </div>
       )}
 
+      {tab === 'tunnels' && (
+        <div className="kube-tunnels">
+          {tunnelsError && <div className="alert">{tunnelsError}</div>}
+
+          <Card title="New port forward">
+            <div className="kube-tunnel-form">
+              <label className="field">
+                <span>Target</span>
+                <select
+                  value={tunnelForm.kind}
+                  onChange={(event) =>
+                    setTunnelForm((current) => ({
+                      ...current,
+                      kind: event.target.value as 'pod' | 'service' | 'deployment',
+                      target: '',
+                    }))
+                  }
+                >
+                  <option value="pod">Pod</option>
+                  <option value="service">Service</option>
+                  <option value="deployment">Deployment</option>
+                </select>
+              </label>
+
+              <label className="field">
+                <span>Namespace</span>
+                <input
+                  list="kube-tunnel-namespaces"
+                  value={tunnelForm.namespace}
+                  placeholder="default"
+                  onChange={(event) =>
+                    setTunnelForm((current) => ({ ...current, namespace: event.target.value }))
+                  }
+                />
+                <datalist id="kube-tunnel-namespaces">
+                  {namespaces.map((item) => (
+                    <option key={item} value={item} />
+                  ))}
+                </datalist>
+              </label>
+
+              <label className="field">
+                <span>Name</span>
+                <input
+                  list="kube-tunnel-targets"
+                  value={tunnelForm.target}
+                  placeholder={
+                    tunnelForm.kind === 'service' ? 'my-service' : 'my-pod'
+                  }
+                  onChange={(event) =>
+                    setTunnelForm((current) => ({ ...current, target: event.target.value }))
+                  }
+                />
+                <datalist id="kube-tunnel-targets">
+                  {tunnelTargets.map((item) => (
+                    <option key={item} value={item} />
+                  ))}
+                </datalist>
+              </label>
+
+              <label className="field">
+                <span>Target port</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={tunnelForm.remotePort}
+                  onChange={(event) =>
+                    setTunnelForm((current) => ({ ...current, remotePort: event.target.value }))
+                  }
+                />
+              </label>
+
+              <label className="field">
+                <span>Local port</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={65535}
+                  value={tunnelForm.localPort}
+                  title="0 picks a free port"
+                  onChange={(event) =>
+                    setTunnelForm((current) => ({ ...current, localPort: event.target.value }))
+                  }
+                />
+              </label>
+
+              <button
+                className="btn btn-primary"
+                type="button"
+                onClick={() => void startForward()}
+                disabled={tunnelBusy === 'start'}
+              >
+                {tunnelBusy === 'start' ? 'Starting…' : 'Start tunnel'}
+              </button>
+            </div>
+            <p className="sql-hint">
+              Binds only to <code>127.0.0.1</code>. Use local port <code>0</code> to pick a free
+              port automatically.
+            </p>
+          </Card>
+
+          <Card title="Active tunnels">
+            {tunnels.length === 0 ? (
+              <p className="connection-empty">No active tunnels.</p>
+            ) : (
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Local</th>
+                      <th>Target</th>
+                      <th>Namespace</th>
+                      <th>Status</th>
+                      <th className="num">Clients</th>
+                      <th className="num">Age</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tunnels.map((tunnel) => (
+                      <tr key={tunnel.id}>
+                        <td className="mono strong">127.0.0.1:{tunnel.localPort}</td>
+                        <td className="mono dim" title={`${tunnel.kind}/${tunnel.target}:${tunnel.remotePort}`}>
+                          {tunnel.kind}/{tunnel.target}:{tunnel.remotePort}
+                        </td>
+                        <td className="mono dim">{tunnel.namespace}</td>
+                        <td>
+                          <span
+                            className={`badge badge-${
+                              tunnel.status === 'running'
+                                ? 'ok'
+                                : tunnel.status === 'error'
+                                  ? 'bad'
+                                  : 'warn'
+                            }`}
+                            title={tunnel.lastError}
+                          >
+                            {tunnel.status}
+                          </span>
+                        </td>
+                        <td className="num mono dim">{tunnel.clients}</td>
+                        <td className="num mono dim">{isoAge(tunnel.startedAt)}</td>
+                        <td className="actions-cell">
+                          <button
+                            className="link-btn link-btn-danger"
+                            type="button"
+                            disabled={Boolean(tunnelBusy)}
+                            onClick={() => void stopForward(tunnel)}
+                          >
+                            Stop
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+
+          <Card title="Log recordings">
+            {recordings.length === 0 ? (
+              <p className="connection-empty">
+                Open a pod's logs and use <strong>Record to file</strong>.
+              </p>
+            ) : (
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Pod</th>
+                      <th>File</th>
+                      <th>Status</th>
+                      <th className="num">Bytes</th>
+                      <th className="num">Started</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recordings.map((recording) => (
+                      <tr key={recording.id}>
+                        <td>
+                          <div className="cell-stack">
+                            <span className="mono strong">{recording.pod}</span>
+                            <span className="sub">
+                              {recording.namespace} / {recording.container}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="mono dim kube-recording-file" title={recording.filePath}>
+                          {recording.filePath}
+                        </td>
+                        <td>
+                          <span
+                            className={`badge badge-${
+                              recording.status === 'recording'
+                                ? 'ok'
+                                : recording.status === 'error'
+                                  ? 'bad'
+                                  : 'neutral'
+                            }`}
+                            title={recording.lastError}
+                          >
+                            {recording.status}
+                          </span>
+                        </td>
+                        <td className="num mono dim">{formatBytes(recording.bytes)}</td>
+                        <td className="num mono dim">{isoAge(recording.startedAt)}</td>
+                        <td className="actions-cell">
+                          {recording.status === 'recording' && (
+                            <button
+                              className="link-btn link-btn-danger"
+                              type="button"
+                              onClick={() => void stopRecording(recording)}
+                            >
+                              Stop
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
       {logPod && (
         <div className="drawer-backdrop" onClick={() => setLogPod(null)}>
           <aside className="drawer" onClick={(event) => event.stopPropagation()}>
@@ -533,8 +957,31 @@ export default function Kubernetes() {
                 <button className="btn btn-ghost btn-sm" onClick={() => void copyLogs()} disabled={!logs}>
                   {copied ? 'Copied' : 'Copy'}
                 </button>
+                {activeRecording ? (
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    type="button"
+                    onClick={() => void stopRecording(activeRecording)}
+                  >
+                    Stop recording
+                  </button>
+                ) : (
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    type="button"
+                    onClick={() => void startRecording()}
+                  >
+                    Record to file
+                  </button>
+                )}
               </div>
             </div>
+
+            {activeRecording && (
+              <p className="sql-hint kube-recording-hint" title={activeRecording.filePath}>
+                Recording to {activeRecording.filePath}
+              </p>
+            )}
 
             {logsError ? (
               <div className="alert alert-tight">{logsError}</div>

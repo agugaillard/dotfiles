@@ -176,7 +176,8 @@ can look at different clusters at the same time.
 ## Kubernetes
 
 The integration uses `@kubernetes/client-node`: you do not need `kubectl`
-installed. It is **read-only** and exposes:
+installed. Cluster browsing is read-only; it also exposes local tunnels and log
+recording:
 
 - `GET /api/k8s/status` — contexts, cluster, version, and connection status.
 - `GET /api/k8s/namespaces?context=`
@@ -184,10 +185,21 @@ installed. It is **read-only** and exposes:
 - `GET /api/k8s/deployments?context=&namespace=`
 - `GET /api/k8s/events?context=&namespace=`
 - `GET /api/k8s/pods/:namespace/:name/logs?context=&container=&tailLines=`
+- `GET/POST /api/k8s/tunnels`, `DELETE /api/k8s/tunnels/:id`
+- `GET/POST /api/k8s/recordings`, `DELETE /api/k8s/recordings/:id`
 
 In the UI: context and namespace selectors, search, pods/deployments/events
-tabs, and a logs drawer with a container selector, refresh, and copy. Data
-refreshes every 15 seconds.
+tabs, and a logs drawer with a container selector, refresh, copy, and
+**Record to file**. Data refreshes every 15 seconds.
+
+**Tunnels** forward a local port to a pod, service, or deployment. They bind to
+`127.0.0.1`; local port `0` picks a free port. The Tunnels tab lists active
+forwards and lets you stop them.
+
+**Log recordings** stream a pod/container's logs to a local file. The default
+path is `data/logs/k8s/<context>/<namespace>/<pod>_<container>_<timestamp>.log`
+(git-ignored); a custom path can be given. Files include timestamps and can be
+stopped from the logs drawer or the recordings table.
 
 If the cluster is unreachable, the page shows the kubeconfig or connection error
 instead of failing silently.

@@ -101,6 +101,34 @@ export type Deployment = {
   images: string[];
 };
 
+export type KubeTunnel = {
+  id: string;
+  context: string;
+  namespace: string;
+  kind: 'pod' | 'service' | 'deployment';
+  target: string;
+  remotePort: number;
+  localPort: number;
+  status: 'starting' | 'running' | 'error';
+  clients: number;
+  startedAt: string;
+  lastError?: string;
+};
+
+export type KubeLogRecording = {
+  id: string;
+  context: string;
+  namespace: string;
+  pod: string;
+  container: string;
+  filePath: string;
+  status: 'recording' | 'stopped' | 'error';
+  startedAt: string;
+  stoppedAt: string | null;
+  bytes: number;
+  lastError?: string;
+};
+
 export type KubeEvent = {
   name: string;
   namespace: string;
@@ -766,6 +794,38 @@ export const api = {
           tailLines,
         })}`,
       ),
+    tunnels: {
+      list: () => getJson<KubeTunnel[]>('/api/k8s/tunnels'),
+      start: (input: {
+        context?: string;
+        namespace: string;
+        kind: 'pod' | 'service' | 'deployment';
+        target: string;
+        remotePort: number;
+        localPort: number;
+      }) => sendJson<KubeTunnel>('/api/k8s/tunnels', 'POST', input),
+      stop: (id: string) =>
+        requestJson<{ ok: true; id: string }>(
+          `/api/k8s/tunnels/${encodeURIComponent(id)}`,
+          { method: 'DELETE' },
+        ),
+    },
+    recordings: {
+      list: () => getJson<KubeLogRecording[]>('/api/k8s/recordings'),
+      start: (input: {
+        context?: string;
+        namespace: string;
+        pod: string;
+        container: string;
+        filePath?: string;
+        tailLines?: number;
+      }) => sendJson<KubeLogRecording>('/api/k8s/recordings', 'POST', input),
+      stop: (id: string) =>
+        requestJson<{ ok: true; recording: KubeLogRecording }>(
+          `/api/k8s/recordings/${encodeURIComponent(id)}`,
+          { method: 'DELETE' },
+        ),
+    },
   },
   aws: {
     status: (profile?: string, region?: string) =>

@@ -1,8 +1,22 @@
-import { AppsV1Api, CoreV1Api, KubeConfig, VersionApi } from '@kubernetes/client-node';
+import {
+  AppsV1Api,
+  CoreV1Api,
+  KubeConfig,
+  Log,
+  PortForward,
+  VersionApi,
+} from '@kubernetes/client-node';
+import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { PassThrough } from 'node:stream';
+import { fileURLToPath } from 'node:url';
 
 const REQUEST_TIMEOUT_MS = 12_000;
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const projectRoot = path.resolve(__dirname, '../..');
 
 export class KubeError extends Error {
   statusCode?: number;
@@ -52,6 +66,36 @@ export type DeploymentSummary = {
   available: number;
   ageSeconds: number;
   images: string[];
+};
+
+export type TunnelKind = 'pod' | 'service' | 'deployment';
+
+export type KubeTunnel = {
+  id: string;
+  context: string;
+  namespace: string;
+  kind: TunnelKind;
+  target: string;
+  remotePort: number;
+  localPort: number;
+  status: 'starting' | 'running' | 'error';
+  clients: number;
+  startedAt: string;
+  lastError?: string;
+};
+
+export type KubeLogRecording = {
+  id: string;
+  context: string;
+  namespace: string;
+  pod: string;
+  container: string;
+  filePath: string;
+  status: 'recording' | 'stopped' | 'error';
+  startedAt: string;
+  stoppedAt: string | null;
+  bytes: number;
+  lastError?: string;
 };
 
 export type EventSummary = {
@@ -431,4 +475,299 @@ export async function getPodLogs(
       timestamps: true,
     }),
   );
+}
+
+type TunnelRecord = KubeTunnel & {
+  server: net.Server;
+  sockets: Set<net.Socket>;
+  forwards: Set<{ close: () => void }>;
+};
+
+type LogRecordingRecord = KubeLogRecording & {
+  controller?: AbortController;
+  stream?: fs.WriteStream;
+};
+
+const tunnels = new Map<string, TunnelRecord>();
+const logRecordings = new Map<string, LogRecordingRecord>();
+
+function optionalString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+function kubeName(value: unknown, label: string): string {
+  const name = String(value ?? '').trim();
+  if (!name || name.length > 253 || !/^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$/.test(name)) {
+    throw new KubeError(`Invalid ${label}.`, 400);
+  }
+  return name;
+}
+
+function portNumber(value: unknown, label: string, allowZero = false): number {
+  const port = Number(value);
+  const min = allowZero ? 0 : 1;
+  if (!Number.isInteger(port) || port < min || port > 65535) {
+    throw new KubeError(`${label} must be between ${min} and 65535.`, 400);
+  }
+  return port;
+}
+
+function tunnelSummary(record: TunnelRecord): KubeTunnel {
+  return {
+    id: record.id,
+    context: record.context,
+    namespace: record.namespace,
+    kind: record.kind,
+    target: record.target,
+    remotePort: record.remotePort,
+    localPort: record.localPort,
+    status: record.status,
+    clients: record.sockets.size,
+    startedAt: record.startedAt,
+    ...(record.lastError ? { lastError: record.lastError } : {}),
+  };
+}
+
+export async function startTunnel(raw: Record<string, unknown>): Promise<KubeTunnel> {
+  const kind = String(raw.kind ?? '') as TunnelKind;
+  if (!['pod', 'service', 'deployment'].includes(kind)) {
+    throw new KubeError('Tunnel target must be pod, service, or deployment.', 400);
+  }
+  const namespace = kubeName(raw.namespace, 'namespace');
+  const target = kubeName(raw.target, 'target name');
+  const remotePort = portNumber(raw.remotePort, 'Target port');
+  const localPort = portNumber(raw.localPort ?? 0, 'Local port', true);
+  const kc = loadConfig(optionalString(raw.context));
+
+  const record: TunnelRecord = {
+    id: randomUUID(),
+    context: kc.getCurrentContext(),
+    namespace,
+    kind,
+    target,
+    remotePort,
+    localPort,
+    status: 'starting',
+    clients: 0,
+    startedAt: new Date().toISOString(),
+    server: null as unknown as net.Server,
+    sockets: new Set(),
+    forwards: new Set(),
+  };
+
+  const server = net.createServer((socket) => {
+    record.sockets.add(socket);
+    socket.on('error', () => {
+      // A client can disconnect at any time.
+    });
+    socket.on('close', () => {
+      record.sockets.delete(socket);
+    });
+
+    const input = new PassThrough();
+    const output = new PassThrough();
+    socket.pipe(input);
+    output.pipe(socket);
+
+    const forward = new PortForward(kc, false);
+    const connection =
+      kind === 'service'
+        ? forward.portForwardService(namespace, target, [remotePort], output, null, input)
+        : kind === 'deployment'
+          ? forward.portForwardDeployment(namespace, target, [remotePort], output, null, input)
+          : forward.portForward(namespace, target, [remotePort], output, null, input);
+
+    connection
+      .then((forwardSocket) => {
+        const resolved = typeof forwardSocket === 'function' ? forwardSocket() : forwardSocket;
+        if (!resolved) return;
+        if (socket.destroyed) {
+          resolved.close();
+          return;
+        }
+        record.forwards.add(resolved);
+        socket.once('close', () => {
+          try {
+            resolved.close();
+          } catch {
+            // already closed
+          }
+          record.forwards.delete(resolved);
+          input.destroy();
+          output.destroy();
+        });
+      })
+      .catch((err) => {
+        record.lastError = toKubeError(err).message;
+        socket.destroy();
+      });
+  });
+
+  record.server = server;
+  server.on('error', (err) => {
+    record.status = 'error';
+    record.lastError = err.message;
+  });
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const onError = (err: NodeJS.ErrnoException) => {
+        server.off('listening', onListening);
+        if (err.code === 'EADDRINUSE') {
+          reject(new KubeError(`Local port ${localPort} is already in use.`, 409));
+        } else {
+          reject(new KubeError(`Could not open local port: ${err.message}`, 502));
+        }
+      };
+      const onListening = () => {
+        server.off('error', onError);
+        resolve();
+      };
+      server.once('error', onError);
+      server.once('listening', onListening);
+      server.listen(localPort, '127.0.0.1');
+    });
+  } catch (err) {
+    server.close();
+    throw err;
+  }
+
+  const address = server.address();
+  if (address && typeof address === 'object') record.localPort = address.port;
+  record.status = 'running';
+  tunnels.set(record.id, record);
+  return tunnelSummary(record);
+}
+
+export function listTunnels(): KubeTunnel[] {
+  return [...tunnels.values()]
+    .map(tunnelSummary)
+    .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+}
+
+export async function stopTunnel(id: string): Promise<{ ok: true; id: string }> {
+  const record = tunnels.get(id);
+  if (!record) throw new KubeError('Tunnel not found.', 404);
+  tunnels.delete(id);
+  for (const socket of record.sockets) socket.destroy();
+  for (const forward of record.forwards) {
+    try {
+      forward.close();
+    } catch {
+      // already closed
+    }
+  }
+  await new Promise<void>((resolve) => {
+    record.server.close(() => resolve());
+    setTimeout(resolve, 2_000).unref();
+  });
+  return { ok: true, id };
+}
+
+function safeSegment(value: string): string {
+  return value.replace(/[^A-Za-z0-9_.-]+/g, '_');
+}
+
+function recordingSummary(record: LogRecordingRecord): KubeLogRecording {
+  return {
+    id: record.id,
+    context: record.context,
+    namespace: record.namespace,
+    pod: record.pod,
+    container: record.container,
+    filePath: record.filePath,
+    status: record.status,
+    startedAt: record.startedAt,
+    stoppedAt: record.stoppedAt,
+    bytes: record.stream?.bytesWritten ?? record.bytes,
+    ...(record.lastError ? { lastError: record.lastError } : {}),
+  };
+}
+
+export async function startLogRecording(raw: Record<string, unknown>): Promise<KubeLogRecording> {
+  const namespace = kubeName(raw.namespace, 'namespace');
+  const pod = kubeName(raw.pod, 'pod name');
+  const container = kubeName(raw.container, 'container name');
+  const tailLines = Math.min(Math.max(Math.trunc(Number(raw.tailLines ?? 200)) || 200, 1), 2_000);
+  const kc = loadConfig(optionalString(raw.context));
+  const contextName = kc.getCurrentContext();
+
+  const requested = optionalString(raw.filePath);
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const filePath = requested
+    ? path.resolve(projectRoot, expandHome(requested))
+    : path.join(
+        projectRoot,
+        'data',
+        'logs',
+        'k8s',
+        safeSegment(contextName),
+        safeSegment(namespace),
+        `${safeSegment(pod)}_${safeSegment(container)}_${stamp}.log`,
+      );
+
+  await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
+  const stream = fs.createWriteStream(filePath, { flags: 'a' });
+  const record: LogRecordingRecord = {
+    id: randomUUID(),
+    context: contextName,
+    namespace,
+    pod,
+    container,
+    filePath,
+    status: 'recording',
+    startedAt: new Date().toISOString(),
+    stoppedAt: null,
+    bytes: 0,
+    stream,
+  };
+
+  stream.on('error', (err) => {
+    record.status = 'error';
+    record.lastError = err.message;
+    record.stoppedAt = new Date().toISOString();
+  });
+  stream.on('close', () => {
+    record.bytes = stream.bytesWritten;
+    if (record.status === 'recording') {
+      record.status = 'stopped';
+      record.stoppedAt = new Date().toISOString();
+    }
+  });
+
+  try {
+    const log = new Log(kc);
+    record.controller = await log.log(namespace, pod, container, stream, {
+      follow: true,
+      tailLines,
+      timestamps: true,
+    });
+  } catch (err) {
+    stream.destroy();
+    record.status = 'error';
+    record.lastError = toKubeError(err).message;
+    record.stoppedAt = new Date().toISOString();
+    logRecordings.set(record.id, record);
+    throw new KubeError(record.lastError, 502);
+  }
+
+  logRecordings.set(record.id, record);
+  return recordingSummary(record);
+}
+
+export function listLogRecordings(): KubeLogRecording[] {
+  return [...logRecordings.values()]
+    .map(recordingSummary)
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}
+
+export function stopLogRecording(id: string): { ok: true; recording: KubeLogRecording } {
+  const record = logRecordings.get(id);
+  if (!record) throw new KubeError('Log recording not found.', 404);
+  record.controller?.abort();
+  record.stream?.end();
+  record.status = 'stopped';
+  record.stoppedAt = new Date().toISOString();
+  record.bytes = record.stream?.bytesWritten ?? record.bytes;
+  return { ok: true, recording: recordingSummary(record) };
 }
