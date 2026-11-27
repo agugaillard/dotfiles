@@ -34,6 +34,7 @@ import {
   ConfigError,
   createConnection,
   createHttpEnvironment,
+  createIntegrationAccount,
   createHttpFolder,
   createHttpRequest,
   createRedisConnection,
@@ -46,6 +47,7 @@ import {
   deleteHttpEnvironment,
   deleteHttpFolder,
   deleteHttpRequest,
+  deleteIntegrationAccount,
   deleteRedisConnection,
   deleteScratchpadFolder,
   deleteScratchpadNote,
@@ -57,6 +59,7 @@ import {
   duplicateSqlQuery,
   duplicateSqlQueryFolder,
   getHttpRequest,
+  getIntegrationAccount,
   getScratchpadNote,
   getService,
   getSqlQuery,
@@ -65,6 +68,7 @@ import {
   listHttpEnvironments,
   listHttpFolders,
   listHttpRequests,
+  listIntegrationAccounts,
   listRedisConnections,
   listScratchpadFolders,
   listScratchpadNotes,
@@ -75,6 +79,7 @@ import {
   updateHttpEnvironment,
   updateHttpFolder,
   updateHttpRequest,
+  updateIntegrationAccount,
   updateRedisConnection,
   updateScratchpadFolder,
   updateScratchpadNote,
@@ -214,6 +219,36 @@ function sqlFolderId(req: Request): number {
 }
 
 app.get('/api/settings', (_req, res) => settingsRoute(res, () => getStorageInfo()));
+
+app.get('/api/settings/accounts', (req, res) =>
+  settingsRoute(res, () => {
+    const kind = queryString(req, 'kind');
+    return listIntegrationAccounts(
+      kind === 'github' || kind === 'jira' || kind === 'k8s' ? kind : undefined,
+    );
+  }),
+);
+
+app.get('/api/settings/accounts/:id', (req, res) =>
+  settingsRoute(res, () => getIntegrationAccount(connectionId(req))),
+);
+
+app.post('/api/settings/accounts', (req, res) =>
+  settingsRoute(res, () => createIntegrationAccount((req.body ?? {}) as Record<string, unknown>)),
+);
+
+app.patch('/api/settings/accounts/:id', (req, res) =>
+  settingsRoute(res, () =>
+    updateIntegrationAccount(connectionId(req), (req.body ?? {}) as Record<string, unknown>),
+  ),
+);
+
+app.delete('/api/settings/accounts/:id', (req, res) =>
+  settingsRoute(res, () => {
+    deleteIntegrationAccount(connectionId(req));
+    return { ok: true };
+  }),
+);
 
 app.get('/api/settings/connections', (_req, res) =>
   settingsRoute(res, () => listConnections()),
@@ -631,6 +666,12 @@ function queryString(req: Request, key: string): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
+function accountId(req: Request): number | undefined {
+  const raw = queryString(req, 'account');
+  const id = Number(raw);
+  return Number.isInteger(id) && id > 0 ? id : undefined;
+}
+
 async function k8sRoute(res: Response, fn: () => Promise<unknown>) {
   res.set('Cache-Control', 'no-store');
   try {
@@ -652,35 +693,40 @@ async function k8sRoute(res: Response, fn: () => Promise<unknown>) {
 }
 
 app.get('/api/k8s/status', (req, res) =>
-  k8sRoute(res, () => getStatus(queryString(req, 'context'))),
+  k8sRoute(res, () => getStatus(accountId(req), queryString(req, 'context'))),
 );
 
 app.get('/api/k8s/namespaces', (req, res) =>
-  k8sRoute(res, () => listNamespaces(queryString(req, 'context'))),
+  k8sRoute(res, () => listNamespaces(accountId(req), queryString(req, 'context'))),
 );
 
 app.get('/api/k8s/pods', (req, res) =>
   k8sRoute(res, () =>
-    listPods(queryString(req, 'context'), queryString(req, 'namespace')),
+    listPods(accountId(req), queryString(req, 'context'), queryString(req, 'namespace')),
   ),
 );
 
 app.get('/api/k8s/deployments', (req, res) =>
   k8sRoute(res, () =>
-    listDeployments(queryString(req, 'context'), queryString(req, 'namespace')),
+    listDeployments(accountId(req), queryString(req, 'context'), queryString(req, 'namespace')),
   ),
 );
 
 app.get('/api/k8s/events', (req, res) =>
   k8sRoute(res, () =>
-    listEvents(queryString(req, 'context'), queryString(req, 'namespace')),
+    listEvents(accountId(req), queryString(req, 'context'), queryString(req, 'namespace')),
   ),
 );
 
 app.get('/api/k8s/tunnels', (_req, res) => k8sRoute(res, async () => listTunnels()));
 
 app.post('/api/k8s/tunnels', (req, res) =>
-  k8sRoute(res, () => startTunnel((req.body ?? {}) as Record<string, unknown>)),
+  k8sRoute(res, () =>
+    startTunnel({
+      ...((req.body ?? {}) as Record<string, unknown>),
+      accountId: accountId(req),
+    }),
+  ),
 );
 
 app.delete('/api/k8s/tunnels/:id', (req, res) =>
@@ -692,7 +738,12 @@ app.get('/api/k8s/recordings', (_req, res) =>
 );
 
 app.post('/api/k8s/recordings', (req, res) =>
-  k8sRoute(res, () => startLogRecording((req.body ?? {}) as Record<string, unknown>)),
+  k8sRoute(res, () =>
+    startLogRecording({
+      ...((req.body ?? {}) as Record<string, unknown>),
+      accountId: accountId(req),
+    }),
+  ),
 );
 
 app.delete('/api/k8s/recordings/:id', (req, res) =>
@@ -703,6 +754,7 @@ app.get('/api/k8s/pods/:namespace/:name/logs', (req, res) =>
   k8sRoute(res, async () => {
     const tail = Number(queryString(req, 'tailLines') ?? 200);
     const text = await getPodLogs(
+      accountId(req),
       queryString(req, 'context'),
       req.params.namespace,
       req.params.name,
@@ -736,9 +788,13 @@ app.get('/api/aws/resources', (req, res) =>
 
 // ------------------------------------------------------------------- GitHub
 
-app.get('/api/github/status', (_req, res) => serviceRoute(res, () => getGithubStatus()));
+app.get('/api/github/status', (req, res) =>
+  serviceRoute(res, () => getGithubStatus(accountId(req))),
+);
 
-app.get('/api/github/overview', (_req, res) => serviceRoute(res, () => getGithubOverview()));
+app.get('/api/github/overview', (req, res) =>
+  serviceRoute(res, () => getGithubOverview(accountId(req))),
+);
 
 // --------------------------------------------------------------------- Jira
 
@@ -755,27 +811,39 @@ async function jiraRoute(res: Response, fn: () => Promise<unknown>) {
   }
 }
 
-app.get('/api/jira/status', (_req, res) => jiraRoute(res, () => getJiraStatus()));
+app.get('/api/jira/status', (req, res) =>
+  jiraRoute(res, () => getJiraStatus(accountId(req))),
+);
 
-app.get('/api/jira/overview', (_req, res) => jiraRoute(res, () => getJiraOverview()));
+app.get('/api/jira/overview', (req, res) =>
+  jiraRoute(res, () => getJiraOverview(accountId(req))),
+);
 
 app.get('/api/jira/issues/:key', (req, res) =>
-  jiraRoute(res, () => getJiraIssueDetail(req.params.key)),
+  jiraRoute(res, () => getJiraIssueDetail(req.params.key, accountId(req))),
 );
 
 app.patch('/api/jira/issues/:key', (req, res) =>
   jiraRoute(res, () =>
-    updateJiraIssue(req.params.key, (req.body ?? {}) as Record<string, unknown>),
+    updateJiraIssue(
+      req.params.key,
+      (req.body ?? {}) as Record<string, unknown>,
+      accountId(req),
+    ),
   ),
 );
 
 app.get('/api/jira/issues/:key/transitions', (req, res) =>
-  jiraRoute(res, () => getJiraTransitions(req.params.key)),
+  jiraRoute(res, () => getJiraTransitions(req.params.key, accountId(req))),
 );
 
 app.post('/api/jira/issues/:key/transitions', (req, res) =>
   jiraRoute(res, () =>
-    transitionJiraIssue(req.params.key, (req.body ?? {}) as Record<string, unknown>),
+    transitionJiraIssue(
+      req.params.key,
+      (req.body ?? {}) as Record<string, unknown>,
+      accountId(req),
+    ),
   ),
 );
 

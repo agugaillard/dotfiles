@@ -13,10 +13,18 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { getIntegrationAccount } from './db.js';
 
 const REQUEST_TIMEOUT_MS = 12_000;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '../..');
+
+export type K8sConfig = {
+  accountId: number | null;
+  accountName: string | null;
+  configPath: string | null;
+  context: string | null;
+};
 
 export class KubeError extends Error {
   statusCode?: number;
@@ -72,6 +80,7 @@ export type TunnelKind = 'pod' | 'service' | 'deployment';
 
 export type KubeTunnel = {
   id: string;
+  accountId: number | null;
   context: string;
   namespace: string;
   kind: TunnelKind;
@@ -86,6 +95,7 @@ export type KubeTunnel = {
 
 export type KubeLogRecording = {
   id: string;
+  accountId: number | null;
   context: string;
   namespace: string;
   pod: string;
@@ -244,8 +254,31 @@ function loadKubeConfig(configPath?: string): KubeConfig {
   return kc;
 }
 
-function loadConfig(context?: string): KubeConfig {
-  const configPath = process.env.K8S_CONFIG_PATH;
+export function resolveK8sConfig(accountId?: number | null): K8sConfig {
+  if (accountId) {
+    const account = getIntegrationAccount(accountId);
+    if (account.kind !== 'k8s') {
+      throw new KubeError('The selected account is not a Kubernetes account.', 400);
+    }
+    return {
+      accountId: account.id,
+      accountName: account.name,
+      configPath: String(account.config.configPath ?? '') || null,
+      context: String(account.config.context ?? '') || null,
+    };
+  }
+
+  return {
+    accountId: null,
+    accountName: null,
+    configPath: process.env.K8S_CONFIG_PATH || null,
+    context: process.env.K8S_CONTEXT || null,
+  };
+}
+
+function loadConfig(accountId?: number | null, context?: string): KubeConfig {
+  const account = resolveK8sConfig(accountId);
+  const configPath = account.configPath ?? undefined;
   let kc: KubeConfig;
 
   try {
@@ -262,7 +295,7 @@ function loadConfig(context?: string): KubeConfig {
     throw new KubeError('The kubeconfig has no contexts configured');
   }
 
-  const selected = context || process.env.K8S_CONTEXT || kc.getCurrentContext();
+  const selected = context || account.context || kc.getCurrentContext();
   if (!contexts.some((ctx) => ctx.name === selected)) {
     throw new KubeError(`The context "${selected}" does not exist in the kubeconfig`);
   }
@@ -271,10 +304,13 @@ function loadConfig(context?: string): KubeConfig {
   return kc;
 }
 
-export async function getStatus(context?: string): Promise<KubeStatus> {
+export async function getStatus(
+  accountId?: number | null,
+  context?: string,
+): Promise<KubeStatus> {
   let kc: KubeConfig;
   try {
-    kc = loadConfig(context);
+    kc = loadConfig(accountId, context);
   } catch (err) {
     const detail = err instanceof KubeError ? err.message : String(err);
     return {
@@ -362,8 +398,11 @@ function podStatus(pod: {
   return status.phase ?? status.reason ?? 'Unknown';
 }
 
-export async function listNamespaces(context: string | undefined): Promise<string[]> {
-  const kc = loadConfig(context);
+export async function listNamespaces(
+  accountId: number | null | undefined,
+  context: string | undefined,
+): Promise<string[]> {
+  const kc = loadConfig(accountId, context);
   const api = kc.makeApiClient(CoreV1Api);
   const list = await timeout(api.listNamespace());
   return (list.items ?? [])
@@ -372,8 +411,12 @@ export async function listNamespaces(context: string | undefined): Promise<strin
     .sort((a, b) => a.localeCompare(b));
 }
 
-export async function listPods(context: string | undefined, namespace: string | undefined): Promise<PodSummary[]> {
-  const kc = loadConfig(context);
+export async function listPods(
+  accountId: number | null | undefined,
+  context: string | undefined,
+  namespace: string | undefined,
+): Promise<PodSummary[]> {
+  const kc = loadConfig(accountId, context);
   const api = kc.makeApiClient(CoreV1Api);
   const list = namespace
     ? await timeout(api.listNamespacedPod({ namespace }))
@@ -405,10 +448,11 @@ export async function listPods(context: string | undefined, namespace: string | 
 }
 
 export async function listDeployments(
+  accountId: number | null | undefined,
   context: string | undefined,
   namespace: string | undefined,
 ): Promise<DeploymentSummary[]> {
-  const kc = loadConfig(context);
+  const kc = loadConfig(accountId, context);
   const api = kc.makeApiClient(AppsV1Api);
   const list = namespace
     ? await timeout(api.listNamespacedDeployment({ namespace }))
@@ -434,10 +478,11 @@ export async function listDeployments(
 }
 
 export async function listEvents(
+  accountId: number | null | undefined,
   context: string | undefined,
   namespace: string | undefined,
 ): Promise<EventSummary[]> {
-  const kc = loadConfig(context);
+  const kc = loadConfig(accountId, context);
   const api = kc.makeApiClient(CoreV1Api);
   const list = namespace
     ? await timeout(api.listNamespacedEvent({ namespace }))
@@ -458,13 +503,14 @@ export async function listEvents(
 }
 
 export async function getPodLogs(
+  accountId: number | null | undefined,
   context: string | undefined,
   namespace: string,
   pod: string,
   container?: string,
   tailLines = 200,
 ): Promise<string> {
-  const kc = loadConfig(context);
+  const kc = loadConfig(accountId, context);
   const api = kc.makeApiClient(CoreV1Api);
   return timeout(
     api.readNamespacedPodLog({
@@ -515,6 +561,7 @@ function portNumber(value: unknown, label: string, allowZero = false): number {
 function tunnelSummary(record: TunnelRecord): KubeTunnel {
   return {
     id: record.id,
+    accountId: record.accountId,
     context: record.context,
     namespace: record.namespace,
     kind: record.kind,
@@ -537,10 +584,19 @@ export async function startTunnel(raw: Record<string, unknown>): Promise<KubeTun
   const target = kubeName(raw.target, 'target name');
   const remotePort = portNumber(raw.remotePort, 'Target port');
   const localPort = portNumber(raw.localPort ?? 0, 'Local port', true);
-  const kc = loadConfig(optionalString(raw.context));
+  const rawAccount = raw.accountId ?? raw.account;
+  const accountId =
+    rawAccount === undefined || rawAccount === null || rawAccount === ''
+      ? null
+      : Number(rawAccount);
+  const kc = loadConfig(
+    Number.isInteger(accountId) && Number(accountId) > 0 ? Number(accountId) : null,
+    optionalString(raw.context),
+  );
 
   const record: TunnelRecord = {
     id: randomUUID(),
+    accountId: Number.isInteger(accountId) && Number(accountId) > 0 ? Number(accountId) : null,
     context: kc.getCurrentContext(),
     namespace,
     kind,
@@ -671,6 +727,7 @@ function safeSegment(value: string): string {
 function recordingSummary(record: LogRecordingRecord): KubeLogRecording {
   return {
     id: record.id,
+    accountId: record.accountId,
     context: record.context,
     namespace: record.namespace,
     pod: record.pod,
@@ -689,7 +746,15 @@ export async function startLogRecording(raw: Record<string, unknown>): Promise<K
   const pod = kubeName(raw.pod, 'pod name');
   const container = kubeName(raw.container, 'container name');
   const tailLines = Math.min(Math.max(Math.trunc(Number(raw.tailLines ?? 200)) || 200, 1), 2_000);
-  const kc = loadConfig(optionalString(raw.context));
+  const rawAccount = raw.accountId ?? raw.account;
+  const accountId =
+    rawAccount === undefined || rawAccount === null || rawAccount === ''
+      ? null
+      : Number(rawAccount);
+  const kc = loadConfig(
+    Number.isInteger(accountId) && Number(accountId) > 0 ? Number(accountId) : null,
+    optionalString(raw.context),
+  );
   const contextName = kc.getCurrentContext();
 
   const requested = optionalString(raw.filePath);
@@ -710,6 +775,7 @@ export async function startLogRecording(raw: Record<string, unknown>): Promise<K
   const stream = fs.createWriteStream(filePath, { flags: 'a' });
   const record: LogRecordingRecord = {
     id: randomUUID(),
+    accountId: Number.isInteger(accountId) && Number(accountId) > 0 ? Number(accountId) : null,
     context: contextName,
     namespace,
     pod,

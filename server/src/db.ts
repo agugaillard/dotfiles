@@ -140,6 +140,16 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   );
+
+  CREATE TABLE IF NOT EXISTS integration_accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK (kind IN ('github', 'jira', 'k8s')),
+    name TEXT NOT NULL COLLATE NOCASE,
+    config TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (kind, name)
+  );
 `);
 
 db.prepare(
@@ -1953,4 +1963,195 @@ export function updateService(id: number, raw: Record<string, unknown>): Service
 export function deleteService(id: number): void {
   const result = db.prepare('DELETE FROM service_catalog WHERE id = ?').run(id);
   if (Number(result.changes) === 0) throw new ConfigError('Service does not exist.', 404);
+}
+
+// ------------------------------------------------------- Integration accounts
+
+export type IntegrationKind = 'github' | 'jira' | 'k8s';
+
+export type IntegrationAccount = {
+  id: number;
+  kind: IntegrationKind;
+  name: string;
+  config: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type IntegrationAccountRow = {
+  id: number;
+  kind: IntegrationKind;
+  name: string;
+  config: string;
+  created_at: string;
+  updated_at: string;
+};
+
+function normalizeIntegrationConfig(
+  kind: IntegrationKind,
+  raw: unknown,
+): Record<string, unknown> {
+  const input = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+
+  if (kind === 'github') {
+    const token = asText(input.token, 500);
+    if (!token) throw new ConfigError('GitHub token is required.');
+    const repoInput = Array.isArray(input.repos)
+      ? input.repos
+      : typeof input.repos === 'string'
+        ? input.repos.split(',')
+        : [];
+    const repos = repoInput
+      .map((repo) => String(repo).trim())
+      .filter((repo) => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo))
+      .slice(0, 500);
+    return {
+      token,
+      repos,
+      ...(asText(input.apiUrl, 500) ? { apiUrl: asText(input.apiUrl, 500) } : {}),
+      ...(asText(input.graphqlUrl, 500)
+        ? { graphqlUrl: asText(input.graphqlUrl, 500) }
+        : {}),
+    };
+  }
+
+  if (kind === 'jira') {
+    const baseUrl = asText(input.baseUrl, 500);
+    if (!baseUrl) throw new ConfigError('Jira base URL is required.');
+    let url: URL;
+    try {
+      url = new URL(baseUrl);
+    } catch {
+      throw new ConfigError('Jira base URL is not valid.');
+    }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      throw new ConfigError('Jira base URL must be http or https.');
+    }
+    const apiToken = asText(input.apiToken ?? input.token, 1000);
+    if (!apiToken) throw new ConfigError('Jira API token is required.');
+    const email = asText(input.email, 300);
+    const projectInput = Array.isArray(input.projects)
+      ? input.projects
+      : typeof input.projects === 'string'
+        ? input.projects.split(',')
+        : [];
+    const projects = projectInput
+      .map((project) => String(project).trim())
+      .filter(Boolean)
+      .slice(0, 100);
+    const apiVersion = String(input.apiVersion ?? '3').replace(/[^0-9]/g, '') || '3';
+    return {
+      baseUrl,
+      apiToken,
+      ...(email ? { email } : {}),
+      apiVersion: apiVersion === '2' ? '2' : '3',
+      projects,
+      ...(asText(input.jqlFilter, 2000)
+        ? { jqlFilter: asText(input.jqlFilter, 2000) }
+        : {}),
+    };
+  }
+
+  return {
+    ...(asText(input.configPath, 1000)
+      ? { configPath: asText(input.configPath, 1000) }
+      : {}),
+    ...(asText(input.context, 200) ? { context: asText(input.context, 200) } : {}),
+  };
+}
+
+function toIntegrationAccount(row: IntegrationAccountRow): IntegrationAccount {
+  let config: Record<string, unknown> = {};
+  try {
+    const parsed = JSON.parse(row.config) as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      config = parsed as Record<string, unknown>;
+    }
+  } catch {
+    // invalid config JSON: keep empty object
+  }
+  return {
+    id: row.id,
+    kind: row.kind,
+    name: row.name,
+    config,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function listIntegrationAccounts(kind?: IntegrationKind): IntegrationAccount[] {
+  const rows = (kind
+    ? db
+        .prepare(
+          'SELECT id, kind, name, config, created_at, updated_at FROM integration_accounts WHERE kind = ? ORDER BY name COLLATE NOCASE',
+        )
+        .all(kind)
+    : db
+        .prepare(
+          'SELECT id, kind, name, config, created_at, updated_at FROM integration_accounts ORDER BY kind, name COLLATE NOCASE',
+        )
+        .all()) as unknown as IntegrationAccountRow[];
+  return rows.map(toIntegrationAccount);
+}
+
+export function getIntegrationAccount(id: number): IntegrationAccount {
+  const row = db
+    .prepare(
+      'SELECT id, kind, name, config, created_at, updated_at FROM integration_accounts WHERE id = ?',
+    )
+    .get(id) as IntegrationAccountRow | undefined;
+  if (!row) throw new ConfigError('Integration account does not exist.', 404);
+  return toIntegrationAccount(row);
+}
+
+export function createIntegrationAccount(raw: Record<string, unknown>): IntegrationAccount {
+  const kind = String(raw.kind ?? '') as IntegrationKind;
+  if (!['github', 'jira', 'k8s'].includes(kind)) {
+    throw new ConfigError('Account type must be github, jira, or k8s.');
+  }
+  const name = asText(raw.name, 80);
+  if (!name) throw new ConfigError('Account name is required.');
+  const config = normalizeIntegrationConfig(kind, raw.config);
+  try {
+    const result = db
+      .prepare('INSERT INTO integration_accounts (kind, name, config) VALUES (?, ?, ?)')
+      .run(kind, name, JSON.stringify(config));
+    return getIntegrationAccount(Number(result.lastInsertRowid));
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
+      throw new ConfigError('An account with that name already exists.', 409);
+    }
+    throw err;
+  }
+}
+
+export function updateIntegrationAccount(
+  id: number,
+  raw: Record<string, unknown>,
+): IntegrationAccount {
+  const existing = getIntegrationAccount(id);
+  const name = raw.name === undefined ? existing.name : asText(raw.name, 80);
+  if (!name) throw new ConfigError('Account name is required.');
+  const config = normalizeIntegrationConfig(existing.kind, raw.config ?? existing.config);
+  try {
+    db.prepare(
+      `UPDATE integration_accounts SET name = ?, config = ?,
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       WHERE id = ?`,
+    ).run(name, JSON.stringify(config), id);
+    return getIntegrationAccount(id);
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
+      throw new ConfigError('An account with that name already exists.', 409);
+    }
+    throw err;
+  }
+}
+
+export function deleteIntegrationAccount(id: number): void {
+  const result = db.prepare('DELETE FROM integration_accounts WHERE id = ?').run(id);
+  if (Number(result.changes) === 0) {
+    throw new ConfigError('Integration account does not exist.', 404);
+  }
 }

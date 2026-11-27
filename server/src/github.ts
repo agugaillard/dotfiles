@@ -1,3 +1,5 @@
+import { getIntegrationAccount } from './db.js';
+
 const DEFAULT_API = 'https://api.github.com';
 const REQUEST_TIMEOUT_MS = 15_000;
 
@@ -67,27 +69,56 @@ export class GithubError extends Error {
   }
 }
 
-function apiBase(): string {
-  return (process.env.GITHUB_API_URL ?? DEFAULT_API).replace(/\/+$/, '');
-}
+export type GithubConfig = {
+  accountId: number | null;
+  accountName: string | null;
+  token: string;
+  repos: string[];
+  apiUrl: string;
+  graphqlUrl: string;
+};
 
-function graphqlUrl(): string {
-  return process.env.GITHUB_GRAPHQL_URL ?? `${apiBase()}/graphql`;
-}
-
-function getToken(): string {
-  return process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN ?? '';
-}
-
-export function isConfigured(): boolean {
-  return getToken().length > 0;
-}
-
-export function configuredRepos(): string[] {
+function envRepos(): string[] {
   return (process.env.GITHUB_REPOS ?? '')
     .split(',')
     .map((repo) => repo.trim())
     .filter((repo) => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo));
+}
+
+export function resolveGithubConfig(accountId?: number | null): GithubConfig {
+  if (accountId) {
+    const account = getIntegrationAccount(accountId);
+    if (account.kind !== 'github') {
+      throw new GithubError('The selected account is not a GitHub account.', 400);
+    }
+    const config = account.config;
+    return {
+      accountId: account.id,
+      accountName: account.name,
+      token: String(config.token ?? ''),
+      repos: Array.isArray(config.repos)
+        ? config.repos.map(String).filter(Boolean)
+        : [],
+      apiUrl: String(config.apiUrl ?? DEFAULT_API).replace(/\/+$/, ''),
+      graphqlUrl: String(
+        config.graphqlUrl ?? `${String(config.apiUrl ?? DEFAULT_API).replace(/\/+$/, '')}/graphql`,
+      ),
+    };
+  }
+
+  const apiUrl = (process.env.GITHUB_API_URL ?? DEFAULT_API).replace(/\/+$/, '');
+  return {
+    accountId: null,
+    accountName: null,
+    token: process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN ?? '',
+    repos: envRepos(),
+    apiUrl,
+    graphqlUrl: process.env.GITHUB_GRAPHQL_URL ?? `${apiUrl}/graphql`,
+  };
+}
+
+export function configuredRepos(config: GithubConfig): string[] {
+  return config.repos;
 }
 
 function friendlyError(err: unknown): GithubError {
@@ -112,18 +143,19 @@ function rateFromHeaders(headers: Headers): GithubRate | null {
 }
 
 async function githubFetch<T>(
+  config: GithubConfig,
   path: string,
   init?: RequestInit,
 ): Promise<{ data: T; headers: Headers }> {
   const headers = new Headers(init?.headers);
-  headers.set('Authorization', `Bearer ${getToken()}`);
+  headers.set('Authorization', `Bearer ${config.token}`);
   headers.set('Accept', 'application/vnd.github+json');
   headers.set('X-GitHub-Api-Version', '2022-11-28');
   headers.set('User-Agent', 'xj-dashboard');
 
   let response: Response;
   try {
-    response = await fetch(`${apiBase()}${path}`, {
+    response = await fetch(`${config.apiUrl}${path}`, {
       ...init,
       headers,
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -158,15 +190,18 @@ async function githubFetch<T>(
   return { data: (await response.json()) as T, headers: response.headers };
 }
 
-async function githubGraphql<T>(query: string): Promise<{ data: T; headers: Headers }> {
+async function githubGraphql<T>(
+  config: GithubConfig,
+  query: string,
+): Promise<{ data: T; headers: Headers }> {
   const headers = new Headers();
-  headers.set('Authorization', `Bearer ${getToken()}`);
+  headers.set('Authorization', `Bearer ${config.token}`);
   headers.set('Content-Type', 'application/json');
   headers.set('User-Agent', 'xj-dashboard');
 
   let response: Response;
   try {
-    response = await fetch(graphqlUrl(), {
+    response = await fetch(config.graphqlUrl, {
       method: 'POST',
       headers,
       body: JSON.stringify({ query }),
@@ -198,15 +233,31 @@ async function githubGraphql<T>(query: string): Promise<{ data: T; headers: Head
   return { data: payload.data, headers: response.headers };
 }
 
-export async function getGithubStatus(): Promise<GithubStatus> {
+export async function getGithubStatus(accountId?: number | null): Promise<GithubStatus> {
+  let config: GithubConfig;
+  try {
+    config = resolveGithubConfig(accountId);
+  } catch (err) {
+    return {
+      configured: false,
+      reachable: false,
+      login: null,
+      name: null,
+      avatarUrl: null,
+      scopes: [],
+      repos: [],
+      rate: null,
+      error: err instanceof Error ? err.message : 'Could not resolve the GitHub account',
+    };
+  }
   const base: GithubStatus = {
-    configured: isConfigured(),
+    configured: config.token.length > 0,
     reachable: false,
     login: null,
     name: null,
     avatarUrl: null,
     scopes: [],
-    repos: configuredRepos(),
+    repos: config.repos,
     rate: null,
   };
 
@@ -220,8 +271,11 @@ export async function getGithubStatus(): Promise<GithubStatus> {
 
   try {
     const [user, rate] = await Promise.all([
-      githubFetch<{ login: string; name: string | null; avatar_url: string | null }>('/user'),
-      githubFetch<unknown>('/rate_limit').catch(() => null),
+      githubFetch<{ login: string; name: string | null; avatar_url: string | null }>(
+        config,
+        '/user',
+      ),
+      githubFetch<unknown>(config, '/rate_limit').catch(() => null),
     ]);
 
     const scopes = (user.headers.get('x-oauth-scopes') ?? '')
@@ -322,8 +376,10 @@ function toPullRequest(pr: GqlPullRequest, reason: 'review' | 'author'): GithubP
   };
 }
 
-async function fetchPullRequests(): Promise<{ items: GithubPullRequest[]; rate: GithubRate | null }> {
-  const { data } = await githubGraphql<PullRequestsQuery>(PULL_REQUESTS_QUERY);
+async function fetchPullRequests(
+  config: GithubConfig,
+): Promise<{ items: GithubPullRequest[]; rate: GithubRate | null }> {
+  const { data } = await githubGraphql<PullRequestsQuery>(config, PULL_REQUESTS_QUERY);
   const merged = new Map<string, GithubPullRequest>();
 
   for (const pr of data.review.nodes ?? []) {
@@ -361,20 +417,23 @@ type RestRun = {
   updated_at: string;
 };
 
-async function fetchRuns(): Promise<{ repos: string[]; items: GithubRun[]; error?: string }> {
-  const repos = configuredRepos();
+async function fetchRuns(
+  config: GithubConfig,
+): Promise<{ repos: string[]; items: GithubRun[]; error?: string }> {
+  const repos = configuredRepos(config);
   if (repos.length === 0) {
     return {
       repos: [],
       items: [],
       error:
-        'No repositories configured. Set GITHUB_REPOS in .env (for example owner/repo1,owner/repo2).',
+        'No repositories configured for this GitHub account. Add repositories in Settings.',
     };
   }
 
   const results = await Promise.allSettled(
     repos.map(async (repo) => {
       const { data } = await githubFetch<{ workflow_runs: RestRun[] }>(
+        config,
         `/repos/${repo}/actions/runs?per_page=10`,
       );
       return (data.workflow_runs ?? []).map(
@@ -411,24 +470,28 @@ async function fetchRuns(): Promise<{ repos: string[]; items: GithubRun[]; error
   };
 }
 
-export async function getGithubOverview(): Promise<GithubOverview> {
-  if (!isConfigured()) {
+export async function getGithubOverview(accountId?: number | null): Promise<GithubOverview> {
+  const config = resolveGithubConfig(accountId);
+  if (!config.token) {
     return {
       repos: [],
       pullRequests: [],
       runs: [],
       rate: null,
       errors: {
-        pullRequests: 'GITHUB_TOKEN is missing.',
-        runs: 'GITHUB_TOKEN is missing.',
+        pullRequests: 'GitHub token is missing.',
+        runs: 'GitHub token is missing.',
       },
     };
   }
 
-  const [pulls, runs] = await Promise.allSettled([fetchPullRequests(), fetchRuns()]);
+  const [pulls, runs] = await Promise.allSettled([
+    fetchPullRequests(config),
+    fetchRuns(config),
+  ]);
 
   return {
-    repos: runs.status === 'fulfilled' ? runs.value.repos : configuredRepos(),
+    repos: runs.status === 'fulfilled' ? runs.value.repos : configuredRepos(config),
     pullRequests: pulls.status === 'fulfilled' ? pulls.value.items : [],
     runs: runs.status === 'fulfilled' ? runs.value.items : [],
     rate: pulls.status === 'fulfilled' ? pulls.value.rate : null,

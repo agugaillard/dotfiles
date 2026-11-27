@@ -8,6 +8,8 @@ import {
   type DbConnection,
   type DbConnectionInput,
   type DbDriver,
+  type IntegrationAccount,
+  type IntegrationKind,
   type RedisConnection,
   type RedisConnectionInput,
   type StorageInfo,
@@ -24,6 +26,24 @@ type FormState = {
   password: string;
   ssl: boolean;
   filePath: string;
+};
+
+type AccountFormState = {
+  id: number | null;
+  kind: IntegrationKind;
+  name: string;
+  token: string;
+  repos: string;
+  apiUrl: string;
+  graphqlUrl: string;
+  baseUrl: string;
+  email: string;
+  apiToken: string;
+  apiVersion: string;
+  projects: string;
+  jqlFilter: string;
+  configPath: string;
+  context: string;
 };
 
 type RedisFormState = {
@@ -51,6 +71,24 @@ const emptyForm: FormState = {
   filePath: '',
 };
 
+const emptyAccountForm: AccountFormState = {
+  id: null,
+  kind: 'github',
+  name: '',
+  token: '',
+  repos: '',
+  apiUrl: '',
+  graphqlUrl: '',
+  baseUrl: '',
+  email: '',
+  apiToken: '',
+  apiVersion: '3',
+  projects: '',
+  jqlFilter: '',
+  configPath: '',
+  context: '',
+};
+
 const emptyRedisForm: RedisFormState = {
   id: null,
   name: '',
@@ -73,6 +111,7 @@ export default function Settings() {
   const [storage, setStorage] = useState<StorageInfo | null>(null);
   const [connections, setConnections] = useState<DbConnection[]>([]);
   const [redisConnections, setRedisConnections] = useState<RedisConnection[]>([]);
+  const [accounts, setAccounts] = useState<IntegrationAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -83,17 +122,22 @@ export default function Settings() {
   const [redisForm, setRedisForm] = useState<RedisFormState | null>(null);
   const [redisFormError, setRedisFormError] = useState<string | null>(null);
   const [savingRedis, setSavingRedis] = useState(false);
+  const [accountForm, setAccountForm] = useState<AccountFormState | null>(null);
+  const [accountError, setAccountError] = useState<string | null>(null);
+  const [savingAccount, setSavingAccount] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [info, list, redisList] = await Promise.all([
+      const [info, list, redisList, accountList] = await Promise.all([
         api.settings.storage(),
         api.settings.connections.list(),
         api.settings.redis.list(),
+        api.settings.accounts.list(),
       ]);
       setStorage(info);
       setConnections(list);
       setRedisConnections(redisList);
+      setAccounts(accountList);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load settings');
@@ -244,6 +288,105 @@ export default function Settings() {
       setRedisFormError(err instanceof Error ? err.message : 'Could not save Redis connection');
     } finally {
       setSavingRedis(false);
+    }
+  };
+
+  const openCreateAccount = (kind: IntegrationKind = 'github') => {
+    setAccountForm({ ...emptyAccountForm, kind });
+    setAccountError(null);
+  };
+
+  const openEditAccount = (account: IntegrationAccount) => {
+    const config = account.config;
+    setAccountForm({
+      ...emptyAccountForm,
+      id: account.id,
+      kind: account.kind,
+      name: account.name,
+      token: String(config.token ?? ''),
+      repos: Array.isArray(config.repos) ? config.repos.join(', ') : '',
+      apiUrl: String(config.apiUrl ?? ''),
+      graphqlUrl: String(config.graphqlUrl ?? ''),
+      baseUrl: String(config.baseUrl ?? ''),
+      email: String(config.email ?? ''),
+      apiToken: String(config.apiToken ?? ''),
+      apiVersion: String(config.apiVersion ?? '3'),
+      projects: Array.isArray(config.projects) ? config.projects.join(', ') : '',
+      jqlFilter: String(config.jqlFilter ?? ''),
+      configPath: String(config.configPath ?? ''),
+      context: String(config.context ?? ''),
+    });
+    setAccountError(null);
+  };
+
+  const saveAccount = async () => {
+    if (!accountForm) return;
+    setSavingAccount(true);
+    setAccountError(null);
+    const config: Record<string, unknown> =
+      accountForm.kind === 'github'
+        ? {
+            token: accountForm.token,
+            repos: accountForm.repos.split(',').map((repo) => repo.trim()).filter(Boolean),
+            ...(accountForm.apiUrl.trim() ? { apiUrl: accountForm.apiUrl.trim() } : {}),
+            ...(accountForm.graphqlUrl.trim()
+              ? { graphqlUrl: accountForm.graphqlUrl.trim() }
+              : {}),
+          }
+        : accountForm.kind === 'jira'
+          ? {
+              baseUrl: accountForm.baseUrl,
+              email: accountForm.email,
+              apiToken: accountForm.apiToken,
+              apiVersion: accountForm.apiVersion,
+              projects: accountForm.projects.split(',').map((p) => p.trim()).filter(Boolean),
+              ...(accountForm.jqlFilter.trim() ? { jqlFilter: accountForm.jqlFilter.trim() } : {}),
+            }
+          : {
+              ...(accountForm.configPath.trim()
+                ? { configPath: accountForm.configPath.trim() }
+                : {}),
+              ...(accountForm.context.trim() ? { context: accountForm.context.trim() } : {}),
+            };
+
+    try {
+      if (accountForm.id) {
+        await api.settings.accounts.update(accountForm.id, {
+          name: accountForm.name,
+          config,
+        });
+        ui.toast('Account updated', 'ok');
+      } else {
+        await api.settings.accounts.create({
+          kind: accountForm.kind,
+          name: accountForm.name,
+          config,
+        });
+        ui.toast('Account created', 'ok');
+      }
+      setAccountForm(null);
+      await load();
+    } catch (err) {
+      setAccountError(err instanceof Error ? err.message : 'Could not save the account');
+    } finally {
+      setSavingAccount(false);
+    }
+  };
+
+  const removeAccount = async (account: IntegrationAccount) => {
+    const ok = await ui.confirm({
+      title: 'Delete integration account',
+      message: `Delete "${account.name}"? This does not delete any remote data.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.settings.accounts.remove(account.id);
+      await load();
+      ui.toast(`Deleted "${account.name}"`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete the account');
     }
   };
 
@@ -617,6 +760,260 @@ export default function Settings() {
               </button>
               <button className="btn btn-primary" type="submit" disabled={savingRedis}>
                 {savingRedis ? 'Saving…' : redisForm.id ? 'Save changes' : 'Create connection'}
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
+
+      <section className="settings-block">
+        <div className="settings-block-head settings-block-head-row">
+          <div>
+            <h2>Integration accounts</h2>
+            <p>
+              Add multiple GitHub, Jira, and Kubernetes accounts. They are stored in the local
+              SQLite file; credentials are shown here and never sent anywhere else.
+            </p>
+          </div>
+          {!accountForm && (
+            <button className="btn" type="button" onClick={() => openCreateAccount()}>
+              Add account
+            </button>
+          )}
+        </div>
+
+        {loading ? (
+          <Skeleton lines={2} height={18} />
+        ) : accounts.length === 0 && !accountForm ? (
+          <p className="connection-empty">No integration accounts yet. The .env values are used as fallback.</p>
+        ) : (
+          <div className="connection-list">
+            {accounts.map((account) => (
+              <div className="connection-row" key={account.id}>
+                <div className="connection-main">
+                  <span>
+                    <strong>{account.name}</strong>
+                    <span className="badge badge-neutral connection-driver">{account.kind}</span>
+                  </span>
+                  <span className="connection-meta">
+                    {account.kind === 'github'
+                      ? `${Array.isArray(account.config.repos) ? account.config.repos.length : 0} repo(s)`
+                      : account.kind === 'jira'
+                        ? String(account.config.baseUrl ?? '—')
+                        : [account.config.configPath, account.config.context]
+                            .filter(Boolean)
+                            .join(' · ') || 'default kubeconfig'}
+                  </span>
+                </div>
+                <div className="connection-actions">
+                  <button
+                    className="btn btn-sm"
+                    type="button"
+                    onClick={() => openEditAccount(account)}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    className="btn btn-sm btn-danger"
+                    type="button"
+                    onClick={() => void removeAccount(account)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {accountForm && (
+          <form
+            className="connection-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveAccount();
+            }}
+          >
+            <div className="form-grid">
+              <label className="field">
+                <span>Name</span>
+                <input
+                  required
+                  maxLength={80}
+                  value={accountForm.name}
+                  placeholder="Work"
+                  onChange={(event) =>
+                    setAccountForm({ ...accountForm, name: event.target.value })
+                  }
+                />
+              </label>
+
+              <label className="field">
+                <span>Type</span>
+                <select
+                  value={accountForm.kind}
+                  disabled={Boolean(accountForm.id)}
+                  onChange={(event) =>
+                    setAccountForm({
+                      ...accountForm,
+                      kind: event.target.value as IntegrationKind,
+                    })
+                  }
+                >
+                  <option value="github">GitHub</option>
+                  <option value="jira">Jira</option>
+                  <option value="k8s">Kubernetes</option>
+                </select>
+              </label>
+
+              {accountForm.kind === 'github' && (
+                <>
+                  <label className="field full">
+                    <span>Token</span>
+                    <input
+                      required
+                      value={accountForm.token}
+                      placeholder="github_pat_..."
+                      onChange={(event) =>
+                        setAccountForm({ ...accountForm, token: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="field full">
+                    <span>Repositories (comma-separated)</span>
+                    <input
+                      value={accountForm.repos}
+                      placeholder="owner/repo1, owner/repo2"
+                      onChange={(event) =>
+                        setAccountForm({ ...accountForm, repos: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="field">
+                    <span>API URL</span>
+                    <input
+                      value={accountForm.apiUrl}
+                      placeholder="https://api.github.com"
+                      onChange={(event) =>
+                        setAccountForm({ ...accountForm, apiUrl: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="field">
+                    <span>GraphQL URL</span>
+                    <input
+                      value={accountForm.graphqlUrl}
+                      placeholder="https://api.github.com/graphql"
+                      onChange={(event) =>
+                        setAccountForm({ ...accountForm, graphqlUrl: event.target.value })
+                      }
+                    />
+                  </label>
+                </>
+              )}
+
+              {accountForm.kind === 'jira' && (
+                <>
+                  <label className="field full">
+                    <span>Base URL</span>
+                    <input
+                      required
+                      value={accountForm.baseUrl}
+                      placeholder="https://yourcompany.atlassian.net"
+                      onChange={(event) =>
+                        setAccountForm({ ...accountForm, baseUrl: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Email</span>
+                    <input
+                      value={accountForm.email}
+                      placeholder="you@yourcompany.com"
+                      onChange={(event) =>
+                        setAccountForm({ ...accountForm, email: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="field">
+                    <span>API token</span>
+                    <input
+                      required
+                      value={accountForm.apiToken}
+                      onChange={(event) =>
+                        setAccountForm({ ...accountForm, apiToken: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="field">
+                    <span>API version</span>
+                    <select
+                      value={accountForm.apiVersion}
+                      onChange={(event) =>
+                        setAccountForm({ ...accountForm, apiVersion: event.target.value })
+                      }
+                    >
+                      <option value="3">3 (Cloud)</option>
+                      <option value="2">2 (Server/DC)</option>
+                    </select>
+                  </label>
+                  <label className="field full">
+                    <span>Projects (comma-separated)</span>
+                    <input
+                      value={accountForm.projects}
+                      placeholder="ABC, DEF"
+                      onChange={(event) =>
+                        setAccountForm({ ...accountForm, projects: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="field full">
+                    <span>Extra JQL</span>
+                    <input
+                      value={accountForm.jqlFilter}
+                      placeholder="labels = team-x"
+                      onChange={(event) =>
+                        setAccountForm({ ...accountForm, jqlFilter: event.target.value })
+                      }
+                    />
+                  </label>
+                </>
+              )}
+
+              {accountForm.kind === 'k8s' && (
+                <>
+                  <label className="field full">
+                    <span>Kubeconfig path</span>
+                    <input
+                      value={accountForm.configPath}
+                      placeholder="~/.kube/config or leave empty for KUBECONFIG"
+                      onChange={(event) =>
+                        setAccountForm({ ...accountForm, configPath: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="field full">
+                    <span>Default context</span>
+                    <input
+                      value={accountForm.context}
+                      placeholder="my-context (optional)"
+                      onChange={(event) =>
+                        setAccountForm({ ...accountForm, context: event.target.value })
+                      }
+                    />
+                  </label>
+                </>
+              )}
+            </div>
+
+            {accountError && <div className="alert mt">{accountError}</div>}
+
+            <div className="form-actions">
+              <button className="btn" type="button" onClick={() => setAccountForm(null)}>
+                Cancel
+              </button>
+              <button className="btn btn-primary" type="submit" disabled={savingAccount}>
+                {savingAccount ? 'Saving…' : accountForm.id ? 'Save changes' : 'Create account'}
               </button>
             </div>
           </form>

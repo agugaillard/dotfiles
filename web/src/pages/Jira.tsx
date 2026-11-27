@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { AccountSelect, useIntegrationAccounts } from '../accounts';
 import { PageHeader } from '../components';
 import { MarkdownPreview } from '../lib/markdown';
 import {
@@ -46,10 +47,12 @@ function timeAgo(value: string): string {
 
 function IssueDetailDrawer({
   issueKey,
+  accountId,
   onClose,
   onUpdated,
 }: {
   issueKey: string;
+  accountId: number | null;
   onClose: () => void;
   onUpdated: (detail: JiraIssueDetail) => void;
 }) {
@@ -67,7 +70,7 @@ function IssueDetailDrawer({
     setLoading(true);
     setError(null);
     api.jira
-      .detail(issueKey)
+      .detail(issueKey, accountId ?? undefined)
       .then((data) => {
         if (!alive) return;
         setDetail(data);
@@ -84,7 +87,7 @@ function IssueDetailDrawer({
     return () => {
       alive = false;
     };
-  }, [issueKey]);
+  }, [issueKey, accountId]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -140,7 +143,11 @@ function IssueDetailDrawer({
     }
 
     try {
-      const updated = await api.jira.update(detail.key, input);
+      const updated = await api.jira.update(
+        detail.key,
+        input,
+        accountId ?? undefined,
+      );
       setDetail(updated);
       setAssigneeId(updated.assigneeId ?? '');
       setEstimate(updated.estimate === null ? '' : String(updated.estimate));
@@ -305,10 +312,12 @@ function IssueDetailDrawer({
 
 function MoveDialog({
   issue,
+  accountId,
   onClose,
   onMoved,
 }: {
   issue: JiraIssue;
+  accountId: number | null;
   onClose: () => void;
   onMoved: (key: string, transition: JiraTransition) => void;
 }) {
@@ -324,7 +333,7 @@ function MoveDialog({
     setLoading(true);
     setError(null);
     api.jira
-      .transitions(issue.key)
+      .transitions(issue.key, accountId ?? undefined)
       .then((data) => {
         if (!alive) return;
         setTransitions(data.transitions);
@@ -338,7 +347,7 @@ function MoveDialog({
     return () => {
       alive = false;
     };
-  }, [issue.key]);
+  }, [issue.key, accountId]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -352,7 +361,12 @@ function MoveDialog({
     setMoving(transition.id);
     setError(null);
     try {
-      const data = await api.jira.transition(issue.key, transition.id, fields);
+      const data = await api.jira.transition(
+        issue.key,
+        transition.id,
+        fields,
+        accountId ?? undefined,
+      );
       onMoved(data.key, data.transition);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not move the issue');
@@ -529,6 +543,7 @@ JIRA_API_TOKEN=...
 }
 
 export default function Jira() {
+  const { accounts, accountId, setAccountId } = useIntegrationAccounts('jira', 'xj-jira-account');
   const [status, setStatus] = useState<JiraStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [overview, setOverview] = useState<JiraOverview | null>(null);
@@ -551,7 +566,7 @@ export default function Jira() {
   const loadStatus = async (silent = false) => {
     if (!silent) setStatusLoading(true);
     try {
-      setStatus(await api.jira.status());
+      setStatus(await api.jira.status(accountId ?? undefined));
     } catch (err) {
       setStatus({
         configured: true,
@@ -573,7 +588,7 @@ export default function Jira() {
     if (!status?.reachable) return;
     setLoading(true);
     try {
-      setOverview(await api.jira.overview());
+      setOverview(await api.jira.overview(accountId ?? undefined));
       setError(null);
       setLastUpdated(new Date());
     } catch (err) {
@@ -586,11 +601,16 @@ export default function Jira() {
 
   useEffect(() => {
     void loadStatus();
-  }, []);
+  }, [accountId]);
+
+  useEffect(() => {
+    setProject('');
+    setOverview(null);
+  }, [accountId]);
 
   useEffect(() => {
     void loadOverview();
-  }, [status?.reachable]);
+  }, [status?.reachable, accountId]);
 
   useEffect(() => {
     if (!status?.reachable) return;
@@ -598,7 +618,7 @@ export default function Jira() {
       if (!document.hidden) void loadOverview();
     }, 60_000);
     return () => clearInterval(timer);
-  }, [status?.reachable, status?.name]);
+  }, [status?.reachable, status?.name, accountId]);
 
   useEffect(() => {
     if (!status?.configured || status.reachable) return;
@@ -606,7 +626,7 @@ export default function Jira() {
       if (!document.hidden) void loadStatus(true);
     }, 30_000);
     return () => clearInterval(timer);
-  }, [status?.configured, status?.reachable]);
+  }, [status?.configured, status?.reachable, accountId]);
 
   const issues = tab === 'assigned' ? (overview?.assigned ?? []) : (overview?.reported ?? []);
   const allIssues = [...(overview?.assigned ?? []), ...(overview?.reported ?? [])];
@@ -647,7 +667,12 @@ export default function Jira() {
           icon="jira"
           title="Jira"
           subtitle="Your assigned and reported issues."
-          actions={<span className="pill pill-bad">no credentials</span>}
+          actions={
+            <>
+              <AccountSelect accounts={accounts} value={accountId} onChange={setAccountId} />
+              <span className="pill pill-bad">no credentials</span>
+            </>
+          }
         />
         <SetupHelp error={status.error} />
       </>
@@ -666,6 +691,7 @@ export default function Jira() {
         }
         actions={
           <>
+            <AccountSelect accounts={accounts} value={accountId} onChange={setAccountId} />
             {moveNotice && <span className="scratchpad-status">{moveNotice}</span>}
             {lastUpdated && (
               <span className="meta-info muted mono">
@@ -863,6 +889,7 @@ export default function Jira() {
       {moveIssue && (
         <MoveDialog
           issue={moveIssue}
+          accountId={accountId}
           onClose={() => setMoveIssue(null)}
           onMoved={handleMoved}
         />
@@ -871,6 +898,7 @@ export default function Jira() {
       {detailKey && (
         <IssueDetailDrawer
           issueKey={detailKey}
+          accountId={accountId}
           onClose={() => setDetailKey(null)}
           onUpdated={(detail) => {
             setMoveNotice(`${detail.key} updated`);

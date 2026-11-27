@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AccountSelect, useIntegrationAccounts } from '../accounts';
 import { Card, PageHeader } from '../components';
 import { useUI } from '../ui';
 import {
@@ -53,6 +54,7 @@ K8S_CONTEXT=my-context npm run dev`}</pre>
 
 export default function Kubernetes() {
   const ui = useUI();
+  const { accounts, accountId, setAccountId } = useIntegrationAccounts('k8s', 'xj-k8s-account');
   const [status, setStatus] = useState<KubeStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [context, setContext] = useState('');
@@ -92,13 +94,16 @@ export default function Kubernetes() {
         api.k8s.tunnels.list(),
         api.k8s.recordings.list(),
       ]);
-      setTunnels(nextTunnels);
-      setRecordings(nextRecordings);
+      const selected = accountId ?? null;
+      setTunnels(nextTunnels.filter((tunnel) => tunnel.accountId === selected));
+      setRecordings(
+        nextRecordings.filter((recording) => recording.accountId === selected),
+      );
       setTunnelsError(null);
     } catch (err) {
       setTunnelsError(err instanceof Error ? err.message : 'Could not load tunnels');
     }
-  }, []);
+  }, [accountId]);
 
   useEffect(() => {
     void loadAux();
@@ -117,7 +122,7 @@ export default function Kubernetes() {
   const loadStatus = useCallback(async (ctx?: string, silent = false) => {
     if (!silent) setStatusLoading(true);
     try {
-      const data = await api.k8s.status(ctx);
+      const data = await api.k8s.status(ctx, accountId ?? undefined);
       setStatus(data);
       if (data.context) setContext(data.context);
     } catch (err) {
@@ -134,11 +139,19 @@ export default function Kubernetes() {
     } finally {
       if (!silent) setStatusLoading(false);
     }
-  }, []);
+  }, [accountId]);
 
   useEffect(() => {
     void loadStatus();
   }, [loadStatus]);
+
+  useEffect(() => {
+    setContext('');
+    setNamespace('');
+    setPods([]);
+    setDeployments([]);
+    setEvents([]);
+  }, [accountId]);
 
   const reachable = status?.reachable ?? false;
 
@@ -147,10 +160,10 @@ export default function Kubernetes() {
     setDataLoading(true);
     try {
       const [p, d, e, ns] = await Promise.all([
-        api.k8s.pods(context, namespace),
-        api.k8s.deployments(context, namespace),
-        api.k8s.events(context, namespace),
-        api.k8s.namespaces(context).catch(() => [] as string[]),
+        api.k8s.pods(context, namespace, accountId ?? undefined),
+        api.k8s.deployments(context, namespace, accountId ?? undefined),
+        api.k8s.events(context, namespace, accountId ?? undefined),
+        api.k8s.namespaces(context, accountId ?? undefined).catch(() => [] as string[]),
       ]);
       setPods(p);
       setDeployments(d);
@@ -165,7 +178,7 @@ export default function Kubernetes() {
     } finally {
       setDataLoading(false);
     }
-  }, [context, namespace, reachable]);
+  }, [accountId, context, namespace, reachable]);
 
   useEffect(() => {
     void loadData();
@@ -185,13 +198,20 @@ export default function Kubernetes() {
       if (!document.hidden) void loadStatus(context || undefined, true);
     }, 15_000);
     return () => clearInterval(timer);
-  }, [status?.configured, status?.reachable, context, loadStatus]);
+  }, [accountId, status?.configured, status?.reachable, context, loadStatus]);
 
   const loadLogs = useCallback(async () => {
     if (!logPod) return;
     setLogsLoading(true);
     try {
-      const data = await api.k8s.logs(context, logPod.namespace, logPod.name, logContainer || undefined);
+      const data = await api.k8s.logs(
+        context,
+        logPod.namespace,
+        logPod.name,
+        logContainer || undefined,
+        200,
+        accountId ?? undefined,
+      );
       setLogs(data.logs);
       setLogsError(null);
     } catch (err) {
@@ -200,7 +220,7 @@ export default function Kubernetes() {
     } finally {
       setLogsLoading(false);
     }
-  }, [context, logPod, logContainer]);
+  }, [accountId, context, logPod, logContainer]);
 
   useEffect(() => {
     if (logPod) void loadLogs();
@@ -256,6 +276,7 @@ export default function Kubernetes() {
     try {
       const recording = await api.k8s.recordings.start({
         context: context || undefined,
+        account: accountId ?? undefined,
         namespace: logPod.namespace,
         pod: logPod.name,
         container: logContainer,
@@ -294,6 +315,7 @@ export default function Kubernetes() {
     try {
       const tunnel = await api.k8s.tunnels.start({
         context: context || undefined,
+        account: accountId ?? undefined,
         namespace: namespaceValue,
         kind: tunnelForm.kind,
         target,
@@ -410,7 +432,12 @@ export default function Kubernetes() {
           icon="kubernetes"
           title="Kubernetes"
           subtitle="List pods, deployments, events, and logs without leaving the dashboard."
-          actions={<span className="pill pill-bad">no kubeconfig</span>}
+          actions={
+            <>
+              <AccountSelect accounts={accounts} value={accountId} onChange={setAccountId} />
+              <span className="pill pill-bad">no kubeconfig</span>
+            </>
+          }
         />
         <SetupHelp />
         {status.error && <div className="alert mt">{status.error}</div>}
@@ -430,6 +457,7 @@ export default function Kubernetes() {
         }
         actions={
           <>
+            <AccountSelect accounts={accounts} value={accountId} onChange={setAccountId} />
             {lastUpdated && (
               <span className="meta-info muted mono">
                 {dataLoading ? 'updating…' : `updated ${lastUpdated.toLocaleTimeString('en-US')}`}

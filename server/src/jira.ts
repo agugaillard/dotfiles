@@ -1,3 +1,5 @@
+import { getIntegrationAccount } from './db.js';
+
 const REQUEST_TIMEOUT_MS = 15_000;
 
 export type JiraStatus = {
@@ -96,6 +98,17 @@ export type JiraIssueDetail = JiraIssue & {
   };
 };
 
+export type JiraConfig = {
+  accountId: number | null;
+  accountName: string | null;
+  baseUrl: string;
+  token: string;
+  email: string;
+  apiVersion: string;
+  projects: string[];
+  jqlFilter: string;
+};
+
 export class JiraError extends Error {
   status?: number;
   constructor(message: string, status?: number) {
@@ -105,39 +118,53 @@ export class JiraError extends Error {
   }
 }
 
-function baseUrl(): string {
-  return (process.env.JIRA_BASE_URL ?? '').replace(/\/+$/, '');
-}
-
-function token(): string {
-  return process.env.JIRA_API_TOKEN ?? process.env.JIRA_TOKEN ?? '';
-}
-
-function email(): string {
-  return process.env.JIRA_EMAIL ?? '';
-}
-
-function apiVersion(): string {
-  return (process.env.JIRA_API_VERSION ?? '3').replace(/[^0-9]/g, '') || '3';
-}
-
-export function isConfigured(): boolean {
-  return Boolean(baseUrl() && token());
-}
-
-function configuredProjects(): string[] {
+function envProjects(): string[] {
   return (process.env.JIRA_PROJECTS ?? '')
     .split(',')
     .map((project) => project.trim())
     .filter(Boolean);
 }
 
-function authHeader(): string {
-  const mail = email();
-  if (mail) {
-    return `Basic ${Buffer.from(`${mail}:${token()}`).toString('base64')}`;
+export function resolveJiraConfig(accountId?: number | null): JiraConfig {
+  if (accountId) {
+    const account = getIntegrationAccount(accountId);
+    if (account.kind !== 'jira') {
+      throw new JiraError('The selected account is not a Jira account.', 400);
+    }
+    const config = account.config;
+    return {
+      accountId: account.id,
+      accountName: account.name,
+      baseUrl: String(config.baseUrl ?? '').replace(/\/+$/, ''),
+      token: String(config.apiToken ?? ''),
+      email: String(config.email ?? ''),
+      apiVersion: String(config.apiVersion ?? '3') === '2' ? '2' : '3',
+      projects: Array.isArray(config.projects) ? config.projects.map(String) : [],
+      jqlFilter: String(config.jqlFilter ?? ''),
+    };
   }
-  return `Bearer ${token()}`;
+
+  return {
+    accountId: null,
+    accountName: null,
+    baseUrl: (process.env.JIRA_BASE_URL ?? '').replace(/\/+$/, ''),
+    token: process.env.JIRA_API_TOKEN ?? process.env.JIRA_TOKEN ?? '',
+    email: process.env.JIRA_EMAIL ?? '',
+    apiVersion: (process.env.JIRA_API_VERSION ?? '3').replace(/[^0-9]/g, '') || '3',
+    projects: envProjects(),
+    jqlFilter: process.env.JIRA_JQL_FILTER ?? '',
+  };
+}
+
+export function isConfigured(config: JiraConfig): boolean {
+  return Boolean(config.baseUrl && config.token);
+}
+
+function authHeader(config: JiraConfig): string {
+  if (config.email) {
+    return `Basic ${Buffer.from(`${config.email}:${config.token}`).toString('base64')}`;
+  }
+  return `Bearer ${config.token}`;
 }
 
 function errorDetail(body: unknown): string | undefined {
@@ -159,12 +186,13 @@ function errorDetail(body: unknown): string | undefined {
 }
 
 async function jiraFetch<T>(
+  config: JiraConfig,
   path: string,
   init?: RequestInit,
 ): Promise<{ data: T; response: Response }> {
-  const url = `${baseUrl()}${path}`;
+  const url = `${config.baseUrl}${path}`;
   const headers = new Headers(init?.headers);
-  headers.set('Authorization', authHeader());
+  headers.set('Authorization', authHeader(config));
   headers.set('Accept', 'application/json');
   if (init?.body) headers.set('Content-Type', 'application/json');
 
@@ -207,23 +235,40 @@ async function jiraFetch<T>(
   return { data: payload as T, response };
 }
 
-export async function getJiraStatus(): Promise<JiraStatus> {
+export async function getJiraStatus(accountId?: number | null): Promise<JiraStatus> {
+  let config: JiraConfig;
+  try {
+    config = resolveJiraConfig(accountId);
+  } catch (err) {
+    return {
+      configured: false,
+      reachable: false,
+      name: null,
+      email: null,
+      accountId: null,
+      baseUrl: null,
+      auth: null,
+      projects: [],
+      error: err instanceof Error ? err.message : 'Could not resolve the Jira account',
+    };
+  }
+
   const base: JiraStatus = {
-    configured: isConfigured(),
+    configured: isConfigured(config),
     reachable: false,
     name: null,
     email: null,
     accountId: null,
-    baseUrl: baseUrl() || null,
-    auth: email() ? 'basic' : token() ? 'bearer' : null,
-    projects: configuredProjects(),
+    baseUrl: config.baseUrl || null,
+    auth: config.email ? 'basic' : config.token ? 'bearer' : null,
+    projects: config.projects,
   };
 
   if (!base.configured) {
     return {
       ...base,
       error:
-        'Missing Jira credentials. Configure JIRA_BASE_URL and JIRA_API_TOKEN (and JIRA_EMAIL if using Jira Cloud).',
+        'Missing Jira credentials. Configure JIRA_BASE_URL and JIRA_API_TOKEN (and JIRA_EMAIL if using Jira Cloud), or add a Jira account in Settings.',
     };
   }
 
@@ -232,12 +277,12 @@ export async function getJiraStatus(): Promise<JiraStatus> {
       displayName?: string;
       emailAddress?: string;
       accountId?: string;
-    }>(`/rest/api/${apiVersion()}/myself`);
+    }>(config, `/rest/api/${config.apiVersion}/myself`);
     return {
       ...base,
       reachable: true,
       name: data.displayName ?? null,
-      email: data.emailAddress ?? email() ?? null,
+      email: data.emailAddress ?? config.email ?? null,
       accountId: data.accountId ?? null,
     };
   } catch (err) {
@@ -274,11 +319,11 @@ type JiraSearchResponse = {
   isLast?: boolean;
 };
 
-function issueUrl(key: string): string {
-  return `${baseUrl()}/browse/${key}`;
+function issueUrl(config: JiraConfig, key: string): string {
+  return `${config.baseUrl}/browse/${key}`;
 }
 
-function mapIssue(issue: JiraRawIssue): JiraIssue {
+function mapIssue(issue: JiraRawIssue, config: JiraConfig): JiraIssue {
   const fields = issue.fields ?? {};
   return {
     key: issue.key,
@@ -293,22 +338,25 @@ function mapIssue(issue: JiraRawIssue): JiraIssue {
     updated: fields.updated ?? '',
     created: fields.created ?? '',
     due: fields.duedate ?? null,
-    url: issueUrl(issue.key),
+    url: issueUrl(config, issue.key),
   };
 }
 
-function jqlFor(kind: 'assigned' | 'reported'): string {
-  const projects = configuredProjects();
-  const projectFilter = projects.length > 0 ? ` AND project IN (${projects.join(', ')})` : '';
-  const extra = (process.env.JIRA_JQL_FILTER ?? '').trim();
+function jqlFor(kind: 'assigned' | 'reported', config: JiraConfig): string {
+  const projectFilter =
+    config.projects.length > 0 ? ` AND project IN (${config.projects.join(', ')})` : '';
+  const extra = config.jqlFilter.trim();
   const extraFilter = extra ? ` AND (${extra})` : '';
   const who = kind === 'assigned' ? 'assignee' : 'reporter';
   return `${who} = currentUser() AND statusCategory != Done${projectFilter}${extraFilter} ORDER BY updated DESC`;
 }
 
-async function searchIssues(kind: 'assigned' | 'reported'): Promise<JiraIssue[]> {
+async function searchIssues(
+  kind: 'assigned' | 'reported',
+  config: JiraConfig,
+): Promise<JiraIssue[]> {
   const body = JSON.stringify({
-    jql: jqlFor(kind),
+    jql: jqlFor(kind, config),
     maxResults: 50,
     fields: [
       'summary',
@@ -324,7 +372,7 @@ async function searchIssues(kind: 'assigned' | 'reported'): Promise<JiraIssue[]>
     ],
   });
 
-  const version = apiVersion();
+  const version = config.apiVersion;
   const candidates =
     version === '3'
       ? [`/rest/api/3/search/jql`, `/rest/api/3/search`]
@@ -333,8 +381,11 @@ async function searchIssues(kind: 'assigned' | 'reported'): Promise<JiraIssue[]>
   let lastError: unknown;
   for (const path of candidates) {
     try {
-      const { data } = await jiraFetch<JiraSearchResponse>(path, { method: 'POST', body });
-      return (data.issues ?? []).map(mapIssue);
+      const { data } = await jiraFetch<JiraSearchResponse>(config, path, {
+        method: 'POST',
+        body,
+      });
+      return (data.issues ?? []).map((issue) => mapIssue(issue, config));
     } catch (err) {
       lastError = err;
       if (err instanceof JiraError && (err.status === 404 || err.status === 410)) continue;
@@ -392,17 +443,22 @@ function transitionFields(raw: JiraRawTransition): JiraTransitionField[] {
     });
 }
 
-export async function getJiraTransitions(rawKey: string): Promise<JiraTransitions> {
-  if (!isConfigured()) {
+export async function getJiraTransitions(
+  rawKey: string,
+  accountId?: number | null,
+): Promise<JiraTransitions> {
+  const config = resolveJiraConfig(accountId);
+  if (!isConfigured(config)) {
     throw new JiraError(
-      'Missing Jira credentials. Configure JIRA_BASE_URL and JIRA_API_TOKEN (and JIRA_EMAIL if using Jira Cloud).',
+      'Missing Jira credentials. Configure JIRA_BASE_URL and JIRA_API_TOKEN (and JIRA_EMAIL if using Jira Cloud), or add a Jira account in Settings.',
       503,
     );
   }
 
   const key = issueKey(rawKey);
   const { data } = await jiraFetch<JiraTransitionsResponse>(
-    `/rest/api/${apiVersion()}/issue/${encodeURIComponent(key)}/transitions?expand=transitions.fields`,
+    config,
+    `/rest/api/${config.apiVersion}/issue/${encodeURIComponent(key)}/transitions?expand=transitions.fields`,
   );
 
   return {
@@ -428,10 +484,12 @@ export async function getJiraTransitions(rawKey: string): Promise<JiraTransition
 export async function transitionJiraIssue(
   rawKey: string,
   raw: Record<string, unknown>,
+  accountId?: number | null,
 ): Promise<{ ok: true; key: string; transition: JiraTransition }> {
-  if (!isConfigured()) {
+  const config = resolveJiraConfig(accountId);
+  if (!isConfigured(config)) {
     throw new JiraError(
-      'Missing Jira credentials. Configure JIRA_BASE_URL and JIRA_API_TOKEN (and JIRA_EMAIL if using Jira Cloud).',
+      'Missing Jira credentials. Configure JIRA_BASE_URL and JIRA_API_TOKEN (and JIRA_EMAIL if using Jira Cloud), or add a Jira account in Settings.',
       503,
     );
   }
@@ -440,7 +498,7 @@ export async function transitionJiraIssue(
   const transitionId = String(raw.transitionId ?? '').trim();
   if (!transitionId) throw new JiraError('Transition ID is required.', 400);
 
-  const available = await getJiraTransitions(key);
+  const available = await getJiraTransitions(key, accountId);
   const transition = available.transitions.find((item) => item.id === transitionId);
   if (!transition) {
     throw new JiraError('That transition is not available for this issue.', 409);
@@ -456,7 +514,8 @@ export async function transitionJiraIssue(
   });
 
   await jiraFetch<unknown>(
-    `/rest/api/${apiVersion()}/issue/${encodeURIComponent(key)}/transitions`,
+    config,
+    `/rest/api/${config.apiVersion}/issue/${encodeURIComponent(key)}/transitions`,
     { method: 'POST', body },
   );
 
@@ -600,13 +659,18 @@ function findSprintField(fields: JiraFieldRaw[]): string | null {
   return fields.find((field) => /sprint/i.test(field.name ?? '') && field.id)?.id ?? null;
 }
 
-let fieldCache: { at: number; fields: JiraFieldRaw[] } | null = null;
+const fieldCache = new Map<string, { at: number; fields: JiraFieldRaw[] }>();
 
-async function jiraFields(): Promise<JiraFieldRaw[]> {
-  if (fieldCache && Date.now() - fieldCache.at < 5 * 60_000) return fieldCache.fields;
-  const { data } = await jiraFetch<JiraFieldRaw[]>(`/rest/api/${apiVersion()}/field`);
-  fieldCache = { at: Date.now(), fields: data ?? [] };
-  return fieldCache.fields;
+async function jiraFields(config: JiraConfig): Promise<JiraFieldRaw[]> {
+  const cacheKey = config.baseUrl;
+  const cached = fieldCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < 5 * 60_000) return cached.fields;
+  const { data } = await jiraFetch<JiraFieldRaw[]>(
+    config,
+    `/rest/api/${config.apiVersion}/field`,
+  );
+  fieldCache.set(cacheKey, { at: Date.now(), fields: data ?? [] });
+  return data ?? [];
 }
 
 function mapSprint(value: unknown): JiraSprintOption | null {
@@ -640,8 +704,8 @@ function sprintOptions(values: unknown[] | undefined): JiraSprintOption[] {
   return result.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function assigneeKey(): 'accountId' | 'name' {
-  return apiVersion() === '3' ? 'accountId' : 'name';
+function assigneeKey(config: JiraConfig): 'accountId' | 'name' {
+  return config.apiVersion === '3' ? 'accountId' : 'name';
 }
 
 function userOption(raw: JiraUserRaw, field: 'accountId' | 'name'): JiraUserOption | null {
@@ -654,9 +718,13 @@ function userOption(raw: JiraUserRaw, field: 'accountId' | 'name'): JiraUserOpti
   };
 }
 
-async function sprintsForProject(projectKey: string): Promise<JiraSprintOption[]> {
+async function sprintsForProject(
+  projectKey: string,
+  config: JiraConfig,
+): Promise<JiraSprintOption[]> {
   try {
     const { data: boards } = await jiraFetch<{ values?: { id?: string | number }[] }>(
+      config,
       `/rest/agile/1.0/board?projectKeyOrId=${encodeURIComponent(projectKey)}&maxResults=50`,
     );
     const results = await Promise.allSettled(
@@ -664,6 +732,7 @@ async function sprintsForProject(projectKey: string): Promise<JiraSprintOption[]
         .filter((board) => board.id !== undefined)
         .map(async (board) => {
           const { data } = await jiraFetch<{ values?: JiraSprintRaw[] }>(
+            config,
             `/rest/agile/1.0/board/${board.id}/sprint?state=active,future&maxResults=50`,
           );
           return sprintOptions(data.values);
@@ -685,17 +754,21 @@ async function sprintsForProject(projectKey: string): Promise<JiraSprintOption[]
   }
 }
 
-export async function getJiraIssueDetail(rawKey: string): Promise<JiraIssueDetail> {
-  if (!isConfigured()) {
+export async function getJiraIssueDetail(
+  rawKey: string,
+  accountId?: number | null,
+): Promise<JiraIssueDetail> {
+  const config = resolveJiraConfig(accountId);
+  if (!isConfigured(config)) {
     throw new JiraError(
-      'Missing Jira credentials. Configure JIRA_BASE_URL and JIRA_API_TOKEN (and JIRA_EMAIL if using Jira Cloud).',
+      'Missing Jira credentials. Configure JIRA_BASE_URL and JIRA_API_TOKEN (and JIRA_EMAIL if using Jira Cloud), or add a Jira account in Settings.',
       503,
     );
   }
 
   const key = issueKey(rawKey);
-  const version = apiVersion();
-  const fields = await jiraFields().catch(() => []);
+  const version = config.apiVersion;
+  const fields = await jiraFields(config).catch(() => []);
   const estimateField = findEstimateField(fields);
   const sprintField = findSprintField(fields);
   const requestedFields = [
@@ -719,17 +792,20 @@ export async function getJiraIssueDetail(rawKey: string): Promise<JiraIssueDetai
 
   const [{ data: rawIssue }, commentsResult] = await Promise.all([
     jiraFetch<JiraRawIssue>(
+      config,
       `/rest/api/${version}/issue/${encodeURIComponent(key)}?fields=${requestedFields.join(',')}`,
     ),
     jiraFetch<JiraCommentsResponse>(
+      config,
       `/rest/api/${version}/issue/${encodeURIComponent(key)}/comment?maxResults=100&orderBy=-created`,
     ).catch(() => ({ data: { comments: [] } as JiraCommentsResponse })),
   ]);
 
-  const base = mapIssue(rawIssue);
+  const base = mapIssue(rawIssue, config);
   const rawFields = (rawIssue.fields ?? {}) as Record<string, unknown>;
   const projectKey = rawIssue.fields?.project?.key ?? base.project;
   const editMeta = await jiraFetch<JiraEditMeta>(
+    config,
     `/rest/api/${version}/issue/${encodeURIComponent(key)}/editmeta`,
   )
     .then((result) => result.data)
@@ -738,19 +814,22 @@ export async function getJiraIssueDetail(rawKey: string): Promise<JiraIssueDetai
   let sprints = sprintField
     ? sprintOptions(editMeta?.fields?.[sprintField]?.allowedValues)
     : [];
-  if (sprintField && sprints.length === 0) sprints = await sprintsForProject(projectKey);
+  if (sprintField && sprints.length === 0) {
+    sprints = await sprintsForProject(projectKey, config);
+  }
 
   const currentSprint = sprintField ? mapSprint(rawFields[sprintField]) : null;
   if (currentSprint && !sprints.some((sprint) => sprint.id === currentSprint.id)) {
     sprints = [currentSprint, ...sprints];
   }
 
-  const fieldKey = assigneeKey();
+  const fieldKey = assigneeKey(config);
   const userQuery =
     version === '3'
       ? `issueKey=${encodeURIComponent(key)}`
       : `project=${encodeURIComponent(projectKey)}`;
   const rawUsers = await jiraFetch<JiraUserRaw[]>(
+    config,
     `/rest/api/${version}/user/assignable/search?${userQuery}&maxResults=100`,
   )
     .then((result) => result.data)
@@ -817,17 +896,19 @@ export async function getJiraIssueDetail(rawKey: string): Promise<JiraIssueDetai
 export async function updateJiraIssue(
   rawKey: string,
   raw: Record<string, unknown>,
+  accountId?: number | null,
 ): Promise<JiraIssueDetail> {
-  if (!isConfigured()) {
+  const config = resolveJiraConfig(accountId);
+  if (!isConfigured(config)) {
     throw new JiraError(
-      'Missing Jira credentials. Configure JIRA_BASE_URL and JIRA_API_TOKEN (and JIRA_EMAIL if using Jira Cloud).',
+      'Missing Jira credentials. Configure JIRA_BASE_URL and JIRA_API_TOKEN (and JIRA_EMAIL if using Jira Cloud), or add a Jira account in Settings.',
       503,
     );
   }
 
   const key = issueKey(rawKey);
-  const version = apiVersion();
-  const fields = await jiraFields().catch(() => []);
+  const version = config.apiVersion;
+  const fields = await jiraFields(config).catch(() => []);
   const estimateField = findEstimateField(fields);
   const sprintField = findSprintField(fields);
   const update: Record<string, unknown> = {};
@@ -835,7 +916,7 @@ export async function updateJiraIssue(
   if (Object.prototype.hasOwnProperty.call(raw, 'assigneeId')) {
     const value = raw.assigneeId;
     const id = value === null || value === undefined ? '' : String(value).trim();
-    update.assignee = id ? { [assigneeKey()]: id } : null;
+    update.assignee = id ? { [assigneeKey(config)]: id } : null;
   }
 
   if (Object.prototype.hasOwnProperty.call(raw, 'estimate')) {
@@ -876,17 +957,28 @@ export async function updateJiraIssue(
   }
 
   if (Object.keys(update).length > 0) {
-    await jiraFetch<unknown>(`/rest/api/${version}/issue/${encodeURIComponent(key)}`, {
-      method: 'PUT',
-      body: JSON.stringify({ fields: update }),
-    });
+    await jiraFetch<unknown>(
+      config,
+      `/rest/api/${version}/issue/${encodeURIComponent(key)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ fields: update }),
+      },
+    );
   }
 
-  return getJiraIssueDetail(key);
+  return getJiraIssueDetail(key, accountId);
 }
 
-export async function getJiraOverview(): Promise<JiraOverview> {
-  if (!isConfigured()) {
+export async function getJiraOverview(accountId?: number | null): Promise<JiraOverview> {
+  let config: JiraConfig;
+  try {
+    config = resolveJiraConfig(accountId);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Could not resolve the Jira account';
+    return { assigned: [], reported: [], errors: { assigned: message, reported: message } };
+  }
+  if (!isConfigured(config)) {
     return {
       assigned: [],
       reported: [],
@@ -898,8 +990,8 @@ export async function getJiraOverview(): Promise<JiraOverview> {
   }
 
   const [assigned, reported] = await Promise.allSettled([
-    searchIssues('assigned'),
-    searchIssues('reported'),
+    searchIssues('assigned', config),
+    searchIssues('reported', config),
   ]);
 
   return {

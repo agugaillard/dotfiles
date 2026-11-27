@@ -93,6 +93,7 @@ created):
 | `JIRA_PROJECTS`   | —                        | `ABC,DEF` filter                                     |
 | `JIRA_JQL_FILTER` | —                        | extra JQL clause                                     |
 | `XJ_DB_PATH`      | `data/xj.sqlite`         | configuration SQLite file                            |
+| integration accounts | — | multiple GitHub/Jira/K8s accounts stored in SQLite; `.env` values remain the fallback |
 | `HOST`            | `127.0.0.1`              | backend interface                                    |
 | `TERMINAL_ENABLED` | depends on `HOST`       | web shell (enabled automatically on loopback)        |
 | `TERMINAL_MAX_SESSIONS` | `2`                | simultaneous terminal sessions                       |
@@ -116,6 +117,9 @@ Tables:
 - `http_requests`: saved HTTP requests (method, URL, JSON headers, body, and
   folder).
 - `http_environments`: named HTTP environments with `{{variable}}` key/value pairs.
+- `integration_accounts`: GitHub, Jira, and Kubernetes accounts, with their config
+  stored as JSON. Credentials are plain text because this is a single-user local
+  tool; they are shown in Settings and never sent anywhere else.
 - `redis_connections`: Redis connection configs (host, port, DB index, ACL username, password, TLS).
 - `service_catalog`: personal catalog of services/repos, URLs, local paths, tags, frequent commands, and runbook notes.
 
@@ -188,9 +192,11 @@ recording:
 - `GET/POST /api/k8s/tunnels`, `DELETE /api/k8s/tunnels/:id`
 - `GET/POST /api/k8s/recordings`, `DELETE /api/k8s/recordings/:id`
 
-In the UI: context and namespace selectors, search, pods/deployments/events
-tabs, and a logs drawer with a container selector, refresh, copy, and
-**Record to file**. Data refreshes every 15 seconds.
+In the UI: account, context, and namespace selectors, search,
+pods/deployments/events tabs, and a logs drawer with a container selector,
+refresh, copy, and **Record to file**. Data refreshes every 15 seconds. Each
+configured Kubernetes account can point to a different kubeconfig and optional
+default context.
 
 **Tunnels** forward a local port to a pod, service, or deployment. They bind to
 `127.0.0.1`; local port `0` picks a free port. The Tunnels tab lists active
@@ -296,6 +302,7 @@ and never reaches the browser.
 - `GET /api/github/status` — user, scopes, configured repos, and rate limit.
 - `GET /api/github/overview` — open PRs and Actions runs.
 
+The page has an account selector when multiple GitHub accounts are configured.
 PRs it shows:
 
 - Where you were asked to review (`review-requested:@me`).
@@ -445,7 +452,8 @@ The previous `scratchpad` table is migrated automatically to `scratchpad_notes`.
 
 ## Jira
 
-`/jira` shows your open **assigned** and **reported** issues:
+`/jira` shows your open **assigned** and **reported** issues. Use the account
+selector to switch between Jira instances:
 
 - Jira account, site, and connection status.
 - Counters for assigned, reported, high priority, and overdue.
@@ -493,7 +501,17 @@ The overview queries open issues with `assignee = currentUser()` and
 - **SQL connections**: create, edit, and delete connections saved in SQLite.
   The password is not returned; when editing, leaving it empty keeps the current
   one.
+- **Integration accounts**: add, edit, and delete multiple GitHub, Jira, and
+  Kubernetes accounts. The `.env` values are used when "Environment (.env)" is
+  selected. Credentials are stored as plain text in the local SQLite file.
 - **Storage**: shows the SQLite file path and how many connections it contains.
+
+Endpoints:
+
+```
+GET/POST            /api/settings/accounts
+GET/PATCH/DELETE    /api/settings/accounts/:id
+```
 
 Dark mode uses neutral grays; it has no blue tones.
 

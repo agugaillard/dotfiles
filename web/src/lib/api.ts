@@ -101,8 +101,20 @@ export type Deployment = {
   images: string[];
 };
 
+export type IntegrationKind = 'github' | 'jira' | 'k8s';
+
+export type IntegrationAccount = {
+  id: number;
+  kind: IntegrationKind;
+  name: string;
+  config: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type KubeTunnel = {
   id: string;
+  accountId: number | null;
   context: string;
   namespace: string;
   kind: 'pod' | 'service' | 'deployment';
@@ -117,6 +129,7 @@ export type KubeTunnel = {
 
 export type KubeLogRecording = {
   id: string;
+  accountId: number | null;
   context: string;
   namespace: string;
   pod: string;
@@ -776,22 +789,32 @@ export const api = {
   health: () => getJson<Health>('/api/health'),
   stats: () => getJson<Stats>('/api/stats'),
   k8s: {
-    status: (context?: string) =>
-      getJson<KubeStatus>(`/api/k8s/status${query({ context })}`),
-    pods: (context?: string, namespace?: string) =>
-      getJson<Pod[]>(`/api/k8s/pods${query({ context, namespace })}`),
-    namespaces: (context?: string) =>
-      getJson<string[]>(`/api/k8s/namespaces${query({ context })}`),
-    deployments: (context?: string, namespace?: string) =>
-      getJson<Deployment[]>(`/api/k8s/deployments${query({ context, namespace })}`),
-    events: (context?: string, namespace?: string) =>
-      getJson<KubeEvent[]>(`/api/k8s/events${query({ context, namespace })}`),
-    logs: (context: string | undefined, namespace: string, pod: string, container?: string, tailLines = 200) =>
+    status: (context?: string, account?: number) =>
+      getJson<KubeStatus>(`/api/k8s/status${query({ context, account })}`),
+    pods: (context?: string, namespace?: string, account?: number) =>
+      getJson<Pod[]>(`/api/k8s/pods${query({ context, namespace, account })}`),
+    namespaces: (context?: string, account?: number) =>
+      getJson<string[]>(`/api/k8s/namespaces${query({ context, account })}`),
+    deployments: (context?: string, namespace?: string, account?: number) =>
+      getJson<Deployment[]>(
+        `/api/k8s/deployments${query({ context, namespace, account })}`,
+      ),
+    events: (context?: string, namespace?: string, account?: number) =>
+      getJson<KubeEvent[]>(`/api/k8s/events${query({ context, namespace, account })}`),
+    logs: (
+      context: string | undefined,
+      namespace: string,
+      pod: string,
+      container?: string,
+      tailLines = 200,
+      account?: number,
+    ) =>
       getJson<{ logs: string }>(
         `/api/k8s/pods/${encodeURIComponent(namespace)}/${encodeURIComponent(pod)}/logs${query({
           context,
           container,
           tailLines,
+          account,
         })}`,
       ),
     tunnels: {
@@ -803,6 +826,7 @@ export const api = {
         target: string;
         remotePort: number;
         localPort: number;
+        account?: number;
       }) => sendJson<KubeTunnel>('/api/k8s/tunnels', 'POST', input),
       stop: (id: string) =>
         requestJson<{ ok: true; id: string }>(
@@ -819,6 +843,7 @@ export const api = {
         container: string;
         filePath?: string;
         tailLines?: number;
+        account?: number;
       }) => sendJson<KubeLogRecording>('/api/k8s/recordings', 'POST', input),
       stop: (id: string) =>
         requestJson<{ ok: true; recording: KubeLogRecording }>(
@@ -834,14 +859,20 @@ export const api = {
       getJson<AwsResources>(`/api/aws/resources${query({ profile, region })}`),
   },
   github: {
-    status: () => getJson<GithubStatus>('/api/github/status'),
-    overview: () => getJson<GithubOverview>('/api/github/overview'),
+    status: (account?: number) =>
+      getJson<GithubStatus>(`/api/github/status${query({ account })}`),
+    overview: (account?: number) =>
+      getJson<GithubOverview>(`/api/github/overview${query({ account })}`),
   },
   jira: {
-    status: () => getJson<JiraStatus>('/api/jira/status'),
-    overview: () => getJson<JiraOverview>('/api/jira/overview'),
-    detail: (key: string) =>
-      getJson<JiraIssueDetail>(`/api/jira/issues/${encodeURIComponent(key)}`),
+    status: (account?: number) =>
+      getJson<JiraStatus>(`/api/jira/status${query({ account })}`),
+    overview: (account?: number) =>
+      getJson<JiraOverview>(`/api/jira/overview${query({ account })}`),
+    detail: (key: string, account?: number) =>
+      getJson<JiraIssueDetail>(
+        `/api/jira/issues/${encodeURIComponent(key)}${query({ account })}`,
+      ),
     update: (
       key: string,
       input: {
@@ -849,17 +880,25 @@ export const api = {
         sprintId?: string | null;
         assigneeId?: string | null;
       },
+      account?: number,
     ) =>
       sendJson<JiraIssueDetail>(
-        `/api/jira/issues/${encodeURIComponent(key)}`,
+        `/api/jira/issues/${encodeURIComponent(key)}${query({ account })}`,
         'PATCH',
         input,
       ),
-    transitions: (key: string) =>
-      getJson<JiraTransitions>(`/api/jira/issues/${encodeURIComponent(key)}/transitions`),
-    transition: (key: string, transitionId: string, fields?: Record<string, unknown>) =>
+    transitions: (key: string, account?: number) =>
+      getJson<JiraTransitions>(
+        `/api/jira/issues/${encodeURIComponent(key)}/transitions${query({ account })}`,
+      ),
+    transition: (
+      key: string,
+      transitionId: string,
+      fields?: Record<string, unknown>,
+      account?: number,
+    ) =>
       sendJson<{ ok: true; key: string; transition: JiraTransition }>(
-        `/api/jira/issues/${encodeURIComponent(key)}/transitions`,
+        `/api/jira/issues/${encodeURIComponent(key)}/transitions${query({ account })}`,
         'POST',
         { transitionId, fields },
       ),
@@ -922,6 +961,22 @@ export const api = {
   },
   settings: {
     storage: () => getJson<StorageInfo>('/api/settings'),
+    accounts: {
+      list: (kind?: IntegrationKind) =>
+        getJson<IntegrationAccount[]>(`/api/settings/accounts${query({ kind })}`),
+      get: (id: number) => getJson<IntegrationAccount>(`/api/settings/accounts/${id}`),
+      create: (input: {
+        kind: IntegrationKind;
+        name: string;
+        config: Record<string, unknown>;
+      }) => sendJson<IntegrationAccount>('/api/settings/accounts', 'POST', input),
+      update: (
+        id: number,
+        input: { name?: string; config?: Record<string, unknown> },
+      ) => sendJson<IntegrationAccount>(`/api/settings/accounts/${id}`, 'PATCH', input),
+      remove: (id: number) =>
+        requestJson<{ ok: boolean }>(`/api/settings/accounts/${id}`, { method: 'DELETE' }),
+    },
     connections: {
       list: () => getJson<DbConnection[]>('/api/settings/connections'),
       create: (input: DbConnectionInput) =>

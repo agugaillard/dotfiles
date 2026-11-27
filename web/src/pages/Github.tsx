@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AccountSelect, useIntegrationAccounts } from '../accounts';
 import { Card, PageHeader } from '../components';
 import {
   api,
@@ -111,6 +112,10 @@ function PullRequestRow({ pr }: { pr: GithubPullRequest }) {
 }
 
 export default function Github() {
+  const { accounts, accountId, setAccountId } = useIntegrationAccounts(
+    'github',
+    'xj-github-account',
+  );
   const [status, setStatus] = useState<GithubStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [overview, setOverview] = useState<GithubOverview | null>(null);
@@ -125,7 +130,7 @@ export default function Github() {
   const loadStatus = useCallback(async (silent = false) => {
     if (!silent) setStatusLoading(true);
     try {
-      const data = await api.github.status();
+      const data = await api.github.status(accountId ?? undefined);
       setStatus(data);
     } catch (err) {
       setStatus({
@@ -142,11 +147,16 @@ export default function Github() {
     } finally {
       if (!silent) setStatusLoading(false);
     }
-  }, []);
+  }, [accountId]);
 
   useEffect(() => {
     void loadStatus();
   }, [loadStatus]);
+
+  useEffect(() => {
+    setRepo('');
+    setOverview(null);
+  }, [accountId]);
 
   const reachable = status?.reachable ?? false;
 
@@ -154,7 +164,7 @@ export default function Github() {
     if (!reachable) return;
     setLoading(true);
     try {
-      const data = await api.github.overview();
+      const data = await api.github.overview(accountId ?? undefined);
       setOverview(data);
       setFatalError(null);
       setLastUpdated(new Date());
@@ -164,7 +174,7 @@ export default function Github() {
     } finally {
       setLoading(false);
     }
-  }, [reachable, loadStatus]);
+  }, [accountId, reachable, loadStatus]);
 
   useEffect(() => {
     void loadOverview();
@@ -245,7 +255,12 @@ export default function Github() {
           icon="github"
           title="GitHub"
           subtitle="Open PRs and GitHub Actions without leaving the dashboard."
-          actions={<span className="pill pill-bad">no token</span>}
+          actions={
+            <>
+              <AccountSelect accounts={accounts} value={accountId} onChange={setAccountId} />
+              <span className="pill pill-bad">no token</span>
+            </>
+          }
         />
         <SetupHelp error={status.error} />
       </>
@@ -266,6 +281,7 @@ export default function Github() {
         }
         actions={
           <>
+            <AccountSelect accounts={accounts} value={accountId} onChange={setAccountId} />
             {rate && (
               <span className="meta-info muted mono" title="API rate limit">
                 API {rate.remaining}/{rate.limit}
