@@ -13,7 +13,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { getIntegrationAccount } from './db.js';
+import { getAppSettings, getIntegrationAccount } from './db.js';
 
 const REQUEST_TIMEOUT_MS = 12_000;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -237,11 +237,11 @@ function mergeKubeConfig(base: KubeConfig, extra: KubeConfig): void {
 
 function loadKubeConfig(configPath?: string): KubeConfig {
   const kc = new KubeConfig();
-  const raw = configPath ?? process.env.KUBECONFIG ?? '';
+  const raw = configPath ?? '';
   const files = raw.split(path.delimiter).filter(Boolean);
 
   if (files.length === 0) {
-    kc.loadFromDefault();
+    kc.loadFromFile(path.join(os.homedir(), '.kube', 'config'));
     return kc;
   }
 
@@ -268,11 +268,12 @@ export function resolveK8sConfig(accountId?: number | null): K8sConfig {
     };
   }
 
+  const settings = getAppSettings();
   return {
     accountId: null,
     accountName: null,
-    configPath: process.env.K8S_CONFIG_PATH || null,
-    context: process.env.K8S_CONTEXT || null,
+    configPath: settings.k8sConfigPath || null,
+    context: settings.k8sContext || null,
   };
 }
 

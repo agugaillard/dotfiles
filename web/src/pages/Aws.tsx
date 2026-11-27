@@ -45,8 +45,8 @@ aws sso login --profile my-profile
 # or environment variables
 AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... AWS_REGION=us-east-1 npm run dev`}</pre>
         <p className="muted-block">
-          Then reload this page. You can also set <code>AWS_PROFILE</code> and <code>AWS_REGION</code> in the{' '}
-          <code>.env</code>.
+          Then reload this page. You can also set the default AWS profile, region, and endpoint
+          in <strong>Settings → Application</strong>.
         </p>
       </Card>
       {error && <div className="alert mt">{error}</div>}

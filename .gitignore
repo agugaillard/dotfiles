@@ -1,9 +1,5 @@
 node_modules/
 dist/
-# Local secrets. .env.example is intentionally versioned as a template.
-.env
-.env.*
-!.env.example
 *.log
 .DS_Store
 data/

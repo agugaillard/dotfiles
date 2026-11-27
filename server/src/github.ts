@@ -1,4 +1,4 @@
-import { getIntegrationAccount } from './db.js';
+import { getIntegrationAccount, listIntegrationAccounts } from './db.js';
 
 const DEFAULT_API = 'https://api.github.com';
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -78,14 +78,19 @@ export type GithubConfig = {
   graphqlUrl: string;
 };
 
-function envRepos(): string[] {
-  return (process.env.GITHUB_REPOS ?? '')
-    .split(',')
-    .map((repo) => repo.trim())
-    .filter((repo) => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo));
-}
-
 export function resolveGithubConfig(accountId?: number | null): GithubConfig {
+  if (!accountId) {
+    const first = listIntegrationAccounts('github')[0];
+    if (first) return resolveGithubConfig(first.id);
+    return {
+      accountId: null,
+      accountName: null,
+      token: '',
+      repos: [],
+      apiUrl: DEFAULT_API,
+      graphqlUrl: `${DEFAULT_API}/graphql`,
+    };
+  }
   if (accountId) {
     const account = getIntegrationAccount(accountId);
     if (account.kind !== 'github') {
@@ -106,14 +111,13 @@ export function resolveGithubConfig(accountId?: number | null): GithubConfig {
     };
   }
 
-  const apiUrl = (process.env.GITHUB_API_URL ?? DEFAULT_API).replace(/\/+$/, '');
   return {
     accountId: null,
     accountName: null,
-    token: process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN ?? '',
-    repos: envRepos(),
-    apiUrl,
-    graphqlUrl: process.env.GITHUB_GRAPHQL_URL ?? `${apiUrl}/graphql`,
+    token: '',
+    repos: [],
+    apiUrl: DEFAULT_API,
+    graphqlUrl: `${DEFAULT_API}/graphql`,
   };
 }
 

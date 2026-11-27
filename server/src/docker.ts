@@ -1,10 +1,14 @@
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { getAppSettings } from './db.js';
 
 const execFileAsync = promisify(execFile);
 
-const DOCKER_BIN = process.env.DOCKER_BIN ?? 'docker';
+function dockerBin(): string {
+  return getAppSettings().dockerBin || 'docker';
+}
+
 const CLI_TIMEOUT_MS = 15_000;
 const MAX_BUFFER = 64 * 1024 * 1024;
 const CONTAINER_ACTIONS = new Set(['start', 'stop', 'restart']);
@@ -178,7 +182,7 @@ function friendlyError(err: unknown): DockerError {
 
   if (raw?.code === 'ENOENT') {
     return new DockerError(
-      `Docker CLI not found (${DOCKER_BIN}). Install Docker or set DOCKER_BIN in .env.`,
+      `Docker CLI not found (${dockerBin()}). Install Docker or set the Docker binary in Settings.`,
       503,
     );
   }
@@ -226,7 +230,7 @@ async function runDocker(
   options: { timeout?: number; maxBuffer?: number } = {},
 ): Promise<string> {
   try {
-    const { stdout } = await execFileAsync(DOCKER_BIN, args, {
+    const { stdout } = await execFileAsync(dockerBin(), args, {
       timeout: options.timeout ?? CLI_TIMEOUT_MS,
       maxBuffer: options.maxBuffer ?? MAX_BUFFER,
       encoding: 'utf8',
@@ -243,7 +247,7 @@ async function runDockerCombined(
   options: { timeout?: number; maxBuffer?: number } = {},
 ): Promise<string> {
   try {
-    const { stdout, stderr } = await execFileAsync(DOCKER_BIN, args, {
+    const { stdout, stderr } = await execFileAsync(dockerBin(), args, {
       timeout: options.timeout ?? CLI_TIMEOUT_MS,
       maxBuffer: options.maxBuffer ?? MAX_BUFFER,
       encoding: 'utf8',

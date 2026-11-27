@@ -1,4 +1,4 @@
-import { getIntegrationAccount } from './db.js';
+import { getIntegrationAccount, listIntegrationAccounts } from './db.js';
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
@@ -107,6 +107,8 @@ export type JiraConfig = {
   apiVersion: string;
   projects: string[];
   jqlFilter: string;
+  estimateField: string;
+  sprintField: string;
 };
 
 export class JiraError extends Error {
@@ -118,14 +120,23 @@ export class JiraError extends Error {
   }
 }
 
-function envProjects(): string[] {
-  return (process.env.JIRA_PROJECTS ?? '')
-    .split(',')
-    .map((project) => project.trim())
-    .filter(Boolean);
-}
-
 export function resolveJiraConfig(accountId?: number | null): JiraConfig {
+  if (!accountId) {
+    const first = listIntegrationAccounts('jira')[0];
+    if (first) return resolveJiraConfig(first.id);
+    return {
+      accountId: null,
+      accountName: null,
+      baseUrl: '',
+      token: '',
+      email: '',
+      apiVersion: '3',
+      projects: [],
+      jqlFilter: '',
+      estimateField: '',
+      sprintField: '',
+    };
+  }
   if (accountId) {
     const account = getIntegrationAccount(accountId);
     if (account.kind !== 'jira') {
@@ -141,18 +152,22 @@ export function resolveJiraConfig(accountId?: number | null): JiraConfig {
       apiVersion: String(config.apiVersion ?? '3') === '2' ? '2' : '3',
       projects: Array.isArray(config.projects) ? config.projects.map(String) : [],
       jqlFilter: String(config.jqlFilter ?? ''),
+      estimateField: String(config.estimateField ?? ''),
+      sprintField: String(config.sprintField ?? ''),
     };
   }
 
   return {
     accountId: null,
     accountName: null,
-    baseUrl: (process.env.JIRA_BASE_URL ?? '').replace(/\/+$/, ''),
-    token: process.env.JIRA_API_TOKEN ?? process.env.JIRA_TOKEN ?? '',
-    email: process.env.JIRA_EMAIL ?? '',
-    apiVersion: (process.env.JIRA_API_VERSION ?? '3').replace(/[^0-9]/g, '') || '3',
-    projects: envProjects(),
-    jqlFilter: process.env.JIRA_JQL_FILTER ?? '',
+    baseUrl: '',
+    token: '',
+    email: '',
+    apiVersion: '3',
+    projects: [],
+    jqlFilter: '',
+    estimateField: '',
+    sprintField: '',
   };
 }
 
@@ -636,12 +651,8 @@ function jiraBody(value: unknown): string {
     .trim();
 }
 
-function configuredField(name: string): string | null {
-  return process.env[name]?.trim() || null;
-}
-
-function findEstimateField(fields: JiraFieldRaw[]): string | null {
-  const configured = configuredField('JIRA_ESTIMATE_FIELD');
+function findEstimateField(fields: JiraFieldRaw[], config: JiraConfig): string | null {
+  const configured = config.estimateField.trim();
   if (configured === 'timetracking') return null;
   if (configured) return configured;
   const exact = fields.find((field) =>
@@ -651,8 +662,8 @@ function findEstimateField(fields: JiraFieldRaw[]): string | null {
   return fields.find((field) => /story point/i.test(field.name ?? '') && field.id)?.id ?? null;
 }
 
-function findSprintField(fields: JiraFieldRaw[]): string | null {
-  const configured = configuredField('JIRA_SPRINT_FIELD');
+function findSprintField(fields: JiraFieldRaw[], config: JiraConfig): string | null {
+  const configured = config.sprintField.trim();
   if (configured) return configured;
   const exact = fields.find((field) => /^sprint$/i.test(field.name ?? ''));
   if (exact?.id) return exact.id;
@@ -769,8 +780,8 @@ export async function getJiraIssueDetail(
   const key = issueKey(rawKey);
   const version = config.apiVersion;
   const fields = await jiraFields(config).catch(() => []);
-  const estimateField = findEstimateField(fields);
-  const sprintField = findSprintField(fields);
+  const estimateField = findEstimateField(fields, config);
+  const sprintField = findSprintField(fields, config);
   const requestedFields = [
     'summary',
     'status',
@@ -909,8 +920,8 @@ export async function updateJiraIssue(
   const key = issueKey(rawKey);
   const version = config.apiVersion;
   const fields = await jiraFields(config).catch(() => []);
-  const estimateField = findEstimateField(fields);
-  const sprintField = findSprintField(fields);
+  const estimateField = findEstimateField(fields, config);
+  const sprintField = findSprintField(fields, config);
   const update: Record<string, unknown> = {};
 
   if (Object.prototype.hasOwnProperty.call(raw, 'assigneeId')) {

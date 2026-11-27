@@ -4,31 +4,25 @@ import type { Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import * as pty from 'node-pty';
+import { getAppSettings } from './db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '../..');
 
-const host = process.env.HOST ?? '127.0.0.1';
+const APP_SETTINGS = getAppSettings();
+const host = APP_SETTINGS.host;
 const loopbackHosts = new Set(['127.0.0.1', '::1', '[::1]', 'localhost']);
 
-function envFlag(value: string | undefined, fallback: boolean): boolean {
-  if (value === undefined) return fallback;
-  return value === '1' || value.toLowerCase() === 'true' || value.toLowerCase() === 'yes';
-}
-
-function envInt(value: string | undefined, fallback: number, min: number, max: number): number {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) return fallback;
-  return Math.min(Math.max(Math.trunc(parsed), min), max);
-}
-
-export const TERMINAL_ENABLED = envFlag(process.env.TERMINAL_ENABLED, loopbackHosts.has(host));
+export const TERMINAL_ENABLED =
+  APP_SETTINGS.terminalEnabled === 'auto'
+    ? loopbackHosts.has(host)
+    : APP_SETTINGS.terminalEnabled === 'true';
 export const TERMINAL_SHELL =
   process.platform === 'win32'
     ? process.env.COMSPEC || 'powershell.exe'
     : process.env.SHELL || '/bin/bash';
-const MAX_SESSIONS = envInt(process.env.TERMINAL_MAX_SESSIONS, 2, 1, 10);
-const IDLE_MINUTES = envInt(process.env.TERMINAL_IDLE_MINUTES, 0, 0, 480);
+const MAX_SESSIONS = APP_SETTINGS.terminalMaxSessions;
+const IDLE_MINUTES = APP_SETTINGS.terminalIdleMinutes;
 
 export function terminalInfo() {
   return {
@@ -46,7 +40,7 @@ export function terminalInfo() {
 function originAllowed(origin: string | undefined): boolean {
   if (!origin) return false;
 
-  const extra = (process.env.TERMINAL_ALLOWED_ORIGINS ?? '')
+  const extra = APP_SETTINGS.terminalAllowedOrigins
     .split(',')
     .map((value) => value.trim())
     .filter(Boolean);
@@ -96,7 +90,7 @@ function touchSession(session: TerminalSession): void {
 function createSession(id: string, container: string | null, shell: string): TerminalSession {
   const shellProcess = container
     ? pty.spawn(
-        process.env.DOCKER_BIN ?? 'docker',
+        getAppSettings().dockerBin || 'docker',
         ['exec', '-i', '-t', '-e', 'TERM=xterm-256color', container, shell],
         {
           name: 'xterm-256color',

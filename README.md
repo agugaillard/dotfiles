@@ -66,44 +66,29 @@ npm run build   # builds the server and generates web/dist
 npm start       # Express serves the API and the frontend build
 ```
 
-## Environment variables
+## Configuration
 
-The backend loads the root `.env` **before initializing its modules**. Variables
-already exported in the shell take priority; if you change the file, restart the
-backend.
+There is no `.env` file and no environment-based integration config. All
+application settings and integration accounts live in SQLite and are edited in
+`/settings`.
 
-You can start from `.env.example` (a local `.env` with placeholders is already
-created):
+- **Application**: host, port, dashboard name, terminal limits, Docker binary,
+  AWS defaults, and default Kubernetes kubeconfig/context.
+- **Integration accounts**: multiple GitHub, Jira, and Kubernetes accounts.
+- **SQL/Redis**: connection settings.
 
-| Variable          | Default                  | Purpose                                              |
-| ----------------- | ------------------------ | ---------------------------------------------------- |
-| `PORT`            | `3001`                   | backend port                                         |
-| `DASHBOARD_NAME`  | `xj`                     | display name in the API                              |
-| `K8S_CONFIG_PATH` | `KUBECONFIG` or `~/.kube/config` | alternate kubeconfig; several files separated by `:` |
-| `K8S_CONTEXT`     | current context          | default context                                      |
-| `DOCKER_BIN`      | `docker`                 | Docker CLI binary                                    |
-| `AWS_PROFILE`     | `default` profile        | AWS profile to use                                   |
-| `AWS_REGION`      | profile region           | default AWS region                                   |
-| `GITHUB_TOKEN`    | —                        | GitHub PAT (read-only)                               |
-| `GITHUB_REPOS`    | —                        | repos to query Actions for (`owner/repo,owner/repo`) |
-| `JIRA_BASE_URL`   | —                        | your Jira Cloud or Server URL                        |
-| `JIRA_EMAIL`      | —                        | email for Basic auth (Jira Cloud)                    |
-| `JIRA_API_TOKEN`  | —                        | API token or PAT; used as Bearer when there is no email |
-| `JIRA_API_VERSION` | `3`                     | `2` for Jira Server/Data Center                      |
-| `JIRA_PROJECTS`   | —                        | `ABC,DEF` filter                                     |
-| `JIRA_JQL_FILTER` | —                        | extra JQL clause                                     |
-| `XJ_DB_PATH`      | `data/xj.sqlite`         | configuration SQLite file                            |
-| integration accounts | — | multiple GitHub/Jira/K8s accounts stored in SQLite; `.env` values remain the fallback |
-| `HOST`            | `127.0.0.1`              | backend interface                                    |
-| `TERMINAL_ENABLED` | depends on `HOST`       | web shell (enabled automatically on loopback)        |
-| `TERMINAL_MAX_SESSIONS` | `2`                | simultaneous terminal sessions                       |
-| `TERMINAL_IDLE_MINUTES` | `0` (no limit)     | close after inactivity                               |
-| `TERMINAL_ALLOWED_ORIGINS` | —               | extra origins allowed for the WebSocket              |
+Changes to host, port, and terminal settings require restarting the backend.
+GitHub, Jira, AWS, and Docker settings are read per request.
+
+The only bootstrap value is the SQLite location: `XJ_DB_PATH` can be set in the
+shell to use another file (default `data/xj.sqlite`). It must be known before
+the database can be opened, so it is not editable from Settings.
 
 ## Local configuration (SQLite)
 
 App configuration is stored in `data/xj.sqlite` (git-ignored) with
-`node:sqlite`, without native dependencies. It can be changed with `XJ_DB_PATH`.
+`node:sqlite`, without native dependencies. `XJ_DB_PATH` can point the process at
+another SQLite file before startup.
 
 Tables:
 
@@ -154,28 +139,17 @@ dependencies.
 
 ## Multiple clusters
 
-The dashboard works with **contexts**: each context points to a cluster and a
-user. All contexts in the kubeconfig appear in the Kubernetes page selector, and
-you can switch between them without restarting.
+Use **Settings → Integration accounts** to add one Kubernetes account per
+kubeconfig/cluster. Each account stores its own `kubeconfig path` and optional
+default context, and the Kubernetes page has an account selector.
 
-```bash
-# A single file with several contexts
-K8S_CONFIG_PATH=~/.kube/config npm run dev
+You can also set a default kubeconfig in **Settings → Application** if you do
+not want to create an account. Kubeconfig files merge like `kubectl`: the first
+one defines the current context and the following ones add clusters, users, and
+contexts. If names are repeated, the first one wins.
 
-# Several files, like kubectl
-K8S_CONFIG_PATH=~/.kube/config:~/.kube/work.yaml npm run dev
-
-# Standard alternative, also multi-file
-KUBECONFIG=~/.kube/config:~/.kube/work.yaml npm run dev
-```
-
-Files are merged the same way as with `kubectl`: the first one defines the
-current context and the following ones add clusters, users, and contexts. If
-names are repeated, the first one wins. `K8S_CONTEXT` chooses the initial
-context.
-
-Each request carries the selected context, so there is no global state: two tabs
-can look at different clusters at the same time.
+Each request carries the selected account and context, so there is no global
+state: two tabs can look at different clusters at the same time.
 
 ## Kubernetes
 
@@ -252,9 +226,10 @@ POST   /api/docker/compose/:project/action  { "action": "up|start|stop|restart|d
 Containers, images, and volumes can be deleted from the UI with confirmation;
 `force` removes running containers or resources still used by containers. The backend runs
 fixed CLI arguments with timeouts; container IDs, image IDs, project names,
-services, and actions are validated. Set `DOCKER_BIN` if `docker` is not
-on `PATH`. No authentication is included: keep `HOST=127.0.0.1` or expose it
-only through a trusted network.
+services, and actions are validated. Set the Docker binary in
+**Settings → Application** if `docker` is not on `PATH`. No authentication is
+included: keep the host on `127.0.0.1` or expose it only through a trusted
+network.
 
 ## AWS
 
@@ -287,16 +262,13 @@ Minimum IAM permissions currently used:
 If you use SSO, renew the session with `aws sso login --profile <profile>`. The
 page detects an expired token and shows that command.
 
-To point the SDK at an alternate endpoint (LocalStack, tests):
-
-```bash
-AWS_ENDPOINT_URL=http://localhost:4566 npm run dev
-```
+To point the SDK at an alternate endpoint (LocalStack, tests), set the **AWS
+endpoint URL** in **Settings → Application**.
 
 ## GitHub
 
 It does not use the `gh` CLI: it talks to the REST and GraphQL APIs using a
-read-only token in `GITHUB_TOKEN` (or `GH_TOKEN`). The token stays in the backend
+read-only token from the selected GitHub account. The token stays in the backend
 and never reaches the browser.
 
 - `GET /api/github/status` — user, scopes, configured repos, and rate limit.
@@ -311,17 +283,17 @@ PRs it shows:
 
 Actions:
 
-- `GITHUB_REPOS` is required for Actions: list the repos you care about with
-  `GITHUB_REPOS=owner/repo,...` and it queries exactly those, with no hidden cap.
-- PRs keep working without `GITHUB_REPOS`; the list only controls Actions.
+- Repositories are configured per account in **Settings → Integration accounts**.
+  Actions queries exactly those repos.
+- PRs keep working without repositories; the list only controls Actions.
 - Filters for all / failing / in progress, by repo, and search.
 
 Fine-grained token permissions: Metadata, Contents, Issues, Pull requests,
-Actions, and Checks (read). For GitHub Enterprise, `GITHUB_API_URL` and
-`GITHUB_GRAPHQL_URL` let you point at another API.
+Actions, and Checks (read). Each account can also set its API and GraphQL URLs
+for GitHub Enterprise..
 
 Data refreshes every 60 s. To avoid wasting quota, the overview uses a single
-GraphQL query for PRs and queries Actions only for the repos in `GITHUB_REPOS`.
+GraphQL query for PRs and queries Actions only for the account's repositories.
 
 ## Terminal
 
@@ -333,10 +305,10 @@ the backend, and a WebSocket at `/api/terminal`.
 - The session is **persistent**: it survives changing sections or reloading the
   page, and reattaches with its history when you come back. The identifier lives
   in `sessionStorage`.
-- It does not close on inactivity by default (`TERMINAL_IDLE_MINUTES=0`). If you
-  set a value, it closes after that many minutes without input.
-- Maximum `TERMINAL_MAX_SESSIONS` persistent sessions; if exceeded, the
-  disconnected session used longest ago is released.
+- It does not close on inactivity by default. The idle timeout is configured in
+  **Settings → Application → Terminal**.
+- The maximum number of persistent sessions is also configured in Settings; if
+  exceeded, the disconnected session used longest ago is released.
 - `Ctrl+L` clears the terminal (local and server buffer).
 - The terminal theme follows the app's light/dark mode.
 - `GET /api/terminal/status` reports whether it is enabled, the shell, and how
@@ -347,11 +319,12 @@ the backend, and a WebSocket at `/api/terminal`.
 
 Security:
 
-- The backend now listens on `127.0.0.1` by default (`HOST`).
-- The terminal is enabled automatically only if `HOST` is loopback. If you use
-  `HOST=0.0.0.0`, it stays disabled unless `TERMINAL_ENABLED=true` is explicit.
-- The WebSocket validates `Origin` against localhost (or
-  `TERMINAL_ALLOWED_ORIGINS`).
+- The backend listens on `127.0.0.1` by default; host and port are in
+  **Settings → Application**.
+- Terminal mode is **Auto** by default: enabled only on a loopback host. Set it
+  to Enabled explicitly if you bind to another interface.
+- The WebSocket validates `Origin` against localhost (or the extra allowed
+  origins configured in Settings).
 - Do not expose it through a reverse proxy or on the LAN: it is equivalent to
   giving a shell as your user.
 
@@ -465,20 +438,13 @@ selector to switch between Jira instances:
   Jira workflow. Required fields (for example resolution) are requested inline.
 - Click **Open** to see the description and comments, and edit the assignee,
   sprint, and estimate. Story points are detected automatically; Jira time
-  tracking is used as a fallback. Field IDs can be overridden with
-  `JIRA_ESTIMATE_FIELD` and `JIRA_SPRINT_FIELD`.
+  tracking is used as a fallback. Estimate/sprint field IDs can be overridden
+  per account in Settings.
 
-Configuration:
-
-```env
-JIRA_BASE_URL=https://yourcompany.atlassian.net
-JIRA_EMAIL=you@yourcompany.com
-JIRA_API_TOKEN=...
-```
-
-With `JIRA_EMAIL` it uses Basic auth (Jira Cloud). Without an email it uses
-`Authorization: Bearer` (Jira Server/Data Center, with `JIRA_API_VERSION=2`).
-`JIRA_PROJECTS` and `JIRA_JQL_FILTER` narrow down the searches.
+Configuration is per account in **Settings → Integration accounts**: base URL,
+email, API token, API version, projects, extra JQL, and optional field IDs.
+With an email it uses Basic auth (Jira Cloud). Without an email it uses
+`Authorization: Bearer` (Jira Server/Data Center, with API version `2`).
 
 Endpoints:
 
@@ -501,14 +467,17 @@ The overview queries open issues with `assignee = currentUser()` and
 - **SQL connections**: create, edit, and delete connections saved in SQLite.
   The password is not returned; when editing, leaving it empty keeps the current
   one.
+- **Application**: host, port, dashboard name, terminal limits, Docker binary,
+  AWS defaults, and default Kubernetes kubeconfig/context.
 - **Integration accounts**: add, edit, and delete multiple GitHub, Jira, and
-  Kubernetes accounts. The `.env` values are used when "Environment (.env)" is
-  selected. Credentials are stored as plain text in the local SQLite file.
+  Kubernetes accounts. Credentials are stored as plain text in the local SQLite
+  file.
 - **Storage**: shows the SQLite file path and how many connections it contains.
 
 Endpoints:
 
 ```
+GET/PATCH           /api/settings/app
 GET/POST            /api/settings/accounts
 GET/PATCH/DELETE    /api/settings/accounts/:id
 ```

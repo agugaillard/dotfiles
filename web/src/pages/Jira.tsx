@@ -518,20 +518,10 @@ function SetupHelp({ error }: { error?: string }) {
           <h2>Jira is not configured</h2>
           <p>Read-only except for moving issues between states. Credentials stay in the backend.</p>
         </div>
-        <pre className="snippet">{`# .env — Jira Cloud
-JIRA_BASE_URL=https://yourcompany.atlassian.net
-JIRA_EMAIL=you@yourcompany.com
-JIRA_API_TOKEN=...
-
-# Jira Server / Data Center (PAT, without JIRA_EMAIL)
-# JIRA_API_VERSION=2
-# JIRA_API_TOKEN=...
-
-# optional
-# JIRA_PROJECTS=ABC,DEF
-# JIRA_JQL_FILTER=labels = team-x
-# JIRA_ESTIMATE_FIELD=customfield_10016
-# JIRA_SPRINT_FIELD=customfield_10020`}</pre>
+        <p className="muted-block">
+          Open <strong>Settings → Integration accounts</strong>, add a Jira account, and fill
+          the base URL, email, token, API version, and optional project/JQL/field IDs there.
+        </p>
         <p className="muted-block">
           Generate the token at Atlassian Account → Security → API tokens. After saving it,
           reload this page.

@@ -144,15 +144,11 @@ function SetupHelp({ error }: { error?: string }) {
       <Card title="Docker is not reachable">
         <p className="muted-block">
           The backend uses the Docker CLI. Make sure Docker is running and your user can access
-          the daemon socket. If the binary is not on <code>PATH</code>, set <code>DOCKER_BIN</code>.
+          the daemon socket. If the binary is not on <code>PATH</code>, set the Docker binary in{' '}
+          <strong>Settings → Application</strong>.
         </p>
-        <pre className="snippet">{`# .env
-DOCKER_BIN=docker
-# or
-DOCKER_BIN=/usr/bin/docker`}</pre>
         <p className="muted-block">
-          Then restart the backend and reload this page. Docker Compose is optional; containers
-          still work without it.
+          Then reload this page. Docker Compose is optional; containers still work without it.
         </p>
       </Card>
       {error && <div className="alert mt">{error}</div>}

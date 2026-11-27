@@ -2,6 +2,10 @@
 // Usage: node scripts/demo.mjs aws | github | jira
 import { spawn } from 'node:child_process';
 import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import fs from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 
 const modeName = process.argv[2] ?? 'aws';
 
@@ -11,11 +15,13 @@ const modes = {
     fake: 'scripts/fake-aws.mjs',
     path: '/aws',
     preferred: { fake: 3998, api: 3010, web: 5175 },
-    env: (fakePort) => ({
+    settings: (fakePort) => ({
+      aws_region: 'us-east-1',
+      aws_endpoint: `http://127.0.0.1:${fakePort}`,
+    }),
+    env: () => ({
       AWS_ACCESS_KEY_ID: 'demo',
       AWS_SECRET_ACCESS_KEY: 'demo',
-      AWS_REGION: 'us-east-1',
-      AWS_ENDPOINT_URL: `http://127.0.0.1:${fakePort}`,
     }),
   },
   github: {
@@ -23,22 +29,37 @@ const modes = {
     fake: 'scripts/fake-github.mjs',
     path: '/github',
     preferred: { fake: 3997, api: 3020, web: 5185 },
-    env: (fakePort) => ({
-      GITHUB_TOKEN: 'demo',
-      GITHUB_REPOS: 'acme/api,acme/web,acme/infra',
-      GITHUB_API_URL: `http://127.0.0.1:${fakePort}`,
+    settings: () => ({}),
+    account: (fakePort) => ({
+      kind: 'github',
+      name: 'Demo GitHub',
+      config: {
+        token: 'demo',
+        repos: ['acme/api', 'acme/web', 'acme/infra'],
+        apiUrl: `http://127.0.0.1:${fakePort}`,
+        graphqlUrl: `http://127.0.0.1:${fakePort}/graphql`,
+      },
     }),
+    env: () => ({}),
   },
   jira: {
     label: 'Jira',
     fake: 'scripts/fake-jira.mjs',
     path: '/jira',
     preferred: { fake: 3996, api: 3030, web: 5195 },
-    env: (fakePort) => ({
-      JIRA_BASE_URL: `http://127.0.0.1:${fakePort}`,
-      JIRA_EMAIL: 'demo@example.com',
-      JIRA_API_TOKEN: 'demo',
+    settings: () => ({}),
+    account: (fakePort) => ({
+      kind: 'jira',
+      name: 'Demo Jira',
+      config: {
+        baseUrl: `http://127.0.0.1:${fakePort}`,
+        email: 'demo@example.com',
+        apiToken: 'demo',
+        apiVersion: '3',
+        projects: ['ABC', 'OPS'],
+      },
     }),
+    env: () => ({}),
   },
 };
 
@@ -74,12 +95,51 @@ async function pickFree(preferred, envName) {
 const fakePort = await pickFree(mode.preferred.fake, 'DEMO_FAKE_PORT');
 const apiPort = await pickFree(mode.preferred.api, 'DEMO_API_PORT');
 const webPort = await pickFree(mode.preferred.web, 'DEMO_WEB_PORT');
+const dbPath = path.join(os.tmpdir(), `xj-demo-${modeName}-${process.pid}.sqlite`);
+
+// Seed a disposable SQLite database so the demo never depends on .env.
+const db = new DatabaseSync(dbPath);
+db.exec(`
+  CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE IF NOT EXISTS integration_accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL COLLATE NOCASE,
+    config TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (kind, name)
+  );
+`);
+const upsertSetting = db.prepare(
+  `INSERT INTO app_settings (key, value) VALUES (?, ?)
+   ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+);
+upsertSetting.run('port', String(apiPort));
+upsertSetting.run('host', '127.0.0.1');
+upsertSetting.run('dashboard_name', 'xj demo');
+for (const [key, value] of Object.entries(mode.settings(fakePort))) {
+  upsertSetting.run(key, String(value));
+}
+if (mode.account) {
+  const account = mode.account(fakePort);
+  db.prepare('INSERT INTO integration_accounts (kind, name, config) VALUES (?, ?, ?)').run(
+    account.kind,
+    account.name,
+    JSON.stringify(account.config),
+  );
+}
+db.close();
 
 const env = {
   ...process.env,
   ...mode.env(fakePort),
+  XJ_DB_PATH: dbPath,
   DEMO_FAKE_PORT: String(fakePort),
-  PORT: String(apiPort),
   VITE_API_TARGET: `http://127.0.0.1:${apiPort}`,
 };
 
@@ -118,6 +178,13 @@ function stop(code = 0) {
   if (stopping) return;
   stopping = true;
   for (const child of children) killTree(child);
+  for (const suffix of ['', '-wal', '-shm']) {
+    try {
+      fs.unlinkSync(`${dbPath}${suffix}`);
+    } catch {
+      // file may not exist
+    }
+  }
   setTimeout(() => process.exit(code), 200);
 }
 

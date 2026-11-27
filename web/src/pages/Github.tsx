@@ -54,10 +54,10 @@ function SetupHelp({ error }: { error?: string }) {
           The dashboard uses the GitHub REST and GraphQL APIs with a read-only token. The token stays in the
           backend; it is never sent to the browser. You do not need to install the <code>gh</code> CLI.
         </p>
-        <pre className="snippet">{`# .env
-GITHUB_TOKEN=github_pat_...
-# repositories to query Actions for
-GITHUB_REPOS=owner/repo1,owner/repo2`}</pre>
+        <p className="muted-block">
+          Open <strong>Settings → Integration accounts</strong>, add a GitHub account, and paste
+          the token and repositories there.
+        </p>
         <p className="muted-block">
           Create a <a className="inline-link" href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noreferrer">fine-grained token</a>{' '}
           read-only token with Metadata, Contents, Issues, Pull requests, Actions, and Checks permissions on the

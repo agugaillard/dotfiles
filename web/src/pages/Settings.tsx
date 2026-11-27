@@ -5,6 +5,7 @@ import { ThemePicker } from '../theme';
 import { useUI } from '../ui';
 import {
   api,
+  type AppSettings,
   type DbConnection,
   type DbConnectionInput,
   type DbDriver,
@@ -28,6 +29,22 @@ type FormState = {
   filePath: string;
 };
 
+type AppFormState = {
+  dashboardName: string;
+  host: string;
+  port: string;
+  terminalEnabled: 'auto' | 'true' | 'false';
+  terminalMaxSessions: string;
+  terminalIdleMinutes: string;
+  terminalAllowedOrigins: string;
+  dockerBin: string;
+  awsProfile: string;
+  awsRegion: string;
+  awsEndpoint: string;
+  k8sConfigPath: string;
+  k8sContext: string;
+};
+
 type AccountFormState = {
   id: number | null;
   kind: IntegrationKind;
@@ -42,6 +59,8 @@ type AccountFormState = {
   apiVersion: string;
   projects: string;
   jqlFilter: string;
+  estimateField: string;
+  sprintField: string;
   configPath: string;
   context: string;
 };
@@ -85,6 +104,8 @@ const emptyAccountForm: AccountFormState = {
   apiVersion: '3',
   projects: '',
   jqlFilter: '',
+  estimateField: '',
+  sprintField: '',
   configPath: '',
   context: '',
 };
@@ -112,6 +133,9 @@ export default function Settings() {
   const [connections, setConnections] = useState<DbConnection[]>([]);
   const [redisConnections, setRedisConnections] = useState<RedisConnection[]>([]);
   const [accounts, setAccounts] = useState<IntegrationAccount[]>([]);
+  const [appForm, setAppForm] = useState<AppFormState | null>(null);
+  const [appError, setAppError] = useState<string | null>(null);
+  const [savingApp, setSavingApp] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -128,16 +152,32 @@ export default function Settings() {
 
   const load = useCallback(async () => {
     try {
-      const [info, list, redisList, accountList] = await Promise.all([
+      const [info, list, redisList, accountList, app] = await Promise.all([
         api.settings.storage(),
         api.settings.connections.list(),
         api.settings.redis.list(),
         api.settings.accounts.list(),
+        api.settings.app.get(),
       ]);
       setStorage(info);
       setConnections(list);
       setRedisConnections(redisList);
       setAccounts(accountList);
+      setAppForm({
+        dashboardName: app.dashboardName,
+        host: app.host,
+        port: String(app.port),
+        terminalEnabled: app.terminalEnabled,
+        terminalMaxSessions: String(app.terminalMaxSessions),
+        terminalIdleMinutes: String(app.terminalIdleMinutes),
+        terminalAllowedOrigins: app.terminalAllowedOrigins,
+        dockerBin: app.dockerBin,
+        awsProfile: app.awsProfile,
+        awsRegion: app.awsRegion,
+        awsEndpoint: app.awsEndpoint,
+        k8sConfigPath: app.k8sConfigPath,
+        k8sContext: app.k8sContext,
+      });
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load settings');
@@ -291,6 +331,49 @@ export default function Settings() {
     }
   };
 
+  const saveAppSettings = async () => {
+    if (!appForm) return;
+    setSavingApp(true);
+    setAppError(null);
+    try {
+      const updated = await api.settings.app.update({
+        dashboardName: appForm.dashboardName,
+        host: appForm.host,
+        port: Number(appForm.port),
+        terminalEnabled: appForm.terminalEnabled,
+        terminalMaxSessions: Number(appForm.terminalMaxSessions),
+        terminalIdleMinutes: Number(appForm.terminalIdleMinutes),
+        terminalAllowedOrigins: appForm.terminalAllowedOrigins,
+        dockerBin: appForm.dockerBin,
+        awsProfile: appForm.awsProfile,
+        awsRegion: appForm.awsRegion,
+        awsEndpoint: appForm.awsEndpoint,
+        k8sConfigPath: appForm.k8sConfigPath,
+        k8sContext: appForm.k8sContext,
+      } satisfies Partial<AppSettings>);
+      setAppForm({
+        dashboardName: updated.dashboardName,
+        host: updated.host,
+        port: String(updated.port),
+        terminalEnabled: updated.terminalEnabled,
+        terminalMaxSessions: String(updated.terminalMaxSessions),
+        terminalIdleMinutes: String(updated.terminalIdleMinutes),
+        terminalAllowedOrigins: updated.terminalAllowedOrigins,
+        dockerBin: updated.dockerBin,
+        awsProfile: updated.awsProfile,
+        awsRegion: updated.awsRegion,
+        awsEndpoint: updated.awsEndpoint,
+        k8sConfigPath: updated.k8sConfigPath,
+        k8sContext: updated.k8sContext,
+      });
+      ui.toast('Application settings saved', 'ok');
+    } catch (err) {
+      setAppError(err instanceof Error ? err.message : 'Could not save application settings');
+    } finally {
+      setSavingApp(false);
+    }
+  };
+
   const openCreateAccount = (kind: IntegrationKind = 'github') => {
     setAccountForm({ ...emptyAccountForm, kind });
     setAccountError(null);
@@ -313,6 +396,8 @@ export default function Settings() {
       apiVersion: String(config.apiVersion ?? '3'),
       projects: Array.isArray(config.projects) ? config.projects.join(', ') : '',
       jqlFilter: String(config.jqlFilter ?? ''),
+      estimateField: String(config.estimateField ?? ''),
+      sprintField: String(config.sprintField ?? ''),
       configPath: String(config.configPath ?? ''),
       context: String(config.context ?? ''),
     });
@@ -341,6 +426,12 @@ export default function Settings() {
               apiVersion: accountForm.apiVersion,
               projects: accountForm.projects.split(',').map((p) => p.trim()).filter(Boolean),
               ...(accountForm.jqlFilter.trim() ? { jqlFilter: accountForm.jqlFilter.trim() } : {}),
+              ...(accountForm.estimateField.trim()
+                ? { estimateField: accountForm.estimateField.trim() }
+                : {}),
+              ...(accountForm.sprintField.trim()
+                ? { sprintField: accountForm.sprintField.trim() }
+                : {}),
             }
           : {
               ...(accountForm.configPath.trim()
@@ -417,6 +508,180 @@ export default function Settings() {
           <p>Choose how the dashboard looks. The preference is saved in this browser.</p>
         </div>
         <ThemePicker />
+      </section>
+
+      <section className="settings-block">
+        <div className="settings-block-head">
+          <h2>Application</h2>
+          <p>
+            Server, terminal, Docker, AWS, and default Kubernetes settings. Host, port, and
+            terminal changes require restarting the backend.
+          </p>
+        </div>
+
+        {loading || !appForm ? (
+          <Skeleton lines={4} height={18} />
+        ) : (
+          <form
+            className="connection-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveAppSettings();
+            }}
+          >
+            <div className="form-grid">
+              <label className="field">
+                <span>Dashboard name</span>
+                <input
+                  required
+                  value={appForm.dashboardName}
+                  onChange={(event) =>
+                    setAppForm({ ...appForm, dashboardName: event.target.value })
+                  }
+                />
+              </label>
+              <label className="field">
+                <span>Host</span>
+                <input
+                  required
+                  value={appForm.host}
+                  placeholder="127.0.0.1"
+                  onChange={(event) => setAppForm({ ...appForm, host: event.target.value })}
+                />
+              </label>
+              <label className="field">
+                <span>Port</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={appForm.port}
+                  onChange={(event) => setAppForm({ ...appForm, port: event.target.value })}
+                />
+              </label>
+
+              <label className="field">
+                <span>Terminal</span>
+                <select
+                  value={appForm.terminalEnabled}
+                  onChange={(event) =>
+                    setAppForm({
+                      ...appForm,
+                      terminalEnabled: event.target.value as AppFormState['terminalEnabled'],
+                    })
+                  }
+                >
+                  <option value="auto">Auto (loopback only)</option>
+                  <option value="true">Enabled</option>
+                  <option value="false">Disabled</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>Max terminal sessions</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={appForm.terminalMaxSessions}
+                  onChange={(event) =>
+                    setAppForm({ ...appForm, terminalMaxSessions: event.target.value })
+                  }
+                />
+              </label>
+              <label className="field">
+                <span>Terminal idle minutes</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={480}
+                  value={appForm.terminalIdleMinutes}
+                  onChange={(event) =>
+                    setAppForm({ ...appForm, terminalIdleMinutes: event.target.value })
+                  }
+                />
+              </label>
+              <label className="field full">
+                <span>Terminal allowed origins</span>
+                <input
+                  value={appForm.terminalAllowedOrigins}
+                  placeholder="http://localhost:5173, https://..."
+                  onChange={(event) =>
+                    setAppForm({ ...appForm, terminalAllowedOrigins: event.target.value })
+                  }
+                />
+              </label>
+
+              <label className="field">
+                <span>Docker binary</span>
+                <input
+                  value={appForm.dockerBin}
+                  placeholder="docker"
+                  onChange={(event) =>
+                    setAppForm({ ...appForm, dockerBin: event.target.value })
+                  }
+                />
+              </label>
+              <label className="field">
+                <span>AWS profile</span>
+                <input
+                  value={appForm.awsProfile}
+                  placeholder="default"
+                  onChange={(event) =>
+                    setAppForm({ ...appForm, awsProfile: event.target.value })
+                  }
+                />
+              </label>
+              <label className="field">
+                <span>AWS region</span>
+                <input
+                  value={appForm.awsRegion}
+                  placeholder="us-east-1"
+                  onChange={(event) =>
+                    setAppForm({ ...appForm, awsRegion: event.target.value })
+                  }
+                />
+              </label>
+              <label className="field full">
+                <span>AWS endpoint URL</span>
+                <input
+                  value={appForm.awsEndpoint}
+                  placeholder="http://localhost:4566"
+                  onChange={(event) =>
+                    setAppForm({ ...appForm, awsEndpoint: event.target.value })
+                  }
+                />
+              </label>
+              <label className="field full">
+                <span>Default kubeconfig path</span>
+                <input
+                  value={appForm.k8sConfigPath}
+                  placeholder="~/.kube/config (accounts override this)"
+                  onChange={(event) =>
+                    setAppForm({ ...appForm, k8sConfigPath: event.target.value })
+                  }
+                />
+              </label>
+              <label className="field">
+                <span>Default Kubernetes context</span>
+                <input
+                  value={appForm.k8sContext}
+                  placeholder="optional"
+                  onChange={(event) =>
+                    setAppForm({ ...appForm, k8sContext: event.target.value })
+                  }
+                />
+              </label>
+            </div>
+
+            {appError && <div className="alert mt">{appError}</div>}
+
+            <div className="form-actions">
+              <button className="btn btn-primary" type="submit" disabled={savingApp}>
+                {savingApp ? 'Saving…' : 'Save application settings'}
+              </button>
+            </div>
+          </form>
+        )}
       </section>
 
       <section className="settings-block">
@@ -785,7 +1050,7 @@ export default function Settings() {
         {loading ? (
           <Skeleton lines={2} height={18} />
         ) : accounts.length === 0 && !accountForm ? (
-          <p className="connection-empty">No integration accounts yet. The .env values are used as fallback.</p>
+          <p className="connection-empty">No integration accounts yet. Add one to use GitHub, Jira, or Kubernetes.</p>
         ) : (
           <div className="connection-list">
             {accounts.map((account) => (
@@ -964,6 +1229,26 @@ export default function Settings() {
                       placeholder="ABC, DEF"
                       onChange={(event) =>
                         setAccountForm({ ...accountForm, projects: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Estimate field ID</span>
+                    <input
+                      value={accountForm.estimateField}
+                      placeholder="customfield_10016 (optional)"
+                      onChange={(event) =>
+                        setAccountForm({ ...accountForm, estimateField: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Sprint field ID</span>
+                    <input
+                      value={accountForm.sprintField}
+                      placeholder="customfield_10020 (optional)"
+                      onChange={(event) =>
+                        setAccountForm({ ...accountForm, sprintField: event.target.value })
                       }
                     />
                   </label>

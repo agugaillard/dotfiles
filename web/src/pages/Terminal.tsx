@@ -277,8 +277,8 @@ export default function TerminalPage() {
         <PageHeader icon="terminal" title="Terminal" />
         <section className="placeholder">
           <p>
-            The terminal is disabled. To enable it, start the backend with{' '}
-            <code>TERMINAL_ENABLED=true</code>. For security, it is only allowed from localhost.
+            The terminal is disabled. Enable it in <strong>Settings → Application → Terminal</strong>{' '}
+            and restart the backend. For security, it is only allowed from localhost by default.
           </p>
         </section>
       </>

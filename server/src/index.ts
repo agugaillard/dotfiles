@@ -1,4 +1,3 @@
-import './env.js';
 import express, { type Request, type Response } from 'express';
 import os from 'node:os';
 import path from 'node:path';
@@ -58,6 +57,7 @@ import {
   duplicateHttpRequest,
   duplicateSqlQuery,
   duplicateSqlQueryFolder,
+  getAppSettings,
   getHttpRequest,
   getIntegrationAccount,
   getScratchpadNote,
@@ -75,6 +75,7 @@ import {
   listServices,
   listSqlQueries,
   listSqlQueryFolders,
+  updateAppSettings,
   updateConnection,
   updateHttpEnvironment,
   updateHttpFolder,
@@ -112,9 +113,10 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const app = express();
-const PORT = Number(process.env.PORT ?? 3001);
-const HOST = process.env.HOST ?? '127.0.0.1';
-const DASHBOARD_NAME = process.env.DASHBOARD_NAME ?? 'xj';
+const APP_SETTINGS = getAppSettings();
+const PORT = APP_SETTINGS.port;
+const HOST = APP_SETTINGS.host;
+const DASHBOARD_NAME = APP_SETTINGS.dashboardName;
 const startedAt = Date.now();
 
 app.use(express.json());
@@ -219,6 +221,14 @@ function sqlFolderId(req: Request): number {
 }
 
 app.get('/api/settings', (_req, res) => settingsRoute(res, () => getStorageInfo()));
+
+app.get('/api/settings/app', (_req, res) =>
+  settingsRoute(res, () => getAppSettings()),
+);
+
+app.patch('/api/settings/app', (req, res) =>
+  settingsRoute(res, () => updateAppSettings((req.body ?? {}) as Record<string, unknown>)),
+);
 
 app.get('/api/settings/accounts', (req, res) =>
   settingsRoute(res, () => {

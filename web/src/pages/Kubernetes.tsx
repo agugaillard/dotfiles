@@ -37,14 +37,10 @@ function SetupHelp() {
     <Card title="kubeconfig is missing">
       <p className="muted-block">
         The dashboard reads the cluster with <code>@kubernetes/client-node</code>, so it does not need{' '}
-        <code>kubectl</code> installed. It looks for the kubeconfig in <code>KUBECONFIG</code>, or else in{' '}
-        <code>~/.kube/config</code>.
+        <code>kubectl</code> installed. Add a Kubernetes account in{' '}
+        <strong>Settings → Integration accounts</strong> with its kubeconfig path and optional
+        context, or set a default kubeconfig in <strong>Settings → Application</strong>.
       </p>
-      <pre className="snippet">{`# use another file
-K8S_CONFIG_PATH=~/.kube/my-cluster.yaml npm run dev
-
-# choose a default context
-K8S_CONTEXT=my-context npm run dev`}</pre>
       <p className="muted-block">
         Then reload this page. Cluster browsing is read-only; tunnels and log recordings are handled locally.
       </p>

@@ -30,7 +30,9 @@ export function useIntegrationAccounts(kind: IntegrationKind, storageKey: string
         if (!alive) return;
         setAccounts(list);
         setAccountIdState((current) =>
-          current && list.some((account) => account.id === current) ? current : null,
+          current && list.some((account) => account.id === current)
+            ? current
+            : list[0]?.id ?? null,
         );
       })
       .catch(() => {
@@ -73,7 +75,7 @@ export function AccountSelect({
       value={value ?? ''}
       onChange={(event) => onChange(event.target.value ? Number(event.target.value) : null)}
     >
-      <option value="">Environment (.env)</option>
+      {accounts.length === 0 && <option value="">No accounts configured</option>}
       {accounts.map((account) => (
         <option key={account.id} value={account.id}>
           {account.name}
