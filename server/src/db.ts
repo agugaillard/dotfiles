@@ -2114,7 +2114,7 @@ function normalizeIntegrationConfig(
     const authMode = String(input.authMode ?? '').toLowerCase();
     const projects = (Array.isArray(input.projects) ? input.projects : [])
       .map((value) => String(value).trim().toUpperCase())
-      .filter(Boolean);
+      .filter((value) => Boolean(value) && value !== '*');
     for (const project of projects) {
       if (!/^[A-Z0-9_]+$/.test(project)) {
         throw new ConfigError(

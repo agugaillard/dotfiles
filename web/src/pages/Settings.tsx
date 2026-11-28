@@ -716,12 +716,12 @@ export default function Settings() {
                 <span>Projects</span>
                 <input
                   value={accountForm.projects}
-                  placeholder="CSC, RMS"
+                  placeholder="*"
                   onChange={(event) =>
                     setAccountForm({ ...accountForm, projects: event.target.value })
                   }
                 />
-                <span className="muted">Comma-separated project keys. Empty = all projects.</span>
+                <span className="muted">Comma-separated project keys. * or empty = all projects.</span>
               </label>
             </>
           )}

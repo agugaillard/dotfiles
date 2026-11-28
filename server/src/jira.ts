@@ -158,7 +158,9 @@ export function resolveJiraConfig(accountId?: number | null): JiraConfig {
       auth: resolveAuth(baseUrl, email, token, config.authMode),
       apiVersion: String(config.apiVersion ?? '3') === '2' ? '2' : '3',
       projects: Array.isArray(config.projects)
-        ? config.projects.map((value) => String(value)).filter(Boolean)
+        ? config.projects
+            .map((value) => String(value).trim())
+            .filter((value) => Boolean(value) && value !== '*')
         : [],
       jqlFilter: '',
       estimateField: '',
