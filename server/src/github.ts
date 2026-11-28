@@ -31,7 +31,6 @@ export type GithubPullRequest = {
   isDraft: boolean;
   reviewDecision: string | null;
   checks: string | null;
-  reason: 'review' | 'author';
   updatedAt: string;
 };
 
@@ -52,6 +51,7 @@ export type GithubRun = {
 export type GithubOverview = {
   repos: string[];
   pullRequests: GithubPullRequest[];
+  counts: { review: number; mine: number };
   runs: GithubRun[];
   rate: GithubRate | null;
   errors: {
@@ -365,7 +365,7 @@ const PULL_REQUESTS_QUERY = `
   ${PR_FRAGMENT}
 `;
 
-function toPullRequest(pr: GqlPullRequest, reason: 'review' | 'author'): GithubPullRequest {
+function toPullRequest(pr: GqlPullRequest): GithubPullRequest {
   return {
     id: `${pr.repository.nameWithOwner}#${pr.number}`,
     number: pr.number,
@@ -376,14 +376,17 @@ function toPullRequest(pr: GqlPullRequest, reason: 'review' | 'author'): GithubP
     isDraft: pr.isDraft,
     reviewDecision: pr.reviewDecision,
     checks: pr.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null,
-    reason,
     updatedAt: pr.updatedAt,
   };
 }
 
 async function fetchPullRequests(
   config: GithubConfig,
-): Promise<{ items: GithubPullRequest[]; rate: GithubRate | null }> {
+): Promise<{
+  items: GithubPullRequest[];
+  counts: { review: number; mine: number };
+  rate: GithubRate | null;
+}> {
   const repos = new Set(configuredRepos(config).map((repo) => repo.toLowerCase()));
   const qualifiers = [
     'is:open is:pr archived:false',
@@ -394,18 +397,23 @@ async function fetchPullRequests(
     reviewQuery: `${qualifiers} review-requested:@me`,
   });
   const merged = new Map<string, GithubPullRequest>();
+  let mineCount = 0;
 
   for (const pr of data.review.nodes ?? []) {
     if (!pr) continue;
-    merged.set(`${pr.repository.nameWithOwner}#${pr.number}`, toPullRequest(pr, 'review'));
+    merged.set(`${pr.repository.nameWithOwner}#${pr.number}`, toPullRequest(pr));
   }
   for (const pr of data.mine.nodes ?? []) {
     if (!pr) continue;
     const key = `${pr.repository.nameWithOwner}#${pr.number}`;
-    if (!merged.has(key)) merged.set(key, toPullRequest(pr, 'author'));
+    if (!merged.has(key)) {
+      merged.set(key, toPullRequest(pr));
+      mineCount += 1;
+    }
   }
 
   return {
+    counts: { review: merged.size - mineCount, mine: mineCount },
     items: [...merged.values()]
       .filter((pr) => repos.size === 0 || repos.has(pr.repo.toLowerCase()))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
@@ -491,6 +499,7 @@ export async function getGithubOverview(accountId?: number | null): Promise<Gith
     return {
       repos: [],
       pullRequests: [],
+      counts: { review: 0, mine: 0 },
       runs: [],
       rate: null,
       errors: {
@@ -508,6 +517,7 @@ export async function getGithubOverview(accountId?: number | null): Promise<Gith
   return {
     repos: runs.status === 'fulfilled' ? runs.value.repos : configuredRepos(config),
     pullRequests: pulls.status === 'fulfilled' ? pulls.value.items : [],
+    counts: pulls.status === 'fulfilled' ? pulls.value.counts : { review: 0, mine: 0 },
     runs: runs.status === 'fulfilled' ? runs.value.items : [],
     rate: pulls.status === 'fulfilled' ? pulls.value.rate : null,
     errors: {

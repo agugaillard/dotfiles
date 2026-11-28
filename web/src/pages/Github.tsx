@@ -87,11 +87,6 @@ function PullRequestRow({ pr }: { pr: GithubPullRequest }) {
       </td>
       <td className="mono dim">{pr.author}</td>
       <td>
-        <span className={`badge badge-${pr.reason === 'review' ? 'warn' : 'neutral'}`}>
-          {pr.reason === 'review' ? 'review' : 'mine'}
-        </span>
-      </td>
-      <td>
         <span className={`badge badge-${checksTone(pr.checks)}`}>
           {pr.checks ? pr.checks.toLowerCase() : 'no checks'}
         </span>
@@ -199,8 +194,8 @@ export default function Github() {
   const runs = overview?.runs ?? [];
   const repos = overview?.repos ?? status?.repos ?? [];
 
-  const reviewCount = pullRequests.filter((pr) => pr.reason === 'review').length;
-  const mineCount = pullRequests.filter((pr) => pr.reason === 'author').length;
+  const reviewCount = overview?.counts.review ?? 0;
+  const mineCount = overview?.counts.mine ?? 0;
   const failingChecks = pullRequests.filter(
     (pr) => pr.checks === 'FAILURE' || pr.checks === 'ERROR',
   ).length;
@@ -408,7 +403,6 @@ export default function Github() {
               <tr>
                 <th>PR</th>
                 <th>Author</th>
-                <th>Reason</th>
                 <th>Checks</th>
                 <th>Review</th>
                 <th className="num">Updated</th>

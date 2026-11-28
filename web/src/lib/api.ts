@@ -246,7 +246,6 @@ export type GithubPullRequest = {
   isDraft: boolean;
   reviewDecision: string | null;
   checks: string | null;
-  reason: 'review' | 'author';
   updatedAt: string;
 };
 
@@ -267,6 +266,7 @@ export type GithubRun = {
 export type GithubOverview = {
   repos: string[];
   pullRequests: GithubPullRequest[];
+  counts: { review: number; mine: number };
   runs: GithubRun[];
   rate: GithubRate | null;
   errors: { pullRequests?: string; runs?: string };
