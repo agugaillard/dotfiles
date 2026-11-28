@@ -2112,12 +2112,23 @@ function normalizeIntegrationConfig(
     const email = asText(input.email, 300);
     const apiVersion = String(input.apiVersion ?? '3').replace(/[^0-9]/g, '') || '3';
     const authMode = String(input.authMode ?? '').toLowerCase();
+    const projects = (Array.isArray(input.projects) ? input.projects : [])
+      .map((value) => String(value).trim().toUpperCase())
+      .filter(Boolean);
+    for (const project of projects) {
+      if (!/^[A-Z0-9_]+$/.test(project)) {
+        throw new ConfigError(
+          `Jira project "${project}" is not a valid project key (letters, numbers, and underscores only).`,
+        );
+      }
+    }
     return {
       baseUrl,
       apiToken,
       ...(email ? { email } : {}),
       apiVersion: apiVersion === '2' ? '2' : '3',
       ...(authMode === 'basic' || authMode === 'bearer' ? { authMode } : {}),
+      ...(projects.length > 0 ? { projects: [...new Set(projects)] } : {}),
     };
   }
 

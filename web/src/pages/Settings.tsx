@@ -51,6 +51,7 @@ type AccountFormState = {
   apiToken: string;
   apiVersion: string;
   authMode: string;
+  projects: string;
   configPath: string;
   context: string;
 };
@@ -91,6 +92,7 @@ const emptyAccountForm: AccountFormState = {
   apiToken: '',
   apiVersion: '3',
   authMode: 'auto',
+  projects: '',
   configPath: '',
   context: '',
 };
@@ -456,6 +458,7 @@ export default function Settings() {
       apiToken: String(config.apiToken ?? ''),
       apiVersion: String(config.apiVersion ?? '3'),
       authMode: String(config.authMode ?? 'auto'),
+      projects: Array.isArray(config.projects) ? config.projects.join(', ') : '',
       configPath: String(config.configPath ?? ''),
       context: String(config.context ?? ''),
     });
@@ -479,6 +482,10 @@ export default function Settings() {
               apiToken: accountForm.apiToken,
               apiVersion: accountForm.apiVersion,
               authMode: accountForm.authMode,
+              projects: accountForm.projects
+                .split(',')
+                .map((project) => project.trim())
+                .filter(Boolean),
             }
           : {
               ...(accountForm.configPath.trim()
@@ -704,6 +711,17 @@ export default function Settings() {
                   <option value="basic">Basic (email + token/password)</option>
                   <option value="bearer">Bearer (Server/DC personal access token)</option>
                 </select>
+              </label>
+              <label className="field full">
+                <span>Projects</span>
+                <input
+                  value={accountForm.projects}
+                  placeholder="CSC, RMS"
+                  onChange={(event) =>
+                    setAccountForm({ ...accountForm, projects: event.target.value })
+                  }
+                />
+                <span className="muted">Comma-separated project keys. Empty = all projects.</span>
               </label>
             </>
           )}
