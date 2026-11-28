@@ -10,7 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '../..');
 
 const APP_SETTINGS = getAppSettings();
-const host = APP_SETTINGS.host;
+const host = '127.0.0.1';
 const loopbackHosts = new Set(['127.0.0.1', '::1', '[::1]', 'localhost']);
 
 export const TERMINAL_ENABLED =
@@ -21,8 +21,8 @@ export const TERMINAL_SHELL =
   process.platform === 'win32'
     ? process.env.COMSPEC || 'powershell.exe'
     : process.env.SHELL || '/bin/bash';
-const MAX_SESSIONS = APP_SETTINGS.terminalMaxSessions;
-const IDLE_MINUTES = APP_SETTINGS.terminalIdleMinutes;
+const MAX_SESSIONS = 10;
+const IDLE_MINUTES = 0;
 
 export function terminalInfo() {
   return {
@@ -40,10 +40,7 @@ export function terminalInfo() {
 function originAllowed(origin: string | undefined): boolean {
   if (!origin) return false;
 
-  const extra = APP_SETTINGS.terminalAllowedOrigins
-    .split(',')
-    .map((value) => value.trim())
-    .filter(Boolean);
+  const extra: string[] = [];
   if (extra.includes(origin)) return true;
 
   try {
@@ -90,7 +87,7 @@ function touchSession(session: TerminalSession): void {
 function createSession(id: string, container: string | null, shell: string): TerminalSession {
   const shellProcess = container
     ? pty.spawn(
-        getAppSettings().dockerBin || 'docker',
+        'docker',
         ['exec', '-i', '-t', '-e', 'TERM=xterm-256color', container, shell],
         {
           name: 'xterm-256color',

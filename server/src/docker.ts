@@ -1,12 +1,11 @@
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { getAppSettings } from './db.js';
 
 const execFileAsync = promisify(execFile);
 
 function dockerBin(): string {
-  return getAppSettings().dockerBin || 'docker';
+  return 'docker';
 }
 
 const CLI_TIMEOUT_MS = 15_000;
@@ -182,7 +181,7 @@ function friendlyError(err: unknown): DockerError {
 
   if (raw?.code === 'ENOENT') {
     return new DockerError(
-      `Docker CLI not found (${dockerBin()}). Install Docker or set the Docker binary in Settings.`,
+      `Docker CLI not found (${dockerBin()}). Install Docker and make sure it is on PATH.`,
       503,
     );
   }

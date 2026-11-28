@@ -113,10 +113,9 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const app = express();
-const APP_SETTINGS = getAppSettings();
-const PORT = APP_SETTINGS.port;
-const HOST = APP_SETTINGS.host;
-const DASHBOARD_NAME = APP_SETTINGS.dashboardName;
+const PORT = 3001;
+const HOST = '127.0.0.1';
+const DASHBOARD_NAME = 'xj';
 const startedAt = Date.now();
 
 app.use(express.json());

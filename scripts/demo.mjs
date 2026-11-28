@@ -14,21 +14,22 @@ const modes = {
     label: 'AWS',
     fake: 'scripts/fake-aws.mjs',
     path: '/aws',
-    preferred: { fake: 3998, api: 3010, web: 5175 },
-    settings: (fakePort) => ({
+    preferred: { fake: 3998, web: 5175 },
+    settings: () => ({
       aws_region: 'us-east-1',
-      aws_endpoint: `http://127.0.0.1:${fakePort}`,
     }),
-    env: () => ({
+    env: (fakePort) => ({
       AWS_ACCESS_KEY_ID: 'demo',
       AWS_SECRET_ACCESS_KEY: 'demo',
+      AWS_REGION: 'us-east-1',
+      AWS_ENDPOINT_URL: `http://127.0.0.1:${fakePort}`,
     }),
   },
   github: {
     label: 'GitHub',
     fake: 'scripts/fake-github.mjs',
     path: '/github',
-    preferred: { fake: 3997, api: 3020, web: 5185 },
+    preferred: { fake: 3997, web: 5185 },
     settings: () => ({}),
     account: (fakePort) => ({
       kind: 'github',
@@ -46,7 +47,7 @@ const modes = {
     label: 'Jira',
     fake: 'scripts/fake-jira.mjs',
     path: '/jira',
-    preferred: { fake: 3996, api: 3030, web: 5195 },
+    preferred: { fake: 3996, web: 5195 },
     settings: () => ({}),
     account: (fakePort) => ({
       kind: 'jira',
@@ -93,7 +94,7 @@ async function pickFree(preferred, envName) {
 }
 
 const fakePort = await pickFree(mode.preferred.fake, 'DEMO_FAKE_PORT');
-const apiPort = await pickFree(mode.preferred.api, 'DEMO_API_PORT');
+const apiPort = 3001;
 const webPort = await pickFree(mode.preferred.web, 'DEMO_WEB_PORT');
 const dbPath = path.join(os.tmpdir(), `xj-demo-${modeName}-${process.pid}.sqlite`);
 
@@ -119,7 +120,6 @@ const upsertSetting = db.prepare(
   `INSERT INTO app_settings (key, value) VALUES (?, ?)
    ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
 );
-upsertSetting.run('port', String(apiPort));
 upsertSetting.run('host', '127.0.0.1');
 upsertSetting.run('dashboard_name', 'xj demo');
 for (const [key, value] of Object.entries(mode.settings(fakePort))) {

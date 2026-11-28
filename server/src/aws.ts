@@ -209,8 +209,7 @@ function credentialsFor(profile: string | null) {
 
 function endpointFor(service: string): string | undefined {
   return (
-    process.env[`AWS_ENDPOINT_URL_${service.toUpperCase()}`] ??
-    (getAppSettings().awsEndpoint || process.env.AWS_ENDPOINT_URL)
+    process.env[`AWS_ENDPOINT_URL_${service.toUpperCase()}`] ?? process.env.AWS_ENDPOINT_URL
   );
 }
 

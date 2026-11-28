@@ -2005,14 +2005,7 @@ function normalizeIntegrationConfig(
       .map((repo) => String(repo).trim())
       .filter((repo) => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo))
       .slice(0, 500);
-    return {
-      token,
-      repos,
-      ...(asText(input.apiUrl, 500) ? { apiUrl: asText(input.apiUrl, 500) } : {}),
-      ...(asText(input.graphqlUrl, 500)
-        ? { graphqlUrl: asText(input.graphqlUrl, 500) }
-        : {}),
-    };
+    return { token, repos };
   }
 
   if (kind === 'jira') {
@@ -2030,31 +2023,12 @@ function normalizeIntegrationConfig(
     const apiToken = asText(input.apiToken ?? input.token, 1000);
     if (!apiToken) throw new ConfigError('Jira API token is required.');
     const email = asText(input.email, 300);
-    const projectInput = Array.isArray(input.projects)
-      ? input.projects
-      : typeof input.projects === 'string'
-        ? input.projects.split(',')
-        : [];
-    const projects = projectInput
-      .map((project) => String(project).trim())
-      .filter(Boolean)
-      .slice(0, 100);
     const apiVersion = String(input.apiVersion ?? '3').replace(/[^0-9]/g, '') || '3';
     return {
       baseUrl,
       apiToken,
       ...(email ? { email } : {}),
       apiVersion: apiVersion === '2' ? '2' : '3',
-      projects,
-      ...(asText(input.estimateField, 200)
-        ? { estimateField: asText(input.estimateField, 200) }
-        : {}),
-      ...(asText(input.sprintField, 200)
-        ? { sprintField: asText(input.sprintField, 200) }
-        : {}),
-      ...(asText(input.jqlFilter, 2000)
-        ? { jqlFilter: asText(input.jqlFilter, 2000) }
-        : {}),
     };
   }
 
@@ -2165,33 +2139,17 @@ export function deleteIntegrationAccount(id: number): void {
 // ------------------------------------------------------------ App settings
 
 export type AppSettings = {
-  dashboardName: string;
-  host: string;
-  port: number;
   terminalEnabled: 'auto' | 'true' | 'false';
-  terminalMaxSessions: number;
-  terminalIdleMinutes: number;
-  terminalAllowedOrigins: string;
-  dockerBin: string;
   awsProfile: string;
   awsRegion: string;
-  awsEndpoint: string;
   k8sConfigPath: string;
   k8sContext: string;
 };
 
 const APP_SETTING_DEFAULTS: Record<string, string> = {
-  dashboard_name: 'xj',
-  host: '127.0.0.1',
-  port: '3001',
   terminal_enabled: 'auto',
-  terminal_max_sessions: '2',
-  terminal_idle_minutes: '0',
-  terminal_allowed_origins: '',
-  docker_bin: 'docker',
   aws_profile: '',
   aws_region: '',
-  aws_endpoint: '',
   k8s_config_path: '',
   k8s_context: '',
 };
@@ -2210,29 +2168,15 @@ export function getAppSetting(key: string): string | undefined {
   return row?.value;
 }
 
-function intSetting(value: string | undefined, fallback: number, min: number, max: number): number {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) return fallback;
-  return Math.min(Math.max(Math.trunc(parsed), min), max);
-}
-
 export function getAppSettings(): AppSettings {
   const values = { ...APP_SETTING_DEFAULTS, ...readSettingRows() };
   return {
-    dashboardName: values.dashboard_name || 'xj',
-    host: values.host || '127.0.0.1',
-    port: intSetting(values.port, 3001, 1, 65535),
     terminalEnabled:
       values.terminal_enabled === 'true' || values.terminal_enabled === 'false'
         ? values.terminal_enabled
         : 'auto',
-    terminalMaxSessions: intSetting(values.terminal_max_sessions, 2, 1, 20),
-    terminalIdleMinutes: intSetting(values.terminal_idle_minutes, 0, 0, 480),
-    terminalAllowedOrigins: values.terminal_allowed_origins || '',
-    dockerBin: values.docker_bin || 'docker',
     awsProfile: values.aws_profile || '',
     awsRegion: values.aws_region || '',
-    awsEndpoint: values.aws_endpoint || '',
     k8sConfigPath: values.k8s_config_path || '',
     k8sContext: values.k8s_context || '',
   };
@@ -2248,23 +2192,6 @@ function settingText(value: unknown, label: string, max = 1000): string {
 export function updateAppSettings(raw: Record<string, unknown>): AppSettings {
   const updates: Record<string, string> = {};
 
-  if (raw.dashboardName !== undefined) {
-    const value = settingText(raw.dashboardName, 'Dashboard name', 80);
-    if (!value) throw new ConfigError('Dashboard name is required.');
-    updates.dashboard_name = value;
-  }
-  if (raw.host !== undefined) {
-    const value = settingText(raw.host, 'Host', 255);
-    if (!value) throw new ConfigError('Host is required.');
-    updates.host = value;
-  }
-  if (raw.port !== undefined) {
-    const port = Number(raw.port);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      throw new ConfigError('Port must be between 1 and 65535.');
-    }
-    updates.port = String(port);
-  }
   if (raw.terminalEnabled !== undefined) {
     const value = String(raw.terminalEnabled);
     if (!['auto', 'true', 'false'].includes(value)) {
@@ -2272,38 +2199,11 @@ export function updateAppSettings(raw: Record<string, unknown>): AppSettings {
     }
     updates.terminal_enabled = value;
   }
-  if (raw.terminalMaxSessions !== undefined) {
-    const value = Number(raw.terminalMaxSessions);
-    if (!Number.isInteger(value) || value < 1 || value > 20) {
-      throw new ConfigError('Terminal max sessions must be between 1 and 20.');
-    }
-    updates.terminal_max_sessions = String(value);
-  }
-  if (raw.terminalIdleMinutes !== undefined) {
-    const value = Number(raw.terminalIdleMinutes);
-    if (!Number.isInteger(value) || value < 0 || value > 480) {
-      throw new ConfigError('Terminal idle minutes must be between 0 and 480.');
-    }
-    updates.terminal_idle_minutes = String(value);
-  }
-  if (raw.terminalAllowedOrigins !== undefined) {
-    updates.terminal_allowed_origins = settingText(
-      raw.terminalAllowedOrigins,
-      'Terminal allowed origins',
-      2000,
-    );
-  }
-  if (raw.dockerBin !== undefined) {
-    updates.docker_bin = settingText(raw.dockerBin, 'Docker binary', 500) || 'docker';
-  }
   if (raw.awsProfile !== undefined) {
     updates.aws_profile = settingText(raw.awsProfile, 'AWS profile', 255);
   }
   if (raw.awsRegion !== undefined) {
     updates.aws_region = settingText(raw.awsRegion, 'AWS region', 100);
-  }
-  if (raw.awsEndpoint !== undefined) {
-    updates.aws_endpoint = settingText(raw.awsEndpoint, 'AWS endpoint', 500);
   }
   if (raw.k8sConfigPath !== undefined) {
     updates.k8s_config_path = settingText(raw.k8sConfigPath, 'Kubeconfig path', 1000);

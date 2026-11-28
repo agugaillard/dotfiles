@@ -102,17 +102,9 @@ export type Deployment = {
 };
 
 export type AppSettings = {
-  dashboardName: string;
-  host: string;
-  port: number;
   terminalEnabled: 'auto' | 'true' | 'false';
-  terminalMaxSessions: number;
-  terminalIdleMinutes: number;
-  terminalAllowedOrigins: string;
-  dockerBin: string;
   awsProfile: string;
   awsRegion: string;
-  awsEndpoint: string;
   k8sConfigPath: string;
   k8sContext: string;
 };

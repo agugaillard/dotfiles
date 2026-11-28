@@ -143,9 +143,8 @@ function SetupHelp({ error }: { error?: string }) {
     <>
       <Card title="Docker is not reachable">
         <p className="muted-block">
-          The backend uses the Docker CLI. Make sure Docker is running and your user can access
-          the daemon socket. If the binary is not on <code>PATH</code>, set the Docker binary in{' '}
-          <strong>Settings → Application</strong>.
+          The backend uses the Docker CLI. Make sure Docker is running, your user can access
+          the daemon socket, and the <code>docker</code> binary is on <code>PATH</code>.
         </p>
         <p className="muted-block">
           Then reload this page. Docker Compose is optional; containers still work without it.

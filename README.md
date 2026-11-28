@@ -72,13 +72,13 @@ There is no `.env` file and no environment-based integration config. All
 application settings and integration accounts live in SQLite and are edited in
 `/settings`.
 
-- **Application**: host, port, dashboard name, terminal limits, Docker binary,
-  AWS defaults, and default Kubernetes kubeconfig/context.
+- **Application**: terminal mode, AWS defaults, and default Kubernetes
+  kubeconfig/context.
 - **Integrations**: GitHub/Jira accounts plus Kubernetes kubeconfigs.
 - **SQL/Redis**: connection settings.
 
-Changes to host, port, and terminal settings require restarting the backend.
-GitHub, Jira, AWS, and Docker settings are read per request.
+Terminal mode changes require restarting the backend. AWS, Kubernetes, GitHub,
+and Jira settings are read per request.
 
 The only bootstrap value is the SQLite location: `XJ_DB_PATH` can be set in the
 shell to use another file (default `data/xj.sqlite`). It must be known before
@@ -226,10 +226,9 @@ POST   /api/docker/compose/:project/action  { "action": "up|start|stop|restart|d
 Containers, images, and volumes can be deleted from the UI with confirmation;
 `force` removes running containers or resources still used by containers. The backend runs
 fixed CLI arguments with timeouts; container IDs, image IDs, project names,
-services, and actions are validated. Set the Docker binary in
-**Settings → Application** if `docker` is not on `PATH`. No authentication is
-included: keep the host on `127.0.0.1` or expose it only through a trusted
-network.
+services, and actions are validated. The Docker CLI is read from `PATH` as
+`docker`. No authentication is included: keep the service bound to
+`127.0.0.1` or expose it only through a trusted network.
 
 ## AWS
 
@@ -262,8 +261,9 @@ Minimum IAM permissions currently used:
 If you use SSO, renew the session with `aws sso login --profile <profile>`. The
 page detects an expired token and shows that command.
 
-To point the SDK at an alternate endpoint (LocalStack, tests), set the **AWS
-endpoint URL** in **Settings → Application**.
+For LocalStack or tests, the AWS SDK still honors `AWS_ENDPOINT_URL` from the
+process environment. Multiple profiles come from `~/.aws/config` and are
+available in the AWS page profile selector.
 
 ## GitHub
 
@@ -289,8 +289,7 @@ Actions:
 - Filters for all / failing / in progress, by repo, and search.
 
 Fine-grained token permissions: Metadata, Contents, Issues, Pull requests,
-Actions, and Checks (read). Each account can also set its API and GraphQL URLs
-for GitHub Enterprise..
+Actions, and Checks (read). The integration uses the public GitHub API.
 
 Data refreshes every 60 s. To avoid wasting quota, the overview uses a single
 GraphQL query for PRs and queries Actions only for the account's repositories.
@@ -305,10 +304,9 @@ the backend, and a WebSocket at `/api/terminal`.
 - The session is **persistent**: it survives changing sections or reloading the
   page, and reattaches with its history when you come back. The identifier lives
   in `sessionStorage`.
-- It does not close on inactivity by default. The idle timeout is configured in
-  **Settings → Application → Terminal**.
-- The maximum number of persistent sessions is also configured in Settings; if
-  exceeded, the disconnected session used longest ago is released.
+- It does not close on inactivity.
+- The maximum number of persistent sessions is 10; if exceeded, the disconnected
+  session used longest ago is released.
 - `Ctrl+L` clears the terminal (local and server buffer).
 - The terminal theme follows the app's light/dark mode.
 - `GET /api/terminal/status` reports whether it is enabled, the shell, and how
@@ -437,12 +435,11 @@ selector to switch between Jira instances:
 - Click a status badge to move the issue through the transitions allowed by its
   Jira workflow. Required fields (for example resolution) are requested inline.
 - Click **Open** to see the description and comments, and edit the assignee,
-  sprint, and estimate. Story points are detected automatically; Jira time
-  tracking is used as a fallback. Estimate/sprint field IDs can be overridden
-  per account in Settings.
+  sprint, and estimate. Story points and sprint fields are detected
+  automatically; Jira time tracking is used as an estimate fallback.
 
 Configuration is per account in **Settings → Integrations**: base URL,
-email, API token, API version, projects, extra JQL, and optional field IDs.
+email, API token, and API version.
 With an email it uses Basic auth (Jira Cloud). Without an email it uses
 `Authorization: Bearer` (Jira Server/Data Center, with API version `2`).
 
@@ -467,8 +464,8 @@ The overview queries open issues with `assignee = currentUser()` and
 - **SQL connections**: create, edit, and delete connections saved in SQLite.
   The password is not returned; when editing, leaving it empty keeps the current
   one.
-- **Application**: host, port, dashboard name, terminal limits, Docker binary,
-  AWS defaults, and default Kubernetes kubeconfig/context.
+- **Application**: terminal mode, AWS defaults, and default Kubernetes
+  kubeconfig/context.
 - **Integrations**: add, edit, and delete GitHub/Jira accounts and Kubernetes
   kubeconfigs. Credentials are stored as plain text in the local SQLite
   file.

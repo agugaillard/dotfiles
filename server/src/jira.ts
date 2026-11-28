@@ -150,10 +150,10 @@ export function resolveJiraConfig(accountId?: number | null): JiraConfig {
       token: String(config.apiToken ?? ''),
       email: String(config.email ?? ''),
       apiVersion: String(config.apiVersion ?? '3') === '2' ? '2' : '3',
-      projects: Array.isArray(config.projects) ? config.projects.map(String) : [],
-      jqlFilter: String(config.jqlFilter ?? ''),
-      estimateField: String(config.estimateField ?? ''),
-      sprintField: String(config.sprintField ?? ''),
+      projects: [],
+      jqlFilter: '',
+      estimateField: '',
+      sprintField: '',
     };
   }
 

@@ -31,17 +31,9 @@ type FormState = {
 };
 
 type AppFormState = {
-  dashboardName: string;
-  host: string;
-  port: string;
   terminalEnabled: 'auto' | 'true' | 'false';
-  terminalMaxSessions: string;
-  terminalIdleMinutes: string;
-  terminalAllowedOrigins: string;
-  dockerBin: string;
   awsProfile: string;
   awsRegion: string;
-  awsEndpoint: string;
   k8sConfigPath: string;
   k8sContext: string;
 };
@@ -52,16 +44,10 @@ type AccountFormState = {
   name: string;
   token: string;
   repos: string;
-  apiUrl: string;
-  graphqlUrl: string;
   baseUrl: string;
   email: string;
   apiToken: string;
   apiVersion: string;
-  projects: string;
-  jqlFilter: string;
-  estimateField: string;
-  sprintField: string;
   configPath: string;
   context: string;
 };
@@ -97,16 +83,10 @@ const emptyAccountForm: AccountFormState = {
   name: '',
   token: '',
   repos: '',
-  apiUrl: '',
-  graphqlUrl: '',
   baseUrl: '',
   email: '',
   apiToken: '',
   apiVersion: '3',
-  projects: '',
-  jqlFilter: '',
-  estimateField: '',
-  sprintField: '',
   configPath: '',
   context: '',
 };
@@ -166,17 +146,9 @@ export default function Settings() {
       setRedisConnections(redisList);
       setAccounts(accountList);
       setAppForm({
-        dashboardName: app.dashboardName,
-        host: app.host,
-        port: String(app.port),
         terminalEnabled: app.terminalEnabled,
-        terminalMaxSessions: String(app.terminalMaxSessions),
-        terminalIdleMinutes: String(app.terminalIdleMinutes),
-        terminalAllowedOrigins: app.terminalAllowedOrigins,
-        dockerBin: app.dockerBin,
         awsProfile: app.awsProfile,
         awsRegion: app.awsRegion,
-        awsEndpoint: app.awsEndpoint,
         k8sConfigPath: app.k8sConfigPath,
         k8sContext: app.k8sContext,
       });
@@ -339,32 +311,16 @@ export default function Settings() {
     setAppError(null);
     try {
       const updated = await api.settings.app.update({
-        dashboardName: appForm.dashboardName,
-        host: appForm.host,
-        port: Number(appForm.port),
         terminalEnabled: appForm.terminalEnabled,
-        terminalMaxSessions: Number(appForm.terminalMaxSessions),
-        terminalIdleMinutes: Number(appForm.terminalIdleMinutes),
-        terminalAllowedOrigins: appForm.terminalAllowedOrigins,
-        dockerBin: appForm.dockerBin,
         awsProfile: appForm.awsProfile,
         awsRegion: appForm.awsRegion,
-        awsEndpoint: appForm.awsEndpoint,
         k8sConfigPath: appForm.k8sConfigPath,
         k8sContext: appForm.k8sContext,
       } satisfies Partial<AppSettings>);
       setAppForm({
-        dashboardName: updated.dashboardName,
-        host: updated.host,
-        port: String(updated.port),
         terminalEnabled: updated.terminalEnabled,
-        terminalMaxSessions: String(updated.terminalMaxSessions),
-        terminalIdleMinutes: String(updated.terminalIdleMinutes),
-        terminalAllowedOrigins: updated.terminalAllowedOrigins,
-        dockerBin: updated.dockerBin,
         awsProfile: updated.awsProfile,
         awsRegion: updated.awsRegion,
-        awsEndpoint: updated.awsEndpoint,
         k8sConfigPath: updated.k8sConfigPath,
         k8sContext: updated.k8sContext,
       });
@@ -390,16 +346,10 @@ export default function Settings() {
       name: account.name,
       token: String(config.token ?? ''),
       repos: Array.isArray(config.repos) ? config.repos.join(', ') : '',
-      apiUrl: String(config.apiUrl ?? ''),
-      graphqlUrl: String(config.graphqlUrl ?? ''),
       baseUrl: String(config.baseUrl ?? ''),
       email: String(config.email ?? ''),
       apiToken: String(config.apiToken ?? ''),
       apiVersion: String(config.apiVersion ?? '3'),
-      projects: Array.isArray(config.projects) ? config.projects.join(', ') : '',
-      jqlFilter: String(config.jqlFilter ?? ''),
-      estimateField: String(config.estimateField ?? ''),
-      sprintField: String(config.sprintField ?? ''),
       configPath: String(config.configPath ?? ''),
       context: String(config.context ?? ''),
     });
@@ -415,10 +365,6 @@ export default function Settings() {
         ? {
             token: accountForm.token,
             repos: accountForm.repos.split(',').map((repo) => repo.trim()).filter(Boolean),
-            ...(accountForm.apiUrl.trim() ? { apiUrl: accountForm.apiUrl.trim() } : {}),
-            ...(accountForm.graphqlUrl.trim()
-              ? { graphqlUrl: accountForm.graphqlUrl.trim() }
-              : {}),
           }
         : accountForm.kind === 'jira'
           ? {
@@ -426,14 +372,6 @@ export default function Settings() {
               email: accountForm.email,
               apiToken: accountForm.apiToken,
               apiVersion: accountForm.apiVersion,
-              projects: accountForm.projects.split(',').map((p) => p.trim()).filter(Boolean),
-              ...(accountForm.jqlFilter.trim() ? { jqlFilter: accountForm.jqlFilter.trim() } : {}),
-              ...(accountForm.estimateField.trim()
-                ? { estimateField: accountForm.estimateField.trim() }
-                : {}),
-              ...(accountForm.sprintField.trim()
-                ? { sprintField: accountForm.sprintField.trim() }
-                : {}),
             }
           : {
               ...(accountForm.configPath.trim()
@@ -513,11 +451,11 @@ export default function Settings() {
     `${account.kind} ${account.name} ${JSON.stringify(account.config)}`;
   const showAppearance = matchesText('appearance theme system light dark browser');
   const showApplication = matchesText(
-    'application server host port dashboard name terminal sessions idle origins docker binary aws profile region endpoint kubernetes kubeconfig context',
+    'application terminal aws profile region kubernetes kubeconfig context',
   );
   const showGithub = matchesText('github account token repositories repos api graphql');
   const showJira = matchesText(
-    'jira account base url email token api version projects jql estimate sprint field',
+    'jira account base url email token api version',
   );
   const showKubernetes = matchesText('kubernetes kubeconfig cluster context');
   const showSql =
@@ -598,26 +536,6 @@ export default function Settings() {
                   }
                 />
               </label>
-              <label className="field">
-                <span>API URL</span>
-                <input
-                  value={accountForm.apiUrl}
-                  placeholder="https://api.github.com"
-                  onChange={(event) =>
-                    setAccountForm({ ...accountForm, apiUrl: event.target.value })
-                  }
-                />
-              </label>
-              <label className="field">
-                <span>GraphQL URL</span>
-                <input
-                  value={accountForm.graphqlUrl}
-                  placeholder="https://api.github.com/graphql"
-                  onChange={(event) =>
-                    setAccountForm({ ...accountForm, graphqlUrl: event.target.value })
-                  }
-                />
-              </label>
             </>
           )}
 
@@ -665,46 +583,6 @@ export default function Settings() {
                   <option value="3">3 (Cloud)</option>
                   <option value="2">2 (Server/DC)</option>
                 </select>
-              </label>
-              <label className="field full">
-                <span>Projects (comma-separated)</span>
-                <input
-                  value={accountForm.projects}
-                  placeholder="ABC, DEF"
-                  onChange={(event) =>
-                    setAccountForm({ ...accountForm, projects: event.target.value })
-                  }
-                />
-              </label>
-              <label className="field">
-                <span>Estimate field ID</span>
-                <input
-                  value={accountForm.estimateField}
-                  placeholder="customfield_10016 (optional)"
-                  onChange={(event) =>
-                    setAccountForm({ ...accountForm, estimateField: event.target.value })
-                  }
-                />
-              </label>
-              <label className="field">
-                <span>Sprint field ID</span>
-                <input
-                  value={accountForm.sprintField}
-                  placeholder="customfield_10020 (optional)"
-                  onChange={(event) =>
-                    setAccountForm({ ...accountForm, sprintField: event.target.value })
-                  }
-                />
-              </label>
-              <label className="field full">
-                <span>Extra JQL</span>
-                <input
-                  value={accountForm.jqlFilter}
-                  placeholder="labels = team-x"
-                  onChange={(event) =>
-                    setAccountForm({ ...accountForm, jqlFilter: event.target.value })
-                  }
-                />
               </label>
             </>
           )}
@@ -860,8 +738,9 @@ export default function Settings() {
         <div className="settings-block-head">
           <h2>Application</h2>
           <p>
-            Server, terminal, Docker, AWS, and default Kubernetes settings. Host, port, and
-            terminal changes require restarting the backend.
+            Terminal, AWS, and default Kubernetes settings. Terminal mode changes require
+            restarting the backend. AWS profiles are discovered from ~/.aws; all of them
+            are available in the AWS page profile selector.
           </p>
         </div>
 
@@ -876,36 +755,6 @@ export default function Settings() {
             }}
           >
             <div className="form-grid">
-              <label className="field">
-                <span>Dashboard name</span>
-                <input
-                  required
-                  value={appForm.dashboardName}
-                  onChange={(event) =>
-                    setAppForm({ ...appForm, dashboardName: event.target.value })
-                  }
-                />
-              </label>
-              <label className="field">
-                <span>Host</span>
-                <input
-                  required
-                  value={appForm.host}
-                  placeholder="127.0.0.1"
-                  onChange={(event) => setAppForm({ ...appForm, host: event.target.value })}
-                />
-              </label>
-              <label className="field">
-                <span>Port</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={65535}
-                  value={appForm.port}
-                  onChange={(event) => setAppForm({ ...appForm, port: event.target.value })}
-                />
-              </label>
-
               <label className="field">
                 <span>Terminal</span>
                 <select
@@ -923,52 +772,7 @@ export default function Settings() {
                 </select>
               </label>
               <label className="field">
-                <span>Max terminal sessions</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={appForm.terminalMaxSessions}
-                  onChange={(event) =>
-                    setAppForm({ ...appForm, terminalMaxSessions: event.target.value })
-                  }
-                />
-              </label>
-              <label className="field">
-                <span>Terminal idle minutes</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={480}
-                  value={appForm.terminalIdleMinutes}
-                  onChange={(event) =>
-                    setAppForm({ ...appForm, terminalIdleMinutes: event.target.value })
-                  }
-                />
-              </label>
-              <label className="field full">
-                <span>Terminal allowed origins</span>
-                <input
-                  value={appForm.terminalAllowedOrigins}
-                  placeholder="http://localhost:5173, https://..."
-                  onChange={(event) =>
-                    setAppForm({ ...appForm, terminalAllowedOrigins: event.target.value })
-                  }
-                />
-              </label>
-
-              <label className="field">
-                <span>Docker binary</span>
-                <input
-                  value={appForm.dockerBin}
-                  placeholder="docker"
-                  onChange={(event) =>
-                    setAppForm({ ...appForm, dockerBin: event.target.value })
-                  }
-                />
-              </label>
-              <label className="field">
-                <span>AWS profile</span>
+                <span>Default AWS profile</span>
                 <input
                   value={appForm.awsProfile}
                   placeholder="default"
@@ -978,22 +782,12 @@ export default function Settings() {
                 />
               </label>
               <label className="field">
-                <span>AWS region</span>
+                <span>Default AWS region</span>
                 <input
                   value={appForm.awsRegion}
                   placeholder="us-east-1"
                   onChange={(event) =>
                     setAppForm({ ...appForm, awsRegion: event.target.value })
-                  }
-                />
-              </label>
-              <label className="field full">
-                <span>AWS endpoint URL</span>
-                <input
-                  value={appForm.awsEndpoint}
-                  placeholder="http://localhost:4566"
-                  onChange={(event) =>
-                    setAppForm({ ...appForm, awsEndpoint: event.target.value })
                   }
                 />
               </label>
@@ -1388,7 +1182,7 @@ export default function Settings() {
       {renderAccountSection(
         'jira',
         'Jira accounts',
-        'Jira instances, credentials, projects, and custom field mappings.',
+        'Jira instances and credentials.',
         'Add Jira account',
         showJira,
       )}
