@@ -4208,3 +4208,7 @@ code {
     grid-template-columns: 1fr;
   }
 }
+
+.settings-search {
+  width: min(320px, 42vw);
+}

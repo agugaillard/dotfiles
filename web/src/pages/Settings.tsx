@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader, Skeleton } from '../components';
+import { Icon } from '../icons';
 import { ThemePicker } from '../theme';
 import { useUI } from '../ui';
 import {
@@ -133,6 +134,7 @@ export default function Settings() {
   const [connections, setConnections] = useState<DbConnection[]>([]);
   const [redisConnections, setRedisConnections] = useState<RedisConnection[]>([]);
   const [accounts, setAccounts] = useState<IntegrationAccount[]>([]);
+  const [settingsSearch, setSettingsSearch] = useState('');
   const [appForm, setAppForm] = useState<AppFormState | null>(null);
   const [appError, setAppError] = useState<string | null>(null);
   const [savingApp, setSavingApp] = useState(false);
@@ -498,11 +500,355 @@ export default function Settings() {
     }
   };
 
+
+  const searchTerms = settingsSearch
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean);
+  const matchesText = (text: string) =>
+    searchTerms.length === 0 ||
+    searchTerms.every((term) => text.toLowerCase().includes(term));
+  const accountText = (account: IntegrationAccount) =>
+    `${account.kind} ${account.name} ${JSON.stringify(account.config)}`;
+  const showAppearance = matchesText('appearance theme system light dark browser');
+  const showApplication = matchesText(
+    'application server host port dashboard name terminal sessions idle origins docker binary aws profile region endpoint kubernetes kubeconfig context',
+  );
+  const showGithub = matchesText('github account token repositories repos api graphql');
+  const showJira = matchesText(
+    'jira account base url email token api version projects jql estimate sprint field',
+  );
+  const showKubernetes = matchesText('kubernetes kubeconfig cluster context');
+  const showSql =
+    matchesText('sql connections postgres mysql sqlite host database password') ||
+    connections.some((connection) =>
+      matchesText(
+        `${connection.name} ${connection.driver} ${connection.host ?? ''} ${connection.database ?? ''}`,
+      ),
+    );
+  const showRedis =
+    matchesText('redis connections cache host port password tls') ||
+    redisConnections.some((connection) =>
+      matchesText(`${connection.name} ${connection.host} ${connection.port}`),
+    );
+  const showStorage = matchesText('storage database sqlite file path');
+  const anySectionVisible =
+    showAppearance ||
+    showApplication ||
+    showGithub ||
+    showJira ||
+    showKubernetes ||
+    showSql ||
+    showRedis ||
+    showStorage ||
+    accounts.some((account) => matchesText(accountText(account)));
+
+  const visibleAccounts = (kind: IntegrationKind, sectionVisible: boolean) =>
+    accounts.filter(
+      (account) =>
+        account.kind === kind &&
+        (sectionVisible || searchTerms.length === 0 || matchesText(accountText(account))),
+    );
+
+  const renderAccountForm = (kind: IntegrationKind) => {
+    if (!accountForm || accountForm.kind !== kind) return null;
+    return (
+      <form
+        className="connection-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void saveAccount();
+        }}
+      >
+        <div className="form-grid">
+          <label className="field">
+            <span>Name</span>
+            <input
+              required
+              maxLength={80}
+              value={accountForm.name}
+              placeholder={kind === 'github' ? 'Work GitHub' : kind === 'jira' ? 'Work Jira' : 'Production'}
+              onChange={(event) =>
+                setAccountForm({ ...accountForm, name: event.target.value })
+              }
+            />
+          </label>
+
+          {kind === 'github' && (
+            <>
+              <label className="field full">
+                <span>Token</span>
+                <input
+                  required
+                  value={accountForm.token}
+                  placeholder="github_pat_..."
+                  onChange={(event) =>
+                    setAccountForm({ ...accountForm, token: event.target.value })
+                  }
+                />
+              </label>
+              <label className="field full">
+                <span>Repositories (comma-separated)</span>
+                <input
+                  value={accountForm.repos}
+                  placeholder="owner/repo1, owner/repo2"
+                  onChange={(event) =>
+                    setAccountForm({ ...accountForm, repos: event.target.value })
+                  }
+                />
+              </label>
+              <label className="field">
+                <span>API URL</span>
+                <input
+                  value={accountForm.apiUrl}
+                  placeholder="https://api.github.com"
+                  onChange={(event) =>
+                    setAccountForm({ ...accountForm, apiUrl: event.target.value })
+                  }
+                />
+              </label>
+              <label className="field">
+                <span>GraphQL URL</span>
+                <input
+                  value={accountForm.graphqlUrl}
+                  placeholder="https://api.github.com/graphql"
+                  onChange={(event) =>
+                    setAccountForm({ ...accountForm, graphqlUrl: event.target.value })
+                  }
+                />
+              </label>
+            </>
+          )}
+
+          {kind === 'jira' && (
+            <>
+              <label className="field full">
+                <span>Base URL</span>
+                <input
+                  required
+                  value={accountForm.baseUrl}
+                  placeholder="https://yourcompany.atlassian.net"
+                  onChange={(event) =>
+                    setAccountForm({ ...accountForm, baseUrl: event.target.value })
+                  }
+                />
+              </label>
+              <label className="field">
+                <span>Email</span>
+                <input
+                  value={accountForm.email}
+                  placeholder="you@yourcompany.com"
+                  onChange={(event) =>
+                    setAccountForm({ ...accountForm, email: event.target.value })
+                  }
+                />
+              </label>
+              <label className="field">
+                <span>API token</span>
+                <input
+                  required
+                  value={accountForm.apiToken}
+                  onChange={(event) =>
+                    setAccountForm({ ...accountForm, apiToken: event.target.value })
+                  }
+                />
+              </label>
+              <label className="field">
+                <span>API version</span>
+                <select
+                  value={accountForm.apiVersion}
+                  onChange={(event) =>
+                    setAccountForm({ ...accountForm, apiVersion: event.target.value })
+                  }
+                >
+                  <option value="3">3 (Cloud)</option>
+                  <option value="2">2 (Server/DC)</option>
+                </select>
+              </label>
+              <label className="field full">
+                <span>Projects (comma-separated)</span>
+                <input
+                  value={accountForm.projects}
+                  placeholder="ABC, DEF"
+                  onChange={(event) =>
+                    setAccountForm({ ...accountForm, projects: event.target.value })
+                  }
+                />
+              </label>
+              <label className="field">
+                <span>Estimate field ID</span>
+                <input
+                  value={accountForm.estimateField}
+                  placeholder="customfield_10016 (optional)"
+                  onChange={(event) =>
+                    setAccountForm({ ...accountForm, estimateField: event.target.value })
+                  }
+                />
+              </label>
+              <label className="field">
+                <span>Sprint field ID</span>
+                <input
+                  value={accountForm.sprintField}
+                  placeholder="customfield_10020 (optional)"
+                  onChange={(event) =>
+                    setAccountForm({ ...accountForm, sprintField: event.target.value })
+                  }
+                />
+              </label>
+              <label className="field full">
+                <span>Extra JQL</span>
+                <input
+                  value={accountForm.jqlFilter}
+                  placeholder="labels = team-x"
+                  onChange={(event) =>
+                    setAccountForm({ ...accountForm, jqlFilter: event.target.value })
+                  }
+                />
+              </label>
+            </>
+          )}
+
+          {kind === 'k8s' && (
+            <>
+              <label className="field full">
+                <span>Kubeconfig path</span>
+                <input
+                  value={accountForm.configPath}
+                  placeholder="~/.kube/config"
+                  onChange={(event) =>
+                    setAccountForm({ ...accountForm, configPath: event.target.value })
+                  }
+                />
+              </label>
+              <label className="field full">
+                <span>Default context</span>
+                <input
+                  value={accountForm.context}
+                  placeholder="my-context (optional)"
+                  onChange={(event) =>
+                    setAccountForm({ ...accountForm, context: event.target.value })
+                  }
+                />
+              </label>
+            </>
+          )}
+        </div>
+
+        {accountError && <div className="alert mt">{accountError}</div>}
+
+        <div className="form-actions">
+          <button className="btn" type="button" onClick={() => setAccountForm(null)}>
+            Cancel
+          </button>
+          <button className="btn btn-primary" type="submit" disabled={savingAccount}>
+            {savingAccount ? 'Saving…' : accountForm.id ? 'Save changes' : 'Create'}
+          </button>
+        </div>
+      </form>
+    );
+  };
+
+  const renderAccountSection = (
+    kind: IntegrationKind,
+    title: string,
+    description: string,
+    addLabel: string,
+    sectionVisible: boolean,
+  ) => {
+    const list = visibleAccounts(kind, sectionVisible);
+    const formOpen = accountForm?.kind === kind;
+    const visible = sectionVisible || formOpen || list.length > 0;
+    if (!visible) return null;
+    return (
+      <section className="settings-block">
+        <div className="settings-block-head settings-block-head-row">
+          <div>
+            <h2>{title}</h2>
+            <p>{description}</p>
+          </div>
+          {!formOpen && (
+            <button className="btn" type="button" onClick={() => openCreateAccount(kind)}>
+              {addLabel}
+            </button>
+          )}
+        </div>
+
+        {loading ? (
+          <Skeleton lines={2} height={18} />
+        ) : list.length === 0 && !formOpen ? (
+          <p className="connection-empty">None configured yet.</p>
+        ) : (
+          <div className="connection-list">
+            {list.map((account) => (
+              <div className="connection-row" key={account.id}>
+                <div className="connection-main">
+                  <span>
+                    <strong>{account.name}</strong>
+                    <span className="badge badge-neutral connection-driver">
+                      {account.kind === 'k8s' ? 'kubeconfig' : account.kind}
+                    </span>
+                  </span>
+                  <span className="connection-meta">
+                    {account.kind === 'github'
+                      ? `${Array.isArray(account.config.repos) ? account.config.repos.length : 0} repo(s)`
+                      : account.kind === 'jira'
+                        ? String(account.config.baseUrl ?? '—')
+                        : [account.config.configPath, account.config.context]
+                            .filter(Boolean)
+                            .join(' · ') || '~/.kube/config'}
+                  </span>
+                </div>
+                <div className="connection-actions">
+                  <button
+                    className="btn btn-sm"
+                    type="button"
+                    onClick={() => openEditAccount(account)}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    className="btn btn-sm btn-danger"
+                    type="button"
+                    onClick={() => void removeAccount(account)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {formOpen && renderAccountForm(kind)}
+      </section>
+    );
+  };
+
   return (
     <div className="settings-page">
-      <PageHeader icon="settings" title="Settings" subtitle="Preferences and dashboard connections." />
+      <PageHeader
+        icon="settings"
+        title="Settings"
+        subtitle="Preferences and dashboard connections."
+        actions={
+          <div className="tree-filter-wrap settings-search">
+            <Icon name="search" width={13} height={13} className="tree-filter-icon" />
+            <input
+              className="tree-filter-input"
+              value={settingsSearch}
+              placeholder="Search settings…"
+              onChange={(event) => setSettingsSearch(event.target.value)}
+            />
+          </div>
+        }
+      />
 
-      <section className="settings-block">
+      {!anySectionVisible && (
+        <p className="connection-empty">No settings match “{settingsSearch.trim()}”.</p>
+      )}
+
+      <section className="settings-block" hidden={!showAppearance}>
         <div className="settings-block-head">
           <h2>Appearance</h2>
           <p>Choose how the dashboard looks. The preference is saved in this browser.</p>
@@ -510,7 +856,7 @@ export default function Settings() {
         <ThemePicker />
       </section>
 
-      <section className="settings-block">
+      <section className="settings-block" hidden={!showApplication}>
         <div className="settings-block-head">
           <h2>Application</h2>
           <p>
@@ -684,7 +1030,7 @@ export default function Settings() {
         )}
       </section>
 
-      <section className="settings-block">
+      <section className="settings-block" hidden={!showSql}>
         <div className="settings-block-head settings-block-head-row">
           <div>
             <h2>SQL connections</h2>
@@ -856,7 +1202,7 @@ export default function Settings() {
         )}
       </section>
 
-      <section className="settings-block">
+      <section className="settings-block" hidden={!showRedis}>
         <div className="settings-block-head settings-block-head-row">
           <div>
             <h2>Redis connections</h2>
@@ -1031,285 +1377,31 @@ export default function Settings() {
         )}
       </section>
 
-      <section className="settings-block">
-        <div className="settings-block-head settings-block-head-row">
-          <div>
-            <h2>Integrations</h2>
-            <p>
-              GitHub and Jira accounts, plus Kubernetes kubeconfigs. They are stored in the
-              local SQLite file; credentials are shown here and never sent anywhere else.
-            </p>
-          </div>
-          {!accountForm && (
-            <button className="btn" type="button" onClick={() => openCreateAccount()}>
-              Add account
-            </button>
-          )}
-        </div>
+      {renderAccountSection(
+        'github',
+        'GitHub accounts',
+        'Tokens and repositories for GitHub. Each account has its own rate limit and permissions.',
+        'Add GitHub account',
+        showGithub,
+      )}
 
-        {loading ? (
-          <Skeleton lines={2} height={18} />
-        ) : accounts.length === 0 && !accountForm ? (
-          <p className="connection-empty">
-            No integrations yet. Add a GitHub/Jira account or a Kubernetes kubeconfig.
-          </p>
-        ) : (
-          <div className="connection-list">
-            {accounts.map((account) => (
-              <div className="connection-row" key={account.id}>
-                <div className="connection-main">
-                  <span>
-                    <strong>{account.name}</strong>
-                    <span className="badge badge-neutral connection-driver">
-                      {account.kind === 'k8s' ? 'kubeconfig' : account.kind}
-                    </span>
-                  </span>
-                  <span className="connection-meta">
-                    {account.kind === 'github'
-                      ? `${Array.isArray(account.config.repos) ? account.config.repos.length : 0} repo(s)`
-                      : account.kind === 'jira'
-                        ? String(account.config.baseUrl ?? '—')
-                        : [account.config.configPath, account.config.context]
-                            .filter(Boolean)
-                            .join(' · ') || '~/.kube/config'}
-                  </span>
-                </div>
-                <div className="connection-actions">
-                  <button
-                    className="btn btn-sm"
-                    type="button"
-                    onClick={() => openEditAccount(account)}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    className="btn btn-sm btn-danger"
-                    type="button"
-                    onClick={() => void removeAccount(account)}
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+      {renderAccountSection(
+        'jira',
+        'Jira accounts',
+        'Jira instances, credentials, projects, and custom field mappings.',
+        'Add Jira account',
+        showJira,
+      )}
 
-        {accountForm && (
-          <form
-            className="connection-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void saveAccount();
-            }}
-          >
-            <div className="form-grid">
-              <label className="field">
-                <span>Name</span>
-                <input
-                  required
-                  maxLength={80}
-                  value={accountForm.name}
-                  placeholder="Work"
-                  onChange={(event) =>
-                    setAccountForm({ ...accountForm, name: event.target.value })
-                  }
-                />
-              </label>
+      {renderAccountSection(
+        'k8s',
+        'Kubernetes kubeconfigs',
+        'Kubeconfig files and optional default contexts. This is not an account: it points at a local .yml file.',
+        'Add kubeconfig',
+        showKubernetes,
+      )}
 
-              <label className="field">
-                <span>Type</span>
-                <select
-                  value={accountForm.kind}
-                  disabled={Boolean(accountForm.id)}
-                  onChange={(event) =>
-                    setAccountForm({
-                      ...accountForm,
-                      kind: event.target.value as IntegrationKind,
-                    })
-                  }
-                >
-                  <option value="github">GitHub</option>
-                  <option value="jira">Jira</option>
-                  <option value="k8s">Kubernetes kubeconfig</option>
-                </select>
-              </label>
-
-              {accountForm.kind === 'github' && (
-                <>
-                  <label className="field full">
-                    <span>Token</span>
-                    <input
-                      required
-                      value={accountForm.token}
-                      placeholder="github_pat_..."
-                      onChange={(event) =>
-                        setAccountForm({ ...accountForm, token: event.target.value })
-                      }
-                    />
-                  </label>
-                  <label className="field full">
-                    <span>Repositories (comma-separated)</span>
-                    <input
-                      value={accountForm.repos}
-                      placeholder="owner/repo1, owner/repo2"
-                      onChange={(event) =>
-                        setAccountForm({ ...accountForm, repos: event.target.value })
-                      }
-                    />
-                  </label>
-                  <label className="field">
-                    <span>API URL</span>
-                    <input
-                      value={accountForm.apiUrl}
-                      placeholder="https://api.github.com"
-                      onChange={(event) =>
-                        setAccountForm({ ...accountForm, apiUrl: event.target.value })
-                      }
-                    />
-                  </label>
-                  <label className="field">
-                    <span>GraphQL URL</span>
-                    <input
-                      value={accountForm.graphqlUrl}
-                      placeholder="https://api.github.com/graphql"
-                      onChange={(event) =>
-                        setAccountForm({ ...accountForm, graphqlUrl: event.target.value })
-                      }
-                    />
-                  </label>
-                </>
-              )}
-
-              {accountForm.kind === 'jira' && (
-                <>
-                  <label className="field full">
-                    <span>Base URL</span>
-                    <input
-                      required
-                      value={accountForm.baseUrl}
-                      placeholder="https://yourcompany.atlassian.net"
-                      onChange={(event) =>
-                        setAccountForm({ ...accountForm, baseUrl: event.target.value })
-                      }
-                    />
-                  </label>
-                  <label className="field">
-                    <span>Email</span>
-                    <input
-                      value={accountForm.email}
-                      placeholder="you@yourcompany.com"
-                      onChange={(event) =>
-                        setAccountForm({ ...accountForm, email: event.target.value })
-                      }
-                    />
-                  </label>
-                  <label className="field">
-                    <span>API token</span>
-                    <input
-                      required
-                      value={accountForm.apiToken}
-                      onChange={(event) =>
-                        setAccountForm({ ...accountForm, apiToken: event.target.value })
-                      }
-                    />
-                  </label>
-                  <label className="field">
-                    <span>API version</span>
-                    <select
-                      value={accountForm.apiVersion}
-                      onChange={(event) =>
-                        setAccountForm({ ...accountForm, apiVersion: event.target.value })
-                      }
-                    >
-                      <option value="3">3 (Cloud)</option>
-                      <option value="2">2 (Server/DC)</option>
-                    </select>
-                  </label>
-                  <label className="field full">
-                    <span>Projects (comma-separated)</span>
-                    <input
-                      value={accountForm.projects}
-                      placeholder="ABC, DEF"
-                      onChange={(event) =>
-                        setAccountForm({ ...accountForm, projects: event.target.value })
-                      }
-                    />
-                  </label>
-                  <label className="field">
-                    <span>Estimate field ID</span>
-                    <input
-                      value={accountForm.estimateField}
-                      placeholder="customfield_10016 (optional)"
-                      onChange={(event) =>
-                        setAccountForm({ ...accountForm, estimateField: event.target.value })
-                      }
-                    />
-                  </label>
-                  <label className="field">
-                    <span>Sprint field ID</span>
-                    <input
-                      value={accountForm.sprintField}
-                      placeholder="customfield_10020 (optional)"
-                      onChange={(event) =>
-                        setAccountForm({ ...accountForm, sprintField: event.target.value })
-                      }
-                    />
-                  </label>
-                  <label className="field full">
-                    <span>Extra JQL</span>
-                    <input
-                      value={accountForm.jqlFilter}
-                      placeholder="labels = team-x"
-                      onChange={(event) =>
-                        setAccountForm({ ...accountForm, jqlFilter: event.target.value })
-                      }
-                    />
-                  </label>
-                </>
-              )}
-
-              {accountForm.kind === 'k8s' && (
-                <>
-                  <label className="field full">
-                    <span>Kubeconfig path</span>
-                    <input
-                      value={accountForm.configPath}
-                      placeholder="~/.kube/config or leave empty for KUBECONFIG"
-                      onChange={(event) =>
-                        setAccountForm({ ...accountForm, configPath: event.target.value })
-                      }
-                    />
-                  </label>
-                  <label className="field full">
-                    <span>Default context</span>
-                    <input
-                      value={accountForm.context}
-                      placeholder="my-context (optional)"
-                      onChange={(event) =>
-                        setAccountForm({ ...accountForm, context: event.target.value })
-                      }
-                    />
-                  </label>
-                </>
-              )}
-            </div>
-
-            {accountError && <div className="alert mt">{accountError}</div>}
-
-            <div className="form-actions">
-              <button className="btn" type="button" onClick={() => setAccountForm(null)}>
-                Cancel
-              </button>
-              <button className="btn btn-primary" type="submit" disabled={savingAccount}>
-                {savingAccount ? 'Saving…' : accountForm.id ? 'Save changes' : 'Create account'}
-              </button>
-            </div>
-          </form>
-        )}
-      </section>
-
-      <section className="settings-block">
+      <section className="settings-block" hidden={!showStorage}>
         <div className="settings-block-head">
           <h2>Storage</h2>
           <p>App configuration lives in a local SQLite file.</p>
