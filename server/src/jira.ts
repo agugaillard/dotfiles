@@ -729,14 +729,27 @@ async function jiraFields(config: JiraConfig): Promise<JiraFieldRaw[]> {
   return data ?? [];
 }
 
+function sprintFromString(value: string): JiraSprintOption | null {
+  // Jira Server/DC serialises greenhopper sprints as
+  // "com.atlassian.greenhopper.service.sprint.Sprint@1a2b[id=12,name=Sprint 4,state=ACTIVE,...]".
+  const id = /(?:^|[[,])id=(\d+)/.exec(value)?.[1];
+  if (!id) {
+    const plain = value.trim();
+    return /^\d+$/.test(plain) ? { id: plain, name: `Sprint ${plain}`, state: null } : null;
+  }
+  const name = /(?:^|[[,])name=([^,\]]+)/.exec(value)?.[1]?.trim();
+  const state = /(?:^|[[,])state=([A-Za-z]+)/.exec(value)?.[1] ?? null;
+  return { id, name: name || `Sprint ${id}`, state };
+}
+
 function mapSprint(value: unknown): JiraSprintOption | null {
   if (Array.isArray(value)) {
     const options = value.map(mapSprint).filter((item): item is JiraSprintOption => item !== null);
     return options[options.length - 1] ?? null;
   }
-  if (typeof value === 'number' || typeof value === 'string') {
-    const id = String(value).trim();
-    return id ? { id, name: `Sprint ${id}`, state: null } : null;
+  if (typeof value === 'string') return sprintFromString(value);
+  if (typeof value === 'number') {
+    return { id: String(value), name: `Sprint ${value}`, state: null };
   }
   if (!value || typeof value !== 'object') return null;
   const raw = value as JiraSprintRaw;

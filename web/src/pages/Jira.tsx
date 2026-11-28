@@ -45,6 +45,36 @@ function timeAgo(value: string): string {
   return formatAge(Math.max(0, Math.round((Date.now() - timestamp) / 1000)));
 }
 
+function ticketMarkdown(detail: JiraIssueDetail): string {
+  const meta: [string, string][] = [
+    ['Status', detail.status],
+    ['Type', detail.type],
+    ['Priority', detail.priority],
+    ['Project', detail.project],
+    ['Reporter', detail.reporter],
+    ['Assignee', detail.assignee],
+  ];
+  if (detail.sprint) meta.push(['Sprint', detail.sprint.name]);
+  if (detail.estimate !== null && detail.estimate !== '') {
+    meta.push([
+      detail.estimateKind === 'time' ? 'Original estimate' : 'Story points',
+      String(detail.estimate),
+    ]);
+  }
+  meta.push(['Created', detail.created], ['Updated', detail.updated], ['URL', detail.url]);
+
+  const lines = [`# ${detail.key}: ${detail.summary}`, ''];
+  for (const [label, value] of meta) lines.push(`- **${label}:** ${value || '—'}`);
+  lines.push('', '## Description', '', detail.description?.trim() || '_No description._');
+  if (detail.comments.length > 0) {
+    lines.push('', `## Comments (${detail.comments.length})`);
+    for (const comment of detail.comments) {
+      lines.push('', `### ${comment.author} — ${comment.created}`, '', comment.body.trim());
+    }
+  }
+  return `${lines.join('\n')}\n`;
+}
+
 function IssueDetailPanel({
   issueKey,
   accountId,
@@ -111,6 +141,16 @@ function IssueDetailPanel({
         (detail.editable.sprint && sprintId !== (detail.sprint?.id ?? ''))),
   );
 
+  const copyMarkdown = async () => {
+    if (!detail) return;
+    try {
+      await navigator.clipboard.writeText(ticketMarkdown(detail));
+      setNotice('Copied as Markdown');
+    } catch {
+      setNotice('Could not copy to clipboard');
+    }
+  };
+
   const save = async () => {
     if (!detail || !changed || saving) return;
     setSaving(true);
@@ -172,6 +212,17 @@ function IssueDetailPanel({
           {notice && <span className="scratchpad-status">{notice}</span>}
           {detail && (
             <span className={`badge badge-${statusTone(detail)}`}>{detail.status}</span>
+          )}
+          {detail && (
+            <button
+              className="icon-btn"
+              type="button"
+              title="Copy the ticket as Markdown"
+              aria-label="Copy the ticket as Markdown"
+              onClick={() => void copyMarkdown()}
+            >
+              ⧉
+            </button>
           )}
           {detail && (
             <a className="icon-link" href={detail.url} target="_blank" rel="noreferrer" aria-label="Open in Jira">
@@ -300,7 +351,7 @@ function IssueDetailPanel({
             </section>
           </>
         ) : null}
-    </div>
+      </div>
     </aside>
   );
 }
@@ -749,52 +800,52 @@ export default function Jira() {
         </section>
       </div>
 
+      <div className="toolbar">
+        <div className="toolbar-group">
+          {projects.length > 0 && (
+            <label className="field">
+              <span>Project</span>
+              <select value={project} onChange={(event) => setProject(event.target.value)}>
+                <option value="">all</option>
+                {projects.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="field grow">
+            <span>Search</span>
+            <input
+              type="search"
+              placeholder="key, title, status, assignee…"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </label>
+        </div>
+      </div>
+
+      <div className="tabs">
+        {(['assigned', 'reported'] as Tab[]).map((item) => (
+          <button
+            key={item}
+            className={`tab${tab === item ? ' is-active' : ''}`}
+            onClick={() => setTab(item)}
+          >
+            {item === 'assigned' ? 'Assigned' : 'Reported'}
+            <span className="tab-count">
+              {item === 'assigned'
+                ? (overview?.assigned.length ?? 0)
+                : (overview?.reported.length ?? 0)}
+            </span>
+          </button>
+        ))}
+      </div>
+
       <div className={`jira-body${detailKey ? ' has-detail' : ''}`}>
         <div className="jira-list">
-          <div className="toolbar">
-            <div className="toolbar-group">
-              {projects.length > 0 && (
-                <label className="field">
-                  <span>Project</span>
-                  <select value={project} onChange={(event) => setProject(event.target.value)}>
-                    <option value="">all</option>
-                    {projects.map((item) => (
-                      <option key={item} value={item}>
-                        {item}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <label className="field grow">
-                <span>Search</span>
-                <input
-                  type="search"
-                  placeholder="key, title, status, assignee…"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                />
-              </label>
-            </div>
-          </div>
-
-          <div className="tabs">
-            {(['assigned', 'reported'] as Tab[]).map((item) => (
-              <button
-                key={item}
-                className={`tab${tab === item ? ' is-active' : ''}`}
-                onClick={() => setTab(item)}
-              >
-                {item === 'assigned' ? 'Assigned' : 'Reported'}
-                <span className="tab-count">
-                  {item === 'assigned'
-                    ? (overview?.assigned.length ?? 0)
-                    : (overview?.reported.length ?? 0)}
-                </span>
-              </button>
-            ))}
-          </div>
-
           <div className="table-wrap">
             {overview?.errors[tab] && <div className="alert alert-tight">{overview.errors[tab]}</div>}
             <table className="table">

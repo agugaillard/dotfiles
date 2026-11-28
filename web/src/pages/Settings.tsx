@@ -876,18 +876,29 @@ export default function Settings() {
       </section>
 
       <section className="settings-block" hidden={!showApplication}>
-        <div className="settings-block-head">
-          <h2>Application</h2>
-          <p>
-            Terminal, AWS, and default Kubernetes settings. The AWS page also lists the AWS profiles discovered
-            in ~/.aws.
-          </p>
+        <div className="settings-block-head settings-block-head-row">
+          <div>
+            <h2>Application</h2>
+            <p>
+              Terminal, AWS, and default Kubernetes settings. The AWS page also lists the AWS profiles discovered
+              in ~/.aws.
+            </p>
+          </div>
+          <button
+            className="btn btn-primary"
+            type="submit"
+            form="application-settings-form"
+            disabled={savingApp || loading || !appForm}
+          >
+            {savingApp ? 'Saving…' : 'Save application settings'}
+          </button>
         </div>
 
         {loading || !appForm ? (
           <Skeleton lines={4} height={18} />
         ) : (
           <form
+            id="application-settings-form"
             className="connection-form"
             onSubmit={(event) => {
               event.preventDefault();
@@ -954,12 +965,6 @@ export default function Settings() {
             </div>
 
             {appError && <div className="alert mt">{appError}</div>}
-
-            <div className="form-actions">
-              <button className="btn btn-primary" type="submit" disabled={savingApp}>
-                {savingApp ? 'Saving…' : 'Save application settings'}
-              </button>
-            </div>
           </form>
         )}
       </section>

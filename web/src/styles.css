@@ -4021,6 +4021,11 @@ code {
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-items: start;
+  margin-top: 12px;
+}
+
+.jira-body .jira-list .table-wrap {
+  margin-top: 0;
 }
 
 .jira-body.has-detail {
