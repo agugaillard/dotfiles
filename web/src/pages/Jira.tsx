@@ -46,33 +46,9 @@ function timeAgo(value: string): string {
 }
 
 function ticketMarkdown(detail: JiraIssueDetail): string {
-  const meta: [string, string][] = [
-    ['Status', detail.status],
-    ['Type', detail.type],
-    ['Priority', detail.priority],
-    ['Project', detail.project],
-    ['Reporter', detail.reporter],
-    ['Assignee', detail.assignee],
-  ];
-  if (detail.sprint) meta.push(['Sprint', detail.sprint.name]);
-  if (detail.estimate !== null && detail.estimate !== '') {
-    meta.push([
-      detail.estimateKind === 'time' ? 'Original estimate' : 'Story points',
-      String(detail.estimate),
-    ]);
-  }
-  meta.push(['Created', detail.created], ['Updated', detail.updated], ['URL', detail.url]);
-
-  const lines = [`# ${detail.key}: ${detail.summary}`, ''];
-  for (const [label, value] of meta) lines.push(`- **${label}:** ${value || '—'}`);
-  lines.push('', '## Description', '', detail.description?.trim() || '_No description._');
-  if (detail.comments.length > 0) {
-    lines.push('', `## Comments (${detail.comments.length})`);
-    for (const comment of detail.comments) {
-      lines.push('', `### ${comment.author} — ${comment.created}`, '', comment.body.trim());
-    }
-  }
-  return `${lines.join('\n')}\n`;
+  const title = `# ${detail.key}: ${detail.summary}`;
+  const description = detail.description?.trim();
+  return description ? `${title}\n\n${description}\n` : `${title}\n`;
 }
 
 function IssueDetailPanel({
