@@ -102,11 +102,13 @@ function IssueDetailPanel({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !saving) onClose();
+      if (event.key === 'Escape' && !saving && !savingDescription && !sendingComment) {
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [saving, onClose]);
+  }, [saving, savingDescription, sendingComment, onClose]);
 
   useEffect(() => {
     if (!notice) return;
@@ -231,212 +233,222 @@ function IssueDetailPanel({
   };
 
   return (
-    <aside className="jira-side-panel" aria-label={`${issueKey} details`}>
-      <header className="drawer-head">
-        <div>
-          <h2 className="mono">{issueKey}</h2>
-          {detail && <p className="muted">{detail.summary}</p>}
-        </div>
-        <div className="jira-detail-head-actions">
-          {notice && <span className="scratchpad-status">{notice}</span>}
-          {detail && (
-            <span className={`badge badge-${statusTone(detail)}`}>{detail.status}</span>
-          )}
-          {detail && (
-            <button
-              className="icon-btn"
-              type="button"
-              title="Copy the ticket as Markdown"
-              aria-label="Copy the ticket as Markdown"
-              onClick={() => void copyMarkdown()}
-            >
-              ⧉
+    <div
+      className="drawer-backdrop"
+      onClick={() => {
+        if (!saving && !savingDescription && !sendingComment) onClose();
+      }}
+    >
+      <aside
+        className="drawer jira-detail-drawer"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header className="drawer-head">
+          <div>
+            <h2 className="mono">{issueKey}</h2>
+            {detail && <p className="muted">{detail.summary}</p>}
+          </div>
+          <div className="jira-detail-head-actions">
+            {notice && <span className="scratchpad-status">{notice}</span>}
+            {detail && (
+              <span className={`badge badge-${statusTone(detail)}`}>{detail.status}</span>
+            )}
+            {detail && (
+              <button
+                className="icon-btn"
+                type="button"
+                title="Copy the ticket as Markdown"
+                aria-label="Copy the ticket as Markdown"
+                onClick={() => void copyMarkdown()}
+              >
+                ⧉
+              </button>
+            )}
+            {detail && (
+              <a className="icon-link" href={detail.url} target="_blank" rel="noreferrer" aria-label="Open in Jira">
+                ↗
+              </a>
+            )}
+            <button className="icon-btn" type="button" onClick={onClose} aria-label="Close">
+              ✕
             </button>
-          )}
-          {detail && (
-            <a className="icon-link" href={detail.url} target="_blank" rel="noreferrer" aria-label="Open in Jira">
-              ↗
-            </a>
-          )}
-          <button className="icon-btn" type="button" onClick={onClose} aria-label="Close">
-            ✕
-          </button>
-        </div>
-      </header>
+          </div>
+        </header>
 
-      <div className="jira-detail-body">
-        {error && <div className="alert">{error}</div>}
-        {loading ? (
-          <p className="connection-empty">Loading ticket…</p>
-        ) : detail ? (
-          <>
-            <div className="jira-detail-meta">
-              <div><span className="muted">Type</span><strong>{detail.type}</strong></div>
-              <div><span className="muted">Priority</span><strong>{detail.priority}</strong></div>
-              <div><span className="muted">Project</span><strong>{detail.project}</strong></div>
-              <div><span className="muted">Reporter</span><strong>{detail.reporter}</strong></div>
-              <div><span className="muted">Created</span><strong>{detail.created ? timeAgo(detail.created) : '—'}</strong></div>
-              <div><span className="muted">Updated</span><strong>{detail.updated ? timeAgo(detail.updated) : '—'}</strong></div>
-            </div>
-
-            <section className="jira-detail-section">
-              <div className="jira-detail-section-head">
-                <h3>Planning</h3>
-                <button
-                  className="btn btn-primary btn-sm"
-                  type="button"
-                  disabled={!changed || saving}
-                  onClick={() => void save()}
-                >
-                  {saving ? 'Saving…' : 'Save changes'}
-                </button>
+        <div className="jira-detail-body">
+          {error && <div className="alert">{error}</div>}
+          {loading ? (
+            <p className="connection-empty">Loading ticket…</p>
+          ) : detail ? (
+            <>
+              <div className="jira-detail-meta">
+                <div><span className="muted">Type</span><strong>{detail.type}</strong></div>
+                <div><span className="muted">Priority</span><strong>{detail.priority}</strong></div>
+                <div><span className="muted">Project</span><strong>{detail.project}</strong></div>
+                <div><span className="muted">Reporter</span><strong>{detail.reporter}</strong></div>
+                <div><span className="muted">Created</span><strong>{detail.created ? timeAgo(detail.created) : '—'}</strong></div>
+                <div><span className="muted">Updated</span><strong>{detail.updated ? timeAgo(detail.updated) : '—'}</strong></div>
               </div>
-              <div className="jira-detail-form">
-                <label className="field">
-                  <span>Assignee</span>
-                  <select
-                    value={assigneeId}
-                    disabled={!detail.editable.assignee || saving}
-                    onChange={(event) => setAssigneeId(event.target.value)}
+
+              <section className="jira-detail-section">
+                <div className="jira-detail-section-head">
+                  <h3>Planning</h3>
+                  <button
+                    className="btn btn-primary btn-sm"
+                    type="button"
+                    disabled={!changed || saving}
+                    onClick={() => void save()}
                   >
-                    <option value="">Unassigned</option>
-                    {detail.assignees.map((user) => (
-                      <option key={user.id} value={user.id}>
-                        {user.name}
-                        {user.email ? ` · ${user.email}` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="field">
-                  <span>Sprint</span>
-                  <select
-                    value={sprintId}
-                    disabled={!detail.editable.sprint || saving}
-                    onChange={(event) => setSprintId(event.target.value)}
-                  >
-                    <option value="">No sprint</option>
-                    {detail.sprints.map((sprint) => (
-                      <option key={sprint.id} value={sprint.id}>
-                        {sprint.name}
-                        {sprint.state ? ` · ${sprint.state}` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="field">
-                  <span>
-                    {detail.estimateKind === 'points'
-                      ? 'Story points'
-                      : detail.estimateKind === 'time'
-                        ? 'Original estimate'
-                        : 'Estimate'}
-                  </span>
-                  {detail.estimateKind ? (
-                    <input
-                      type={detail.estimateKind === 'points' ? 'number' : 'text'}
-                      value={estimate}
-                      disabled={!detail.editable.estimate || saving}
-                      placeholder={detail.estimateKind === 'time' ? '3h' : '—'}
-                      onChange={(event) => setEstimate(event.target.value)}
-                    />
-                  ) : (
-                    <p className="muted">No estimate field configured.</p>
-                  )}
-                </label>
-              </div>
-            </section>
-
-            <section className="jira-detail-section">
-              <div className="jira-detail-section-head">
-                <h3>Description</h3>
-                {!editingDescription && (
-                  <button className="link-btn" type="button" onClick={startDescriptionEdit}>
-                    Edit
+                    {saving ? 'Saving…' : 'Save changes'}
                   </button>
+                </div>
+                <div className="jira-detail-form">
+                  <label className="field">
+                    <span>Assignee</span>
+                    <select
+                      value={assigneeId}
+                      disabled={!detail.editable.assignee || saving}
+                      onChange={(event) => setAssigneeId(event.target.value)}
+                    >
+                      <option value="">Unassigned</option>
+                      {detail.assignees.map((user) => (
+                        <option key={user.id} value={user.id}>
+                          {user.name}
+                          {user.email ? ` · ${user.email}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="field">
+                    <span>Sprint</span>
+                    <select
+                      value={sprintId}
+                      disabled={!detail.editable.sprint || saving}
+                      onChange={(event) => setSprintId(event.target.value)}
+                    >
+                      <option value="">No sprint</option>
+                      {detail.sprints.map((sprint) => (
+                        <option key={sprint.id} value={sprint.id}>
+                          {sprint.name}
+                          {sprint.state ? ` · ${sprint.state}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="field">
+                    <span>
+                      {detail.estimateKind === 'points'
+                        ? 'Story points'
+                        : detail.estimateKind === 'time'
+                          ? 'Original estimate'
+                          : 'Estimate'}
+                    </span>
+                    {detail.estimateKind ? (
+                      <input
+                        type={detail.estimateKind === 'points' ? 'number' : 'text'}
+                        value={estimate}
+                        disabled={!detail.editable.estimate || saving}
+                        placeholder={detail.estimateKind === 'time' ? '3h' : '—'}
+                        onChange={(event) => setEstimate(event.target.value)}
+                      />
+                    ) : (
+                      <p className="muted">No estimate field configured.</p>
+                    )}
+                  </label>
+                </div>
+              </section>
+
+              <section className="jira-detail-section">
+                <div className="jira-detail-section-head">
+                  <h3>Description</h3>
+                  {!editingDescription && (
+                    <button className="link-btn" type="button" onClick={startDescriptionEdit}>
+                      Edit
+                    </button>
+                  )}
+                </div>
+                {editingDescription ? (
+                  <>
+                    <textarea
+                      className="jira-textarea"
+                      rows={8}
+                      autoFocus
+                      value={descriptionDraft}
+                      placeholder="Ticket description (Markdown)"
+                      onChange={(event) => setDescriptionDraft(event.target.value)}
+                    />
+                    <div className="jira-detail-actions">
+                      <button
+                        className="btn btn-sm"
+                        type="button"
+                        disabled={savingDescription}
+                        onClick={() => setEditingDescription(false)}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        className="btn btn-sm btn-primary"
+                        type="button"
+                        disabled={savingDescription}
+                        onClick={() => void saveDescription()}
+                      >
+                        {savingDescription ? 'Saving…' : 'Save'}
+                      </button>
+                    </div>
+                  </>
+                ) : detail.description ? (
+                  <MarkdownPreview content={detail.description} />
+                ) : (
+                  <p className="muted">No description.</p>
                 )}
-              </div>
-              {editingDescription ? (
-                <>
+              </section>
+
+              <section className="jira-detail-section">
+                <h3>Comments ({detail.comments.length})</h3>
+                {detail.comments.length === 0 ? (
+                  <p className="muted">No comments.</p>
+                ) : (
+                  <div className="jira-comments">
+                    {detail.comments.map((comment) => (
+                      <article className="jira-comment" key={comment.id}>
+                        <header>
+                          <strong>{comment.author}</strong>
+                          <span className="muted mono" title={comment.created}>
+                            {timeAgo(comment.created)}
+                          </span>
+                        </header>
+                        <MarkdownPreview content={comment.body} />
+                      </article>
+                    ))}
+                  </div>
+                )}
+                <div className="jira-comment-compose">
                   <textarea
                     className="jira-textarea"
-                    rows={8}
-                    autoFocus
-                    value={descriptionDraft}
-                    placeholder="Ticket description (Markdown)"
-                    onChange={(event) => setDescriptionDraft(event.target.value)}
+                    rows={3}
+                    value={commentDraft}
+                    placeholder="Write a comment… (Markdown)"
+                    onChange={(event) => setCommentDraft(event.target.value)}
                   />
                   <div className="jira-detail-actions">
                     <button
-                      className="btn btn-sm"
-                      type="button"
-                      disabled={savingDescription}
-                      onClick={() => setEditingDescription(false)}
-                    >
-                      Cancel
-                    </button>
-                    <button
                       className="btn btn-sm btn-primary"
                       type="button"
-                      disabled={savingDescription}
-                      onClick={() => void saveDescription()}
+                      disabled={sendingComment || !commentDraft.trim()}
+                      onClick={() => void sendComment()}
                     >
-                      {savingDescription ? 'Saving…' : 'Save'}
+                      {sendingComment ? 'Sending…' : 'Comment'}
                     </button>
                   </div>
-                </>
-              ) : detail.description ? (
-                <MarkdownPreview content={detail.description} />
-              ) : (
-                <p className="muted">No description.</p>
-              )}
-            </section>
-
-            <section className="jira-detail-section">
-              <h3>Comments ({detail.comments.length})</h3>
-              {detail.comments.length === 0 ? (
-                <p className="muted">No comments.</p>
-              ) : (
-                <div className="jira-comments">
-                  {detail.comments.map((comment) => (
-                    <article className="jira-comment" key={comment.id}>
-                      <header>
-                        <strong>{comment.author}</strong>
-                        <span className="muted mono" title={comment.created}>
-                          {timeAgo(comment.created)}
-                        </span>
-                      </header>
-                      <MarkdownPreview content={comment.body} />
-                    </article>
-                  ))}
                 </div>
-              )}
-              <div className="jira-comment-compose">
-                <textarea
-                  className="jira-textarea"
-                  rows={3}
-                  value={commentDraft}
-                  placeholder="Write a comment… (Markdown)"
-                  onChange={(event) => setCommentDraft(event.target.value)}
-                />
-                <div className="jira-detail-actions">
-                  <button
-                    className="btn btn-sm btn-primary"
-                    type="button"
-                    disabled={sendingComment || !commentDraft.trim()}
-                    onClick={() => void sendComment()}
-                  >
-                    {sendingComment ? 'Sending…' : 'Comment'}
-                  </button>
-                </div>
-              </div>
-            </section>
-          </>
-        ) : null}
-      </div>
-    </aside>
+              </section>
+            </>
+          ) : null}
+        </div>
+      </aside>
+    </div>
   );
 }
 
@@ -928,109 +940,105 @@ export default function Jira() {
         ))}
       </div>
 
-      <div className={`jira-body${detailKey ? ' has-detail' : ''}`}>
-        <div className="jira-list">
-          <div className="table-wrap">
-            {overview?.errors[tab] && <div className="alert alert-tight">{overview.errors[tab]}</div>}
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Ticket</th>
-                  <th>Type</th>
-                  <th>Status</th>
-                  <th>Priority</th>
-                  <th>Project</th>
-                  {tab === 'reported' && <th>Assignee</th>}
-                  <th className="num">Updated</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((issue) => (
-                  <tr key={issue.key}>
-                    <td>
-                      <div className="cell-stack">
-                        <span>
-                          <a
-                            className="row-link mono strong jira-title"
-                            href={issue.url}
-                            onClick={(event) => openDetail(event, issue)}
-                          >
-                            {issue.key}
-                          </a>
-                          {isOverdue(issue) && <span className="badge badge-bad draft-badge">overdue</span>}
-                        </span>
-                        <a
-                          className="sub jira-title"
-                          href={issue.url}
-                          title={issue.summary}
-                          onClick={(event) => openDetail(event, issue)}
-                        >
-                          {issue.summary}
-                        </a>
-                      </div>
-                    </td>
-                    <td className="dim">{issue.type}</td>
-                    <td>
-                      <button
-                        className={`badge badge-${statusTone(issue)} status-button`}
-                        type="button"
-                        title="Move issue"
-                        onClick={() => setMoveIssue(issue)}
+      <div className="table-wrap">
+        {overview?.errors[tab] && <div className="alert alert-tight">{overview.errors[tab]}</div>}
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Ticket</th>
+              <th>Type</th>
+              <th>Status</th>
+              <th>Priority</th>
+              <th>Project</th>
+              {tab === 'reported' && <th>Assignee</th>}
+              <th className="num">Updated</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((issue) => (
+              <tr key={issue.key}>
+                <td>
+                  <div className="cell-stack">
+                    <span>
+                      <a
+                        className="row-link mono strong jira-title"
+                        href={issue.url}
+                        onClick={(event) => openDetail(event, issue)}
                       >
-                        {issue.status} <span aria-hidden="true">▾</span>
-                      </button>
-                    </td>
-                    <td>
-                      <span className={`badge badge-${priorityTone(issue.priority)}`}>{issue.priority}</span>
-                    </td>
-                    <td className="mono dim">{issue.project}</td>
-                    {tab === 'reported' && <td className="dim">{issue.assignee}</td>}
-                    <td className="num mono dim">
-                      {formatAge(Math.max(0, (Date.now() - new Date(issue.updated).getTime()) / 1000))}
-                    </td>
-                    <td className="actions-cell">
-                      <div className="jira-row-actions">
-                        <button
-                          className="link-btn"
-                          type="button"
-                          onClick={() => setDetailKey(issue.key)}
-                        >
-                          Open
-                        </button>
-                        <a className="icon-link" href={issue.url} target="_blank" rel="noreferrer" aria-label="Open in Jira">
-                          ↗
-                        </a>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {filtered.length === 0 && (
-              <p className="table-empty">
-                {loading
-                  ? 'Loading issues…'
-                  : tab === 'assigned'
-                    ? 'You have no open assigned issues. 🎉'
-                    : 'No open reported issues.'}
-              </p>
-            )}
-          </div>
-
-        </div>
-        {detailKey && (
-          <IssueDetailPanel
-            issueKey={detailKey}
-            accountId={accountId}
-            onClose={() => setDetailKey(null)}
-            onUpdated={(detail) => {
-              setMoveNotice(`${detail.key} updated`);
-              void loadOverview();
-            }}
-          />
+                        {issue.key}
+                      </a>
+                      {isOverdue(issue) && <span className="badge badge-bad draft-badge">overdue</span>}
+                    </span>
+                    <a
+                      className="sub jira-title"
+                      href={issue.url}
+                      title={issue.summary}
+                      onClick={(event) => openDetail(event, issue)}
+                    >
+                      {issue.summary}
+                    </a>
+                  </div>
+                </td>
+                <td className="dim">{issue.type}</td>
+                <td>
+                  <button
+                    className={`badge badge-${statusTone(issue)} status-button`}
+                    type="button"
+                    title="Move issue"
+                    onClick={() => setMoveIssue(issue)}
+                  >
+                    {issue.status} <span aria-hidden="true">▾</span>
+                  </button>
+                </td>
+                <td>
+                  <span className={`badge badge-${priorityTone(issue.priority)}`}>{issue.priority}</span>
+                </td>
+                <td className="mono dim">{issue.project}</td>
+                {tab === 'reported' && <td className="dim">{issue.assignee}</td>}
+                <td className="num mono dim">
+                  {formatAge(Math.max(0, (Date.now() - new Date(issue.updated).getTime()) / 1000))}
+                </td>
+                <td className="actions-cell">
+                  <div className="jira-row-actions">
+                    <button
+                      className="link-btn"
+                      type="button"
+                      onClick={() => setDetailKey(issue.key)}
+                    >
+                      Open
+                    </button>
+                    <a className="icon-link" href={issue.url} target="_blank" rel="noreferrer" aria-label="Open in Jira">
+                      ↗
+                    </a>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {filtered.length === 0 && (
+          <p className="table-empty">
+            {loading
+              ? 'Loading issues…'
+              : tab === 'assigned'
+                ? 'You have no open assigned issues. 🎉'
+                : 'No open reported issues.'}
+          </p>
         )}
       </div>
+
+      {detailKey && (
+        <IssueDetailPanel
+          issueKey={detailKey}
+          accountId={accountId}
+          onClose={() => setDetailKey(null)}
+          onUpdated={(detail) => {
+            setMoveNotice(`${detail.key} updated`);
+            void loadOverview();
+          }}
+        />
+      )}
 
       <p className="terminal-hint">
         Read-only except for status transitions, estimate, sprint, and assignee.

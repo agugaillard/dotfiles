@@ -4016,36 +4016,8 @@ code {
 
 /* Jira issue detail --------------------------------------------------- */
 
-.jira-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-  margin-top: 12px;
-}
-
-.jira-body .jira-list .table-wrap {
-  margin-top: 0;
-}
-
-.jira-body.has-detail {
-  grid-template-columns: minmax(0, 1fr) minmax(360px, 460px);
-}
-
-.jira-list {
-  min-width: 0;
-}
-
-.jira-side-panel {
-  position: sticky;
-  top: 12px;
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100vh - 130px);
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
+.jira-detail-drawer {
+  width: min(1100px, 96vw);
 }
 
 .jira-title:hover {
@@ -4054,17 +4026,6 @@ code {
 
 .cell-stack .sub.jira-title:hover {
   color: var(--text);
-}
-
-@media (max-width: 1200px) {
-  .jira-body.has-detail {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .jira-side-panel {
-    position: static;
-    max-height: none;
-  }
 }
 
 .jira-detail-head-actions {

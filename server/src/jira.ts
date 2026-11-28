@@ -245,7 +245,7 @@ async function jiraFetch<T>(
   const headers = new Headers(init?.headers);
   headers.set('Authorization', authHeader(config));
   headers.set('Accept', 'application/json');
-  if (init?.body) headers.set('Content-Type', 'application/json');
+  if (init?.body) headers.set('Content-Type', 'application/json; charset=utf-8');
 
   let response: Response;
   try {
