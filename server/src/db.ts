@@ -2111,11 +2111,13 @@ function normalizeIntegrationConfig(
     if (!apiToken) throw new ConfigError('Jira API token is required.');
     const email = asText(input.email, 300);
     const apiVersion = String(input.apiVersion ?? '3').replace(/[^0-9]/g, '') || '3';
+    const authMode = String(input.authMode ?? '').toLowerCase();
     return {
       baseUrl,
       apiToken,
       ...(email ? { email } : {}),
       apiVersion: apiVersion === '2' ? '2' : '3',
+      ...(authMode === 'basic' || authMode === 'bearer' ? { authMode } : {}),
     };
   }
 

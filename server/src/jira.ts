@@ -104,6 +104,7 @@ export type JiraConfig = {
   baseUrl: string;
   token: string;
   email: string;
+  auth: 'basic' | 'bearer';
   apiVersion: string;
   projects: string[];
   jqlFilter: string;
@@ -130,6 +131,7 @@ export function resolveJiraConfig(accountId?: number | null): JiraConfig {
       baseUrl: '',
       token: '',
       email: '',
+      auth: 'bearer',
       apiVersion: '3',
       projects: [],
       jqlFilter: '',
@@ -143,12 +145,16 @@ export function resolveJiraConfig(accountId?: number | null): JiraConfig {
       throw new JiraError('The selected account is not a Jira account.', 400);
     }
     const config = account.config;
+    const baseUrl = String(config.baseUrl ?? '').replace(/\/+$/, '');
+    const token = String(config.apiToken ?? '');
+    const email = String(config.email ?? '');
     return {
       accountId: account.id,
       accountName: account.name,
-      baseUrl: String(config.baseUrl ?? '').replace(/\/+$/, ''),
-      token: String(config.apiToken ?? ''),
-      email: String(config.email ?? ''),
+      baseUrl,
+      token,
+      email,
+      auth: resolveAuth(baseUrl, email, token, config.authMode),
       apiVersion: String(config.apiVersion ?? '3') === '2' ? '2' : '3',
       projects: [],
       jqlFilter: '',
@@ -163,6 +169,7 @@ export function resolveJiraConfig(accountId?: number | null): JiraConfig {
     baseUrl: '',
     token: '',
     email: '',
+    auth: 'bearer',
     apiVersion: '3',
     projects: [],
     jqlFilter: '',
@@ -171,15 +178,42 @@ export function resolveJiraConfig(accountId?: number | null): JiraConfig {
   };
 }
 
+/**
+ * Jira Cloud uses Basic auth with email + API token. Jira Server/Data Center
+ * uses either Basic with username + password, or a personal access token sent
+ * as Bearer. PATs are long base64 strings, which is how we tell them apart
+ * when the account has no explicit auth mode.
+ */
+function resolveAuth(
+  baseUrl: string,
+  email: string,
+  token: string,
+  mode: unknown,
+): 'basic' | 'bearer' {
+  const explicit = String(mode ?? '').toLowerCase();
+  if (explicit === 'basic' || explicit === 'bearer') return explicit;
+
+  let host = '';
+  try {
+    host = new URL(baseUrl).hostname.toLowerCase();
+  } catch {
+    host = '';
+  }
+
+  if (/(^|\.)atlassian\.net$/.test(host)) return email ? 'basic' : 'bearer';
+  if (token.length >= 40) return 'bearer';
+  return email ? 'basic' : 'bearer';
+}
+
 export function isConfigured(config: JiraConfig): boolean {
   return Boolean(config.baseUrl && config.token);
 }
 
 function authHeader(config: JiraConfig): string {
-  if (config.email) {
-    return `Basic ${Buffer.from(`${config.email}:${config.token}`).toString('base64')}`;
+  if (config.auth === 'bearer') {
+    return `Bearer ${config.token}`;
   }
-  return `Bearer ${config.token}`;
+  return `Basic ${Buffer.from(`${config.email}:${config.token}`).toString('base64')}`;
 }
 
 function errorDetail(body: unknown): string | undefined {
@@ -232,17 +266,26 @@ async function jiraFetch<T>(
   }
 
   if (!response.ok) {
-    let message = errorDetail(payload) ?? `${response.status} ${response.statusText}`;
+    const detail = errorDetail(payload);
+    const html = !payload && /^\s*</.test(text);
+    let message = detail ?? `${response.status} ${response.statusText}`;
     if (response.status === 401) {
       message =
-        'Jira rejected the credentials. Check JIRA_EMAIL / JIRA_API_TOKEN and that the token is still valid.';
+        'Jira rejected the credentials. Check the email and token, and that the token is still valid.';
     } else if (response.status === 403) {
       message = 'The Jira token does not have permission for this operation.';
     } else if (response.status === 404) {
-      message = 'Could not find the Jira API. Check JIRA_BASE_URL and JIRA_API_VERSION.';
+      message = 'Could not find the Jira API. Check the base URL and API version.';
     } else if (response.status === 429) {
       const retry = response.headers.get('retry-after');
       message = `Jira rate limited the requests (429).${retry ? ` Retry in ${retry}s.` : ''}`;
+    }
+    if (detail && !message.includes(detail)) message = `${message} (${detail})`;
+    if (html && (response.status === 401 || response.status === 403)) {
+      message =
+        `${message} The server answered with an HTML page instead of JSON, which usually means the ` +
+        `auth mode is wrong (Jira Server/DC personal access tokens must be sent as Bearer, not Basic) ` +
+        `or the host is behind SSO/VPN.`;
     }
     throw new JiraError(message, response.status);
   }
@@ -275,7 +318,7 @@ export async function getJiraStatus(accountId?: number | null): Promise<JiraStat
     email: null,
     accountId: null,
     baseUrl: config.baseUrl || null,
-    auth: config.email ? 'basic' : config.token ? 'bearer' : null,
+    auth: config.token ? config.auth : null,
     projects: config.projects,
   };
 

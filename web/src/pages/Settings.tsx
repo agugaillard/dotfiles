@@ -50,6 +50,7 @@ type AccountFormState = {
   email: string;
   apiToken: string;
   apiVersion: string;
+  authMode: string;
   configPath: string;
   context: string;
 };
@@ -89,6 +90,7 @@ const emptyAccountForm: AccountFormState = {
   email: '',
   apiToken: '',
   apiVersion: '3',
+  authMode: 'auto',
   configPath: '',
   context: '',
 };
@@ -453,6 +455,7 @@ export default function Settings() {
       email: String(config.email ?? ''),
       apiToken: String(config.apiToken ?? ''),
       apiVersion: String(config.apiVersion ?? '3'),
+      authMode: String(config.authMode ?? 'auto'),
       configPath: String(config.configPath ?? ''),
       context: String(config.context ?? ''),
     });
@@ -475,6 +478,7 @@ export default function Settings() {
               email: accountForm.email,
               apiToken: accountForm.apiToken,
               apiVersion: accountForm.apiVersion,
+              authMode: accountForm.authMode,
             }
           : {
               ...(accountForm.configPath.trim()
@@ -686,6 +690,19 @@ export default function Settings() {
                 >
                   <option value="3">3 (Cloud)</option>
                   <option value="2">2 (Server/DC)</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>Auth</span>
+                <select
+                  value={accountForm.authMode}
+                  onChange={(event) =>
+                    setAccountForm({ ...accountForm, authMode: event.target.value })
+                  }
+                >
+                  <option value="auto">Auto</option>
+                  <option value="basic">Basic (email + token/password)</option>
+                  <option value="bearer">Bearer (Server/DC personal access token)</option>
                 </select>
               </label>
             </>
