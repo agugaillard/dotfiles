@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,12 +16,7 @@ export const databasePath = process.env.XJ_DB_PATH
   ? path.resolve(projectRoot, expandHome(process.env.XJ_DB_PATH))
   : path.join(projectRoot, 'data', 'xj.sqlite');
 
-fs.mkdirSync(path.dirname(databasePath), { recursive: true, mode: 0o700 });
-
-const db = new DatabaseSync(databasePath);
-db.exec('PRAGMA journal_mode = WAL;');
-db.exec('PRAGMA foreign_keys = ON;');
-db.exec(`
+const DATABASE_SCHEMA = `
   CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL,
@@ -150,83 +146,79 @@ db.exec(`
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     UNIQUE (kind, name)
   );
-`);
+`;
 
-db.prepare(
-  "INSERT INTO app_settings (key, value) VALUES ('schema_version', '1') ON CONFLICT(key) DO NOTHING",
-).run();
+function initializeDatabase(db: DatabaseSync, filePath: string): void {
+  db.exec(DATABASE_SCHEMA);
 
-// Migration from the previous single scratchpad.
-const legacyScratchpad = db
-  .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'scratchpad'")
-  .get();
-const countNotes = () => {
-  const row = db.prepare('SELECT COUNT(*) AS total FROM scratchpad_notes').get() as
-    | { total: number | bigint }
-    | undefined;
-  return Number(row?.total ?? 0);
-};
+  db.prepare(
+    "INSERT INTO app_settings (key, value) VALUES ('schema_version', '1') ON CONFLICT(key) DO NOTHING",
+  ).run();
 
-if (legacyScratchpad) {
-  if (countNotes() === 0) {
-    const old = db.prepare('SELECT content FROM scratchpad WHERE id = 1').get() as
-      | { content: string }
+  // Migration from the previous single scratchpad.
+  const legacyScratchpad = db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'scratchpad'")
+    .get();
+  const countNotes = () => {
+    const row = db.prepare('SELECT COUNT(*) AS total FROM scratchpad_notes').get() as
+      | { total: number | bigint }
       | undefined;
-    db.prepare('INSERT INTO scratchpad_notes (title, content) VALUES (?, ?)').run(
-      'Note',
-      old?.content ?? '',
-    );
+    return Number(row?.total ?? 0);
+  };
+
+  if (legacyScratchpad) {
+    if (countNotes() === 0) {
+      const old = db.prepare('SELECT content FROM scratchpad WHERE id = 1').get() as
+        | { content: string }
+        | undefined;
+      db.prepare('INSERT INTO scratchpad_notes (title, content) VALUES (?, ?)').run(
+        'Note',
+        old?.content ?? '',
+      );
+    }
+    db.exec('DROP TABLE scratchpad');
   }
-  db.exec('DROP TABLE scratchpad');
-}
 
-if (countNotes() === 0) {
-  db.prepare('INSERT INTO scratchpad_notes (title, content) VALUES (?, ?)').run('', '');
-}
+  if (countNotes() === 0) {
+    db.prepare('INSERT INTO scratchpad_notes (title, content) VALUES (?, ?)').run('', '');
+  }
 
-// Migration for existing databases: folder_id column in scratchpad_notes.
-const noteColumns = db.prepare('PRAGMA table_info(scratchpad_notes)').all() as unknown as {
-  name: string;
-}[];
-if (!noteColumns.some((column) => column.name === 'folder_id')) {
-  db.exec('ALTER TABLE scratchpad_notes ADD COLUMN folder_id INTEGER');
-}
-if (!noteColumns.some((column) => column.name === 'language')) {
-  db.exec("ALTER TABLE scratchpad_notes ADD COLUMN language TEXT NOT NULL DEFAULT 'markdown'");
-}
+  // Migration for existing databases: folder_id column in scratchpad_notes.
+  const noteColumns = db.prepare('PRAGMA table_info(scratchpad_notes)').all() as unknown as {
+    name: string;
+  }[];
+  if (!noteColumns.some((column) => column.name === 'folder_id')) {
+    db.exec('ALTER TABLE scratchpad_notes ADD COLUMN folder_id INTEGER');
+  }
+  if (!noteColumns.some((column) => column.name === 'language')) {
+    db.exec("ALTER TABLE scratchpad_notes ADD COLUMN language TEXT NOT NULL DEFAULT 'markdown'");
+  }
 
-// Migration for existing databases: folder_id column in http_requests.
-const httpColumns = db.prepare('PRAGMA table_info(http_requests)').all() as unknown as {
-  name: string;
-}[];
-if (!httpColumns.some((column) => column.name === 'folder_id')) {
-  db.exec('ALTER TABLE http_requests ADD COLUMN folder_id INTEGER');
-}
+  // Migration for existing databases: folder_id column in http_requests.
+  const httpColumns = db.prepare('PRAGMA table_info(http_requests)').all() as unknown as {
+    name: string;
+  }[];
+  if (!httpColumns.some((column) => column.name === 'folder_id')) {
+    db.exec('ALTER TABLE http_requests ADD COLUMN folder_id INTEGER');
+  }
 
-// Migration for existing databases: read_only column in redis_connections.
-const redisColumns = db.prepare('PRAGMA table_info(redis_connections)').all() as unknown as {
-  name: string;
-}[];
-if (!redisColumns.some((column) => column.name === 'read_only')) {
-  db.exec('ALTER TABLE redis_connections ADD COLUMN read_only INTEGER NOT NULL DEFAULT 0');
-}
+  // Migration for existing databases: read_only column in redis_connections.
+  const redisColumns = db.prepare('PRAGMA table_info(redis_connections)').all() as unknown as {
+    name: string;
+  }[];
+  if (!redisColumns.some((column) => column.name === 'read_only')) {
+    db.exec('ALTER TABLE redis_connections ADD COLUMN read_only INTEGER NOT NULL DEFAULT 0');
+  }
 
-// The file contains connection passwords: only the owner should read it.
-for (const suffix of ['', '-wal', '-shm']) {
-  try {
-    fs.chmodSync(`${databasePath}${suffix}`, 0o600);
-  } catch {
-    // the auxiliary file may not exist yet
+  // The file contains connection passwords: only the owner should read it.
+  for (const suffix of ['', '-wal', '-shm']) {
+    try {
+      fs.chmodSync(`${filePath}${suffix}`, 0o600);
+    } catch {
+      // the auxiliary file may not exist yet
+    }
   }
 }
-
-process.on('exit', () => {
-  try {
-    db.close();
-  } catch {
-    // already closed
-  }
-});
 
 export class ConfigError extends Error {
   status: number;
@@ -236,6 +228,101 @@ export class ConfigError extends Error {
     this.status = status;
   }
 }
+
+export type SettingsProfile = { id: number; name: string };
+
+const DEFAULT_PROFILE_ID = 1;
+const profileContext = new AsyncLocalStorage<number>();
+
+function openDatabase(filePath: string): DatabaseSync {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
+  fs.closeSync(fs.openSync(filePath, 'a', 0o600));
+  const database = new DatabaseSync(filePath);
+  try {
+    database.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+    database.exec('BEGIN IMMEDIATE');
+    initializeDatabase(database, filePath);
+    database.exec('COMMIT');
+    return database;
+  } catch (error) {
+    database.close();
+    throw error;
+  }
+}
+
+const defaultDatabase = openDatabase(databasePath);
+// The legacy database already contains all data for the first profile.
+defaultDatabase.exec(`
+  CREATE TABLE IF NOT EXISTS settings_profiles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE
+  );
+`);
+defaultDatabase.prepare(
+  'INSERT INTO settings_profiles (id, name) VALUES (?, ?) ON CONFLICT(id) DO NOTHING',
+).run(DEFAULT_PROFILE_ID, 'Invenco');
+const databases = new Map([[DEFAULT_PROFILE_ID, defaultDatabase]]);
+
+export function listSettingsProfiles(): SettingsProfile[] {
+  return defaultDatabase
+    .prepare('SELECT id, name FROM settings_profiles ORDER BY id')
+    .all() as unknown as SettingsProfile[];
+}
+
+export function createSettingsProfile(rawName: unknown): SettingsProfile {
+  const name = settingText(rawName, 'Profile name', 80);
+  if (!name) throw new ConfigError('Profile name is required.');
+  const profile = defaultDatabase.prepare(
+    'INSERT INTO settings_profiles (name) VALUES (?) ON CONFLICT(name) DO NOTHING RETURNING id, name',
+  ).get(name) as SettingsProfile | undefined;
+  if (!profile) throw new ConfigError('A profile with that name already exists.', 409);
+  return profile;
+}
+
+export function resolveSettingsProfileId(value?: string | null): number {
+  if (value == null) return DEFAULT_PROFILE_ID;
+  const id = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(id) || id < 1) {
+    throw new ConfigError('Invalid settings profile.');
+  }
+  if (!defaultDatabase.prepare('SELECT 1 FROM settings_profiles WHERE id = ?').get(id)) {
+    throw new ConfigError('Settings profile not found.', 404);
+  }
+  return id;
+}
+
+export function currentSettingsProfileId(): number {
+  return profileContext.getStore() ?? DEFAULT_PROFILE_ID;
+}
+
+export function withSettingsProfile<T>(id: number, fn: () => T): T {
+  return profileContext.run(id, fn);
+}
+
+export function currentDatabasePath(): string {
+  const id = currentSettingsProfileId();
+  return id === DEFAULT_PROFILE_ID ? databasePath : path.join(`${databasePath}.profiles`, `${id}.sqlite`);
+}
+
+export function currentDatabase(): DatabaseSync {
+  const id = currentSettingsProfileId();
+  const existing = databases.get(id);
+  if (existing) return existing;
+
+  const database = openDatabase(currentDatabasePath());
+  databases.set(id, database);
+  return database;
+}
+
+// Repositories use the database selected for the current request.
+const db = {
+  prepare: (sql: string) => currentDatabase().prepare(sql),
+  exec: (sql: string) => currentDatabase().exec(sql),
+};
+
+process.on('exit', () => {
+  for (const database of databases.values()) database.close();
+});
 
 export type DbDriver = 'postgres' | 'mysql' | 'sqlite';
 
@@ -483,7 +570,7 @@ export function getStorageInfo(): {
     | { total: number | bigint }
     | undefined;
   return {
-    databasePath,
+    databasePath: currentDatabasePath(),
     connections: Number(sqlRow?.total ?? 0),
     redisConnections: Number(redisRow?.total ?? 0),
     services: Number(servicesRow?.total ?? 0),

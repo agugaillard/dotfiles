@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { profileStorageKey } from '../lib/profile';
 import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../components';
 import { Icon } from '../icons';
@@ -43,7 +44,7 @@ export default function Scratchpad() {
   const noteParam = searchParams.get('note');
   const [panelCollapsed, setPanelCollapsed] = useState(() => {
     try {
-      return localStorage.getItem('xj-scratchpad-panel-collapsed') === '1';
+      return localStorage.getItem(profileStorageKey('xj-scratchpad-panel-collapsed')) === '1';
     } catch {
       return false;
     }
@@ -241,7 +242,7 @@ export default function Scratchpad() {
   useEffect(() => {
     try {
       localStorage.setItem(
-        'xj-scratchpad-panel-collapsed',
+        profileStorageKey('xj-scratchpad-panel-collapsed'),
         panelCollapsed ? '1' : '0',
       );
     } catch {

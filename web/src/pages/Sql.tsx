@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { profileStorageKey } from '../lib/profile';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EmptyState, PageHeader, Skeleton } from '../components';
 import { Icon } from '../icons';
@@ -63,7 +64,7 @@ export default function Sql() {
   const [queryFolderId, setQueryFolderId] = useState<number | null>(null);
   const [panelCollapsed, setPanelCollapsed] = useState(() => {
     try {
-      return localStorage.getItem('xj-sql-panel-collapsed') === '1';
+      return localStorage.getItem(profileStorageKey('xj-sql-panel-collapsed')) === '1';
     } catch {
       return false;
     }
@@ -263,7 +264,7 @@ export default function Sql() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('xj-sql-panel-collapsed', panelCollapsed ? '1' : '0');
+      localStorage.setItem(profileStorageKey('xj-sql-panel-collapsed'), panelCollapsed ? '1' : '0');
     } catch {
       // no localStorage
     }

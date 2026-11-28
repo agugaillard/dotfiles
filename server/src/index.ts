@@ -40,6 +40,7 @@ import {
   createScratchpadFolder,
   createScratchpadNote,
   createService,
+  createSettingsProfile,
   createSqlQuery,
   createSqlQueryFolder,
   deleteConnection,
@@ -73,8 +74,10 @@ import {
   listScratchpadFolders,
   listScratchpadNotes,
   listServices,
+  listSettingsProfiles,
   listSqlQueries,
   listSqlQueryFolders,
+  resolveSettingsProfileId,
   updateAppSettings,
   updateConnection,
   updateHttpEnvironment,
@@ -87,6 +90,7 @@ import {
   updateService,
   updateSqlQuery,
   updateSqlQueryFolder,
+  withSettingsProfile,
 } from './db.js';
 import {
   attachTerminal,
@@ -120,6 +124,23 @@ const DASHBOARD_NAME = 'xj';
 const startedAt = Date.now();
 
 app.use(express.json());
+
+app.get('/api/settings/profiles', (_req, res) => settingsRoute(res, listSettingsProfiles));
+app.post('/api/settings/profiles', (req, res) =>
+  settingsRoute(res, () => createSettingsProfile(req.body?.name)),
+);
+
+app.use('/api', (req, res, next) => {
+  res.vary('X-XJ-Profile');
+  let profileId: number;
+  try {
+    profileId = resolveSettingsProfileId(req.get('X-XJ-Profile'));
+  } catch (error) {
+    settingsError(res, error);
+    return;
+  }
+  withSettingsProfile(profileId, next);
+});
 
 app.get('/api/health', (_req, res) => {
   res.json({
@@ -168,13 +189,17 @@ app.get('/api/stats', async (_req, res) => {
 
 // ---------------------------------------------------------------- Settings
 
+function settingsError(res: Response, err: unknown) {
+  const status = err instanceof ConfigError ? err.status : 500;
+  res.status(status).json({ error: err instanceof Error ? err.message : String(err) });
+}
+
 async function settingsRoute(res: Response, fn: () => unknown | Promise<unknown>) {
   res.set('Cache-Control', 'no-store');
   try {
     res.json(await fn());
   } catch (err) {
-    const status = err instanceof ConfigError ? err.status : 500;
-    res.status(status).json({ error: err instanceof Error ? err.message : String(err) });
+    settingsError(res, err);
   }
 }
 

@@ -5,6 +5,7 @@ import '@xterm/xterm/css/xterm.css';
 import { PageHeader } from '../components';
 import { useTheme } from '../theme';
 import { api, type TerminalStatus } from '../lib/api';
+import { activeProfileId, profileStorageKey } from '../lib/profile';
 
 const TERMINAL_FONT =
   '"JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace';
@@ -123,8 +124,8 @@ export function TerminalSession({
     const raf = requestAnimationFrame(fitNow);
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const sessionId = terminalSessionId(sessionKey);
-    const params = new URLSearchParams({ session: sessionId });
+    const sessionId = terminalSessionId(profileStorageKey(sessionKey));
+    const params = new URLSearchParams({ session: sessionId, profile: String(activeProfileId) });
     if (container) {
       params.set('container', container);
       params.set('shell', shell);

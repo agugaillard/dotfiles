@@ -6,10 +6,11 @@ import {
   type ReactNode,
 } from 'react';
 import { Icon, type IconName } from './icons';
+import { profileStorageKey } from './lib/profile';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
-const STORAGE_KEY = 'xj-theme';
+const STORAGE_KEY = profileStorageKey('xj-theme');
 
 const OPTIONS: { mode: ThemeMode; icon: IconName; label: string; description: string }[] = [
   {

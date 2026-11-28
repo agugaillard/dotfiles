@@ -1,4 +1,4 @@
-import { getIntegrationAccount, listIntegrationAccounts } from './db.js';
+import { currentSettingsProfileId, getIntegrationAccount, listIntegrationAccounts } from './db.js';
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
@@ -673,7 +673,7 @@ function findSprintField(fields: JiraFieldRaw[], config: JiraConfig): string | n
 const fieldCache = new Map<string, { at: number; fields: JiraFieldRaw[] }>();
 
 async function jiraFields(config: JiraConfig): Promise<JiraFieldRaw[]> {
-  const cacheKey = config.baseUrl;
+  const cacheKey = JSON.stringify([currentSettingsProfileId(), config.accountId, config.baseUrl]);
   const cached = fieldCache.get(cacheKey);
   if (cached && Date.now() - cached.at < 5 * 60_000) return cached.fields;
   const { data } = await jiraFetch<JiraFieldRaw[]>(

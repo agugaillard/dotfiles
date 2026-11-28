@@ -4,19 +4,25 @@ import type { Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import * as pty from 'node-pty';
-import { getAppSettings } from './db.js';
+import {
+  ConfigError,
+  currentSettingsProfileId,
+  getAppSettings,
+  resolveSettingsProfileId,
+  withSettingsProfile,
+} from './db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '../..');
 
-const APP_SETTINGS = getAppSettings();
 const host = '127.0.0.1';
 const loopbackHosts = new Set(['127.0.0.1', '::1', '[::1]', 'localhost']);
 
-export const TERMINAL_ENABLED =
-  APP_SETTINGS.terminalEnabled === 'auto'
-    ? loopbackHosts.has(host)
-    : APP_SETTINGS.terminalEnabled === 'true';
+function terminalEnabled(): boolean {
+  const mode = getAppSettings().terminalEnabled;
+  return mode === 'auto' ? loopbackHosts.has(host) : mode === 'true';
+}
+
 export const TERMINAL_SHELL =
   process.platform === 'win32'
     ? process.env.COMSPEC || 'powershell.exe'
@@ -25,15 +31,16 @@ const MAX_SESSIONS = 10;
 const IDLE_MINUTES = 0;
 
 export function terminalInfo() {
+  const prefix = `${currentSettingsProfileId()}:`;
   return {
-    enabled: TERMINAL_ENABLED,
+    enabled: terminalEnabled(),
     shell: TERMINAL_SHELL,
     cwd: projectRoot,
     host,
     loopback: loopbackHosts.has(host),
     maxSessions: MAX_SESSIONS,
     idleMinutes: IDLE_MINUTES,
-    activeSessions: sessions.size,
+    activeSessions: [...sessions.keys()].filter((id) => id.startsWith(prefix)).length,
   };
 }
 
@@ -177,13 +184,23 @@ export function attachTerminal(server: Server): void {
       return;
     }
 
-    if (!TERMINAL_ENABLED) {
+    if (!originAllowed(request.headers.origin)) {
       reject(socket, '403 Forbidden');
       return;
     }
 
-    if (!originAllowed(request.headers.origin)) {
-      reject(socket, '403 Forbidden');
+    let profileId: number;
+    try {
+      profileId = resolveSettingsProfileId(url.searchParams.get('profile'));
+      if (!withSettingsProfile(profileId, terminalEnabled)) {
+        reject(socket, '403 Forbidden');
+        return;
+      }
+    } catch (error) {
+      const status = error instanceof ConfigError
+        ? error.status === 404 ? '404 Not Found' : '400 Bad Request'
+        : '500 Internal Server Error';
+      reject(socket, status);
       return;
     }
 
@@ -193,7 +210,7 @@ export function attachTerminal(server: Server): void {
       return;
     }
 
-    const container = url.searchParams.get('container') ?? '';
+    const container = url.searchParams.get('container') || null;
     if (container && !CONTAINER_PATTERN.test(container)) {
       reject(socket, '400 Bad Request');
       return;
@@ -205,7 +222,8 @@ export function attachTerminal(server: Server): void {
       return;
     }
 
-    if (!sessions.has(sessionId) && sessions.size >= MAX_SESSIONS) {
+    const sessionKey = `${profileId}:${sessionId}`;
+    if (!sessions.has(sessionKey) && sessions.size >= MAX_SESSIONS) {
       const detached = [...sessions.values()]
         .filter((session) => !session.client)
         .sort((a, b) => a.lastUsed - b.lastUsed);
@@ -217,16 +235,11 @@ export function attachTerminal(server: Server): void {
     }
 
     wss.handleUpgrade(request, socket, head, (ws) => {
-      wss.emit('connection', ws, request);
+      connectSession(ws, sessionKey, container, shell);
     });
   });
 
-  wss.on('connection', (ws: WebSocket, request) => {
-    const url = new URL(request.url ?? '/', 'http://localhost');
-    const sessionId = url.searchParams.get('session') ?? '';
-    const container = url.searchParams.get('container') || null;
-    const shell = url.searchParams.get('shell') ?? 'bash';
-
+  function connectSession(ws: WebSocket, sessionId: string, container: string | null, shell: string) {
     let session = sessions.get(sessionId);
     if (session && session.container !== container) {
       killSession(sessionId);
@@ -303,10 +316,10 @@ export function attachTerminal(server: Server): void {
     ws.on('error', () => {
       if (session?.client === ws) session.client = null;
     });
-  });
+  }
 }
 
 export function terminalStartupWarning(): string | null {
-  if (!TERMINAL_ENABLED || loopbackHosts.has(host) || process.platform === 'win32') return null;
+  if (!terminalEnabled() || loopbackHosts.has(host) || process.platform === 'win32') return null;
   return `[terminal] WARNING: enabled on ${host}, not localhost. Anyone with access can open a shell.`;
 }

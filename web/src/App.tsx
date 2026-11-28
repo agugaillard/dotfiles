@@ -9,6 +9,7 @@ import Aws from './pages/Aws';
 import Github from './pages/Github';
 import Jira from './pages/Jira';
 import Settings from './pages/Settings';
+import { profileStorageKey } from './lib/profile';
 
 const TerminalPage = lazy(() => import('./pages/Terminal'));
 const DockerPage = lazy(() => import('./pages/Docker'));
@@ -17,6 +18,7 @@ const RedisPage = lazy(() => import('./pages/Redis'));
 const Http = lazy(() => import('./pages/Http'));
 const ServicesPage = lazy(() => import('./pages/Services'));
 const Scratchpad = lazy(() => import('./pages/Scratchpad'));
+const SIDEBAR_KEY = profileStorageKey('xj-sidebar-collapsed');
 
 type NavItem = {
   to: string;
@@ -104,7 +106,7 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
-      return localStorage.getItem('xj-sidebar-collapsed') === '1';
+      return localStorage.getItem(SIDEBAR_KEY) === '1';
     } catch {
       return false;
     }
@@ -113,7 +115,7 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('xj-sidebar-collapsed', sidebarCollapsed ? '1' : '0');
+      localStorage.setItem(SIDEBAR_KEY, sidebarCollapsed ? '1' : '0');
     } catch {
       // no localStorage
     }

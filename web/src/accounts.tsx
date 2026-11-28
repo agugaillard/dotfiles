@@ -4,6 +4,7 @@ import {
   type IntegrationAccount,
   type IntegrationKind,
 } from './lib/api';
+import { profileStorageKey } from './lib/profile';
 
 function readAccountId(storageKey: string): number | null {
   try {
@@ -17,9 +18,10 @@ function readAccountId(storageKey: string): number | null {
 }
 
 export function useIntegrationAccounts(kind: IntegrationKind, storageKey: string) {
+  const key = profileStorageKey(storageKey);
   const [accounts, setAccounts] = useState<IntegrationAccount[]>([]);
   const [accountId, setAccountIdState] = useState<number | null>(() =>
-    readAccountId(storageKey),
+    readAccountId(key),
   );
 
   useEffect(() => {
@@ -46,8 +48,8 @@ export function useIntegrationAccounts(kind: IntegrationKind, storageKey: string
   const setAccountId = (id: number | null) => {
     setAccountIdState(id);
     try {
-      if (id) localStorage.setItem(storageKey, String(id));
-      else localStorage.removeItem(storageKey);
+      if (id) localStorage.setItem(key, String(id));
+      else localStorage.removeItem(key);
     } catch {
       // no localStorage
     }

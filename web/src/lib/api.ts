@@ -1,3 +1,7 @@
+import { activeProfileId } from './profile';
+
+export type SettingsProfile = { id: number; name: string };
+
 export type Health = {
   ok: boolean;
   name: string;
@@ -17,7 +21,9 @@ export type Stats = {
 };
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  const headers = new Headers(init?.headers);
+  headers.set('X-XJ-Profile', String(activeProfileId));
+  const res = await fetch(url, { ...init, headers });
   if (!res.ok) {
     let detail = `${res.status} ${res.statusText}`;
     try {
@@ -1024,6 +1030,10 @@ export const api = {
     },
   },
   settings: {
+    profiles: {
+      list: () => getJson<SettingsProfile[]>('/api/settings/profiles'),
+      create: (name: string) => sendJson<SettingsProfile>('/api/settings/profiles', 'POST', { name }),
+    },
     storage: () => getJson<StorageInfo>('/api/settings'),
     app: {
       get: () => getJson<AppSettings>('/api/settings/app'),

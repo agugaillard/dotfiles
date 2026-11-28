@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { profileStorageKey } from '../lib/profile';
 import { useSearchParams } from 'react-router-dom';
 import { EmptyState, PageHeader, Skeleton } from '../components';
 import { Icon } from '../icons';
@@ -17,9 +18,9 @@ import {
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 
-const DRAFT_KEY = 'xj-http-draft';
-const ENV_KEY = 'xj-http-env-id';
-const SPLIT_KEY = 'xj-http-split';
+const DRAFT_KEY = profileStorageKey('xj-http-draft');
+const ENV_KEY = profileStorageKey('xj-http-env-id');
+const SPLIT_KEY = profileStorageKey('xj-http-split');
 const TEMPLATE_RE = /\{\{\s*([^{}\s][^{}]*?)\s*\}\}/g;
 
 type StoredDraft = {
@@ -198,7 +199,7 @@ export default function Http() {
   const [initialDraft] = useState<StoredDraft | null>(readDraft);
   const [panelCollapsed, setPanelCollapsed] = useState(() => {
     try {
-      return localStorage.getItem('xj-http-panel-collapsed') === '1';
+      return localStorage.getItem(profileStorageKey('xj-http-panel-collapsed')) === '1';
     } catch {
       return false;
     }
@@ -414,7 +415,7 @@ export default function Http() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('xj-http-panel-collapsed', panelCollapsed ? '1' : '0');
+      localStorage.setItem(profileStorageKey('xj-http-panel-collapsed'), panelCollapsed ? '1' : '0');
     } catch {
       // no localStorage
     }

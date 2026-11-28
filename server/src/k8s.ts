@@ -13,7 +13,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { getAppSettings, getIntegrationAccount, listIntegrationAccounts } from './db.js';
+import { currentSettingsProfileId, getAppSettings, getIntegrationAccount, listIntegrationAccounts } from './db.js';
 
 const REQUEST_TIMEOUT_MS = 12_000;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -525,12 +525,14 @@ export async function getPodLogs(
 }
 
 type TunnelRecord = KubeTunnel & {
+  profileId: number;
   server: net.Server;
   sockets: Set<net.Socket>;
   forwards: Set<{ close: () => void }>;
 };
 
 type LogRecordingRecord = KubeLogRecording & {
+  profileId: number;
   controller?: AbortController;
   stream?: fs.WriteStream;
 };
@@ -597,6 +599,7 @@ export async function startTunnel(raw: Record<string, unknown>): Promise<KubeTun
 
   const record: TunnelRecord = {
     id: randomUUID(),
+    profileId: currentSettingsProfileId(),
     accountId: Number.isInteger(accountId) && Number(accountId) > 0 ? Number(accountId) : null,
     context: kc.getCurrentContext(),
     namespace,
@@ -697,14 +700,18 @@ export async function startTunnel(raw: Record<string, unknown>): Promise<KubeTun
 }
 
 export function listTunnels(): KubeTunnel[] {
+  const profileId = currentSettingsProfileId();
   return [...tunnels.values()]
+    .filter((record) => record.profileId === profileId)
     .map(tunnelSummary)
     .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 }
 
 export async function stopTunnel(id: string): Promise<{ ok: true; id: string }> {
   const record = tunnels.get(id);
-  if (!record) throw new KubeError('Tunnel not found.', 404);
+  if (!record || record.profileId !== currentSettingsProfileId()) {
+    throw new KubeError('Tunnel not found.', 404);
+  }
   tunnels.delete(id);
   for (const socket of record.sockets) socket.destroy();
   for (const forward of record.forwards) {
@@ -776,6 +783,7 @@ export async function startLogRecording(raw: Record<string, unknown>): Promise<K
   const stream = fs.createWriteStream(filePath, { flags: 'a' });
   const record: LogRecordingRecord = {
     id: randomUUID(),
+    profileId: currentSettingsProfileId(),
     accountId: Number.isInteger(accountId) && Number(accountId) > 0 ? Number(accountId) : null,
     context: contextName,
     namespace,
@@ -823,14 +831,18 @@ export async function startLogRecording(raw: Record<string, unknown>): Promise<K
 }
 
 export function listLogRecordings(): KubeLogRecording[] {
+  const profileId = currentSettingsProfileId();
   return [...logRecordings.values()]
+    .filter((record) => record.profileId === profileId)
     .map(recordingSummary)
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 }
 
 export function stopLogRecording(id: string): { ok: true; recording: KubeLogRecording } {
   const record = logRecordings.get(id);
-  if (!record) throw new KubeError('Log recording not found.', 404);
+  if (!record || record.profileId !== currentSettingsProfileId()) {
+    throw new KubeError('Log recording not found.', 404);
+  }
   record.controller?.abort();
   record.stream?.end();
   record.status = 'stopped';

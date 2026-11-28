@@ -68,16 +68,18 @@ npm start       # Express serves the API and the frontend build
 
 ## Configuration
 
-There is no `.env` file and no environment-based integration config. All
-application settings and integration accounts live in SQLite and are edited in
-`/settings`.
+Manage dashboard profiles in **Settings → Profiles**. The first profile,
+**Invenco**, uses the existing SQLite database and browser preferences. New
+profiles start with default settings and their own SQLite database. Switching
+profiles reloads the dashboard and applies the selected profile's settings,
+accounts, connections, and saved data across the dashboard.
 
 - **Application**: terminal mode, AWS defaults, and default Kubernetes
   kubeconfig/context.
 - **Integrations**: GitHub/Jira accounts plus Kubernetes kubeconfigs.
 - **SQL/Redis**: connection settings.
 
-Terminal mode changes require restarting the backend. AWS, Kubernetes, GitHub,
+Terminal mode applies to new WebSocket connections. AWS, Kubernetes, GitHub,
 and Jira settings are read per request.
 
 The only bootstrap value is the SQLite location: `XJ_DB_PATH` can be set in the
@@ -86,13 +88,14 @@ the database can be opened, so it is not editable from Settings.
 
 ## Local configuration (SQLite)
 
-App configuration is stored in `data/xj.sqlite` (git-ignored) with
-`node:sqlite`, without native dependencies. `XJ_DB_PATH` can point the process at
-another SQLite file before startup.
+Invenco and the profile list are stored in `data/xj.sqlite` (git-ignored) with
+`node:sqlite`. Additional profiles are stored in `data/xj.sqlite.profiles/`.
+When `XJ_DB_PATH` is set, it supplies the base path for both.
 
 Tables:
 
 - `app_settings`: key/value pairs for general configuration.
+- `settings_profiles`: the profile list, stored in the Invenco database.
 - `db_connections`: SQL connections with `name`, `driver`
   (`postgres`/`mysql`/`sqlite`), host, port, database, user, password, SSL, and
   file path for SQLite.
@@ -459,8 +462,9 @@ The overview queries open issues with `assignee = currentUser()` and
 
 `/settings` brings the preferences together:
 
-- **Appearance**: system, light, or dark theme. It is saved in `localStorage`
-  (`xj-theme`) and applied before the first render with an inline script.
+- **Profiles**: create a profile and switch the active dashboard profile.
+- **Appearance**: system, light, or dark theme. The browser remembers the theme
+  for each profile and applies it before the first render.
 - **SQL connections**: create, edit, and delete connections saved in SQLite.
   The password is not returned; when editing, leaving it empty keeps the current
   one.
@@ -474,10 +478,15 @@ The overview queries open issues with `assignee = currentUser()` and
 Endpoints:
 
 ```
+GET/POST            /api/settings/profiles
 GET/PATCH           /api/settings/app
 GET/POST            /api/settings/accounts
 GET/PATCH/DELETE    /api/settings/accounts/:id
 ```
+
+API clients can send the profile ID in `X-XJ-Profile`. Requests without that
+header use Invenco. Terminal WebSocket clients pass the ID as `profile` in the
+URL.
 
 Dark mode uses neutral grays; it has no blue tones.
 

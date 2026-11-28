@@ -12,7 +12,10 @@
     <script>
       (function () {
         try {
-          var saved = localStorage.getItem('xj-theme');
+          var id = Number(localStorage.getItem('xj-active-profile'));
+          var profileId = Number.isSafeInteger(id) && id > 0 ? id : 1;
+          document.documentElement.dataset.profileId = String(profileId);
+          var saved = localStorage.getItem(profileId === 1 ? 'xj-theme' : 'xj-theme:' + profileId);
           var dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
           document.documentElement.dataset.theme =
             saved === 'light' || saved === 'dark' ? saved : dark ? 'dark' : 'light';

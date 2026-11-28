@@ -4,6 +4,7 @@ import { PageHeader, Skeleton } from '../components';
 import { Icon } from '../icons';
 import { ThemePicker } from '../theme';
 import { useUI } from '../ui';
+import { activateProfile, activeProfileId } from '../lib/profile';
 import {
   api,
   type AppSettings,
@@ -14,6 +15,7 @@ import {
   type IntegrationKind,
   type RedisConnection,
   type RedisConnectionInput,
+  type SettingsProfile,
   type StorageInfo,
 } from '../lib/api';
 
@@ -106,6 +108,107 @@ const emptyRedisForm: RedisFormState = {
 function summary(connection: DbConnection): string {
   if (connection.driver === 'sqlite') return connection.filePath ?? 'no file';
   return `${connection.host ?? '—'}:${connection.port ?? '—'}/${connection.database ?? '—'}`;
+}
+
+function ProfilePicker() {
+  const [profiles, setProfiles] = useState<SettingsProfile[]>([]);
+  const [newName, setNewName] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void api.settings.profiles.list().then(setProfiles, (error: Error) => setError(error.message));
+  }, []);
+
+  const select = (id: number) => {
+    try {
+      activateProfile(id);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not select the profile');
+    }
+  };
+
+  const create = async () => {
+    if (!newName?.trim()) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const profile = await api.settings.profiles.create(newName);
+      setProfiles((list) => [...list, profile]);
+      setNewName(null);
+      select(profile.id);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not create the profile');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const available = profiles.some(({ id }) => id === activeProfileId);
+
+  return (
+    <section className="settings-block">
+      <div className="settings-block-head settings-block-head-row">
+        <h2>Profiles</h2>
+        <button
+          className="btn"
+          type="button"
+          disabled={profiles.length === 0 || newName !== null}
+          onClick={() => {
+            setError(null);
+            setNewName('');
+          }}
+        >
+          <Icon name="plus" /> New profile
+        </button>
+      </div>
+      <label className="field">
+        <span>Active profile</span>
+        <select
+          value={available ? String(activeProfileId) : ''}
+          disabled={profiles.length === 0 || saving}
+          onChange={(event) => select(Number(event.target.value))}
+        >
+          {!available && (
+            <option value="" disabled>
+              {profiles.length ? 'Select a profile' : error ? 'Profiles unavailable' : 'Loading profiles…'}
+            </option>
+          )}
+          {profiles.map((profile) => (
+            <option key={profile.id} value={profile.id}>{profile.name}</option>
+          ))}
+        </select>
+      </label>
+      {newName !== null && (
+        <form
+          className="connection-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void create();
+          }}
+        >
+          <label className="field">
+            <span>Profile name</span>
+            <input
+              required
+              maxLength={80}
+              value={newName}
+              onChange={(event) => setNewName(event.target.value)}
+            />
+          </label>
+          <div className="form-actions">
+            <button className="btn" type="button" disabled={saving} onClick={() => setNewName(null)}>
+              Cancel
+            </button>
+            <button className="btn btn-primary" type="submit" disabled={saving || !newName.trim()}>
+              Create profile
+            </button>
+          </div>
+        </form>
+      )}
+      {error && <p className="alert" role="alert">{error}</p>}
+    </section>
+  );
 }
 
 export default function Settings() {
@@ -472,6 +575,7 @@ export default function Settings() {
     );
   const showStorage = matchesText('storage database sqlite file path');
   const anySectionVisible =
+    matchesText('active profiles switch create new') ||
     showAppearance ||
     showApplication ||
     showGithub ||
@@ -722,6 +826,8 @@ export default function Settings() {
         }
       />
 
+      <ProfilePicker />
+
       {!anySectionVisible && (
         <p className="connection-empty">No settings match “{settingsSearch.trim()}”.</p>
       )}
@@ -729,7 +835,7 @@ export default function Settings() {
       <section className="settings-block" hidden={!showAppearance}>
         <div className="settings-block-head">
           <h2>Appearance</h2>
-          <p>Choose how the dashboard looks. The preference is saved in this browser.</p>
+          <p>Choose how this profile looks in this browser.</p>
         </div>
         <ThemePicker />
       </section>
@@ -738,9 +844,8 @@ export default function Settings() {
         <div className="settings-block-head">
           <h2>Application</h2>
           <p>
-            Terminal, AWS, and default Kubernetes settings. Terminal mode changes require
-            restarting the backend. AWS profiles are discovered from ~/.aws; all of them
-            are available in the AWS page profile selector.
+            Terminal, AWS, and default Kubernetes settings. The AWS page also lists the AWS profiles discovered
+            in ~/.aws.
           </p>
         </div>
 
@@ -1198,7 +1303,7 @@ export default function Settings() {
       <section className="settings-block" hidden={!showStorage}>
         <div className="settings-block-head">
           <h2>Storage</h2>
-          <p>App configuration lives in a local SQLite file.</p>
+          <p>This profile is stored in a local SQLite file.</p>
         </div>
         <p className="settings-note">
           File: <code>{storage?.databasePath ?? 'loading…'}</code>
