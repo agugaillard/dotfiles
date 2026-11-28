@@ -55,7 +55,7 @@ function SetupHelp({ error }: { error?: string }) {
           backend; it is never sent to the browser. You do not need to install the <code>gh</code> CLI.
         </p>
         <p className="muted-block">
-          Open <strong>Settings → Integration accounts</strong>, add a GitHub account, and paste
+          Open <strong>Settings → Integrations</strong>, add a GitHub account, and paste
           the token and repositories there.
         </p>
         <p className="muted-block">

@@ -258,7 +258,7 @@ export function resolveK8sConfig(accountId?: number | null): K8sConfig {
   if (accountId) {
     const account = getIntegrationAccount(accountId);
     if (account.kind !== 'k8s') {
-      throw new KubeError('The selected account is not a Kubernetes account.', 400);
+      throw new KubeError('The selected entry is not a Kubernetes kubeconfig.', 400);
     }
     return {
       accountId: account.id,

@@ -1034,10 +1034,10 @@ export default function Settings() {
       <section className="settings-block">
         <div className="settings-block-head settings-block-head-row">
           <div>
-            <h2>Integration accounts</h2>
+            <h2>Integrations</h2>
             <p>
-              Add multiple GitHub, Jira, and Kubernetes accounts. They are stored in the local
-              SQLite file; credentials are shown here and never sent anywhere else.
+              GitHub and Jira accounts, plus Kubernetes kubeconfigs. They are stored in the
+              local SQLite file; credentials are shown here and never sent anywhere else.
             </p>
           </div>
           {!accountForm && (
@@ -1050,7 +1050,9 @@ export default function Settings() {
         {loading ? (
           <Skeleton lines={2} height={18} />
         ) : accounts.length === 0 && !accountForm ? (
-          <p className="connection-empty">No integration accounts yet. Add one to use GitHub, Jira, or Kubernetes.</p>
+          <p className="connection-empty">
+            No integrations yet. Add a GitHub/Jira account or a Kubernetes kubeconfig.
+          </p>
         ) : (
           <div className="connection-list">
             {accounts.map((account) => (
@@ -1058,7 +1060,9 @@ export default function Settings() {
                 <div className="connection-main">
                   <span>
                     <strong>{account.name}</strong>
-                    <span className="badge badge-neutral connection-driver">{account.kind}</span>
+                    <span className="badge badge-neutral connection-driver">
+                      {account.kind === 'k8s' ? 'kubeconfig' : account.kind}
+                    </span>
                   </span>
                   <span className="connection-meta">
                     {account.kind === 'github'
@@ -1067,7 +1071,7 @@ export default function Settings() {
                         ? String(account.config.baseUrl ?? '—')
                         : [account.config.configPath, account.config.context]
                             .filter(Boolean)
-                            .join(' · ') || 'default kubeconfig'}
+                            .join(' · ') || '~/.kube/config'}
                   </span>
                 </div>
                 <div className="connection-actions">
@@ -1127,7 +1131,7 @@ export default function Settings() {
                 >
                   <option value="github">GitHub</option>
                   <option value="jira">Jira</option>
-                  <option value="k8s">Kubernetes</option>
+                  <option value="k8s">Kubernetes kubeconfig</option>
                 </select>
               </label>
 

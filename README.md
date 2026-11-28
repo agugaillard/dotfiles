@@ -74,7 +74,7 @@ application settings and integration accounts live in SQLite and are edited in
 
 - **Application**: host, port, dashboard name, terminal limits, Docker binary,
   AWS defaults, and default Kubernetes kubeconfig/context.
-- **Integration accounts**: multiple GitHub, Jira, and Kubernetes accounts.
+- **Integrations**: GitHub/Jira accounts plus Kubernetes kubeconfigs.
 - **SQL/Redis**: connection settings.
 
 Changes to host, port, and terminal settings require restarting the backend.
@@ -102,8 +102,8 @@ Tables:
 - `http_requests`: saved HTTP requests (method, URL, JSON headers, body, and
   folder).
 - `http_environments`: named HTTP environments with `{{variable}}` key/value pairs.
-- `integration_accounts`: GitHub, Jira, and Kubernetes accounts, with their config
-  stored as JSON. Credentials are plain text because this is a single-user local
+- `integration_accounts`: GitHub/Jira accounts and Kubernetes kubeconfigs, with their
+  config stored as JSON. Credentials are plain text because this is a single-user local
   tool; they are shown in Settings and never sent anywhere else.
 - `redis_connections`: Redis connection configs (host, port, DB index, ACL username, password, TLS).
 - `service_catalog`: personal catalog of services/repos, URLs, local paths, tags, frequent commands, and runbook notes.
@@ -139,9 +139,9 @@ dependencies.
 
 ## Multiple clusters
 
-Use **Settings → Integration accounts** to add one Kubernetes account per
-kubeconfig/cluster. Each account stores its own `kubeconfig path` and optional
-default context, and the Kubernetes page has an account selector.
+Use **Settings → Integrations** to add one Kubernetes kubeconfig per file or
+cluster. Each entry stores its own `kubeconfig path` and optional default
+context, and the Kubernetes page has a kubeconfig selector.
 
 You can also set a default kubeconfig in **Settings → Application** if you do
 not want to create an account. Kubeconfig files merge like `kubectl`: the first
@@ -169,7 +169,7 @@ recording:
 In the UI: account, context, and namespace selectors, search,
 pods/deployments/events tabs, and a logs drawer with a container selector,
 refresh, copy, and **Record to file**. Data refreshes every 15 seconds. Each
-configured Kubernetes account can point to a different kubeconfig and optional
+configured Kubernetes kubeconfig can point to a different file and optional
 default context.
 
 **Tunnels** forward a local port to a pod, service, or deployment. They bind to
@@ -283,7 +283,7 @@ PRs it shows:
 
 Actions:
 
-- Repositories are configured per account in **Settings → Integration accounts**.
+- Repositories are configured per account in **Settings → Integrations**.
   Actions queries exactly those repos.
 - PRs keep working without repositories; the list only controls Actions.
 - Filters for all / failing / in progress, by repo, and search.
@@ -441,7 +441,7 @@ selector to switch between Jira instances:
   tracking is used as a fallback. Estimate/sprint field IDs can be overridden
   per account in Settings.
 
-Configuration is per account in **Settings → Integration accounts**: base URL,
+Configuration is per account in **Settings → Integrations**: base URL,
 email, API token, API version, projects, extra JQL, and optional field IDs.
 With an email it uses Basic auth (Jira Cloud). Without an email it uses
 `Authorization: Bearer` (Jira Server/Data Center, with API version `2`).
@@ -469,8 +469,8 @@ The overview queries open issues with `assignee = currentUser()` and
   one.
 - **Application**: host, port, dashboard name, terminal limits, Docker binary,
   AWS defaults, and default Kubernetes kubeconfig/context.
-- **Integration accounts**: add, edit, and delete multiple GitHub, Jira, and
-  Kubernetes accounts. Credentials are stored as plain text in the local SQLite
+- **Integrations**: add, edit, and delete GitHub/Jira accounts and Kubernetes
+  kubeconfigs. Credentials are stored as plain text in the local SQLite
   file.
 - **Storage**: shows the SQLite file path and how many connections it contains.
 

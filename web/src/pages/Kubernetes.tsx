@@ -37,8 +37,8 @@ function SetupHelp() {
     <Card title="kubeconfig is missing">
       <p className="muted-block">
         The dashboard reads the cluster with <code>@kubernetes/client-node</code>, so it does not need{' '}
-        <code>kubectl</code> installed. Add a Kubernetes account in{' '}
-        <strong>Settings → Integration accounts</strong> with its kubeconfig path and optional
+        <code>kubectl</code> installed. Add a Kubernetes kubeconfig in{' '}
+        <strong>Settings → Integrations</strong> with its kubeconfig path and optional
         context, or set a default kubeconfig in <strong>Settings → Application</strong>.
       </p>
       <p className="muted-block">
@@ -430,7 +430,12 @@ export default function Kubernetes() {
           subtitle="List pods, deployments, events, and logs without leaving the dashboard."
           actions={
             <>
-              <AccountSelect accounts={accounts} value={accountId} onChange={setAccountId} />
+              <AccountSelect
+                accounts={accounts}
+                value={accountId}
+                onChange={setAccountId}
+                label="Kubeconfig"
+              />
               <span className="pill pill-bad">no kubeconfig</span>
             </>
           }
@@ -453,7 +458,12 @@ export default function Kubernetes() {
         }
         actions={
           <>
-            <AccountSelect accounts={accounts} value={accountId} onChange={setAccountId} />
+            <AccountSelect
+                accounts={accounts}
+                value={accountId}
+                onChange={setAccountId}
+                label="Kubeconfig"
+              />
             {lastUpdated && (
               <span className="meta-info muted mono">
                 {dataLoading ? 'updating…' : `updated ${lastUpdated.toLocaleTimeString('en-US')}`}

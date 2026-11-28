@@ -519,7 +519,7 @@ function SetupHelp({ error }: { error?: string }) {
           <p>Read-only except for moving issues between states. Credentials stay in the backend.</p>
         </div>
         <p className="muted-block">
-          Open <strong>Settings → Integration accounts</strong>, add a Jira account, and fill
+          Open <strong>Settings → Integrations</strong>, add a Jira account, and fill
           the base URL, email, token, API version, and optional project/JQL/field IDs there.
         </p>
         <p className="muted-block">
