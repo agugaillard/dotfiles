@@ -197,6 +197,7 @@ async function githubFetch<T>(
 async function githubGraphql<T>(
   config: GithubConfig,
   query: string,
+  variables: Record<string, string>,
 ): Promise<{ data: T; headers: Headers }> {
   const headers = new Headers();
   headers.set('Authorization', `Bearer ${config.token}`);
@@ -208,7 +209,7 @@ async function githubGraphql<T>(
     response = await fetch(config.graphqlUrl, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ query }),
+      body: JSON.stringify({ query, variables }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch (err) {
@@ -352,12 +353,12 @@ const PR_FRAGMENT = `
 `;
 
 const PULL_REQUESTS_QUERY = `
-  query DashboardPullRequests {
+  query DashboardPullRequests($mineQuery: String!, $reviewQuery: String!) {
     rateLimit { remaining limit resetAt }
-    mine: search(query: "is:open is:pr author:@me archived:false", type: ISSUE, first: 50) {
+    mine: search(query: $mineQuery, type: ISSUE, first: 50) {
       nodes { ... on PullRequest { ...PrFields } }
     }
-    review: search(query: "is:open is:pr review-requested:@me archived:false", type: ISSUE, first: 50) {
+    review: search(query: $reviewQuery, type: ISSUE, first: 50) {
       nodes { ... on PullRequest { ...PrFields } }
     }
   }
@@ -383,7 +384,15 @@ function toPullRequest(pr: GqlPullRequest, reason: 'review' | 'author'): GithubP
 async function fetchPullRequests(
   config: GithubConfig,
 ): Promise<{ items: GithubPullRequest[]; rate: GithubRate | null }> {
-  const { data } = await githubGraphql<PullRequestsQuery>(config, PULL_REQUESTS_QUERY);
+  const repos = new Set(configuredRepos(config).map((repo) => repo.toLowerCase()));
+  const qualifiers = [
+    'is:open is:pr archived:false',
+    ...Array.from(repos, (repo) => `repo:${repo}`),
+  ].join(' ');
+  const { data } = await githubGraphql<PullRequestsQuery>(config, PULL_REQUESTS_QUERY, {
+    mineQuery: `${qualifiers} author:@me`,
+    reviewQuery: `${qualifiers} review-requested:@me`,
+  });
   const merged = new Map<string, GithubPullRequest>();
 
   for (const pr of data.review.nodes ?? []) {
@@ -397,7 +406,9 @@ async function fetchPullRequests(
   }
 
   return {
-    items: [...merged.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    items: [...merged.values()]
+      .filter((pr) => repos.size === 0 || repos.has(pr.repo.toLowerCase()))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     rate: data.rateLimit
       ? {
           remaining: data.rateLimit.remaining,

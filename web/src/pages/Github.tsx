@@ -210,18 +210,19 @@ export default function Github() {
   const activeRuns = runs.filter((run) => run.status === 'in_progress' || run.status === 'queued').length;
 
   const term = search.trim().toLowerCase();
+  const repoName = repo.toLowerCase();
 
   const filteredPulls = useMemo(
     () =>
       pullRequests.filter(
         (pr) =>
-          (!repo || pr.repo === repo) &&
+          (!repoName || pr.repo.toLowerCase() === repoName) &&
           (!term ||
             pr.title.toLowerCase().includes(term) ||
             pr.repo.toLowerCase().includes(term) ||
             pr.author.toLowerCase().includes(term)),
       ),
-    [pullRequests, repo, term],
+    [pullRequests, repoName, term],
   );
 
   const filteredRuns = useMemo(

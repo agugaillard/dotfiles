@@ -284,11 +284,12 @@ PRs it shows:
 - Opened by you (`author:@me`).
 - With check status, review, draft, and source (`review` / `mine`).
 
+Configure repositories per account in **Settings → Integrations**. The list
+scopes both PRs and Actions. With an empty list, PRs are searched across the
+account and Actions requires configured repositories.
+
 Actions:
 
-- Repositories are configured per account in **Settings → Integrations**.
-  Actions queries exactly those repos.
-- PRs keep working without repositories; the list only controls Actions.
 - Filters for all / failing / in progress, by repo, and search.
 
 Fine-grained token permissions: Metadata, Contents, Issues, Pull requests,
