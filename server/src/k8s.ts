@@ -13,7 +13,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { getAppSettings, getIntegrationAccount } from './db.js';
+import { getAppSettings, getIntegrationAccount, listIntegrationAccounts } from './db.js';
 
 const REQUEST_TIMEOUT_MS = 12_000;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -837,4 +837,132 @@ export function stopLogRecording(id: string): { ok: true; recording: KubeLogReco
   record.stoppedAt = new Date().toISOString();
   record.bytes = record.stream?.bytesWritten ?? record.bytes;
   return { ok: true, recording: recordingSummary(record) };
+}
+
+
+export type KubeLoadedAccountSummary = {
+  id: number | null;
+  name: string;
+  configPath: string;
+  currentContext: string | null;
+  contexts: string[];
+  loaded: boolean;
+  error?: string;
+};
+
+export type KubeDirFileSummary = {
+  name: string;
+  path: string;
+  currentContext: string | null;
+  contexts: string[];
+  valid: boolean;
+};
+
+export type KubeLocalSummary = {
+  accounts: KubeLoadedAccountSummary[];
+  kubeDirFiles: KubeDirFileSummary[];
+  activeTunnels: number;
+};
+
+function inspectKubeconfig(configPath?: string, defaultContext?: string | null): {
+  loaded: boolean;
+  currentContext: string | null;
+  contexts: string[];
+  error?: string;
+} {
+  try {
+    const kc = loadKubeConfig(configPath);
+    const contexts = kc.getContexts().map((ctx) => ctx.name);
+    const current = defaultContext || kc.getCurrentContext() || contexts[0] || null;
+    return { loaded: contexts.length > 0, currentContext: current, contexts };
+  } catch (err) {
+    return {
+      loaded: false,
+      currentContext: null,
+      contexts: [],
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+function scanKubeDirectory(): KubeDirFileSummary[] {
+  const kubeDir = path.join(os.homedir(), '.kube');
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(kubeDir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+
+  const files: KubeDirFileSummary[] = [];
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    if (entry.name.startsWith('.') || entry.name.endsWith('.lock')) continue;
+    const fullPath = path.join(kubeDir, entry.name);
+    try {
+      const stat = fs.statSync(fullPath);
+      if (stat.size === 0 || stat.size > 2_000_000) continue;
+      const kc = new KubeConfig();
+      kc.loadFromFile(fullPath);
+      const contexts = kc.getContexts().map((ctx) => ctx.name);
+      if (contexts.length === 0 && kc.getClusters().length === 0) continue;
+      files.push({
+        name: entry.name,
+        path: `~/.kube/${entry.name}`,
+        currentContext: kc.getCurrentContext() || contexts[0] || null,
+        contexts,
+        valid: contexts.length > 0,
+      });
+    } catch {
+      // Ignore non-kubeconfig files inside ~/.kube (e.g. cache files)
+    }
+  }
+
+  return files.sort((a, b) =>
+    a.name === 'config' ? -1 : b.name === 'config' ? 1 : a.name.localeCompare(b.name),
+  );
+}
+
+export function getKubeLocalSummary(): KubeLocalSummary {
+  const configuredAccounts = listIntegrationAccounts('k8s');
+  const accounts: KubeLoadedAccountSummary[] = configuredAccounts.map((account) => {
+    const configPath = String(account.config.configPath ?? '') || '~/.kube/config';
+    const context = String(account.config.context ?? '') || null;
+    const inspected = inspectKubeconfig(String(account.config.configPath ?? '') || undefined, context);
+    return {
+      id: account.id,
+      name: account.name,
+      configPath,
+      currentContext: inspected.currentContext,
+      contexts: inspected.contexts,
+      loaded: inspected.loaded,
+      ...(inspected.error ? { error: inspected.error } : {}),
+    };
+  });
+
+  if (accounts.length === 0) {
+    const settings = getAppSettings();
+    const configPath = settings.k8sConfigPath || '~/.kube/config';
+    const inspected = inspectKubeconfig(
+      settings.k8sConfigPath || undefined,
+      settings.k8sContext || null,
+    );
+    if (inspected.loaded || settings.k8sConfigPath) {
+      accounts.push({
+        id: null,
+        name: 'Default',
+        configPath,
+        currentContext: inspected.currentContext,
+        contexts: inspected.contexts,
+        loaded: inspected.loaded,
+        ...(inspected.error ? { error: inspected.error } : {}),
+      });
+    }
+  }
+
+  return {
+    accounts,
+    kubeDirFiles: scanKubeDirectory(),
+    activeTunnels: listTunnels().length,
+  };
 }

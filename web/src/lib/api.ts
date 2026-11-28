@@ -793,9 +793,65 @@ export type ScratchpadNoteDetail = ScratchpadNote & {
   content: string;
 };
 
+export type StatusGithubAccount = {
+  id: number;
+  name: string;
+  login: string | null;
+  displayName: string | null;
+  reachable: boolean;
+  error?: string;
+};
+
+export type StatusJiraAccount = {
+  id: number;
+  name: string;
+  user: string | null;
+  email: string | null;
+  baseUrl: string | null;
+  reachable: boolean;
+  error?: string;
+};
+
+export type KubeLoadedAccountSummary = {
+  id: number | null;
+  name: string;
+  configPath: string;
+  currentContext: string | null;
+  contexts: string[];
+  loaded: boolean;
+  error?: string;
+};
+
+export type KubeDirFileSummary = {
+  name: string;
+  path: string;
+  currentContext: string | null;
+  contexts: string[];
+  valid: boolean;
+};
+
+export type AppStatusPayload = {
+  github: StatusGithubAccount[];
+  jira: StatusJiraAccount[];
+  k8s: {
+    accounts: KubeLoadedAccountSummary[];
+    kubeDirFiles: KubeDirFileSummary[];
+    activeTunnels: number;
+  };
+  aws: {
+    activeProfile: string | null;
+    activeRegion: string;
+    hasEnvCredentials: boolean;
+    profiles: { name: string; region: string | null }[];
+  };
+  updatedAt: string;
+};
+
 export const api = {
   health: () => getJson<Health>('/api/health'),
   stats: () => getJson<Stats>('/api/stats'),
+  appStatus: (refresh = false) =>
+    getJson<AppStatusPayload>(`/api/app/status${refresh ? '?refresh=1' : ''}`),
   k8s: {
     status: (context?: string, account?: number) =>
       getJson<KubeStatus>(`/api/k8s/status${query({ context, account })}`),

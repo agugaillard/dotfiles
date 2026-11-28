@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { Icon, type IconName } from './icons';
 import CommandPalette from './CommandPalette';
+import StatusBar from './StatusBar';
 import Overview from './pages/Overview';
 import Kubernetes from './pages/Kubernetes';
 import Aws from './pages/Aws';
@@ -184,6 +185,7 @@ export default function App() {
           </Routes>
         </Suspense>
       </Shell>
+      <StatusBar />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </>
   );

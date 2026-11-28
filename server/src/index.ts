@@ -97,6 +97,7 @@ import { getConfigDatabaseInfo, runConfigQuery } from './sqlite.js';
 import { getConnectionSchema, runConnectionQuery } from './sql.js';
 import { sendHttpRequest } from './http.js';
 import { getRedisInfo, getRedisKeyValue, runRedisCommand, scanRedisKeys } from './redis.js';
+import { getAppStatus, invalidateAppStatusCache } from './status.js';
 import {
   dockerBulkAction,
   dockerComposeAction,
@@ -219,6 +220,10 @@ function sqlFolderId(req: Request): number {
   return id;
 }
 
+app.get('/api/app/status', (req, res) =>
+  settingsRoute(res, () => getAppStatus(queryString(req, 'refresh') === '1')),
+);
+
 app.get('/api/settings', (_req, res) => settingsRoute(res, () => getStorageInfo()));
 
 app.get('/api/settings/app', (_req, res) =>
@@ -243,18 +248,28 @@ app.get('/api/settings/accounts/:id', (req, res) =>
 );
 
 app.post('/api/settings/accounts', (req, res) =>
-  settingsRoute(res, () => createIntegrationAccount((req.body ?? {}) as Record<string, unknown>)),
+  settingsRoute(res, () => {
+    const created = createIntegrationAccount((req.body ?? {}) as Record<string, unknown>);
+    invalidateAppStatusCache();
+    return created;
+  }),
 );
 
 app.patch('/api/settings/accounts/:id', (req, res) =>
-  settingsRoute(res, () =>
-    updateIntegrationAccount(connectionId(req), (req.body ?? {}) as Record<string, unknown>),
-  ),
+  settingsRoute(res, () => {
+    const updated = updateIntegrationAccount(
+      connectionId(req),
+      (req.body ?? {}) as Record<string, unknown>,
+    );
+    invalidateAppStatusCache();
+    return updated;
+  }),
 );
 
 app.delete('/api/settings/accounts/:id', (req, res) =>
   settingsRoute(res, () => {
     deleteIntegrationAccount(connectionId(req));
+    invalidateAppStatusCache();
     return { ok: true };
   }),
 );

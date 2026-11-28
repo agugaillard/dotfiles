@@ -409,3 +409,23 @@ export async function getAwsResources(
 
   return { profile, region, ec2, s3, lambda, alarms };
 }
+
+
+export type AwsProfilesSummary = {
+  activeProfile: string | null;
+  activeRegion: string;
+  hasEnvCredentials: boolean;
+  profiles: { name: string; region: string | null }[];
+};
+
+export function getAwsProfilesSummary(): AwsProfilesSummary {
+  const profiles = readProfiles();
+  const activeProfile = resolveProfile(undefined, profiles);
+  const activeRegion = resolveRegion(undefined, activeProfile, profiles);
+  return {
+    activeProfile,
+    activeRegion,
+    hasEnvCredentials: hasEnvCredentials(),
+    profiles: profiles.map((item) => ({ name: item.name, region: item.region ?? null })),
+  };
+}
