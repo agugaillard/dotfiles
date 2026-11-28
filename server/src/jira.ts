@@ -696,6 +696,22 @@ function jiraBody(value: unknown): string {
     .trim();
 }
 
+/**
+ * Jira Cloud (API v3) expects rich text as ADF, while Server/DC (v2) takes
+ * wiki markup strings. Build a minimal ADF document from plain text.
+ */
+function textToAdf(text: string): unknown {
+  const content = text.split(/\r?\n/).map((line) => ({
+    type: 'paragraph',
+    content: line.trim() ? [{ type: 'text', text: line }] : [],
+  }));
+  return { type: 'doc', version: 1, content };
+}
+
+function bodyFor(config: JiraConfig, text: string): unknown {
+  return config.apiVersion === '3' ? textToAdf(text) : text;
+}
+
 function findEstimateField(fields: JiraFieldRaw[], config: JiraConfig): string | null {
   const configured = config.estimateField.trim();
   if (configured === 'timetracking') return null;
@@ -1008,6 +1024,12 @@ export async function updateJiraIssue(
     }
   }
 
+  if (Object.prototype.hasOwnProperty.call(raw, 'description')) {
+    const value = raw.description;
+    const text = value === null || value === undefined ? '' : String(value);
+    update.description = bodyFor(config, text);
+  }
+
   if (Object.prototype.hasOwnProperty.call(raw, 'sprintId')) {
     if (!sprintField) {
       throw new JiraError('This Jira instance has no editable sprint field.', 400);
@@ -1037,6 +1059,43 @@ export async function updateJiraIssue(
   }
 
   return getJiraIssueDetail(key, accountId);
+}
+
+export async function addJiraComment(
+  rawKey: string,
+  rawBody: unknown,
+  accountId?: number | null,
+): Promise<JiraComment> {
+  const config = resolveJiraConfig(accountId);
+  if (!isConfigured(config)) {
+    throw new JiraError(
+      'Missing Jira credentials. Configure JIRA_BASE_URL and JIRA_API_TOKEN (and JIRA_EMAIL if using Jira Cloud), or add a Jira account in Settings.',
+      503,
+    );
+  }
+
+  const text = String(rawBody ?? '').trim();
+  if (!text) throw new JiraError('The comment cannot be empty.', 400);
+
+  const key = issueKey(rawKey);
+  const { data } = await jiraFetch<{
+    id?: string;
+    author?: JiraUserRaw;
+    body?: unknown;
+    created?: string;
+    updated?: string;
+  }>(config, `/rest/api/${config.apiVersion}/issue/${encodeURIComponent(key)}/comment`, {
+    method: 'POST',
+    body: JSON.stringify({ body: bodyFor(config, text) }),
+  });
+
+  return {
+    id: String(data.id ?? ''),
+    author: data.author?.displayName ?? '—',
+    body: jiraBody(data.body) || text,
+    created: data.created ?? '',
+    updated: data.updated ?? '',
+  };
 }
 
 export async function getJiraOverview(accountId?: number | null): Promise<JiraOverview> {

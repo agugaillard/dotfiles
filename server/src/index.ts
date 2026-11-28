@@ -21,6 +21,7 @@ import {
 import { getAwsResources, getAwsStatus } from './aws.js';
 import { getGithubOverview, getGithubStatus } from './github.js';
 import {
+  addJiraComment,
   getJiraIssueDetail,
   getJiraOverview,
   getJiraStatus,
@@ -877,6 +878,16 @@ app.patch('/api/jira/issues/:key', (req, res) =>
     updateJiraIssue(
       req.params.key,
       (req.body ?? {}) as Record<string, unknown>,
+      accountId(req),
+    ),
+  ),
+);
+
+app.post('/api/jira/issues/:key/comments', (req, res) =>
+  jiraRoute(res, () =>
+    addJiraComment(
+      req.params.key,
+      (req.body ?? {}).body,
       accountId(req),
     ),
   ),

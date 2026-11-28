@@ -949,6 +949,7 @@ export const api = {
         estimate?: number | string | null;
         sprintId?: string | null;
         assigneeId?: string | null;
+        description?: string | null;
       },
       account?: number,
     ) =>
@@ -956,6 +957,12 @@ export const api = {
         `/api/jira/issues/${encodeURIComponent(key)}${query({ account })}`,
         'PATCH',
         input,
+      ),
+    comment: (key: string, body: string, account?: number) =>
+      sendJson<JiraComment>(
+        `/api/jira/issues/${encodeURIComponent(key)}/comments${query({ account })}`,
+        'POST',
+        { body },
       ),
     transitions: (key: string, account?: number) =>
       getJson<JiraTransitions>(

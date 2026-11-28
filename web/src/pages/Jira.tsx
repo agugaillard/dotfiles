@@ -70,6 +70,11 @@ function IssueDetailPanel({
   const [assigneeId, setAssigneeId] = useState('');
   const [estimate, setEstimate] = useState('');
   const [sprintId, setSprintId] = useState('');
+  const [editingDescription, setEditingDescription] = useState(false);
+  const [descriptionDraft, setDescriptionDraft] = useState('');
+  const [savingDescription, setSavingDescription] = useState(false);
+  const [commentDraft, setCommentDraft] = useState('');
+  const [sendingComment, setSendingComment] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -174,6 +179,54 @@ function IssueDetailPanel({
       setError(err instanceof Error ? err.message : 'Could not update the ticket');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const startDescriptionEdit = () => {
+    setDescriptionDraft(detail?.description ?? '');
+    setEditingDescription(true);
+  };
+
+  const saveDescription = async () => {
+    if (!detail || savingDescription) return;
+    if (descriptionDraft.trim() === detail.description.trim()) {
+      setEditingDescription(false);
+      return;
+    }
+    setSavingDescription(true);
+    setError(null);
+    try {
+      const updated = await api.jira.update(
+        issueKey,
+        { description: descriptionDraft },
+        accountId ?? undefined,
+      );
+      setDetail(updated);
+      setEditingDescription(false);
+      setNotice('Description saved');
+      onUpdated(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the description');
+    } finally {
+      setSavingDescription(false);
+    }
+  };
+
+  const sendComment = async () => {
+    if (!detail || sendingComment) return;
+    const body = commentDraft.trim();
+    if (!body) return;
+    setSendingComment(true);
+    setError(null);
+    try {
+      await api.jira.comment(issueKey, body, accountId ?? undefined);
+      setCommentDraft('');
+      setDetail(await api.jira.detail(issueKey, accountId ?? undefined));
+      setNotice('Comment added');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not add the comment');
+    } finally {
+      setSendingComment(false);
     }
   };
 
@@ -297,8 +350,44 @@ function IssueDetailPanel({
             </section>
 
             <section className="jira-detail-section">
-              <h3>Description</h3>
-              {detail.description ? (
+              <div className="jira-detail-section-head">
+                <h3>Description</h3>
+                {!editingDescription && (
+                  <button className="link-btn" type="button" onClick={startDescriptionEdit}>
+                    Edit
+                  </button>
+                )}
+              </div>
+              {editingDescription ? (
+                <>
+                  <textarea
+                    className="jira-textarea"
+                    rows={8}
+                    autoFocus
+                    value={descriptionDraft}
+                    placeholder="Ticket description (Markdown)"
+                    onChange={(event) => setDescriptionDraft(event.target.value)}
+                  />
+                  <div className="jira-detail-actions">
+                    <button
+                      className="btn btn-sm"
+                      type="button"
+                      disabled={savingDescription}
+                      onClick={() => setEditingDescription(false)}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      className="btn btn-sm btn-primary"
+                      type="button"
+                      disabled={savingDescription}
+                      onClick={() => void saveDescription()}
+                    >
+                      {savingDescription ? 'Saving…' : 'Save'}
+                    </button>
+                  </div>
+                </>
+              ) : detail.description ? (
                 <MarkdownPreview content={detail.description} />
               ) : (
                 <p className="muted">No description.</p>
@@ -324,6 +413,25 @@ function IssueDetailPanel({
                   ))}
                 </div>
               )}
+              <div className="jira-comment-compose">
+                <textarea
+                  className="jira-textarea"
+                  rows={3}
+                  value={commentDraft}
+                  placeholder="Write a comment… (Markdown)"
+                  onChange={(event) => setCommentDraft(event.target.value)}
+                />
+                <div className="jira-detail-actions">
+                  <button
+                    className="btn btn-sm btn-primary"
+                    type="button"
+                    disabled={sendingComment || !commentDraft.trim()}
+                    onClick={() => void sendComment()}
+                  >
+                    {sendingComment ? 'Sending…' : 'Comment'}
+                  </button>
+                </div>
+              </div>
             </section>
           </>
         ) : null}

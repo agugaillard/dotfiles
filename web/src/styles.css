@@ -4132,6 +4132,40 @@ code {
   margin: 0;
 }
 
+.jira-textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-input);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+  resize: vertical;
+  outline: none;
+}
+
+.jira-textarea:focus {
+  border-color: var(--text-muted);
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.jira-textarea::placeholder {
+  color: var(--text-dim);
+}
+
+.jira-detail-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.jira-comment-compose {
+  margin-top: 14px;
+}
+
 .jira-detail-body .jira-detail-section > p:last-child,
 .jira-detail-body .jira-detail-section > div:last-child {
   margin-bottom: 0;
