@@ -1,4 +1,5 @@
 import { currentSettingsProfileId, getIntegrationAccount, listIntegrationAccounts } from './db.js';
+import { markdownToWiki, wikiToMarkdown } from './jira-markup.js';
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
@@ -950,14 +951,14 @@ export async function getJiraIssueDetail(
   const comments = (commentsResult.data.comments ?? []).map((comment) => ({
     id: String(comment.id ?? ''),
     author: comment.author?.displayName ?? '—',
-    body: jiraBody(comment.body),
+    body: wikiToMarkdown(jiraBody(comment.body)),
     created: comment.created ?? '',
     updated: comment.updated ?? '',
   }));
 
   return {
     ...base,
-    description: jiraBody(rawFields.description),
+    description: wikiToMarkdown(jiraBody(rawFields.description)),
     estimate,
     estimateKind,
     estimateField,
@@ -1027,7 +1028,7 @@ export async function updateJiraIssue(
   if (Object.prototype.hasOwnProperty.call(raw, 'description')) {
     const value = raw.description;
     const text = value === null || value === undefined ? '' : String(value);
-    update.description = bodyFor(config, text);
+    update.description = bodyFor(config, version === '3' ? text : markdownToWiki(text));
   }
 
   if (Object.prototype.hasOwnProperty.call(raw, 'sprintId')) {
@@ -1086,13 +1087,15 @@ export async function addJiraComment(
     updated?: string;
   }>(config, `/rest/api/${config.apiVersion}/issue/${encodeURIComponent(key)}/comment`, {
     method: 'POST',
-    body: JSON.stringify({ body: bodyFor(config, text) }),
+    body: JSON.stringify({
+      body: bodyFor(config, config.apiVersion === '3' ? text : markdownToWiki(text)),
+    }),
   });
 
   return {
     id: String(data.id ?? ''),
     author: data.author?.displayName ?? '—',
-    body: jiraBody(data.body) || text,
+    body: wikiToMarkdown(jiraBody(data.body) || text),
     created: data.created ?? '',
     updated: data.updated ?? '',
   };
