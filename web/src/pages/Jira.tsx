@@ -227,7 +227,17 @@ function IssueDetailPanel({
             </div>
 
             <section className="jira-detail-section">
-              <h3>Planning</h3>
+              <div className="jira-detail-section-head">
+                <h3>Planning</h3>
+                <button
+                  className="btn btn-primary btn-sm"
+                  type="button"
+                  disabled={!changed || saving}
+                  onClick={() => void save()}
+                >
+                  {saving ? 'Saving…' : 'Save changes'}
+                </button>
+              </div>
               <div className="jira-detail-form">
                 <label className="field">
                   <span>Assignee</span>
@@ -283,16 +293,6 @@ function IssueDetailPanel({
                     <p className="muted">No estimate field configured.</p>
                   )}
                 </label>
-              </div>
-              <div className="jira-detail-save">
-                <button
-                  className="btn btn-primary"
-                  type="button"
-                  disabled={!changed || saving}
-                  onClick={() => void save()}
-                >
-                  {saving ? 'Saving…' : 'Save changes'}
-                </button>
               </div>
             </section>
 

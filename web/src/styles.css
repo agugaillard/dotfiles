@@ -4120,10 +4120,16 @@ code {
   gap: 12px;
 }
 
-.jira-detail-save {
+.jira-detail-section-head {
   display: flex;
-  justify-content: flex-end;
-  margin-top: 10px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 9px;
+}
+
+.jira-detail-section-head h3 {
+  margin: 0;
 }
 
 .jira-detail-body .jira-detail-section > p:last-child,
