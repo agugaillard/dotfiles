@@ -74,6 +74,7 @@ export type KubeStatus = {
   contexts: KubeContext[];
   awsProfile?: string | null;
   awsRegion?: string | null;
+  refreshMode: 'aws-eks' | 'custom' | 'none';
   error?: string;
 };
 

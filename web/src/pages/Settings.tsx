@@ -54,6 +54,8 @@ type AccountFormState = {
   projects: string;
   configPath: string;
   context: string;
+  refreshMode: string;
+  refreshCommand: string;
 };
 
 type RedisFormState = {
@@ -95,6 +97,8 @@ const emptyAccountForm: AccountFormState = {
   projects: '',
   configPath: '',
   context: '',
+  refreshMode: 'aws-eks',
+  refreshCommand: '',
 };
 
 const emptyRedisForm: RedisFormState = {
@@ -461,6 +465,8 @@ export default function Settings() {
       projects: Array.isArray(config.projects) ? config.projects.join(', ') : '',
       configPath: String(config.configPath ?? ''),
       context: String(config.context ?? ''),
+      refreshMode: String(config.refreshMode ?? 'aws-eks'),
+      refreshCommand: String(config.refreshCommand ?? ''),
     });
     setAccountError(null);
   };
@@ -492,6 +498,10 @@ export default function Settings() {
                 ? { configPath: accountForm.configPath.trim() }
                 : {}),
               ...(accountForm.context.trim() ? { context: accountForm.context.trim() } : {}),
+              refreshMode: accountForm.refreshMode,
+              ...(accountForm.refreshMode === 'custom' && accountForm.refreshCommand.trim()
+                ? { refreshCommand: accountForm.refreshCommand.trim() }
+                : {}),
             };
 
     try {
@@ -748,6 +758,34 @@ export default function Settings() {
                   }
                 />
               </label>
+              <label className="field">
+                <span>Refresh</span>
+                <select
+                  value={accountForm.refreshMode}
+                  onChange={(event) =>
+                    setAccountForm({ ...accountForm, refreshMode: event.target.value })
+                  }
+                >
+                  <option value="aws-eks">AWS EKS (update-kubeconfig)</option>
+                  <option value="custom">Custom command</option>
+                  <option value="none">None</option>
+                </select>
+              </label>
+              {accountForm.refreshMode === 'custom' && (
+                <label className="field full">
+                  <span>Refresh command</span>
+                  <input
+                    value={accountForm.refreshCommand}
+                    placeholder="aws eks update-kubeconfig --kubeconfig ... --name ..."
+                    onChange={(event) =>
+                      setAccountForm({ ...accountForm, refreshCommand: event.target.value })
+                    }
+                  />
+                  <span className="muted">
+                    Runs with <code>/bin/sh -c</code> when you press Update kubeconfig.
+                  </span>
+                </label>
+              )}
             </>
           )}
         </div>

@@ -2132,11 +2132,17 @@ function normalizeIntegrationConfig(
     };
   }
 
+  const refreshMode = String(input.refreshMode ?? '').toLowerCase();
+  const refreshCommand = asText(input.refreshCommand, 1000);
   return {
     ...(asText(input.configPath, 1000)
       ? { configPath: asText(input.configPath, 1000) }
       : {}),
     ...(asText(input.context, 200) ? { context: asText(input.context, 200) } : {}),
+    ...(refreshMode === 'aws-eks' || refreshMode === 'custom' || refreshMode === 'none'
+      ? { refreshMode }
+      : {}),
+    ...(refreshMode === 'custom' && refreshCommand ? { refreshCommand } : {}),
   };
 }
 

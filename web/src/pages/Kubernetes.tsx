@@ -134,6 +134,7 @@ export default function Kubernetes() {
         cluster: null,
         server: null,
         version: null,
+        refreshMode: 'none',
         contexts: [],
         error: err instanceof Error ? err.message : 'Could not query the API',
       });
@@ -501,15 +502,21 @@ export default function Kubernetes() {
                 {dataLoading ? 'updating…' : `updated ${lastUpdated.toLocaleTimeString('en-US')}`}
               </span>
             )}
-            <button
-              className="btn"
-              type="button"
-              onClick={() => void refreshKubeconfig()}
-              disabled={kubeconfigBusy}
-              title="aws eks update-kubeconfig (the same command as the dia/dcp aliases)"
-            >
-              {kubeconfigBusy ? 'Updating…' : 'Update kubeconfig'}
-            </button>
+            {status?.refreshMode !== 'none' && (
+              <button
+                className="btn"
+                type="button"
+                onClick={() => void refreshKubeconfig()}
+                disabled={kubeconfigBusy}
+                title={
+                  status?.refreshMode === 'custom'
+                    ? 'Run the configured refresh command'
+                    : 'aws eks update-kubeconfig (like the dia/dcp aliases)'
+                }
+              >
+                {kubeconfigBusy ? 'Updating…' : 'Update kubeconfig'}
+              </button>
+            )}
             <button className="btn" onClick={() => void loadStatus(context)} disabled={statusLoading}>
               Reconnect
             </button>
@@ -527,14 +534,16 @@ export default function Kubernetes() {
             Check that the context <code>{status.context}</code> is reachable from this machine. Retrying
             automatically every 15 seconds.
           </span>
-          <button
-            className="btn btn-sm mt"
-            type="button"
-            disabled={kubeconfigBusy}
-            onClick={() => void refreshKubeconfig()}
-          >
-            {kubeconfigBusy ? 'Updating…' : 'Update kubeconfig'}
-          </button>
+          {status.refreshMode !== 'none' && (
+            <button
+              className="btn btn-sm mt"
+              type="button"
+              disabled={kubeconfigBusy}
+              onClick={() => void refreshKubeconfig()}
+            >
+              {kubeconfigBusy ? 'Updating…' : 'Update kubeconfig'}
+            </button>
+          )}
         </div>
       )}
 

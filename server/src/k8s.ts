@@ -20,11 +20,15 @@ const REQUEST_TIMEOUT_MS = 12_000;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '../..');
 
+export type K8sRefreshMode = 'aws-eks' | 'custom' | 'none';
+
 export type K8sConfig = {
   accountId: number | null;
   accountName: string | null;
   configPath: string | null;
   context: string | null;
+  refreshMode: K8sRefreshMode;
+  refreshCommand: string | null;
 };
 
 export class KubeError extends Error {
@@ -46,6 +50,7 @@ export type KubeStatus = {
   contexts: { name: string; cluster: string; namespace?: string }[];
   awsProfile: string | null;
   awsRegion: string | null;
+  refreshMode: K8sRefreshMode;
   error?: string;
 };
 
@@ -268,6 +273,8 @@ export function resolveK8sConfig(accountId?: number | null): K8sConfig {
       accountName: account.name,
       configPath: String(account.config.configPath ?? '') || null,
       context: String(account.config.context ?? '') || null,
+      refreshMode: refreshModeOf(account.config.refreshMode),
+      refreshCommand: String(account.config.refreshCommand ?? '') || null,
     };
   }
 
@@ -277,6 +284,8 @@ export function resolveK8sConfig(accountId?: number | null): K8sConfig {
     accountName: null,
     configPath: settings.k8sConfigPath || null,
     context: settings.k8sContext || null,
+    refreshMode: 'none',
+    refreshCommand: null,
   };
 }
 
@@ -304,6 +313,13 @@ function awsProfileFor(kc: KubeConfig): string | null {
   );
   const value = entry?.value?.trim();
   return value ? value : null;
+}
+
+function refreshModeOf(value: unknown): K8sRefreshMode {
+  const mode = String(value ?? '').toLowerCase();
+  if (mode === 'custom' || mode === 'none') return mode;
+  // Existing EKS entries predate the setting; keep their behaviour working.
+  return 'aws-eks';
 }
 
 function loadConfig(accountId?: number | null, context?: string): KubeConfig {
@@ -353,6 +369,7 @@ export async function getStatus(
       contexts: [],
       awsProfile: null,
       awsRegion: null,
+      refreshMode: resolveK8sConfig(accountId).refreshMode,
       error: detail,
     };
   }
@@ -372,6 +389,7 @@ export async function getStatus(
     })),
     awsProfile: awsProfileFor(kc),
     awsRegion: awsRegionFor(kc),
+    refreshMode: resolveK8sConfig(accountId).refreshMode,
   };
 
   try {
@@ -468,11 +486,61 @@ function awsBinary(): string {
  * aws --profile samldev-ia eks --region us-east-1 update-kubeconfig \
  *   --kubeconfig ~/.kube/dev-ia --name dev-ia
  */
+function runCommand(
+  binary: string,
+  args: string[],
+  display: string,
+): Promise<KubeconfigRefresh> {
+  return new Promise<KubeconfigRefresh>((resolve) => {
+    const child = spawn(binary, args, {
+      env: { ...process.env, AWS_PAGER: '' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let output = '';
+    const append = (chunk: Buffer) => {
+      output += chunk.toString();
+      if (output.length > 20_000) output = output.slice(-20_000);
+    };
+    child.stdout.on('data', append);
+    child.stderr.on('data', append);
+    const timer = setTimeout(() => {
+      child.kill('SIGTERM');
+      setTimeout(() => child.kill('SIGKILL'), 2_000);
+    }, 60_000);
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      resolve({ ok: false, command: display, output: `${output}\n${err.message}`.trim() });
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({ ok: code === 0, command: display, output: output.trim() });
+    });
+  });
+}
+
+/**
+ * Regenerates the kubeconfig with whatever the entry declares:
+ *  - aws-eks: `aws eks update-kubeconfig`, mirroring the dia/dcp aliases.
+ *  - custom:  the command stored in the entry.
+ */
 export async function refreshKubeconfig(
   accountId?: number | null,
   context?: string,
 ): Promise<KubeconfigRefresh> {
   const account = resolveK8sConfig(accountId);
+
+  if (account.refreshMode === 'none') {
+    throw new KubeError('This kubeconfig has no refresh method configured.', 400);
+  }
+
+  if (account.refreshMode === 'custom') {
+    const command = account.refreshCommand?.trim();
+    if (!command) {
+      throw new KubeError('Set the refresh command for this kubeconfig in Settings.', 400);
+    }
+    return runCommand('/bin/sh', ['-c', command], command);
+  }
+
   const kc = loadConfig(accountId, context);
   const cluster = kc.getCurrentCluster();
   const profile = awsProfileFor(kc);
@@ -505,33 +573,8 @@ export async function refreshKubeconfig(
     '--name',
     clusterName,
   ];
-  const command = `${awsBinary()} ${args.join(' ')}`;
 
-  return new Promise<KubeconfigRefresh>((resolve) => {
-    const child = spawn(awsBinary(), args, {
-      env: { ...process.env, AWS_PAGER: '' },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let output = '';
-    const append = (chunk: Buffer) => {
-      output += chunk.toString();
-      if (output.length > 20_000) output = output.slice(-20_000);
-    };
-    child.stdout.on('data', append);
-    child.stderr.on('data', append);
-    const timer = setTimeout(() => {
-      child.kill('SIGTERM');
-      setTimeout(() => child.kill('SIGKILL'), 2_000);
-    }, 60_000);
-    child.on('error', (err) => {
-      clearTimeout(timer);
-      resolve({ ok: false, command, output: `${output}\n${err.message}`.trim() });
-    });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      resolve({ ok: code === 0, command, output: output.trim() });
-    });
-  });
+  return runCommand(awsBinary(), args, `${awsBinary()} ${args.join(' ')}`);
 }
 
 export async function listPods(
