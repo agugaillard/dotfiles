@@ -10,6 +10,7 @@ import {
   listEvents,
   listNamespaces,
   listLogRecordings,
+  getPodManifest,
   listPods,
   listTunnels,
   refreshKubeconfig,
@@ -806,6 +807,18 @@ app.post('/api/k8s/recordings', (req, res) =>
 
 app.delete('/api/k8s/recordings/:id', (req, res) =>
   k8sRoute(res, async () => stopLogRecording(req.params.id)),
+);
+
+app.get('/api/k8s/pods/:namespace/:name/manifest', (req, res) =>
+  k8sRoute(res, async () => {
+    const yaml = await getPodManifest(
+      accountId(req),
+      queryString(req, 'context'),
+      req.params.namespace,
+      req.params.name,
+    );
+    return { yaml };
+  }),
 );
 
 app.get('/api/k8s/pods/:namespace/:name/logs', (req, res) =>

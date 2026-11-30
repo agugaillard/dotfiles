@@ -83,6 +83,8 @@ export default function Kubernetes() {
   } | null>(null);
 
   const [detailPod, setDetailPod] = useState<Pod | null>(null);
+  const [manifest, setManifest] = useState<string | null>(null);
+  const [manifestError, setManifestError] = useState<string | null>(null);
   const [logPod, setLogPod] = useState<Pod | null>(null);
   const [logContainer, setLogContainer] = useState<string>('');
   const [logs, setLogs] = useState('');
@@ -223,6 +225,36 @@ export default function Kubernetes() {
       setKubeconfigBusy(false);
     }
   }, [accountId, context, loadStatus]);
+
+  useEffect(() => {
+    if (!detailPod) return;
+    let alive = true;
+    setManifest(null);
+    setManifestError(null);
+    api.k8s
+      .manifest(detailPod.namespace, detailPod.name, context || undefined, accountId ?? undefined)
+      .then((data) => {
+        if (alive) setManifest(data.yaml);
+      })
+      .catch((err: unknown) => {
+        if (alive) {
+          setManifestError(err instanceof Error ? err.message : 'Could not read the manifest');
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [detailPod, context, accountId]);
+
+  const copyManifest = async () => {
+    if (!manifest) return;
+    try {
+      await navigator.clipboard.writeText(manifest);
+      ui.toast('Manifest copied');
+    } catch {
+      ui.toast('Could not copy the manifest', 'danger');
+    }
+  };
 
   useEffect(() => {
     void loadData();
@@ -1055,85 +1087,43 @@ export default function Kubernetes() {
               </div>
             </header>
 
-            <div className="jira-detail-body">
-              <div className="jira-detail-meta">
-                <div>
-                  <span className="muted">Status</span>
-                  <strong>{detailPod.status}</strong>
-                </div>
-                <div>
-                  <span className="muted">Phase</span>
-                  <strong>{detailPod.phase}</strong>
-                </div>
-                <div>
-                  <span className="muted">Ready</span>
-                  <strong>{detailPod.ready}</strong>
-                </div>
-                <div>
-                  <span className="muted">Restarts</span>
-                  <strong>{detailPod.restarts}</strong>
-                </div>
-                <div>
-                  <span className="muted">Node</span>
-                  <strong>{detailPod.node ?? '—'}</strong>
-                </div>
-                <div>
-                  <span className="muted">Age</span>
-                  <strong>{formatAge(detailPod.ageSeconds)}</strong>
-                </div>
-              </div>
+            <div className="kube-manifest-actions">
+              <button
+                className="btn btn-sm"
+                type="button"
+                disabled={!manifest}
+                onClick={() => void copyManifest()}
+              >
+                Copy YAML
+              </button>
+              <button
+                className="btn btn-sm"
+                type="button"
+                onClick={() => {
+                  openLogs(detailPod);
+                  setDetailPod(null);
+                }}
+              >
+                View logs
+              </button>
+              <button
+                className="btn btn-sm"
+                type="button"
+                onClick={() => {
+                  openTunnelForPod(detailPod);
+                  setDetailPod(null);
+                }}
+              >
+                Port forward
+              </button>
+            </div>
 
-              <section className="jira-detail-section">
-                <h3>Containers ({detailPod.containers.length})</h3>
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>Name</th>
-                      <th>Image</th>
-                      <th>State</th>
-                      <th className="num">Restarts</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {detailPod.containers.map((container) => (
-                      <tr key={container.name}>
-                        <td className="mono strong">{container.name}</td>
-                        <td className="mono dim" title={container.image}>
-                          {container.image}
-                        </td>
-                        <td className="mono dim">
-                          {container.state}
-                          {container.ready ? ' · ready' : ''}
-                        </td>
-                        <td className="num mono">{container.restarts}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </section>
-
-              <div className="jira-detail-actions">
-                <button
-                  className="btn btn-sm"
-                  type="button"
-                  onClick={() => {
-                    openLogs(detailPod);
-                    setDetailPod(null);
-                  }}
-                >
-                  View logs
-                </button>
-                <button
-                  className="btn btn-sm"
-                  type="button"
-                  onClick={() => {
-                    openTunnelForPod(detailPod);
-                    setDetailPod(null);
-                  }}
-                >
-                  Port forward
-                </button>
-              </div>
+            <div className="jira-detail-body kube-manifest-body">
+              {manifestError && <div className="alert">{manifestError}</div>}
+              {!manifest && !manifestError && (
+                <p className="connection-empty">Loading manifest…</p>
+              )}
+              {manifest && <pre className="k8s-manifest">{manifest}</pre>}
             </div>
           </aside>
         </div>

@@ -5,6 +5,7 @@ import {
   Log,
   PortForward,
   VersionApi,
+  dumpYaml,
 } from '@kubernetes/client-node';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -666,6 +667,18 @@ export async function listEvents(
     }))
     .sort((a, b) => a.ageSeconds - b.ageSeconds)
     .slice(0, 100);
+}
+
+export async function getPodManifest(
+  accountId: number | null | undefined,
+  context: string | undefined,
+  namespace: string,
+  pod: string,
+): Promise<string> {
+  const kc = loadConfig(accountId, context);
+  const api = kc.makeApiClient(CoreV1Api);
+  const object = await timeout(api.readNamespacedPod({ namespace, name: pod }));
+  return dumpYaml(object, { noRefs: true, lineWidth: 120 });
 }
 
 export async function getPodLogs(

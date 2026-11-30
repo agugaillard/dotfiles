@@ -895,6 +895,10 @@ export const api = {
       ),
     events: (context?: string, namespace?: string, account?: number) =>
       getJson<KubeEvent[]>(`/api/k8s/events${query({ context, namespace, account })}`),
+    manifest: (namespace: string, name: string, context?: string, account?: number) =>
+      getJson<{ yaml: string }>(
+        `/api/k8s/pods/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}/manifest${query({ context, account })}`,
+      ),
     logs: (
       context: string | undefined,
       namespace: string,
