@@ -101,6 +101,8 @@ export async function runSamlLogin(account: string, mfaToken?: string): Promise<
   return new Promise<SamlLoginResult>((resolve) => {
     const child = spawn(binary, args, {
       env: { ...process.env, TERM: process.env.TERM || 'dumb' },
+      // No TTY: saml2aws must fail fast instead of blocking on a prompt.
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
     let output = '';
     const append = (chunk: Buffer) => {
@@ -110,9 +112,12 @@ export async function runSamlLogin(account: string, mfaToken?: string): Promise<
     child.stdout.on('data', append);
     child.stderr.on('data', append);
 
+    let timedOut = false;
     const timer = setTimeout(() => {
+      timedOut = true;
       child.kill('SIGTERM');
-    }, 90_000);
+      setTimeout(() => child.kill('SIGKILL'), 2_000);
+    }, 45_000);
 
     child.on('error', (err) => {
       clearTimeout(timer);
@@ -125,7 +130,9 @@ export async function runSamlLogin(account: string, mfaToken?: string): Promise<
       resolve({
         ok: code === 0,
         mfaRequired: !token && askedMfa,
-        output: output.trim(),
+        output: timedOut
+          ? `${output.trim()}\n[saml2aws no respondió en 45s]`.trim()
+          : output.trim(),
       });
     });
   });
