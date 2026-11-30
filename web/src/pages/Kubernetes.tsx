@@ -302,14 +302,29 @@ export default function Kubernetes() {
     if (logPod) void loadLogs();
   }, [logPod, logContainer, loadLogs]);
 
+  // Escape closes the open panel first, before anything else reacts.
   useEffect(() => {
-    if (!logPod) return;
+    if (!detailPod && !logPod) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setLogPod(null);
+      // Escape is the natural key, but browsers reserve it to leave fullscreen,
+      // so "q" (k9s style) closes the panel without touching fullscreen.
+      const target = event.target as HTMLElement | null;
+      const typing =
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable);
+      const isEscape = event.key === 'Escape';
+      const isCloseKey = !isEscape && !typing && event.key.toLowerCase() === 'q';
+      if (!isEscape && !isCloseKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (detailPod) setDetailPod(null);
+      else setLogPod(null);
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [logPod]);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [detailPod, logPod]);
 
   const openLogs = (pod: Pod) => {
     setLogPod(pod);
