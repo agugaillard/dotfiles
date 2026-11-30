@@ -796,13 +796,13 @@ export default function Kubernetes() {
         <div className="table-wrap">
           <table className="table table-fixed">
             <colgroup>
-              <col style={{ width: '240px' }} />
+              <col />
               <col style={{ width: '90px' }} />
               <col style={{ width: '80px' }} />
               <col style={{ width: '85px' }} />
               <col style={{ width: '85px' }} />
               <col />
-              <col style={{ width: '55px' }} />
+              <col style={{ width: '72px' }} />
             </colgroup>
             <thead>
               <tr>
