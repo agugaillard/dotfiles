@@ -16,16 +16,19 @@ export const databasePath = process.env.XJ_DB_PATH
   ? path.resolve(projectRoot, expandHome(process.env.XJ_DB_PATH))
   : path.join(projectRoot, 'data', 'xj.sqlite');
 
-const DATABASE_SCHEMA = `
-  CREATE TABLE IF NOT EXISTS app_settings (
-    key TEXT PRIMARY KEY,
+// Every table that belongs to a profile carries profile_id; the profile list itself is global.
+const TABLE_DEFINITIONS: Record<string, string> = {
+  app_settings: `CREATE TABLE IF NOT EXISTS app_settings (
+    profile_id INTEGER NOT NULL DEFAULT 1,
+    key TEXT NOT NULL,
     value TEXT NOT NULL,
-    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS db_connections (
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (profile_id, key)
+  )`,
+  db_connections: `CREATE TABLE IF NOT EXISTS db_connections (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    profile_id INTEGER NOT NULL DEFAULT 1,
+    name TEXT NOT NULL COLLATE NOCASE,
     driver TEXT NOT NULL CHECK (driver IN ('postgres', 'mysql', 'sqlite')),
     host TEXT,
     port INTEGER,
@@ -35,55 +38,56 @@ const DATABASE_SCHEMA = `
     ssl INTEGER NOT NULL DEFAULT 0,
     file_path TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS scratchpad_folders (
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (profile_id, name)
+  )`,
+  scratchpad_folders: `CREATE TABLE IF NOT EXISTS scratchpad_folders (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL DEFAULT 1,
     name TEXT NOT NULL,
     parent_id INTEGER,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS scratchpad_notes (
+  )`,
+  scratchpad_notes: `CREATE TABLE IF NOT EXISTS scratchpad_notes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL DEFAULT 1,
     title TEXT NOT NULL DEFAULT '',
     content TEXT NOT NULL DEFAULT '',
     language TEXT NOT NULL DEFAULT 'markdown',
     folder_id INTEGER,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS http_folders (
+  )`,
+  http_folders: `CREATE TABLE IF NOT EXISTS http_folders (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL DEFAULT 1,
     name TEXT NOT NULL,
     parent_id INTEGER,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS sql_query_folders (
+  )`,
+  sql_query_folders: `CREATE TABLE IF NOT EXISTS sql_query_folders (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL DEFAULT 1,
     name TEXT NOT NULL,
     parent_id INTEGER,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS sql_queries (
+  )`,
+  sql_queries: `CREATE TABLE IF NOT EXISTS sql_queries (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL DEFAULT 1,
     name TEXT NOT NULL DEFAULT '',
     query TEXT NOT NULL DEFAULT '',
     connection_key TEXT NOT NULL DEFAULT 'config',
     folder_id INTEGER,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS http_requests (
+  )`,
+  http_requests: `CREATE TABLE IF NOT EXISTS http_requests (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL DEFAULT 1,
     name TEXT NOT NULL DEFAULT '',
     method TEXT NOT NULL DEFAULT 'GET',
     url TEXT NOT NULL DEFAULT '',
@@ -92,19 +96,20 @@ const DATABASE_SCHEMA = `
     folder_id INTEGER,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS http_environments (
+  )`,
+  http_environments: `CREATE TABLE IF NOT EXISTS http_environments (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    profile_id INTEGER NOT NULL DEFAULT 1,
+    name TEXT NOT NULL COLLATE NOCASE,
     variables TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS redis_connections (
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (profile_id, name)
+  )`,
+  redis_connections: `CREATE TABLE IF NOT EXISTS redis_connections (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    profile_id INTEGER NOT NULL DEFAULT 1,
+    name TEXT NOT NULL COLLATE NOCASE,
     host TEXT NOT NULL,
     port INTEGER NOT NULL DEFAULT 6379,
     db INTEGER NOT NULL DEFAULT 0,
@@ -113,12 +118,13 @@ const DATABASE_SCHEMA = `
     tls INTEGER NOT NULL DEFAULT 0,
     read_only INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS service_catalog (
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (profile_id, name)
+  )`,
+  service_catalog: `CREATE TABLE IF NOT EXISTS service_catalog (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    profile_id INTEGER NOT NULL DEFAULT 1,
+    name TEXT NOT NULL COLLATE NOCASE,
     description TEXT NOT NULL DEFAULT '',
     environment TEXT NOT NULL DEFAULT '',
     owner TEXT NOT NULL DEFAULT '',
@@ -134,25 +140,199 @@ const DATABASE_SCHEMA = `
     tags TEXT NOT NULL DEFAULT '[]',
     notes TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS integration_accounts (
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (profile_id, name)
+  )`,
+  integration_accounts: `CREATE TABLE IF NOT EXISTS integration_accounts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL DEFAULT 1,
     kind TEXT NOT NULL CHECK (kind IN ('github', 'jira', 'k8s')),
     name TEXT NOT NULL COLLATE NOCASE,
     config TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    UNIQUE (kind, name)
-  );
-`;
+    UNIQUE (profile_id, kind, name)
+  )`,
+};
+
+const DATABASE_SCHEMA = `${Object.values(TABLE_DEFINITIONS).join(';')};`;
+
+
+function migrateProfileColumns(db: DatabaseSync): void {
+  for (const [name, definition] of Object.entries(TABLE_DEFINITIONS)) {
+    const columns = db.prepare(`PRAGMA table_info(${name})`).all() as unknown as {
+      name: string;
+    }[];
+    if (columns.some((column) => column.name === 'profile_id')) continue;
+
+    const needsRebuild = /PRIMARY KEY \(profile_id|UNIQUE \(profile_id/.test(definition);
+    if (!needsRebuild) {
+      db.exec(`ALTER TABLE ${name} ADD COLUMN profile_id INTEGER NOT NULL DEFAULT 1`);
+      continue;
+    }
+
+    // The old UNIQUE/PK was global; rebuild so it becomes per profile.
+    const legacy = `${name}_legacy_profile`;
+    db.exec(`ALTER TABLE ${name} RENAME TO ${legacy}`);
+    db.exec(definition.replace('CREATE TABLE IF NOT EXISTS', 'CREATE TABLE'));
+    const oldColumns = (
+      db.prepare(`PRAGMA table_info(${legacy})`).all() as unknown as { name: string }[]
+    )
+      .map((column) => column.name)
+      .filter((column) => column !== 'profile_id');
+    const list = oldColumns.map((column) => `"${column}"`).join(', ');
+    db.exec(`INSERT INTO ${name} (${list}) SELECT ${list} FROM ${legacy}`);
+    db.exec(`DROP TABLE ${legacy}`);
+  }
+}
+
+/** Merges the old per-profile files into the single database, once. */
+const IMPORT_ORDER = [
+  'scratchpad_folders',
+  'http_folders',
+  'sql_query_folders',
+  'scratchpad_notes',
+  'http_requests',
+  'sql_queries',
+  'app_settings',
+  'db_connections',
+  'http_environments',
+  'redis_connections',
+  'service_catalog',
+  'integration_accounts',
+];
+
+const IMPORT_REFS: Record<string, { column: string; parent: string }[]> = {
+  scratchpad_folders: [{ column: 'parent_id', parent: 'scratchpad_folders' }],
+  http_folders: [{ column: 'parent_id', parent: 'http_folders' }],
+  sql_query_folders: [{ column: 'parent_id', parent: 'sql_query_folders' }],
+  scratchpad_notes: [{ column: 'folder_id', parent: 'scratchpad_folders' }],
+  http_requests: [{ column: 'folder_id', parent: 'http_folders' }],
+  sql_queries: [{ column: 'folder_id', parent: 'sql_query_folders' }],
+};
+
+function importProfileDatabases(database: DatabaseSync, basePath: string): void {
+  const dir = `${basePath}.profiles`;
+  let entries: string[];
+  try {
+    entries = fs.readdirSync(dir);
+  } catch {
+    return;
+  }
+
+  for (const entry of entries) {
+    if (!entry.endsWith('.sqlite')) continue;
+    const id = Number(entry.slice(0, -'.sqlite'.length));
+    if (!Number.isSafeInteger(id) || id <= 0) continue;
+    if (!database.prepare('SELECT 1 FROM settings_profiles WHERE id = ?').get(id)) continue;
+
+    const file = path.join(dir, entry);
+    const alias = `profile_${id}`;
+    try {
+      database.exec(`ATTACH DATABASE '${file.replaceAll("'", "''")}' AS ${alias}`);
+      database.exec('BEGIN IMMEDIATE');
+
+      // Old id -> new id, per table, so folder references still point somewhere.
+      const maps = new Map<string, Map<number, number>>();
+      const pending: { table: string; column: string; parent: string; id: number; old: number }[] =
+        [];
+
+      for (const name of IMPORT_ORDER) {
+        const source = (
+          database.prepare(`PRAGMA ${alias}.table_info(${name})`).all() as unknown as {
+            name: string;
+          }[]
+        ).map((column) => column.name);
+        if (source.length === 0) continue;
+
+        const target = (
+          database.prepare(`PRAGMA main.table_info(${name})`).all() as unknown as {
+            name: string;
+          }[]
+        ).map((column) => column.name);
+        const refs = IMPORT_REFS[name] ?? [];
+        const shared = target.filter(
+          (column) =>
+            column !== 'profile_id' &&
+            column !== 'id' &&
+            source.includes(column) &&
+            !refs.some((ref) => ref.column === column),
+        );
+        const rows = database
+          .prepare(`SELECT * FROM ${alias}.${name}`)
+          .all() as unknown as Record<string, unknown>[];
+
+        const map = new Map<number, number>();
+        maps.set(name, map);
+        const list = shared.map((column) => `"${column}"`).join(', ');
+        const insert = database.prepare(
+          `INSERT INTO main.${name} (profile_id, ${list}) VALUES (${id}, ${shared
+            .map(() => '?')
+            .join(', ')})`,
+        );
+
+        for (const row of rows) {
+          const result = insert.run(
+            ...(shared.map((column) => (row[column] ?? null) as never)),
+          );
+          const oldId = Number(row.id);
+          if (Number.isFinite(oldId)) map.set(oldId, Number(result.lastInsertRowid));
+          for (const ref of refs) {
+            const oldRef = row[ref.column];
+            if (oldRef !== null && oldRef !== undefined) {
+              pending.push({
+                table: name,
+                column: ref.column,
+                parent: ref.parent,
+                id: Number(result.lastInsertRowid),
+                old: Number(oldRef),
+              });
+            }
+          }
+        }
+      }
+
+      const update = (table: string, column: string, id: number, value: number | null) =>
+        database
+          .prepare(`UPDATE main.${table} SET "${column}" = ? WHERE id = ?`)
+          .run(value, id);
+
+      for (const item of pending) {
+        const mapped = maps.get(item.parent)?.get(item.old) ?? null;
+        update(item.table, item.column, item.id, mapped);
+      }
+
+      database.exec('COMMIT');
+      database.exec(`DETACH DATABASE ${alias}`);
+      for (const suffix of ['', '-wal', '-shm']) {
+        try {
+          fs.renameSync(`${file}${suffix}`, `${file}${suffix}.imported`);
+        } catch {
+          // the auxiliary file may not exist
+        }
+      }
+    } catch (err) {
+      console.error('[xj] profile import failed', id, err);
+      try {
+        database.exec('ROLLBACK');
+      } catch {
+        // already rolled back
+      }
+      try {
+        database.exec(`DETACH DATABASE ${alias}`);
+      } catch {
+        // already detached
+      }
+    }
+  }
+}
 
 function initializeDatabase(db: DatabaseSync, filePath: string): void {
   db.exec(DATABASE_SCHEMA);
+  migrateProfileColumns(db);
 
   db.prepare(
-    "INSERT INTO app_settings (key, value) VALUES ('schema_version', '1') ON CONFLICT(key) DO NOTHING",
+    "INSERT INTO app_settings (profile_id, key, value) VALUES (1, 'schema_version', '1') ON CONFLICT(profile_id, key) DO NOTHING",
   ).run();
 
   // Migration from the previous single scratchpad.
@@ -233,7 +413,6 @@ export type SettingsProfile = {
   id: number;
   name: string;
   color: string | null;
-  databasePath: string | null;
 };
 
 const DEFAULT_PROFILE_ID = 1;
@@ -270,29 +449,18 @@ const profileColumns = defaultDatabase
 if (!profileColumns.some((column) => column.name === 'color')) {
   defaultDatabase.exec('ALTER TABLE settings_profiles ADD COLUMN color TEXT');
 }
-if (!profileColumns.some((column) => column.name === 'database_path')) {
-  defaultDatabase.exec('ALTER TABLE settings_profiles ADD COLUMN database_path TEXT');
-}
 // The default AWS profile setting is gone: the page always picks one.
 defaultDatabase.prepare("DELETE FROM app_settings WHERE key = 'aws_profile'").run();
 defaultDatabase.prepare(
   'INSERT INTO settings_profiles (id, name) VALUES (?, ?) ON CONFLICT(id) DO NOTHING',
 ).run(DEFAULT_PROFILE_ID, 'Invenco');
-const databases = new Map([[DEFAULT_PROFILE_ID, defaultDatabase]]);
+importProfileDatabases(defaultDatabase, databasePath);
+
 
 export function listSettingsProfiles(): SettingsProfile[] {
   return defaultDatabase
-    .prepare(
-      'SELECT id, name, color, database_path AS databasePath FROM settings_profiles ORDER BY id',
-    )
+    .prepare('SELECT id, name, color FROM settings_profiles ORDER BY id')
     .all() as unknown as SettingsProfile[];
-}
-
-function profileDatabasePathValue(value: unknown): string | null {
-  const raw = String(value ?? '').trim();
-  if (!raw) return null;
-  if (raw.length > 1000) throw new ConfigError('Profile database path is too long.');
-  return path.isAbsolute(expandHome(raw)) ? expandHome(raw) : path.resolve(projectRoot, expandHome(raw));
 }
 
 function profileColor(value: unknown): string | null {
@@ -308,7 +476,7 @@ export function createSettingsProfile(rawName: unknown): SettingsProfile {
   const name = settingText(rawName, 'Profile name', 80);
   if (!name) throw new ConfigError('Profile name is required.');
   const profile = defaultDatabase.prepare(
-    'INSERT INTO settings_profiles (name) VALUES (?) ON CONFLICT(name) DO NOTHING RETURNING id, name, color, database_path AS databasePath',
+    'INSERT INTO settings_profiles (name) VALUES (?) ON CONFLICT(name) DO NOTHING RETURNING id, name, color',
   ).get(name) as SettingsProfile | undefined;
   if (!profile) throw new ConfigError('A profile with that name already exists.', 409);
   return profile;
@@ -316,38 +484,23 @@ export function createSettingsProfile(rawName: unknown): SettingsProfile {
 
 export function updateSettingsProfile(
   id: number,
-  input: { name?: unknown; color?: unknown; databasePath?: unknown },
+  input: { name?: unknown; color?: unknown },
 ): SettingsProfile {
   const current = defaultDatabase
-    .prepare('SELECT id, name, color, database_path AS databasePath FROM settings_profiles WHERE id = ?')
+    .prepare('SELECT id, name, color FROM settings_profiles WHERE id = ?')
     .get(id) as SettingsProfile | undefined;
   if (!current) throw new ConfigError('Settings profile not found.', 404);
 
   const name = input.name === undefined ? current.name : settingText(input.name, 'Profile name', 80);
   if (!name) throw new ConfigError('Profile name is required.');
-  const color =
-    input.color === undefined ? current.color : profileColor(input.color);
-  const databasePath =
-    input.databasePath === undefined
-      ? current.databasePath
-      : profileDatabasePathValue(input.databasePath);
-  if (id === DEFAULT_PROFILE_ID && databasePath !== current.databasePath) {
-    throw new ConfigError('The main profile database is set with XJ_DB_PATH.');
-  }
+  const color = input.color === undefined ? current.color : profileColor(input.color);
 
   const updated = defaultDatabase
     .prepare(
-      'UPDATE settings_profiles SET name = ?, color = ?, database_path = ? WHERE id = ? RETURNING id, name, color, database_path AS databasePath',
+      'UPDATE settings_profiles SET name = ?, color = ? WHERE id = ? RETURNING id, name, color',
     )
-    .get(name, color, databasePath, id) as SettingsProfile | undefined;
+    .get(name, color, id) as SettingsProfile | undefined;
   if (!updated) throw new ConfigError('A profile with that name already exists.', 409);
-
-  // Drop the cached connection only when the file actually changed.
-  if (id !== DEFAULT_PROFILE_ID && updated.databasePath !== current.databasePath) {
-    profilePaths.delete(id);
-    databases.get(id)?.close();
-    databases.delete(id);
-  }
   return updated;
 }
 
@@ -371,44 +524,67 @@ export function withSettingsProfile<T>(id: number, fn: () => T): T {
   return profileContext.run(id, fn);
 }
 
-const profilePaths = new Map<number, string | null>();
-
-function configuredProfilePath(id: number): string | null {
-  if (profilePaths.has(id)) return profilePaths.get(id) ?? null;
-  const row = defaultDatabase
-    .prepare('SELECT database_path AS databasePath FROM settings_profiles WHERE id = ?')
-    .get(id) as { databasePath: string | null } | undefined;
-  const value = row?.databasePath ?? null;
-  profilePaths.set(id, value);
-  return value;
-}
-
 export function currentDatabasePath(): string {
-  const id = currentSettingsProfileId();
-  const configured = configuredProfilePath(id);
-  if (configured) return configured;
-  return id === DEFAULT_PROFILE_ID ? databasePath : path.join(`${databasePath}.profiles`, `${id}.sqlite`);
+  return databasePath;
 }
 
 export function currentDatabase(): DatabaseSync {
-  const id = currentSettingsProfileId();
-  const existing = databases.get(id);
-  if (existing) return existing;
-
-  const database = openDatabase(currentDatabasePath());
-  databases.set(id, database);
-  return database;
+  return defaultDatabase;
 }
 
 // Repositories use the database selected for the current request.
+const SCOPED_TABLES = Object.keys(TABLE_DEFINITIONS);
+
+/**
+ * Every row of a profile table belongs to the active profile, so the filter is
+ * added here instead of in ~60 queries. The id is an internal integer, never
+ * user input, so it can be inlined without touching the caller's bindings.
+ */
+export function scopeSql(rawSql: string, profile: number): string {
+  const sql = rawSql.trim();
+  if (!/^(select|insert|update|delete)\b/i.test(sql)) return rawSql;
+  if (/\bprofile_id\b/i.test(sql)) return rawSql;
+
+  const table = SCOPED_TABLES.find((name) => new RegExp(`\\b${name}\\b`, 'i').test(sql));
+  if (!table) return rawSql;
+
+  if (/^insert\s+into/i.test(sql)) {
+    const columns = /^insert\s+into\s+[\w"`]+\s*\(([^)]*)\)/i.exec(sql);
+    if (!columns) return rawSql;
+    let next = sql.replace(
+      columns[0],
+      columns[0].replace('(', `(profile_id, `),
+    );
+    const values = /\bvalues\s*\(/i.exec(next);
+    if (values) {
+      const at = (values.index ?? 0) + values[0].length;
+      next = `${next.slice(0, at)}${profile}, ${next.slice(at)}`;
+    } else {
+      const select = /\bselect\b/i.exec(next);
+      if (!select) return rawSql;
+      const at = (select.index ?? 0) + select[0].length;
+      next = `${next.slice(0, at)} ${profile},${next.slice(at)}`;
+    }
+    return next.replace(/on\s+conflict\s*\(([^)]*)\)/i, (match, keys: string) =>
+      /\bprofile_id\b/i.test(keys) ? match : `ON CONFLICT(profile_id, ${keys})`,
+    );
+  }
+
+  const where = /\bwhere\b/i.exec(sql);
+  if (where) {
+    const at = (where.index ?? 0) + where[0].length;
+    return `${sql.slice(0, at)} profile_id = ${profile} AND${sql.slice(at)}`;
+  }
+  const tail = /\b(order\s+by|group\s+by|having|limit)\b/i.exec(sql);
+  const at = tail?.index ?? sql.length;
+  const suffix = sql.slice(at).trimEnd();
+  return `${sql.slice(0, at).trimEnd()} WHERE profile_id = ${profile}${suffix ? ` ${suffix}` : ''}`;
+}
+
 const db = {
-  prepare: (sql: string) => currentDatabase().prepare(sql),
+  prepare: (sql: string) => currentDatabase().prepare(scopeSql(sql, currentSettingsProfileId())),
   exec: (sql: string) => currentDatabase().exec(sql),
 };
-
-process.on('exit', () => {
-  for (const database of databases.values()) database.close();
-});
 
 export type DbDriver = 'postgres' | 'mysql' | 'sqlite';
 

@@ -88,9 +88,12 @@ the database can be opened, so it is not editable from Settings.
 
 ## Local configuration (SQLite)
 
-Invenco and the profile list are stored in `data/xj.sqlite` (git-ignored) with
-`node:sqlite`. Additional profiles are stored in `data/xj.sqlite.profiles/`.
-When `XJ_DB_PATH` is set, it supplies the base path for both.
+Everything, including every profile, lives in one SQLite file: `data/xj.sqlite`
+(git-ignored) with `node:sqlite`. Each row carries `profile_id`, so profiles
+share the file and separate their data; the profile list itself is global.
+When `XJ_DB_PATH` is set it supplies that file. Files under
+`data/xj.sqlite.profiles/` from the previous layout are imported on start and
+renamed to `*.imported`.
 
 Tables:
 
