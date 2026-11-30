@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -62,4 +63,70 @@ export function samlStatus(): SamlStatus {
 
 export function isKnownSamlAccount(name: string): boolean {
   return listSamlAccounts().includes(name);
+}
+
+export class SamlError extends Error {
+  status: number;
+  constructor(message: string, status = 400) {
+    super(message);
+    this.name = 'SamlError';
+    this.status = status;
+  }
+}
+
+export type SamlLoginResult = {
+  ok: boolean;
+  mfaRequired: boolean;
+  output: string;
+};
+
+/**
+ * Runs a non-interactive login. saml2aws already stores the username and
+ * password, so `--skip-prompt` avoids both prompts; the MFA token is passed
+ * explicitly when the IdP asks for it.
+ */
+export async function runSamlLogin(account: string, mfaToken?: string): Promise<SamlLoginResult> {
+  const binary = samlBinary();
+  if (!binary) throw new SamlError('saml2aws is not installed on this machine', 503);
+  if (!isKnownSamlAccount(account)) throw new SamlError(`Unknown SAML account "${account}"`, 400);
+
+  const token = mfaToken?.trim() ?? '';
+  if (token && !/^\d{6,8}$/.test(token)) {
+    throw new SamlError('The MFA token must be 6 to 8 digits.', 400);
+  }
+
+  const args = ['login', '-a', account, '--skip-prompt'];
+  if (token) args.push(`--mfa-token=${token}`);
+
+  return new Promise<SamlLoginResult>((resolve) => {
+    const child = spawn(binary, args, {
+      env: { ...process.env, TERM: process.env.TERM || 'dumb' },
+    });
+    let output = '';
+    const append = (chunk: Buffer) => {
+      output += chunk.toString();
+      if (output.length > 20_000) output = output.slice(-20_000);
+    };
+    child.stdout.on('data', append);
+    child.stderr.on('data', append);
+
+    const timer = setTimeout(() => {
+      child.kill('SIGTERM');
+    }, 90_000);
+
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      resolve({ ok: false, mfaRequired: false, output: `${output}\n${err.message}` });
+    });
+
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      const askedMfa = /Security Token/i.test(output);
+      resolve({
+        ok: code === 0,
+        mfaRequired: !token && askedMfa,
+        output: output.trim(),
+      });
+    });
+  });
 }

@@ -18,7 +18,7 @@ import {
   stopTunnel,
   toKubeError,
 } from './k8s.js';
-import { samlStatus } from './saml.js';
+import { runSamlLogin, SamlError, samlStatus } from './saml.js';
 import { getAwsResources, getAwsStatus } from './aws.js';
 import { getGithubOverview, getGithubStatus } from './github.js';
 import {
@@ -865,6 +865,17 @@ async function jiraRoute(res: Response, fn: () => Promise<unknown>) {
 app.get('/api/saml/accounts', (_req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json(samlStatus());
+});
+
+app.post('/api/saml/login', async (req, res) => {
+  const body = (req.body ?? {}) as { account?: unknown; mfaToken?: unknown };
+  try {
+    const result = await runSamlLogin(String(body.account ?? ''), body.mfaToken ? String(body.mfaToken) : undefined);
+    res.json(result);
+  } catch (error) {
+    const status = error instanceof SamlError ? error.status : 500;
+    res.status(status).json({ error: error instanceof Error ? error.message : 'Login failed' });
+  }
 });
 
 app.get('/api/jira/status', (req, res) =>

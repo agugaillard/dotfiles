@@ -98,6 +98,7 @@ function createSession(
   container: string | null,
   shell: string,
   saml: string | null = null,
+  interactive = false,
 ): TerminalSession {
   const binary = saml ? samlBinary() : null;
   if (saml && !binary) {
@@ -117,7 +118,11 @@ function createSession(
   };
 
   const shellProcess = saml && binary
-    ? pty.spawn(binary, ['login', '-a', saml], spawnOptions)
+    ? pty.spawn(
+        binary,
+        interactive ? ['login', '-a', saml] : ['login', '-a', saml, '--skip-prompt'],
+        spawnOptions,
+      )
     : container
     ? pty.spawn(
         'docker',
@@ -257,7 +262,7 @@ export function attachTerminal(server: Server): void {
     }
 
     wss.handleUpgrade(request, socket, head, (ws) => {
-      connectSession(ws, sessionKey, container, shell, saml);
+      connectSession(ws, sessionKey, container, shell, saml, url.searchParams.get('interactive') === '1');
     });
   });
 
@@ -267,6 +272,7 @@ export function attachTerminal(server: Server): void {
     container: string | null,
     shell: string,
     saml: string | null,
+    interactive: boolean,
   ) {
     let session = sessions.get(sessionId);
     if (session && session.container !== container) {
@@ -275,7 +281,7 @@ export function attachTerminal(server: Server): void {
     }
     if (!session) {
       try {
-        session = createSession(sessionId, container, shell, saml);
+        session = createSession(sessionId, container, shell, saml, interactive);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         ws.close(1011, `Could not open the shell: ${message}`);

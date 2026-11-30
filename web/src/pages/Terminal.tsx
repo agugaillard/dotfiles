@@ -128,7 +128,10 @@ export function TerminalSession({
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const sessionId = terminalSessionId(profileStorageKey(sessionKey));
     const params = new URLSearchParams({ session: sessionId, profile: String(activeProfileId) });
-    if (samlAccount) params.set('saml', samlAccount);
+    if (samlAccount) {
+      params.set('saml', samlAccount);
+      params.set('interactive', '1');
+    }
     else if (container) {
       params.set('container', container);
       params.set('shell', shell);

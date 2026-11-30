@@ -867,6 +867,12 @@ export const api = {
     getJson<AppStatusPayload>(`/api/app/status${refresh ? '?refresh=1' : ''}`),
   saml: {
     accounts: () => getJson<SamlStatus>('/api/saml/accounts'),
+    login: (account: string, mfaToken?: string) =>
+      sendJson<{ ok: boolean; mfaRequired: boolean; output: string }>(
+        '/api/saml/login',
+        'POST',
+        { account, mfaToken },
+      ),
   },
   k8s: {
     status: (context?: string, account?: number) =>

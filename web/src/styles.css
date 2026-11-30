@@ -4073,6 +4073,73 @@ code {
   font-size: 12px;
 }
 
+.saml-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  overflow-y: auto;
+}
+
+.saml-login-status {
+  margin: 0;
+  font-size: 13.5px;
+}
+
+.saml-login-status.is-error {
+  color: var(--danger-text, var(--text));
+}
+
+.saml-mfa {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.saml-mfa input {
+  letter-spacing: 0.18em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.saml-login-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.saml-login-details {
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--bg-raised);
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.saml-login-details summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.saml-log-output {
+  margin: 8px 0 0;
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.saml-login-foot-inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0 0;
+  margin-top: auto;
+  border-top: 1px solid var(--border-soft);
+}
+
 /* Jira issue detail --------------------------------------------------- */
 
 .jira-detail-drawer {

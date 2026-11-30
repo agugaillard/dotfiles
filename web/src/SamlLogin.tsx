@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, type SamlStatus } from './lib/api';
 import { TerminalSession } from './pages/Terminal';
 import { useTheme } from './theme';
 
+type Phase = 'running' | 'mfa' | 'ok' | 'error' | 'terminal';
+
 /**
- * Runs `saml2aws login -a <account>` inside the app terminal so the SAML
- * provider can prompt for the password and MFA without the dashboard ever
- * touching the credentials.
+ * Signs in with saml2aws without prompting for the username or password:
+ * both are already stored by saml2aws, so the login runs with --skip-prompt
+ * and only the MFA code is requested, in a field instead of a terminal.
  */
 export function SamlLoginDrawer({
   account,
@@ -16,6 +18,68 @@ export function SamlLoginDrawer({
   onClose: () => void;
 }) {
   const { resolved } = useTheme();
+  const [phase, setPhase] = useState<Phase>('running');
+  const [token, setToken] = useState('');
+  const [output, setOutput] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const run = useCallback(
+    async (code?: string) => {
+      setPhase('running');
+      setError(null);
+      try {
+        const result = await api.saml.login(account, code);
+        setOutput(result.output);
+        if (result.ok) {
+          setPhase('ok');
+        } else if (result.mfaRequired) {
+          setPhase('mfa');
+        } else {
+          setError('No se pudo iniciar sesión.');
+          setPhase('error');
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'No se pudo iniciar sesión.');
+        setPhase('error');
+      }
+    },
+    [account],
+  );
+
+  const started = useRef(false);
+  useEffect(() => {
+    // React StrictMode mounts twice in development; never fire two logins.
+    if (started.current) return;
+    started.current = true;
+    void run();
+  }, [run]);
+
+  useEffect(() => {
+    if (phase !== 'mfa') return;
+    inputRef.current?.focus();
+  }, [phase]);
+
+  useEffect(() => {
+    if (phase !== 'ok') return;
+    const timer = window.setTimeout(onClose, 1400);
+    return () => window.clearTimeout(timer);
+  }, [phase, onClose]);
+
+  const submit = () => {
+    const code = token.trim();
+    if (!/^\d{6,8}$/.test(code)) return;
+    setToken('');
+    void run(code);
+  };
+
+  const statusLine = (() => {
+    if (phase === 'running') return `Signing in como ${account}…`;
+    if (phase === 'ok') return `Sesión iniciada (${account}).`;
+    if (phase === 'mfa') return `Ingresá el código MFA de ${account}.`;
+    if (phase === 'error') return error ?? 'No se pudo iniciar sesión.';
+    return '';
+  })();
 
   return (
     <div className="drawer-backdrop" onClick={onClose}>
@@ -27,24 +91,94 @@ export function SamlLoginDrawer({
         <header className="drawer-head">
           <div>
             <h2>Sign in with SAML</h2>
-            <p className="muted mono">saml2aws login -a {account}</p>
+            <p className="muted mono">{account}</p>
           </div>
           <button className="icon-btn" type="button" onClick={onClose} aria-label="Close">
             ✕
           </button>
         </header>
-        <div className="saml-login-body">
-          <TerminalSession
-            resolved={resolved}
-            samlAccount={account}
-            sessionKey={`saml-login-${account}`}
-          />
-        </div>
-        <footer className="saml-login-foot">
-          <span className="muted">
-            Escribí tu password y el código MFA acá. Al terminar, cerrá este panel.
-          </span>
-        </footer>
+
+        {phase === 'terminal' ? (
+          <>
+            <div className="saml-login-body">
+              <TerminalSession
+                resolved={resolved}
+                samlAccount={account}
+                sessionKey={`saml-login-${account}`}
+              />
+            </div>
+            <footer className="saml-login-foot">
+              <span className="muted">
+                Login interactivo: escribí el código MFA en la terminal. Al terminar, cerrá este panel.
+              </span>
+            </footer>
+          </>
+        ) : (
+          <div className="saml-login-form">
+            <p className={phase === 'error' ? 'saml-login-status is-error' : 'saml-login-status'}>
+              {phase === 'ok' && <span aria-hidden="true">✓ </span>}
+              {statusLine}
+            </p>
+
+            {phase === 'mfa' && (
+              <form
+                className="saml-mfa"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  submit();
+                }}
+              >
+                <label className="field grow">
+                  <span>MFA code</span>
+                  <input
+                    ref={inputRef}
+                    value={token}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={8}
+                    placeholder="123456"
+                    onChange={(event) => setToken(event.target.value.replace(/\D/g, ''))}
+                  />
+                </label>
+                <button
+                  className="btn btn-primary"
+                  type="submit"
+                  disabled={!/^\d{6,8}$/.test(token)}
+                >
+                  Sign in
+                </button>
+              </form>
+            )}
+
+            {phase === 'error' && (
+              <div className="saml-login-actions">
+                <button className="btn" type="button" onClick={() => void run()}>
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {output && phase !== 'running' && (
+              <details className="saml-login-details">
+                <summary>Detalle</summary>
+                <pre className="saml-log-output">{output}</pre>
+              </details>
+            )}
+
+            <footer className="saml-login-foot saml-login-foot-inline">
+              <button
+                className="link-btn"
+                type="button"
+                onClick={() => setPhase('terminal')}
+              >
+                Usar terminal interactiva
+              </button>
+              <span className="muted">
+                El usuario y el password los toma saml2aws; no se piden acá.
+              </span>
+            </footer>
+          </div>
+        )}
       </aside>
     </div>
   );
@@ -64,7 +198,7 @@ export function useSamlLogin(onClosed?: () => void) {
   return { openSamlLogin: setAccount, samlDrawer: drawer };
 }
 
-/** SAML accounts from ~/.saml2aws, fetched once per mount and cached for the session. */
+/** SAML accounts from ~/.saml2aws, fetched once and cached for the session. */
 let cache: SamlStatus | null = null;
 
 export function useSamlAccounts() {
