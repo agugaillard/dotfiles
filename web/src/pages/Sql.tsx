@@ -74,9 +74,16 @@ export default function Sql() {
   const [limit, setLimit] = useState(200);
   const [result, setResult] = useState<SqliteQueryResult | null>(null);
   const [editingTable, setEditingTable] = useState<SqliteTable | null>(null);
-  const [editCell, setEditCell] = useState<{ row: number; column: string } | null>(null);
-  const [draft, setDraft] = useState('');
-  const [savingCell, setSavingCell] = useState(false);
+  const [editingRow, setEditingRow] = useState<{
+    index: number;
+    draft: Record<string, string>;
+  } | null>(null);
+  const [savingRow, setSavingRow] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    index: number;
+    row: Record<string, unknown>;
+  } | null>(null);
+  const [deleteInput, setDeleteInput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
 
@@ -289,7 +296,8 @@ export default function Sql() {
   const run = async (text = sql, table: SqliteTable | null = null) => {
     setRunning(true);
     setError(null);
-    setEditCell(null);
+    setEditingRow(null);
+    setDeleteTarget(null);
     try {
       const next = await execute(selection, text, limit);
       setResult(next);
@@ -313,48 +321,109 @@ export default function Sql() {
     void run(next, table);
   };
 
+  const deleteKeyLabel =
+    editingTable && deleteTarget
+      ? (editingTable.primaryKey ?? [])
+          .map((column) => String(deleteTarget.row[column] ?? ''))
+          .join(' / ')
+      : '';
+
   const editable =
     Boolean(editingTable && result) &&
     (editingTable?.primaryKey ?? []).every((column) => result?.columns.includes(column) ?? false);
 
-  const commitCell = async (rowIndex: number, column: string, original: unknown) => {
-    if (!editingTable || !result) return;
-    const text = draft;
-    setEditCell(null);
-    const unchanged = text === cellValue(original);
-    if (unchanged) return;
-
+  const rowKey = (row: Record<string, unknown>): Record<string, unknown> => {
     const key: Record<string, unknown> = {};
-    for (const pk of editingTable.primaryKey ?? []) key[pk] = result.rows[rowIndex]?.[pk];
+    for (const pk of editingTable?.primaryKey ?? []) key[pk] = row[pk];
+    return key;
+  };
 
-    let value: unknown = text === '' ? null : text;
-    if (text !== '' && typeof original === 'number' && Number.isFinite(Number(text))) {
-      value = Number(text);
+  const startRowEdit = (index: number, row: Record<string, unknown>) => {
+    if (!editingTable) return;
+    const draft: Record<string, string> = {};
+    for (const column of result?.columns ?? []) {
+      if (editingTable.primaryKey.includes(column)) continue;
+      if (row[column] === '[hidden]') continue;
+      draft[column] = cellValue(row[column]);
+    }
+    setDeleteTarget(null);
+    setEditingRow({ index, draft });
+  };
+
+  const saveRow = async () => {
+    if (!editingTable || !result || !editingRow || savingRow) return;
+    const row = result.rows[editingRow.index];
+    if (!row) return;
+
+    const changes: Record<string, unknown> = {};
+    for (const [column, text] of Object.entries(editingRow.draft)) {
+      const original = row[column];
+      if (text === cellValue(original)) continue;
+      let value: unknown = text === '' ? null : text;
+      if (text !== '' && typeof original === 'number' && Number.isFinite(Number(text))) {
+        value = Number(text);
+      }
+      changes[column] = value;
     }
 
-    setSavingCell(true);
+    if (Object.keys(changes).length === 0) {
+      setEditingRow(null);
+      return;
+    }
+
+    setSavingRow(true);
     setError(null);
     try {
+      const key = rowKey(row);
       const { updated } =
         selection === 'config'
-          ? await api.sql.updateConfigRow(editingTable.name, key, { [column]: value })
-          : await api.sql.updateRow(Number(selection), editingTable.name, key, {
-              [column]: value,
-            });
+          ? await api.sql.updateConfigRow(editingTable.name, key, changes)
+          : await api.sql.updateRow(Number(selection), editingTable.name, key, changes);
       if (updated === 0) {
         setError('No row matched that primary key.');
         return;
       }
       setResult({
         ...result,
-        rows: result.rows.map((row, index) =>
-          index === rowIndex ? { ...row, [column]: value } : row,
+        rows: result.rows.map((item, index) =>
+          index === editingRow.index ? { ...item, ...changes } : item,
         ),
       });
+      setEditingRow(null);
+      ui.toast(`Row saved in ${editingTable.name}`, 'ok');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not update the row');
     } finally {
-      setSavingCell(false);
+      setSavingRow(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!editingTable || !deleteTarget) return;
+    const key = rowKey(deleteTarget.row);
+    setSavingRow(true);
+    setError(null);
+    try {
+      const { deleted } =
+        selection === 'config'
+          ? await api.sql.deleteConfigRow(editingTable.name, key)
+          : await api.sql.deleteRow(Number(selection), editingTable.name, key);
+      if (deleted === 0) {
+        setError('No row matched that primary key.');
+        return;
+      }
+      setResult((current) =>
+        current
+          ? { ...current, rows: current.rows.filter((_, index) => index !== deleteTarget.index) }
+          : current,
+      );
+      setDeleteTarget(null);
+      setDeleteInput('');
+      ui.toast(`Row deleted from ${editingTable.name}`, 'ok');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete the row');
+    } finally {
+      setSavingRow(false);
     }
   };
 
@@ -1000,60 +1069,114 @@ export default function Sql() {
                       {result.columns.map((column) => (
                         <th key={column}>{column}</th>
                       ))}
+                      {editable && <th className="sql-actions-head" />}
                     </tr>
                   </thead>
                   <tbody>
-                    {result.rows.map((row, index) => (
-                      <tr key={index}>
-                        {result.columns.map((column) => {
-                          const value = row[column];
-                          const masked = value === '[hidden]';
-                          const isPk = (editingTable?.primaryKey ?? []).includes(column);
-                          const canEdit = editable && !isPk && !masked && !savingCell;
-                          const editing = editCell?.row === index && editCell.column === column;
+                    {result.rows.map((row, index) => {
+                      const editing = editingRow?.index === index;
+                      return (
+                        <tr key={index} className={editing ? 'sql-row-editing' : undefined}>
+                          {result.columns.map((column) => {
+                            const value = row[column];
+                            const masked = value === '[hidden]';
+                            const isPk = (editingTable?.primaryKey ?? []).includes(column);
 
-                          if (editing) {
-                            return (
-                              <td key={column} className="sql-edit-cell">
-                                <input
-                                  className="sql-cell-input"
-                                  value={draft}
-                                  autoFocus
-                                  onChange={(event) => setDraft(event.target.value)}
-                                  onBlur={() => void commitCell(index, column, value)}
-                                  onKeyDown={(event) => {
-                                    if (event.key === 'Enter') {
-                                      event.preventDefault();
-                                      void commitCell(index, column, value);
-                                    } else if (event.key === 'Escape') {
-                                      event.preventDefault();
-                                      setEditCell(null);
+                            if (editing && !isPk && !masked) {
+                              return (
+                                <td key={column} className="sql-edit-cell">
+                                  <input
+                                    className="sql-cell-input"
+                                    value={editingRow?.draft[column] ?? ''}
+                                    onChange={(event) =>
+                                      setEditingRow((current) =>
+                                        current
+                                          ? {
+                                              ...current,
+                                              draft: {
+                                                ...current.draft,
+                                                [column]: event.target.value,
+                                              },
+                                            }
+                                          : current,
+                                      )
                                     }
-                                  }}
-                                />
+                                    onKeyDown={(event) => {
+                                      if (event.key === 'Enter') {
+                                        event.preventDefault();
+                                        void saveRow();
+                                      } else if (event.key === 'Escape') {
+                                        event.preventDefault();
+                                        setEditingRow(null);
+                                      }
+                                    }}
+                                  />
+                                </td>
+                              );
+                            }
+
+                            return (
+                              <td
+                                key={column}
+                                className={
+                                  masked || value === null ? 'sql-null' : 'mono'
+                                }
+                                title={cellValue(value)}
+                              >
+                                {cellValue(value)}
                               </td>
                             );
-                          }
-
-                          return (
-                            <td
-                              key={column}
-                              className={`${masked || value === null ? 'sql-null' : 'mono'}${
-                                canEdit ? ' is-editable' : ''
-                              }`}
-                              title={canEdit ? 'Click to edit' : cellValue(value)}
-                              onClick={() => {
-                                if (!canEdit) return;
-                                setDraft(cellValue(value));
-                                setEditCell({ row: index, column });
-                              }}
-                            >
-                              {cellValue(value)}
+                          })}
+                          {editable && (
+                            <td className="sql-actions-cell">
+                              {editing ? (
+                                <>
+                                  <button
+                                    className="btn btn-sm btn-primary"
+                                    type="button"
+                                    disabled={savingRow}
+                                    onClick={() => void saveRow()}
+                                  >
+                                    {savingRow ? 'Saving…' : 'Save'}
+                                  </button>
+                                  <button
+                                    className="btn btn-sm"
+                                    type="button"
+                                    disabled={savingRow}
+                                    onClick={() => setEditingRow(null)}
+                                  >
+                                    Cancel
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    className="btn btn-sm"
+                                    type="button"
+                                    disabled={editingRow !== null}
+                                    onClick={() => startRowEdit(index, row)}
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    className="btn btn-sm btn-danger"
+                                    type="button"
+                                    disabled={editingRow !== null}
+                                    onClick={() => {
+                                      setEditingRow(null);
+                                      setDeleteInput('');
+                                      setDeleteTarget({ index, row });
+                                    }}
+                                  >
+                                    Delete
+                                  </button>
+                                </>
+                              )}
                             </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
+                          )}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
                 {result.rows.length === 0 && (
@@ -1070,14 +1193,86 @@ export default function Sql() {
           </section>
 
           <p className="terminal-hint">
-            Queries run read-only. Opening a table with a primary key lets you click a cell to
-            edit that row in place. Sensitive columns in the configuration file are shown as{' '}
+            Queries run read-only. Opening a table with a primary key adds Edit and Delete
+            actions to each row; deleting asks you to type the row key first. Sensitive columns
+            in the configuration file are shown as{' '}
             <code>[hidden]</code>. Manage connections in{' '}
             <Link className="inline-link" to="/settings">
               Settings
             </Link>
             .
           </p>
+
+          {deleteTarget && editingTable && (
+            <div
+              className="drawer-backdrop"
+              onClick={() => {
+                if (!savingRow) setDeleteTarget(null);
+              }}
+            >
+              <aside
+                className="drawer sql-delete-dialog"
+                onClick={(event) => event.stopPropagation()}
+                aria-label="Confirm row delete"
+              >
+                <header className="drawer-head">
+                  <div>
+                    <h2>Delete row</h2>
+                    <p className="muted mono">{editingTable.name}</p>
+                  </div>
+                  <button
+                    className="icon-btn"
+                    type="button"
+                    onClick={() => setDeleteTarget(null)}
+                    disabled={savingRow}
+                    aria-label="Close"
+                  >
+                    ✕
+                  </button>
+                </header>
+
+                <div className="sql-delete-body">
+                  <p>This deletes the row permanently.</p>
+                  <p>
+                    Type the key <code>{(editingTable.primaryKey ?? []).join(', ')}</code> to
+                    confirm:
+                  </p>
+                  <p className="mono strong sql-delete-key">{deleteKeyLabel}</p>
+                  <input
+                    className="sql-delete-input"
+                    autoFocus
+                    value={deleteInput}
+                    onChange={(event) => setDeleteInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && deleteInput.trim() === deleteKeyLabel) {
+                        event.preventDefault();
+                        void confirmDelete();
+                      }
+                    }}
+                  />
+                </div>
+
+                <footer className="sql-delete-foot">
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={savingRow}
+                    onClick={() => setDeleteTarget(null)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    className="btn btn-danger-solid"
+                    type="button"
+                    disabled={savingRow || deleteInput.trim() !== deleteKeyLabel}
+                    onClick={() => void confirmDelete()}
+                  >
+                    {savingRow ? 'Deleting…' : 'Delete row'}
+                  </button>
+                </footer>
+              </aside>
+            </div>
+          )}
         </div>
       </div>
     </>

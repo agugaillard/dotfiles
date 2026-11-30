@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { ConfigError, currentDatabase, currentDatabasePath } from './db.js';
-import { buildRowUpdate, execSqliteUpdate, readSqliteSchema } from './sql.js';
+import { buildRowDelete, buildRowUpdate, execSqliteUpdate, readSqliteSchema } from './sql.js';
 
 function withReadDatabase<T>(read: (database: DatabaseSync, filePath: string) => T): T {
   currentDatabase(); // Initialize the profile before opening its read-only connection.
@@ -62,6 +62,24 @@ export function updateConfigRow(raw: {
   );
 
   return { updated: execSqliteUpdate(currentDatabasePath(), statement, values) };
+}
+
+export function deleteConfigRow(raw: { table?: unknown; key?: unknown }): {
+  deleted: number;
+} {
+  const tableName = String(raw.table ?? '').trim();
+  if (!tableName) throw new ConfigError('Table is required.');
+
+  const info = getConfigDatabaseInfo();
+  const table = info.tables.find((item) => item.name === tableName);
+  if (!table) throw new ConfigError(`Unknown table "${tableName}".`);
+
+  const { statement, values } = buildRowDelete(
+    'sqlite',
+    table,
+    (raw.key ?? {}) as Record<string, unknown>,
+  );
+  return { deleted: execSqliteUpdate(currentDatabasePath(), statement, values) };
 }
 
 export function getConfigDatabaseInfo(): SqliteConfigInfo {

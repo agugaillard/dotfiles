@@ -4125,6 +4125,74 @@ code {
   outline: none;
 }
 
+.sql-actions-head,
+.sql-actions-cell {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.sql-actions-cell .btn + .btn {
+  margin-left: 6px;
+}
+
+.sql-delete-dialog {
+  width: min(460px, 92vw);
+  height: auto;
+  margin: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.sql-delete-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px;
+  font-size: 13.5px;
+}
+
+.sql-delete-body p {
+  margin: 0;
+}
+
+.sql-delete-key {
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--bg-raised);
+  font-size: 13px;
+}
+
+.sql-delete-input {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-input);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.sql-delete-input:focus {
+  border-color: var(--text-muted);
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.sql-delete-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.sql-row-editing td {
+  background: var(--bg-raised);
+}
+
 .sql-editable-hint {
   color: var(--ok-text);
 }

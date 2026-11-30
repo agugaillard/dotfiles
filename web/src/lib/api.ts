@@ -1195,6 +1195,13 @@ export const api = {
         key,
         changes,
       }),
+    deleteConfigRow: (table: string, key: Record<string, unknown>) =>
+      sendJson<{ deleted: number }>('/api/sql/config/rows/delete', 'POST', { table, key }),
+    deleteRow: (id: number, table: string, key: Record<string, unknown>) =>
+      sendJson<{ deleted: number }>(`/api/sql/connections/${id}/rows/delete`, 'POST', {
+        table,
+        key,
+      }),
     updateRow: (
       id: number,
       table: string,

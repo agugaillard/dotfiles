@@ -479,6 +479,38 @@ export function buildRowUpdate(
   };
 }
 
+export function buildRowDelete(
+  kind: SqlSchema['kind'],
+  table: RowUpdateTarget,
+  key: Record<string, unknown>,
+): { statement: string; values: unknown[] } {
+  if (table.type !== 'table') throw new ConfigError('Views cannot be edited.');
+  if (table.primaryKey.length === 0) {
+    throw new ConfigError(`Table "${table.name}" has no primary key, so rows cannot be deleted.`);
+  }
+  const columns = new Set(table.columns.map((column) => column.name));
+  for (const column of Object.keys(key)) {
+    if (!columns.has(column)) throw new ConfigError(`Unknown column "${column}".`);
+  }
+  for (const column of table.primaryKey) {
+    if (!(column in key)) throw new ConfigError(`Missing primary key column "${column}".`);
+  }
+
+  const values: unknown[] = [];
+  const marker = (value: unknown) => {
+    values.push(parameterValue(value));
+    return kind === 'postgres' ? `$${values.length}` : '?';
+  };
+  const whereSql = table.primaryKey
+    .map((column) => `${quoteIdentifier(column, kind)} = ${marker(key[column])}`)
+    .join(' AND ');
+
+  return {
+    statement: `DELETE FROM ${tableTarget(table.name, kind)} WHERE ${whereSql}`,
+    values,
+  };
+}
+
 export async function updateConnectionRow(
   id: number,
   raw: { table?: unknown; key?: unknown; changes?: unknown },
@@ -497,50 +529,78 @@ export async function updateConnectionRow(
   const { statement, values } = buildRowUpdate(schema.kind, table, key, changes);
 
   try {
-    if (schema.kind === 'sqlite') {
-      if (!connection.filePath) throw new ConfigError('SQLite connection has no file.');
-      return {
-        updated: execSqliteUpdate(resolveSqlitePath(connection.filePath), statement, values),
-      };
-    }
+    return { updated: await execConnectionStatement(connection, schema.kind, statement, values) };
+  } catch (err) {
+    throw errorMessage(err);
+  }
+}
 
-    if (schema.kind === 'postgres') {
-      const client = new PgClient({
-        host: connection.host ?? undefined,
-        port: connection.port ?? undefined,
-        database: connection.database ?? undefined,
-        user: connection.username ?? undefined,
-        password: connection.password ?? undefined,
-        ssl: connection.ssl ? true : undefined,
-        connectionTimeoutMillis: 10_000,
-      });
-      try {
-        await client.connect();
-        const result = await client.query(statement, values);
-        return { updated: result.rowCount ?? 0 };
-      } finally {
-        await client.end().catch(() => {});
-      }
-    }
+async function execConnectionStatement(
+  connection: DbConnection & { password: string | null },
+  kind: SqlSchema['kind'],
+  statement: string,
+  values: unknown[],
+): Promise<number> {
+  if (kind === 'sqlite') {
+    if (!connection.filePath) throw new ConfigError('SQLite connection has no file.');
+    return execSqliteUpdate(resolveSqlitePath(connection.filePath), statement, values);
+  }
 
-    const client = await createMysqlConnection({
+  if (kind === 'postgres') {
+    const client = new PgClient({
       host: connection.host ?? undefined,
       port: connection.port ?? undefined,
       database: connection.database ?? undefined,
       user: connection.username ?? undefined,
       password: connection.password ?? undefined,
-      ssl: connection.ssl ? {} : undefined,
-      connectTimeout: 10_000,
+      ssl: connection.ssl ? true : undefined,
+      connectionTimeoutMillis: 10_000,
     });
     try {
-      const [result] = (await client.query(statement, values)) as unknown as [
-        { affectedRows?: number },
-        unknown,
-      ];
-      return { updated: result.affectedRows ?? 0 };
+      await client.connect();
+      const result = await client.query(statement, values);
+      return result.rowCount ?? 0;
     } finally {
       await client.end().catch(() => {});
     }
+  }
+
+  const client = await createMysqlConnection({
+    host: connection.host ?? undefined,
+    port: connection.port ?? undefined,
+    database: connection.database ?? undefined,
+    user: connection.username ?? undefined,
+    password: connection.password ?? undefined,
+    ssl: connection.ssl ? {} : undefined,
+    connectTimeout: 10_000,
+  });
+  try {
+    const [result] = (await client.query(statement, values)) as unknown as [
+      { affectedRows?: number },
+      unknown,
+    ];
+    return result.affectedRows ?? 0;
+  } finally {
+    await client.end().catch(() => {});
+  }
+}
+
+export async function deleteConnectionRow(
+  id: number,
+  raw: { table?: unknown; key?: unknown },
+): Promise<{ deleted: number }> {
+  const connection = getConnectionForQuery(id);
+  const tableName = String(raw.table ?? '').trim();
+  if (!tableName) throw new ConfigError('Table is required.');
+  const key = (raw.key ?? {}) as Record<string, unknown>;
+
+  const schema = await getConnectionSchema(id);
+  const table = schema.tables.find((item) => item.name === tableName);
+  if (!table) throw new ConfigError(`Unknown table "${tableName}".`);
+
+  const { statement, values } = buildRowDelete(schema.kind, table, key);
+  try {
+    return { deleted: await execConnectionStatement(connection, schema.kind, statement, values) };
   } catch (err) {
     throw errorMessage(err);
   }

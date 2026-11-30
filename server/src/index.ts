@@ -102,8 +102,13 @@ import {
   terminalInfo,
   terminalStartupWarning,
 } from './terminal.js';
-import { getConfigDatabaseInfo, runConfigQuery, updateConfigRow } from './sqlite.js';
-import { getConnectionSchema, runConnectionQuery, updateConnectionRow } from './sql.js';
+import { deleteConfigRow, getConfigDatabaseInfo, runConfigQuery, updateConfigRow } from './sqlite.js';
+import {
+  deleteConnectionRow,
+  getConnectionSchema,
+  runConnectionQuery,
+  updateConnectionRow,
+} from './sql.js';
 import { sendHttpRequest } from './http.js';
 import { getRedisInfo, getRedisKeyValue, runRedisCommand, scanRedisKeys } from './redis.js';
 import { getAppStatus, invalidateAppStatusCache } from './status.js';
@@ -468,6 +473,10 @@ app.post('/api/sql/config/rows', (req, res) =>
   settingsRoute(res, () => updateConfigRow((req.body ?? {}) as Record<string, unknown>)),
 );
 
+app.post('/api/sql/config/rows/delete', (req, res) =>
+  settingsRoute(res, () => deleteConfigRow((req.body ?? {}) as Record<string, unknown>)),
+);
+
 app.post('/api/sql/config/query', (req, res) =>
   settingsRoute(res, () => {
     const body = (req.body ?? {}) as { sql?: unknown; limit?: unknown };
@@ -483,6 +492,13 @@ app.post('/api/sql/connections/:id/rows', (req, res) =>
   settingsRoute(res, () => {
     const body = (req.body ?? {}) as { table?: unknown; key?: unknown; changes?: unknown };
     return updateConnectionRow(connectionId(req), body);
+  }),
+);
+
+app.post('/api/sql/connections/:id/rows/delete', (req, res) =>
+  settingsRoute(res, () => {
+    const body = (req.body ?? {}) as { table?: unknown; key?: unknown };
+    return deleteConnectionRow(connectionId(req), body);
   }),
 );
 
