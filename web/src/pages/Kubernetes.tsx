@@ -79,6 +79,8 @@ export default function Kubernetes() {
   const [events, setEvents] = useState<KubeEvent[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
+  const [dataWarning, setDataWarning] = useState<string | null>(null);
+  const [eventsError, setEventsError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
@@ -159,27 +161,61 @@ export default function Kubernetes() {
   const loadData = useCallback(async () => {
     if (!reachable) return;
     setDataLoading(true);
-    try {
-      const [p, d, e, ns] = await Promise.all([
-        api.k8s.pods(context, namespace, accountId ?? undefined),
-        api.k8s.deployments(context, namespace, accountId ?? undefined),
-        api.k8s.events(context, namespace, accountId ?? undefined),
-        api.k8s.namespaces(context, accountId ?? undefined).catch(() => [] as string[]),
-      ]);
-      setPods(p);
-      setDeployments(d);
-      setEvents(e);
-      setNamespaces(ns);
+    // A single forbidden resource (for example events at cluster scope) must not
+    // hide the pods and deployments that did load.
+    const [p, d, e, ns] = await Promise.allSettled([
+      api.k8s.pods(context, namespace, accountId ?? undefined),
+      api.k8s.deployments(context, namespace, accountId ?? undefined),
+      api.k8s.events(context, namespace, accountId ?? undefined),
+      api.k8s.namespaces(context, accountId ?? undefined),
+    ]);
+
+    if (p.status === 'fulfilled') setPods(p.value);
+    if (d.status === 'fulfilled') setDeployments(d.value);
+    if (e.status === 'fulfilled') setEvents(e.value);
+    if (e.status === 'rejected') {
+      setEvents([]);
+      setEventsError(e.reason instanceof Error ? e.reason.message : String(e.reason));
+    } else {
+      setEventsError(null);
+    }
+    if (ns.status === 'fulfilled') setNamespaces(ns.value);
+    if (ns.status === 'rejected') setNamespaces([]);
+
+    const failures = [
+      ['pods', p],
+      ['deployments', d],
+      ['events', e],
+    ].filter(([, result]) => (result as PromiseSettledResult<unknown>).status === 'rejected');
+
+    if (p.status === 'rejected') setPods([]);
+    if (d.status === 'rejected') setDeployments([]);
+
+    if (failures.length === 0) {
       setDataError(null);
-      setLastUpdated(new Date());
-    } catch (err) {
-      setDataError(err instanceof Error ? err.message : 'Could not read the cluster');
+      setDataWarning(null);
+    } else if (failures.length === 3) {
+      const first = failures[0]?.[1] as PromiseRejectedResult;
+      setDataError(
+        first.reason instanceof Error ? first.reason.message : 'Could not read the cluster',
+      );
+      setDataWarning(null);
       // If the cluster stopped responding, update the connection status.
       void loadStatus(context || undefined, true);
-    } finally {
-      setDataLoading(false);
+    } else {
+      setDataError(null);
+      const detail = failures
+        .map(([name, result]) => {
+          const reason = (result as PromiseRejectedResult).reason;
+          return `${name}: ${reason instanceof Error ? reason.message : String(reason)}`;
+        })
+        .join(' · ');
+      setDataWarning(detail);
     }
-  }, [accountId, context, namespace, reachable]);
+
+    setLastUpdated(new Date());
+    setDataLoading(false);
+  }, [accountId, context, namespace, reachable, loadStatus]);
 
   useEffect(() => {
     void loadData();
@@ -545,6 +581,15 @@ export default function Kubernetes() {
         </div>
       )}
 
+      {dataWarning && (
+        <div className="alert alert-tight">
+          Partial data. {dataWarning}
+          <span className="alert-hint">
+            The rest of the page loaded normally.
+          </span>
+        </div>
+      )}
+
       <div className="grid grid-4">
         <Card title="Pods" hint={namespace || 'whole cluster'}>
           <span className="big-number">{pods.length}</span>
@@ -738,6 +783,14 @@ export default function Kubernetes() {
 
       {tab === 'events' && (
         <div className="table-wrap">
+          {eventsError && (
+            <div className="alert alert-tight">
+              {eventsError}
+              <span className="alert-hint">
+                Events need <code>list events</code> permission; the rest of the page still works.
+              </span>
+            </div>
+          )}
           <table className="table">
             <thead>
               <tr>
@@ -769,7 +822,9 @@ export default function Kubernetes() {
             </tbody>
           </table>
           {filteredEvents.length === 0 && (
-            <p className="table-empty">{dataLoading ? 'Loading events…' : 'No matching events.'}</p>
+            <p className="table-empty">
+              {dataLoading ? 'Loading events…' : eventsError ? 'Events are not readable.' : 'No matching events.'}
+            </p>
           )}
         </div>
       )}
