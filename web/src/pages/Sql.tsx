@@ -1084,7 +1084,10 @@ export default function Sql() {
 
                             if (editing && !isPk && !masked) {
                               return (
-                                <td key={column} className="sql-edit-cell">
+                                <td key={column} className="mono sql-edit-cell">
+                                  <span className="sql-cell-ghost" aria-hidden="true">
+                                    {cellValue(value)}
+                                  </span>
                                   <input
                                     className="sql-cell-input"
                                     value={editingRow?.draft[column] ?? ''}

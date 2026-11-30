@@ -4109,25 +4109,36 @@ code {
 }
 
 .sql-edit-cell {
-  padding: 2px 4px;
+  position: relative;
+  overflow: visible;
+  white-space: nowrap;
+}
+
+/* The original text stays in flow (invisible) so the column keeps its width. */
+.sql-cell-ghost {
+  visibility: hidden;
 }
 
 .sql-cell-input {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
   width: 100%;
-  min-width: 90px;
-  padding: 4px 6px;
+  height: 100%;
+  margin: 0;
+  padding: 6px 10px;
   border: 1px solid var(--accent);
-  border-radius: 3px;
+  border-radius: 4px;
   background: var(--bg-input);
   color: var(--text);
-  font-family: inherit;
-  font-size: inherit;
+  font: inherit;
   outline: none;
 }
 
 .sql-actions-head,
 .sql-actions-cell {
-  width: 1%;
+  width: 170px;
+  min-width: 170px;
   white-space: nowrap;
   text-align: right;
 }
