@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader, Skeleton } from '../components';
 import { Icon } from '../icons';
 import { ThemePicker } from '../theme';
 import { useUI } from '../ui';
 import { activateProfile, activeProfileId } from '../lib/profile';
+import { applyAccent, cacheAccent, currentAccent, normalizeAccent } from '../lib/accent';
 import {
   api,
   type AppSettings,
@@ -123,10 +124,44 @@ function ProfilePicker() {
   const [newName, setNewName] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const colorTimer = useRef<number | null>(null);
 
   useEffect(() => {
     void api.settings.profiles.list().then(setProfiles, (error: Error) => setError(error.message));
   }, []);
+
+  useEffect(
+    () => () => {
+      if (colorTimer.current) window.clearTimeout(colorTimer.current);
+    },
+    [],
+  );
+
+  const currentProfile = profiles.find((profile) => profile.id === activeProfileId);
+  const profileColor = normalizeAccent(currentProfile?.color ?? null);
+
+  const saveColor = (value: string | null) => {
+    const color = normalizeAccent(value);
+    applyAccent(color);
+    cacheAccent(activeProfileId, color);
+    setProfiles((list) =>
+      list.map((profile) =>
+        profile.id === activeProfileId ? { ...profile, color } : profile,
+      ),
+    );
+    if (colorTimer.current) window.clearTimeout(colorTimer.current);
+    colorTimer.current = window.setTimeout(() => {
+      void api.settings.profiles
+        .update(activeProfileId, { color })
+        .then(
+          (updated) =>
+            setProfiles((list) =>
+              list.map((profile) => (profile.id === updated.id ? updated : profile)),
+            ),
+          (err: Error) => setError(err.message),
+        );
+    }, 350);
+  };
 
   const select = (id: number) => {
     try {
@@ -187,6 +222,24 @@ function ProfilePicker() {
           ))}
         </select>
       </label>
+      <div className="profile-color">
+        <label className="field">
+          <span>Color</span>
+          <input
+            type="color"
+            value={profileColor ?? currentAccent()}
+            onChange={(event) => saveColor(event.target.value)}
+          />
+        </label>
+        <button
+          className="btn btn-sm"
+          type="button"
+          disabled={!profileColor}
+          onClick={() => saveColor(null)}
+        >
+          Default
+        </button>
+      </div>
       {newName !== null && (
         <form
           className="connection-form"

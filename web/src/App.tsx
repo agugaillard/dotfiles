@@ -3,6 +3,9 @@ import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { Icon, type IconName } from './icons';
 import CommandPalette from './CommandPalette';
 import StatusBar from './StatusBar';
+import { api } from './lib/api';
+import { applyAccent, cacheAccent } from './lib/accent';
+import { activeProfileId } from './lib/profile';
 import Overview from './pages/Overview';
 import Kubernetes from './pages/Kubernetes';
 import Aws from './pages/Aws';
@@ -112,6 +115,27 @@ export default function App() {
     }
   });
   const navigate = useNavigate();
+
+  // Keep the profile accent in sync with the server (it is cached for the
+  // pre-flight paint in index.html).
+  useEffect(() => {
+    let alive = true;
+    api.settings.profiles
+      .list()
+      .then((profiles) => {
+        if (!alive) return;
+        const current = profiles.find((profile) => profile.id === activeProfileId);
+        const color = current?.color ?? null;
+        applyAccent(color);
+        cacheAccent(activeProfileId, color);
+      })
+      .catch(() => {
+        // Offline: keep whatever the bootstrap applied from the cache.
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     try {

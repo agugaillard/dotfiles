@@ -229,7 +229,7 @@ export class ConfigError extends Error {
   }
 }
 
-export type SettingsProfile = { id: number; name: string };
+export type SettingsProfile = { id: number; name: string; color: string | null };
 
 const DEFAULT_PROFILE_ID = 1;
 const profileContext = new AsyncLocalStorage<number>();
@@ -258,6 +258,13 @@ defaultDatabase.exec(`
     name TEXT NOT NULL COLLATE NOCASE UNIQUE
   );
 `);
+// Existing databases predate the per-profile colour.
+const profileColumns = defaultDatabase
+  .prepare('PRAGMA table_info(settings_profiles)')
+  .all() as unknown as { name: string }[];
+if (!profileColumns.some((column) => column.name === 'color')) {
+  defaultDatabase.exec('ALTER TABLE settings_profiles ADD COLUMN color TEXT');
+}
 defaultDatabase.prepare(
   'INSERT INTO settings_profiles (id, name) VALUES (?, ?) ON CONFLICT(id) DO NOTHING',
 ).run(DEFAULT_PROFILE_ID, 'Invenco');
@@ -265,18 +272,50 @@ const databases = new Map([[DEFAULT_PROFILE_ID, defaultDatabase]]);
 
 export function listSettingsProfiles(): SettingsProfile[] {
   return defaultDatabase
-    .prepare('SELECT id, name FROM settings_profiles ORDER BY id')
+    .prepare('SELECT id, name, color FROM settings_profiles ORDER BY id')
     .all() as unknown as SettingsProfile[];
+}
+
+function profileColor(value: unknown): string | null {
+  const raw = String(value ?? '').trim();
+  if (!raw) return null;
+  if (!/^#[0-9a-f]{6}$/i.test(raw)) {
+    throw new ConfigError('Profile color must be a #rrggbb value.');
+  }
+  return raw.toLowerCase();
 }
 
 export function createSettingsProfile(rawName: unknown): SettingsProfile {
   const name = settingText(rawName, 'Profile name', 80);
   if (!name) throw new ConfigError('Profile name is required.');
   const profile = defaultDatabase.prepare(
-    'INSERT INTO settings_profiles (name) VALUES (?) ON CONFLICT(name) DO NOTHING RETURNING id, name',
+    'INSERT INTO settings_profiles (name) VALUES (?) ON CONFLICT(name) DO NOTHING RETURNING id, name, color',
   ).get(name) as SettingsProfile | undefined;
   if (!profile) throw new ConfigError('A profile with that name already exists.', 409);
   return profile;
+}
+
+export function updateSettingsProfile(
+  id: number,
+  input: { name?: unknown; color?: unknown },
+): SettingsProfile {
+  const current = defaultDatabase
+    .prepare('SELECT id, name, color FROM settings_profiles WHERE id = ?')
+    .get(id) as SettingsProfile | undefined;
+  if (!current) throw new ConfigError('Settings profile not found.', 404);
+
+  const name = input.name === undefined ? current.name : settingText(input.name, 'Profile name', 80);
+  if (!name) throw new ConfigError('Profile name is required.');
+  const color =
+    input.color === undefined ? current.color : profileColor(input.color);
+
+  const updated = defaultDatabase
+    .prepare(
+      'UPDATE settings_profiles SET name = ?, color = ? WHERE id = ? RETURNING id, name, color',
+    )
+    .get(name, color, id) as SettingsProfile | undefined;
+  if (!updated) throw new ConfigError('A profile with that name already exists.', 409);
+  return updated;
 }
 
 export function resolveSettingsProfileId(value?: string | null): number {

@@ -76,6 +76,11 @@
   color-scheme: dark;
 }
 
+:root[data-accent] {
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --ring: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -805,8 +810,8 @@ code {
 }
 
 .tab.is-active {
-  color: var(--text);
-  border-bottom-color: var(--text);
+  color: var(--accent);
+  border-bottom-color: var(--accent);
 }
 
 .tab-count {
@@ -820,7 +825,7 @@ code {
 }
 
 .tab.is-active .tab-count {
-  color: var(--text);
+  color: var(--accent);
 }
 
 .table-wrap {
@@ -1254,15 +1259,15 @@ code {
 }
 
 .btn-primary {
-  background: var(--text);
-  border-color: var(--text);
-  color: var(--bg-panel);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast, var(--bg-panel));
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--text);
-  color: var(--bg-panel);
-  opacity: 0.85;
+  background: color-mix(in srgb, var(--accent) 85%, var(--bg));
+  color: var(--accent-contrast, var(--bg-panel));
+  opacity: 1;
 }
 
 .btn-danger {
@@ -4092,6 +4097,19 @@ code {
   white-space: pre;
   overflow-x: auto;
   color: var(--text-muted);
+}
+
+.profile-color {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.profile-color input[type='color'] {
+  width: 64px;
+  padding: 2px;
+  cursor: pointer;
 }
 
 .saml-login-drawer {

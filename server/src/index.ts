@@ -45,6 +45,7 @@ import {
   createScratchpadNote,
   createService,
   createSettingsProfile,
+  updateSettingsProfile,
   createSqlQuery,
   createSqlQueryFolder,
   deleteConnection,
@@ -132,6 +133,14 @@ app.use(express.json());
 app.get('/api/settings/profiles', (_req, res) => settingsRoute(res, listSettingsProfiles));
 app.post('/api/settings/profiles', (req, res) =>
   settingsRoute(res, () => createSettingsProfile(req.body?.name)),
+);
+app.put('/api/settings/profiles/:id', (req, res) =>
+  settingsRoute(res, () =>
+    updateSettingsProfile(
+      resolveSettingsProfileId(req.params.id),
+      (req.body ?? {}) as { name?: unknown; color?: unknown },
+    ),
+  ),
 );
 
 app.use('/api', (req, res, next) => {
