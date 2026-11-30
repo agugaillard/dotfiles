@@ -473,10 +473,6 @@ export default function Kubernetes() {
       .slice(0, 500);
   }, [tunnelForm.kind, tunnelForm.namespace, pods, deployments]);
 
-  const running = pods.filter((p) => p.status === 'Running').length;
-  const unhealthy = pods.filter((p) => statusTone(p.status) === 'bad').length;
-  const restarts = pods.reduce((sum, pod) => sum + pod.restarts, 0);
-  const readyDeployments = deployments.filter((d) => d.readyCount >= d.replicas && d.replicas > 0).length;
 
   const term = search.trim().toLowerCase();
   const filteredPods = useMemo(
@@ -628,26 +624,6 @@ export default function Kubernetes() {
           </span>
         </div>
       )}
-
-      <div className="grid grid-3">
-        <Card title="Pods" hint={namespace || 'whole cluster'}>
-          <span className="big-number">{pods.length}</span>
-          <span className="muted">
-            {running} running
-            {unhealthy > 0 ? ` · ${unhealthy} with problems` : ''}
-          </span>
-        </Card>
-        <Card title="Restarts">
-          <span className="big-number">{restarts}</span>
-          <span className="muted">sum of all containers</span>
-        </Card>
-        <Card title="Deployments">
-          <span className="big-number">
-            {readyDeployments}/{deployments.length}
-          </span>
-          <span className="muted">with all pods ready</span>
-        </Card>
-      </div>
 
       <div className="toolbar">
         <div className="toolbar-group">
