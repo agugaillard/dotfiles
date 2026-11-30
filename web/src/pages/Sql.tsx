@@ -293,7 +293,10 @@ export default function Sql() {
     try {
       const next = await execute(selection, text, limit);
       setResult(next);
-      setEditingTable(table && table.type === 'table' && table.primaryKey.length > 0 ? table : null);
+      const primaryKey = table?.primaryKey ?? [];
+      setEditingTable(
+        table && table.type === 'table' && primaryKey.length > 0 ? table : null,
+      );
     } catch (err) {
       setResult(null);
       setEditingTable(null);
@@ -323,7 +326,7 @@ export default function Sql() {
     if (unchanged) return;
 
     const key: Record<string, unknown> = {};
-    for (const pk of editingTable.primaryKey) key[pk] = result.rows[rowIndex]?.[pk];
+    for (const pk of editingTable.primaryKey ?? []) key[pk] = result.rows[rowIndex]?.[pk];
 
     let value: unknown = text === '' ? null : text;
     if (text !== '' && typeof original === 'number' && Number.isFinite(Number(text))) {
@@ -978,7 +981,7 @@ export default function Sql() {
                   {editable && (
                     <span className="sql-editable-hint">
                       {' '}
-                      · editable: {editingTable?.name} (pk: {editingTable?.primaryKey.join(', ')})
+                      · editable: {editingTable?.name} (pk: {(editingTable?.primaryKey ?? []).join(', ')})
                     </span>
                   )}
                   {result.truncated ? ' · truncated' : ''}
@@ -1006,7 +1009,7 @@ export default function Sql() {
                         {result.columns.map((column) => {
                           const value = row[column];
                           const masked = value === '[hidden]';
-                          const isPk = editingTable?.primaryKey.includes(column) ?? false;
+                          const isPk = (editingTable?.primaryKey ?? []).includes(column);
                           const canEdit = editable && !isPk && !masked && !savingCell;
                           const editing = editCell?.row === index && editCell.column === column;
 

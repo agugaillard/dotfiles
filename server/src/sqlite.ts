@@ -59,6 +59,7 @@ export function getConfigDatabaseInfo(): SqliteConfigInfo {
         const columns = readDb.prepare(`PRAGMA table_info(${quoted})`).all() as unknown as {
           name: string;
           type: string;
+          pk: number;
         }[];
         let rows = 0;
         try {
@@ -74,6 +75,10 @@ export function getConfigDatabaseInfo(): SqliteConfigInfo {
           type: table.type,
           rows,
           columns: columns.map((column) => ({ name: column.name, type: column.type })),
+          primaryKey: columns
+            .filter((column) => column.pk > 0)
+            .sort((a, b) => a.pk - b.pk)
+            .map((column) => column.name),
         };
       }),
     };
