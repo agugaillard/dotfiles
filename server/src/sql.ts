@@ -404,11 +404,61 @@ function parameterValue(value: unknown): unknown {
   return value;
 }
 
-/**
- * Updates a single row in place. Only tables with a primary key can be edited,
- * and the key must come from the schema so identifiers are never interpolated
- * from arbitrary input.
- */
+export type RowUpdateTarget = {
+  name: string;
+  type: string;
+  columns: { name: string; type: string }[];
+  primaryKey: string[];
+};
+
+/** Validates a row update against the live schema and builds the statement. */
+
+/** Validates a row update against the live schema and builds the statement. */
+export function buildRowUpdate(
+  kind: SqlSchema['kind'],
+  table: RowUpdateTarget,
+  key: Record<string, unknown>,
+  changes: Record<string, unknown>,
+): { statement: string; values: unknown[] } {
+  const columns = new Set(table.columns.map((column) => column.name));
+  const entries = Object.entries(changes);
+
+  if (entries.length === 0) throw new ConfigError('There is nothing to update.');
+  for (const [column] of entries) {
+    if (!columns.has(column)) throw new ConfigError(`Unknown column "${column}".`);
+    if (table.primaryKey.includes(column)) {
+      throw new ConfigError('Primary key columns cannot be edited.');
+    }
+  }
+  if (table.primaryKey.length === 0) {
+    throw new ConfigError(`Table "${table.name}" has no primary key, so rows cannot be edited.`);
+  }
+  for (const column of table.primaryKey) {
+    if (!(column in key)) throw new ConfigError(`Missing primary key column "${column}".`);
+  }
+  for (const column of Object.keys(key)) {
+    if (!columns.has(column)) throw new ConfigError(`Unknown column "${column}".`);
+  }
+
+  const values: unknown[] = [];
+  const marker = (value: unknown) => {
+    values.push(parameterValue(value));
+    return kind === 'postgres' ? `$${values.length}` : '?';
+  };
+
+  const setSql = entries
+    .map(([column, value]) => `${quoteIdentifier(column, kind)} = ${marker(value)}`)
+    .join(', ');
+  const whereSql = table.primaryKey
+    .map((column) => `${quoteIdentifier(column, kind)} = ${marker(key[column])}`)
+    .join(' AND ');
+
+  return {
+    statement: `UPDATE ${tableTarget(table.name, kind)} SET ${setSql} WHERE ${whereSql}`,
+    values,
+  };
+}
+
 export async function updateConnectionRow(
   id: number,
   raw: { table?: unknown; key?: unknown; changes?: unknown },
@@ -423,44 +473,11 @@ export async function updateConnectionRow(
   const table = schema.tables.find((item) => item.name === tableName);
   if (!table) throw new ConfigError(`Unknown table "${tableName}".`);
   if (table.type !== 'table') throw new ConfigError('Views cannot be edited.');
-  if (table.primaryKey.length === 0) {
-    throw new ConfigError(`Table "${tableName}" has no primary key, so rows cannot be edited.`);
-  }
 
-  const columns = new Set(table.columns.map((column) => column.name));
-  const entries = Object.entries(changes);
-  if (entries.length === 0) throw new ConfigError('There is nothing to update.');
-  for (const [column] of entries) {
-    if (!columns.has(column)) throw new ConfigError(`Unknown column "${column}".`);
-    if (table.primaryKey.includes(column)) {
-      throw new ConfigError('Primary key columns cannot be edited.');
-    }
-  }
-  for (const column of table.primaryKey) {
-    if (!(column in key)) throw new ConfigError(`Missing primary key column "${column}".`);
-  }
-  for (const column of Object.keys(key)) {
-    if (!columns.has(column)) throw new ConfigError(`Unknown column "${column}".`);
-  }
-
-  const kind = schema.kind;
-  const values: unknown[] = [];
-  const marker = (value: unknown) => {
-    values.push(parameterValue(value));
-    return kind === 'postgres' ? `$${values.length}` : '?';
-  };
-
-  const setSql = entries
-    .map(([column, value]) => `${quoteIdentifier(column, kind)} = ${marker(value)}`)
-    .join(', ');
-  const whereSql = table.primaryKey
-    .map((column) => `${quoteIdentifier(column, kind)} = ${marker(key[column])}`)
-    .join(' AND ');
-
-  const statement = `UPDATE ${tableTarget(tableName, kind)} SET ${setSql} WHERE ${whereSql}`;
+  const { statement, values } = buildRowUpdate(schema.kind, table, key, changes);
 
   try {
-    if (kind === 'sqlite') {
+    if (schema.kind === 'sqlite') {
       if (!connection.filePath) throw new ConfigError('SQLite connection has no file.');
       const db = new DatabaseSync(resolveSqlitePath(connection.filePath));
       try {
@@ -471,7 +488,7 @@ export async function updateConnectionRow(
       }
     }
 
-    if (kind === 'postgres') {
+    if (schema.kind === 'postgres') {
       const client = new PgClient({
         host: connection.host ?? undefined,
         port: connection.port ?? undefined,

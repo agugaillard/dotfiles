@@ -102,7 +102,7 @@ import {
   terminalInfo,
   terminalStartupWarning,
 } from './terminal.js';
-import { getConfigDatabaseInfo, runConfigQuery } from './sqlite.js';
+import { getConfigDatabaseInfo, runConfigQuery, updateConfigRow } from './sqlite.js';
 import { getConnectionSchema, runConnectionQuery, updateConnectionRow } from './sql.js';
 import { sendHttpRequest } from './http.js';
 import { getRedisInfo, getRedisKeyValue, runRedisCommand, scanRedisKeys } from './redis.js';
@@ -463,6 +463,10 @@ app.post('/api/sql/folders/:id/duplicate', (req, res) =>
 );
 
 app.get('/api/sql/config', (_req, res) => settingsRoute(res, () => getConfigDatabaseInfo()));
+
+app.post('/api/sql/config/rows', (req, res) =>
+  settingsRoute(res, () => updateConfigRow((req.body ?? {}) as Record<string, unknown>)),
+);
 
 app.post('/api/sql/config/query', (req, res) =>
   settingsRoute(res, () => {

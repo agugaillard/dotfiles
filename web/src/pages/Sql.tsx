@@ -315,7 +315,6 @@ export default function Sql() {
 
   const editable =
     Boolean(editingTable && result) &&
-    selection !== 'config' &&
     (editingTable?.primaryKey ?? []).every((column) => result?.columns.includes(column) ?? false);
 
   const commitCell = async (rowIndex: number, column: string, original: unknown) => {
@@ -336,12 +335,12 @@ export default function Sql() {
     setSavingCell(true);
     setError(null);
     try {
-      const { updated } = await api.sql.updateRow(
-        Number(selection),
-        editingTable.name,
-        key,
-        { [column]: value },
-      );
+      const { updated } =
+        selection === 'config'
+          ? await api.sql.updateConfigRow(editingTable.name, key, { [column]: value })
+          : await api.sql.updateRow(Number(selection), editingTable.name, key, {
+              [column]: value,
+            });
       if (updated === 0) {
         setError('No row matched that primary key.');
         return;

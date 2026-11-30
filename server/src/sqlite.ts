@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { ConfigError, currentDatabase, currentDatabasePath } from './db.js';
+import { buildRowUpdate } from './sql.js';
 
 function withReadDatabase<T>(read: (database: DatabaseSync, filePath: string) => T): T {
   currentDatabase(); // Initialize the profile before opening its read-only connection.
@@ -24,6 +25,7 @@ export type SqliteTable = {
   type: string;
   rows: number;
   columns: SqliteColumn[];
+  primaryKey: string[];
 };
 
 export type SqliteConfigInfo = {
@@ -41,6 +43,35 @@ export type SqliteQueryResult = {
 
 function quoteIdentifier(name: string): string {
   return `"${name.replaceAll('"', '""')}"`;
+}
+
+export function updateConfigRow(raw: {
+  table?: unknown;
+  key?: unknown;
+  changes?: unknown;
+}): { updated: number } {
+  const tableName = String(raw.table ?? '').trim();
+  if (!tableName) throw new ConfigError('Table is required.');
+
+  const info = getConfigDatabaseInfo();
+  const table = info.tables.find((item) => item.name === tableName);
+  if (!table) throw new ConfigError(`Unknown table "${tableName}".`);
+  if (table.type !== 'table') throw new ConfigError('Views cannot be edited.');
+
+  const { statement, values } = buildRowUpdate(
+    'sqlite',
+    table,
+    (raw.key ?? {}) as Record<string, unknown>,
+    (raw.changes ?? {}) as Record<string, unknown>,
+  );
+
+  const database = new DatabaseSync(currentDatabasePath());
+  try {
+    const result = database.prepare(statement).run(...(values as never[]));
+    return { updated: Number(result.changes ?? 0) };
+  } finally {
+    database.close();
+  }
 }
 
 export function getConfigDatabaseInfo(): SqliteConfigInfo {
