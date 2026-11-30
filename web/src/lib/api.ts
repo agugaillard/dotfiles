@@ -1068,6 +1068,8 @@ export const api = {
     profiles: {
       list: () => getJson<SettingsProfile[]>('/api/settings/profiles'),
       create: (name: string) => sendJson<SettingsProfile>('/api/settings/profiles', 'POST', { name }),
+      remove: (id: number) =>
+        requestJson<{ ok: boolean }>(`/api/settings/profiles/${id}`, { method: 'DELETE' }),
       update: (id: number, input: { name?: string; color?: string | null }) =>
         sendJson<SettingsProfile>(`/api/settings/profiles/${id}`, 'PUT', input),
     },

@@ -1214,7 +1214,7 @@ export default function Sql() {
               }}
             >
               <aside
-                className="drawer sql-delete-dialog"
+                className="drawer confirm-dialog"
                 onClick={(event) => event.stopPropagation()}
                 aria-label="Confirm row delete"
               >
@@ -1234,15 +1234,15 @@ export default function Sql() {
                   </button>
                 </header>
 
-                <div className="sql-delete-body">
+                <div className="confirm-body">
                   <p>This deletes the row permanently.</p>
                   <p>
                     Type the key <code>{(editingTable.primaryKey ?? []).join(', ')}</code> to
                     confirm:
                   </p>
-                  <p className="mono strong sql-delete-key">{deleteKeyLabel}</p>
+                  <p className="mono strong confirm-key">{deleteKeyLabel}</p>
                   <input
-                    className="sql-delete-input"
+                    className="confirm-input"
                     autoFocus
                     value={deleteInput}
                     onChange={(event) => setDeleteInput(event.target.value)}
@@ -1255,7 +1255,7 @@ export default function Sql() {
                   />
                 </div>
 
-                <footer className="sql-delete-foot">
+                <footer className="confirm-foot">
                   <button
                     className="btn"
                     type="button"

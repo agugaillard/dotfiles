@@ -504,6 +504,23 @@ export function updateSettingsProfile(
   return updated;
 }
 
+export function deleteSettingsProfile(id: number): { ok: true } {
+  if (id === DEFAULT_PROFILE_ID) {
+    throw new ConfigError('The main profile cannot be deleted.', 400);
+  }
+  const exists = defaultDatabase
+    .prepare('SELECT 1 FROM settings_profiles WHERE id = ?')
+    .get(id);
+  if (!exists) throw new ConfigError('Settings profile not found.', 404);
+
+  // No foreign keys: remove the profile's rows explicitly.
+  for (const table of Object.keys(TABLE_DEFINITIONS)) {
+    defaultDatabase.prepare(`DELETE FROM ${table} WHERE profile_id = ?`).run(id);
+  }
+  defaultDatabase.prepare('DELETE FROM settings_profiles WHERE id = ?').run(id);
+  return { ok: true };
+}
+
 export function resolveSettingsProfileId(value?: string | null): number {
   if (value == null) return DEFAULT_PROFILE_ID;
   const id = Number(value);

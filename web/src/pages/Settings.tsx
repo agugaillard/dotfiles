@@ -129,6 +129,8 @@ function ProfilePicker() {
   const [newName, setNewName] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteName, setDeleteName] = useState('');
   const colorTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -147,6 +149,21 @@ function ProfilePicker() {
   const customColor = Boolean(
     profileColor && !PASTEL_COLORS.some((color) => color.hex === profileColor),
   );
+
+  const removeProfile = async () => {
+    if (!currentProfile || deleteName.trim() !== currentProfile.name) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await api.settings.profiles.remove(activeProfileId);
+      setDeleteOpen(false);
+      activateProfile(1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete the profile');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const saveColor = (value: string | null) => {
     const color = normalizeAccent(value);
@@ -201,17 +218,36 @@ function ProfilePicker() {
     <section className="settings-block">
       <div className="settings-block-head settings-block-head-row">
         <h2>Profiles</h2>
-        <button
-          className="btn"
-          type="button"
-          disabled={profiles.length === 0 || newName !== null}
-          onClick={() => {
-            setError(null);
-            setNewName('');
-          }}
-        >
-          <Icon name="plus" /> New profile
-        </button>
+        <div className="profile-head-actions">
+          <button
+            className="btn btn-danger"
+            type="button"
+            disabled={activeProfileId === 1 || profiles.length === 0 || newName !== null}
+            title={
+              activeProfileId === 1
+                ? 'The main profile cannot be deleted'
+                : 'Delete the active profile'
+            }
+            onClick={() => {
+              setError(null);
+              setDeleteName('');
+              setDeleteOpen(true);
+            }}
+          >
+            Delete profile
+          </button>
+          <button
+            className="btn"
+            type="button"
+            disabled={profiles.length === 0 || newName !== null}
+            onClick={() => {
+              setError(null);
+              setNewName('');
+            }}
+          >
+            <Icon name="plus" /> New profile
+          </button>
+        </div>
       </div>
       <label className="field">
         <span>Active profile</span>
@@ -300,6 +336,79 @@ function ProfilePicker() {
         </form>
       )}
       {error && <p className="alert" role="alert">{error}</p>}
+
+      {deleteOpen && currentProfile && (
+        <div
+          className="drawer-backdrop"
+          onClick={() => {
+            if (!saving) setDeleteOpen(false);
+          }}
+        >
+          <aside
+            className="drawer confirm-dialog"
+            onClick={(event) => event.stopPropagation()}
+            aria-label="Delete profile"
+          >
+            <header className="drawer-head">
+              <div>
+                <h2>Delete profile</h2>
+                <p className="muted mono">{currentProfile.name}</p>
+              </div>
+              <button
+                className="icon-btn"
+                type="button"
+                onClick={() => setDeleteOpen(false)}
+                disabled={saving}
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </header>
+
+            <div className="confirm-body">
+              <p>
+                This removes the profile and everything it owns: queries, folders, notes, HTTP
+                requests, connections, and accounts.
+              </p>
+              <p>
+                Type <code>{currentProfile.name}</code> to confirm:
+              </p>
+              <p className="mono strong confirm-key">{currentProfile.name}</p>
+              <input
+                className="confirm-input"
+                autoFocus
+                value={deleteName}
+                onChange={(event) => setDeleteName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && deleteName.trim() === currentProfile.name) {
+                    event.preventDefault();
+                    void removeProfile();
+                  }
+                }}
+              />
+            </div>
+
+            <footer className="confirm-foot">
+              <button
+                className="btn"
+                type="button"
+                disabled={saving}
+                onClick={() => setDeleteOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                className="btn btn-danger-solid"
+                type="button"
+                disabled={saving || deleteName.trim() !== currentProfile.name}
+                onClick={() => void removeProfile()}
+              >
+                {saving ? 'Deleting…' : 'Delete profile'}
+              </button>
+            </footer>
+          </aside>
+        </div>
+      )}
     </section>
   );
 }

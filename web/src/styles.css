@@ -4147,7 +4147,7 @@ code {
   margin-left: 6px;
 }
 
-.sql-delete-dialog {
+.confirm-dialog {
   width: min(460px, 92vw);
   height: auto;
   margin: auto;
@@ -4155,7 +4155,7 @@ code {
   border-radius: 10px;
 }
 
-.sql-delete-body {
+.confirm-body {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -4163,11 +4163,11 @@ code {
   font-size: 13.5px;
 }
 
-.sql-delete-body p {
+.confirm-body p {
   margin: 0;
 }
 
-.sql-delete-key {
+.confirm-key {
   padding: 8px 10px;
   border: 1px solid var(--border-soft);
   border-radius: 6px;
@@ -4175,7 +4175,7 @@ code {
   font-size: 13px;
 }
 
-.sql-delete-input {
+.confirm-input {
   height: 36px;
   padding: 0 10px;
   border: 1px solid var(--border);
@@ -4187,12 +4187,12 @@ code {
   outline: none;
 }
 
-.sql-delete-input:focus {
+.confirm-input:focus {
   border-color: var(--text-muted);
   box-shadow: 0 0 0 2px var(--ring);
 }
 
-.sql-delete-foot {
+.confirm-foot {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
@@ -4206,6 +4206,11 @@ code {
 
 .sql-editable-hint {
   color: var(--ok-text);
+}
+
+.profile-head-actions {
+  display: flex;
+  gap: 8px;
 }
 
 .profile-color {
