@@ -73,6 +73,7 @@ export type KubeStatus = {
   version: string | null;
   contexts: KubeContext[];
   awsProfile?: string | null;
+  awsRegion?: string | null;
   error?: string;
 };
 
@@ -879,6 +880,12 @@ export const api = {
       getJson<KubeStatus>(`/api/k8s/status${query({ context, account })}`),
     pods: (context?: string, namespace?: string, account?: number) =>
       getJson<Pod[]>(`/api/k8s/pods${query({ context, namespace, account })}`),
+    refreshKubeconfig: (account?: number, context?: string) =>
+      sendJson<{ ok: boolean; command: string; output: string }>(
+        `/api/k8s/kubeconfig${query({ account, context })}`,
+        'POST',
+        {},
+      ),
     namespaces: (context?: string, account?: number) =>
       getJson<string[]>(`/api/k8s/namespaces${query({ context, account })}`),
     deployments: (context?: string, namespace?: string, account?: number) =>

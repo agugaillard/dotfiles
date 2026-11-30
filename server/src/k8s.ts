@@ -6,6 +6,7 @@ import {
   PortForward,
   VersionApi,
 } from '@kubernetes/client-node';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -44,6 +45,7 @@ export type KubeStatus = {
   version: string | null;
   contexts: { name: string; cluster: string; namespace?: string }[];
   awsProfile: string | null;
+  awsRegion: string | null;
   error?: string;
 };
 
@@ -278,6 +280,21 @@ export function resolveK8sConfig(accountId?: number | null): K8sConfig {
   };
 }
 
+function awsRegionFor(kc: KubeConfig): string | null {
+  const exec = kc.getCurrentUser()?.exec as
+    | { args?: string[]; env?: { name?: string; value?: string }[] }
+    | undefined;
+  const args = exec?.args ?? [];
+  const index = args.indexOf('--region');
+  if (index !== -1 && args[index + 1]) return args[index + 1] ?? null;
+  const fromEnv = (exec?.env ?? []).find((item) => item.name === 'AWS_REGION' || item.name === 'AWS_DEFAULT_REGION');
+  if (fromEnv?.value) return fromEnv.value;
+  // arn:aws:eks:<region>:<account>:cluster/<name>
+  const arn = kc.getCurrentCluster()?.name ?? '';
+  const match = /^arn:aws:eks:([a-z0-9-]+):/.exec(arn);
+  return match?.[1] ?? null;
+}
+
 function awsProfileFor(kc: KubeConfig): string | null {
   const exec = kc.getCurrentUser()?.exec as
     | { env?: { name?: string; value?: string }[] }
@@ -335,6 +352,7 @@ export async function getStatus(
       version: null,
       contexts: [],
       awsProfile: null,
+      awsRegion: null,
       error: detail,
     };
   }
@@ -353,6 +371,7 @@ export async function getStatus(
       namespace: ctx.namespace,
     })),
     awsProfile: awsProfileFor(kc),
+    awsRegion: awsRegionFor(kc),
   };
 
   try {
@@ -424,6 +443,95 @@ export async function listNamespaces(
     .map((ns) => ns.metadata?.name ?? '')
     .filter(Boolean)
     .sort((a, b) => a.localeCompare(b));
+}
+
+export type KubeconfigRefresh = {
+  ok: boolean;
+  command: string;
+  output: string;
+};
+
+function awsBinary(): string {
+  for (const candidate of ['/usr/local/bin/aws', '/opt/homebrew/bin/aws', '/usr/bin/aws']) {
+    try {
+      fs.accessSync(candidate, fs.constants.X_OK);
+      return candidate;
+    } catch {
+      // keep looking
+    }
+  }
+  return 'aws';
+}
+
+/**
+ * Mirrors the shell aliases, e.g.
+ * aws --profile samldev-ia eks --region us-east-1 update-kubeconfig \
+ *   --kubeconfig ~/.kube/dev-ia --name dev-ia
+ */
+export async function refreshKubeconfig(
+  accountId?: number | null,
+  context?: string,
+): Promise<KubeconfigRefresh> {
+  const account = resolveK8sConfig(accountId);
+  const kc = loadConfig(accountId, context);
+  const cluster = kc.getCurrentCluster();
+  const profile = awsProfileFor(kc);
+  const region = awsRegionFor(kc);
+
+  if (!account.configPath) {
+    throw new KubeError('Set a kubeconfig path for this entry in Settings first.', 400);
+  }
+  if (!cluster?.name) {
+    throw new KubeError('The kubeconfig has no current cluster.', 400);
+  }
+  if (!profile) {
+    throw new KubeError('The kubeconfig does not declare an AWS profile to use.', 400);
+  }
+
+  // The kubeconfig names EKS clusters by ARN; the CLI expects the short name.
+  const clusterName = cluster.name.includes('cluster/')
+    ? (cluster.name.split('cluster/').pop() ?? cluster.name)
+    : cluster.name;
+
+  const args = [
+    '--profile',
+    profile,
+    'eks',
+    '--region',
+    region ?? 'us-east-1',
+    'update-kubeconfig',
+    '--kubeconfig',
+    expandHome(account.configPath),
+    '--name',
+    clusterName,
+  ];
+  const command = `${awsBinary()} ${args.join(' ')}`;
+
+  return new Promise<KubeconfigRefresh>((resolve) => {
+    const child = spawn(awsBinary(), args, {
+      env: { ...process.env, AWS_PAGER: '' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let output = '';
+    const append = (chunk: Buffer) => {
+      output += chunk.toString();
+      if (output.length > 20_000) output = output.slice(-20_000);
+    };
+    child.stdout.on('data', append);
+    child.stderr.on('data', append);
+    const timer = setTimeout(() => {
+      child.kill('SIGTERM');
+      setTimeout(() => child.kill('SIGKILL'), 2_000);
+    }, 60_000);
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      resolve({ ok: false, command, output: `${output}\n${err.message}`.trim() });
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({ ok: code === 0, command, output: output.trim() });
+    });
+  });
 }
 
 export async function listPods(

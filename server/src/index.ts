@@ -12,6 +12,7 @@ import {
   listLogRecordings,
   listPods,
   listTunnels,
+  refreshKubeconfig,
   startLogRecording,
   startTunnel,
   stopLogRecording,
@@ -745,6 +746,12 @@ async function k8sRoute(res: Response, fn: () => Promise<unknown>) {
 
 app.get('/api/k8s/status', (req, res) =>
   k8sRoute(res, () => getStatus(accountId(req), queryString(req, 'context'))),
+);
+
+app.post('/api/k8s/kubeconfig', (req, res) =>
+  k8sRoute(res, () =>
+    refreshKubeconfig(accountId(req), queryString(req, 'context')),
+  ),
 );
 
 app.get('/api/k8s/namespaces', (req, res) =>
