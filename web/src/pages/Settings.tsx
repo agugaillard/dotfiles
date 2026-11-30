@@ -295,24 +295,31 @@ function ProfilePicker() {
           </label>
         </div>
       </div>
-      <label className="field full">
-        <span>Database</span>
-        <input
-          value={databasePath}
-          placeholder="default (data/xj.sqlite.profiles/<id>.sqlite)"
-          onChange={(event) => setDatabasePath(event.target.value)}
-          onBlur={() => void saveDatabasePath()}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              event.currentTarget.blur();
-            }
-          }}
-        />
-        <span className="muted">
-          Applies to the active profile. Empty keeps the default file; saving reloads the page.
-        </span>
-      </label>
+      {activeProfileId === 1 ? (
+        <p className="muted">
+          The main profile database is set with <code>XJ_DB_PATH</code>. Switch to another
+          profile to point it at its own file.
+        </p>
+      ) : (
+        <label className="field full">
+          <span>Database</span>
+          <input
+            value={databasePath}
+            placeholder="default (data/xj.sqlite.profiles/<id>.sqlite)"
+            onChange={(event) => setDatabasePath(event.target.value)}
+            onBlur={() => void saveDatabasePath()}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                event.currentTarget.blur();
+              }
+            }}
+          />
+          <span className="muted">
+            Applies to the active profile. Empty keeps the default file; saving reloads the page.
+          </span>
+        </label>
+      )}
       {newName !== null && (
         <form
           className="connection-form"

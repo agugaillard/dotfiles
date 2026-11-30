@@ -331,6 +331,9 @@ export function updateSettingsProfile(
     input.databasePath === undefined
       ? current.databasePath
       : profileDatabasePathValue(input.databasePath);
+  if (id === DEFAULT_PROFILE_ID && databasePath !== current.databasePath) {
+    throw new ConfigError('The main profile database is set with XJ_DB_PATH.');
+  }
 
   const updated = defaultDatabase
     .prepare(
@@ -338,9 +341,13 @@ export function updateSettingsProfile(
     )
     .get(name, color, databasePath, id) as SettingsProfile | undefined;
   if (!updated) throw new ConfigError('A profile with that name already exists.', 409);
-  profilePaths.delete(id);
-  databases.get(id)?.close();
-  databases.delete(id);
+
+  // Drop the cached connection only when the file actually changed.
+  if (id !== DEFAULT_PROFILE_ID && updated.databasePath !== current.databasePath) {
+    profilePaths.delete(id);
+    databases.get(id)?.close();
+    databases.delete(id);
+  }
   return updated;
 }
 
