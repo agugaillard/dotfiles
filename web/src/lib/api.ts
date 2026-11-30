@@ -1022,6 +1022,15 @@ export const api = {
         sendJson<HttpEnvironment>('/api/http/environments', 'POST', input),
       update: (id: number, input: { name: string; variables: HttpEnvVariable[] }) =>
         sendJson<HttpEnvironment>(`/api/http/environments/${id}`, 'PUT', input),
+      export: (id: number) =>
+        getJson<{
+          version: 1;
+          exportedAt: string;
+          profile: { name: string; color: string | null };
+          tables: Record<string, Record<string, unknown>[]>;
+        }>(`/api/settings/profiles/${id}/export`),
+      import: (payload: unknown) =>
+        sendJson<SettingsProfile>('/api/settings/profiles/import', 'POST', payload),
       remove: (id: number) =>
         requestJson<{ ok: boolean }>(`/api/http/environments/${id}`, { method: 'DELETE' }),
     },
@@ -1068,6 +1077,15 @@ export const api = {
     profiles: {
       list: () => getJson<SettingsProfile[]>('/api/settings/profiles'),
       create: (name: string) => sendJson<SettingsProfile>('/api/settings/profiles', 'POST', { name }),
+      export: (id: number) =>
+        getJson<{
+          version: 1;
+          exportedAt: string;
+          profile: { name: string; color: string | null };
+          tables: Record<string, Record<string, unknown>[]>;
+        }>(`/api/settings/profiles/${id}/export`),
+      import: (payload: unknown) =>
+        sendJson<SettingsProfile>('/api/settings/profiles/import', 'POST', payload),
       remove: (id: number) =>
         requestJson<{ ok: boolean }>(`/api/settings/profiles/${id}`, { method: 'DELETE' }),
       update: (id: number, input: { name?: string; color?: string | null }) =>

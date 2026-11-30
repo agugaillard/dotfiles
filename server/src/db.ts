@@ -211,6 +211,66 @@ const IMPORT_REFS: Record<string, { column: string; parent: string }[]> = {
   sql_queries: [{ column: 'folder_id', parent: 'sql_query_folders' }],
 };
 
+type RowSource = (table: string) => Record<string, unknown>[];
+
+function insertProfileRows(
+  database: DatabaseSync,
+  profileId: number,
+  readRows: RowSource,
+): void {
+  const maps = new Map<string, Map<number, number>>();
+  const pending: { table: string; column: string; parent: string; id: number; old: number }[] = [];
+
+  for (const name of IMPORT_ORDER) {
+    const rows = readRows(name);
+    if (rows.length === 0) continue;
+
+    const target = (
+      database.prepare(`PRAGMA main.table_info(${name})`).all() as unknown as { name: string }[]
+    ).map((column) => column.name);
+    const refs = IMPORT_REFS[name] ?? [];
+    const shared = target.filter(
+      (column) =>
+        column !== 'profile_id' &&
+        column !== 'id' &&
+        !refs.some((ref) => ref.column === column),
+    );
+    const list = shared.map((column) => `"${column}"`).join(', ');
+    const insert = database.prepare(
+      `INSERT INTO main.${name} (profile_id${list ? `, ${list}` : ''}) VALUES (${profileId}${
+        shared.length ? `, ${shared.map(() => '?').join(', ')}` : ''
+      })`,
+    );
+
+    const map = new Map<number, number>();
+    maps.set(name, map);
+    for (const row of rows) {
+      const result = insert.run(...(shared.map((column) => (row[column] ?? null) as never)));
+      const oldId = Number(row.id);
+      if (Number.isFinite(oldId)) map.set(oldId, Number(result.lastInsertRowid));
+      for (const ref of refs) {
+        const oldRef = row[ref.column];
+        if (oldRef !== null && oldRef !== undefined) {
+          pending.push({
+            table: name,
+            column: ref.column,
+            parent: ref.parent,
+            id: Number(result.lastInsertRowid),
+            old: Number(oldRef),
+          });
+        }
+      }
+    }
+  }
+
+  for (const item of pending) {
+    const mapped = maps.get(item.parent)?.get(item.old) ?? null;
+    database
+      .prepare(`UPDATE main.${item.table} SET "${item.column}" = ? WHERE id = ?`)
+      .run(mapped, item.id);
+  }
+}
+
 function importProfileDatabases(database: DatabaseSync, basePath: string): void {
   const dir = `${basePath}.profiles`;
   let entries: string[];
@@ -231,77 +291,16 @@ function importProfileDatabases(database: DatabaseSync, basePath: string): void 
     try {
       database.exec(`ATTACH DATABASE '${file.replaceAll("'", "''")}' AS ${alias}`);
       database.exec('BEGIN IMMEDIATE');
-
-      // Old id -> new id, per table, so folder references still point somewhere.
-      const maps = new Map<string, Map<number, number>>();
-      const pending: { table: string; column: string; parent: string; id: number; old: number }[] =
-        [];
-
-      for (const name of IMPORT_ORDER) {
-        const source = (
-          database.prepare(`PRAGMA ${alias}.table_info(${name})`).all() as unknown as {
-            name: string;
-          }[]
-        ).map((column) => column.name);
-        if (source.length === 0) continue;
-
-        const target = (
-          database.prepare(`PRAGMA main.table_info(${name})`).all() as unknown as {
-            name: string;
-          }[]
-        ).map((column) => column.name);
-        const refs = IMPORT_REFS[name] ?? [];
-        const shared = target.filter(
-          (column) =>
-            column !== 'profile_id' &&
-            column !== 'id' &&
-            source.includes(column) &&
-            !refs.some((ref) => ref.column === column),
-        );
-        const rows = database
-          .prepare(`SELECT * FROM ${alias}.${name}`)
-          .all() as unknown as Record<string, unknown>[];
-
-        const map = new Map<number, number>();
-        maps.set(name, map);
-        const list = shared.map((column) => `"${column}"`).join(', ');
-        const insert = database.prepare(
-          `INSERT INTO main.${name} (profile_id, ${list}) VALUES (${id}, ${shared
-            .map(() => '?')
-            .join(', ')})`,
-        );
-
-        for (const row of rows) {
-          const result = insert.run(
-            ...(shared.map((column) => (row[column] ?? null) as never)),
-          );
-          const oldId = Number(row.id);
-          if (Number.isFinite(oldId)) map.set(oldId, Number(result.lastInsertRowid));
-          for (const ref of refs) {
-            const oldRef = row[ref.column];
-            if (oldRef !== null && oldRef !== undefined) {
-              pending.push({
-                table: name,
-                column: ref.column,
-                parent: ref.parent,
-                id: Number(result.lastInsertRowid),
-                old: Number(oldRef),
-              });
-            }
-          }
+      insertProfileRows(database, id, (table) => {
+        try {
+          return database.prepare(`SELECT * FROM ${alias}.${table}`).all() as unknown as Record<
+            string,
+            unknown
+          >[];
+        } catch {
+          return [];
         }
-      }
-
-      const update = (table: string, column: string, id: number, value: number | null) =>
-        database
-          .prepare(`UPDATE main.${table} SET "${column}" = ? WHERE id = ?`)
-          .run(value, id);
-
-      for (const item of pending) {
-        const mapped = maps.get(item.parent)?.get(item.old) ?? null;
-        update(item.table, item.column, item.id, mapped);
-      }
-
+      });
       database.exec('COMMIT');
       database.exec(`DETACH DATABASE ${alias}`);
       for (const suffix of ['', '-wal', '-shm']) {
@@ -502,6 +501,88 @@ export function updateSettingsProfile(
     .get(name, color, id) as SettingsProfile | undefined;
   if (!updated) throw new ConfigError('A profile with that name already exists.', 409);
   return updated;
+}
+
+export type ProfileExport = {
+  version: 1;
+  exportedAt: string;
+  profile: { name: string; color: string | null };
+  tables: Record<string, Record<string, unknown>[]>;
+};
+
+/** Everything that belongs to one profile, ready to move to another install. */
+export function exportProfile(id: number): ProfileExport {
+  const profile = defaultDatabase
+    .prepare('SELECT id, name, color FROM settings_profiles WHERE id = ?')
+    .get(id) as SettingsProfile | undefined;
+  if (!profile) throw new ConfigError('Settings profile not found.', 404);
+
+  const tables: Record<string, Record<string, unknown>[]> = {};
+  for (const table of Object.keys(TABLE_DEFINITIONS)) {
+    tables[table] = defaultDatabase
+      .prepare(`SELECT * FROM ${table} WHERE profile_id = ?`)
+      .all(id) as unknown as Record<string, unknown>[];
+  }
+
+  return {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    profile: { name: profile.name, color: profile.color },
+    tables,
+  };
+}
+
+function uniqueProfileName(name: string): string {
+  const base = name.slice(0, 70);
+  let candidate = base;
+  let index = 1;
+  while (defaultDatabase.prepare('SELECT 1 FROM settings_profiles WHERE name = ?').get(candidate)) {
+    index += 1;
+    candidate = `${base} (imported${index > 2 ? ` ${index - 1}` : ''})`;
+  }
+  return candidate;
+}
+
+export function importProfile(raw: unknown): SettingsProfile {
+  if (!raw || typeof raw !== 'object') throw new ConfigError('Invalid profile file.');
+  const payload = raw as Partial<ProfileExport>;
+  if (payload.version !== 1) throw new ConfigError('Unsupported profile file version.');
+  const name = String(payload.profile?.name ?? '').trim();
+  if (!name) throw new ConfigError('The profile file has no name.');
+  const tables = payload.tables;
+  if (!tables || typeof tables !== 'object') throw new ConfigError('The profile file has no data.');
+
+  const created = createSettingsProfile(uniqueProfileName(name));
+  defaultDatabase
+    .prepare('UPDATE settings_profiles SET color = ? WHERE id = ?')
+    .run(profileColor(payload.profile?.color), created.id);
+
+  defaultDatabase.exec('BEGIN IMMEDIATE');
+  try {
+    insertProfileRows(defaultDatabase, created.id, (table) => {
+      const rows = (tables as Record<string, unknown>)[table];
+      return Array.isArray(rows)
+        ? (rows.filter((row) => row && typeof row === 'object') as Record<string, unknown>[])
+        : [];
+    });
+    defaultDatabase.exec('COMMIT');
+  } catch (err) {
+    try {
+      defaultDatabase.exec('ROLLBACK');
+    } catch {
+      // already rolled back
+    }
+    defaultDatabase.prepare('DELETE FROM settings_profiles WHERE id = ?').run(created.id);
+    for (const table of Object.keys(TABLE_DEFINITIONS)) {
+      defaultDatabase.prepare(`DELETE FROM ${table} WHERE profile_id = ?`).run(created.id);
+    }
+    throw err;
+  }
+
+  const saved = defaultDatabase
+    .prepare('SELECT id, name, color FROM settings_profiles WHERE id = ?')
+    .get(created.id) as SettingsProfile;
+  return saved;
 }
 
 export function deleteSettingsProfile(id: number): { ok: true } {

@@ -46,6 +46,8 @@ import {
   createService,
   createSettingsProfile,
   deleteSettingsProfile,
+  exportProfile,
+  importProfile,
   updateSettingsProfile,
   createSqlQuery,
   createSqlQueryFolder,
@@ -134,11 +136,17 @@ const HOST = '127.0.0.1';
 const DASHBOARD_NAME = 'xj';
 const startedAt = Date.now();
 
-app.use(express.json());
+app.use(express.json({ limit: '25mb' }));
 
 app.get('/api/settings/profiles', (_req, res) => settingsRoute(res, listSettingsProfiles));
 app.post('/api/settings/profiles', (req, res) =>
   settingsRoute(res, () => createSettingsProfile(req.body?.name)),
+);
+app.get('/api/settings/profiles/:id/export', (req, res) =>
+  settingsRoute(res, () => exportProfile(resolveSettingsProfileId(req.params.id))),
+);
+app.post('/api/settings/profiles/import', (req, res) =>
+  settingsRoute(res, () => importProfile(req.body)),
 );
 app.delete('/api/settings/profiles/:id', (req, res) =>
   settingsRoute(res, () =>

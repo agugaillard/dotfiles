@@ -23,7 +23,6 @@ import {
   type RedisConnection,
   type RedisConnectionInput,
   type SettingsProfile,
-  type StorageInfo,
 } from '../lib/api';
 
 type FormState = {
@@ -131,6 +130,8 @@ function ProfilePicker() {
   const [error, setError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteName, setDeleteName] = useState('');
+  const [transferBusy, setTransferBusy] = useState(false);
+  const importInput = useRef<HTMLInputElement>(null);
   const colorTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -149,6 +150,41 @@ function ProfilePicker() {
   const customColor = Boolean(
     profileColor && !PASTEL_COLORS.some((color) => color.hex === profileColor),
   );
+
+  const exportProfile = async () => {
+    if (!currentProfile || transferBusy) return;
+    setTransferBusy(true);
+    setError(null);
+    try {
+      const data = await api.settings.profiles.export(activeProfileId);
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `xj-profile-${currentProfile.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not export the profile');
+    } finally {
+      setTransferBusy(false);
+    }
+  };
+
+  const importProfileFile = async (file: File) => {
+    setTransferBusy(true);
+    setError(null);
+    try {
+      const payload = JSON.parse(await file.text()) as unknown;
+      const created = await api.settings.profiles.import(payload);
+      activateProfile(created.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not import the profile');
+    } finally {
+      setTransferBusy(false);
+      if (importInput.current) importInput.current.value = '';
+    }
+  };
 
   const removeProfile = async () => {
     if (!currentProfile || deleteName.trim() !== currentProfile.name) return;
@@ -220,6 +256,34 @@ function ProfilePicker() {
         <h2>Profiles</h2>
         <div className="profile-head-actions">
           <button
+            className="btn"
+            type="button"
+            disabled={!currentProfile || transferBusy}
+            title="Download this profile as JSON, including credentials"
+            onClick={() => void exportProfile()}
+          >
+            {transferBusy ? '…' : 'Export'}
+          </button>
+          <button
+            className="btn"
+            type="button"
+            disabled={transferBusy}
+            title="Create a new profile from an exported JSON file"
+            onClick={() => importInput.current?.click()}
+          >
+            Import
+          </button>
+          <input
+            ref={importInput}
+            type="file"
+            accept=".json,application/json"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void importProfileFile(file);
+            }}
+          />
+          <button
             className="btn btn-danger"
             type="button"
             disabled={activeProfileId === 1 || profiles.length === 0 || newName !== null}
@@ -269,14 +333,6 @@ function ProfilePicker() {
       <div className="profile-color">
         <div className="profile-color-head">
           <span className="profile-color-title">Color</span>
-          <button
-            className="link-btn"
-            type="button"
-            disabled={!profileColor}
-            onClick={() => saveColor(null)}
-          >
-            Default
-          </button>
         </div>
         <div className="profile-swatches">
           {PASTEL_COLORS.map((color) => (
@@ -415,7 +471,6 @@ function ProfilePicker() {
 
 export default function Settings() {
   const ui = useUI();
-  const [storage, setStorage] = useState<StorageInfo | null>(null);
   const [connections, setConnections] = useState<DbConnection[]>([]);
   const [redisConnections, setRedisConnections] = useState<RedisConnection[]>([]);
   const [accounts, setAccounts] = useState<IntegrationAccount[]>([]);
@@ -439,14 +494,12 @@ export default function Settings() {
 
   const load = useCallback(async () => {
     try {
-      const [info, list, redisList, accountList, app] = await Promise.all([
-        api.settings.storage(),
+      const [list, redisList, accountList, app] = await Promise.all([
         api.settings.connections.list(),
         api.settings.redis.list(),
         api.settings.accounts.list(),
         api.settings.app.get(),
       ]);
-      setStorage(info);
       setConnections(list);
       setRedisConnections(redisList);
       setAccounts(accountList);
@@ -785,7 +838,6 @@ export default function Settings() {
     redisConnections.some((connection) =>
       matchesText(`${connection.name} ${connection.host} ${connection.port}`),
     );
-  const showStorage = matchesText('storage database sqlite file path');
   const anySectionVisible =
     matchesText('active profiles switch create new') ||
     showAppearance ||
@@ -795,7 +847,6 @@ export default function Settings() {
     showKubernetes ||
     showSql ||
     showRedis ||
-    showStorage ||
     accounts.some((account) => matchesText(accountText(account)));
 
   const visibleAccounts = (kind: IntegrationKind, sectionVisible: boolean) =>
@@ -1559,24 +1610,6 @@ export default function Settings() {
         showKubernetes,
       )}
 
-      <section className="settings-block" hidden={!showStorage}>
-        <div className="settings-block-head">
-          <h2>Storage</h2>
-          <p>This profile is stored in a local SQLite file.</p>
-        </div>
-        <p className="settings-note">
-          File: <code>{storage?.databasePath ?? 'loading…'}</code>
-          <br />
-          Contains {storage?.connections ?? 0} SQL connection(s),{' '}
-          {storage?.redisConnections ?? 0} Redis connection(s), {storage?.services ?? 0} service(s),
-          and {storage?.httpEnvironments ?? 0} HTTP environment(s). It is protected by filesystem
-          permissions; do not commit it to the repository.
-          <br />
-          <Link className="inline-link" to="/sql">
-            Open in SQL
-          </Link>
-        </p>
-      </section>
     </div>
   );
 }
