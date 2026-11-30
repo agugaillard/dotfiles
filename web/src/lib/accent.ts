@@ -51,3 +51,17 @@ export function currentAccent(): string {
     .trim();
   return normalizeAccent(fromTheme) ?? '#37352f';
 }
+
+/** Preset accents offered in Settings; all light enough for dark text. */
+export const PASTEL_COLORS: { name: string; hex: string }[] = [
+  { name: 'Rose', hex: '#f2b8c6' },
+  { name: 'Peach', hex: '#f7c8a8' },
+  { name: 'Butter', hex: '#f2e0a3' },
+  { name: 'Mint', hex: '#b9e3c6' },
+  { name: 'Sage', hex: '#cfe0c3' },
+  { name: 'Sky', hex: '#b7d8f0' },
+  { name: 'Periwinkle', hex: '#c3c9f2' },
+  { name: 'Lavender', hex: '#d8cbf0' },
+  { name: 'Lilac', hex: '#e6d0ea' },
+  { name: 'Cloud', hex: '#d9dee3' },
+];

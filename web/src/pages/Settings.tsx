@@ -5,7 +5,13 @@ import { Icon } from '../icons';
 import { ThemePicker } from '../theme';
 import { useUI } from '../ui';
 import { activateProfile, activeProfileId } from '../lib/profile';
-import { applyAccent, cacheAccent, currentAccent, normalizeAccent } from '../lib/accent';
+import {
+  applyAccent,
+  cacheAccent,
+  currentAccent,
+  normalizeAccent,
+  PASTEL_COLORS,
+} from '../lib/accent';
 import {
   api,
   type AppSettings,
@@ -139,6 +145,9 @@ function ProfilePicker() {
 
   const currentProfile = profiles.find((profile) => profile.id === activeProfileId);
   const profileColor = normalizeAccent(currentProfile?.color ?? null);
+  const customColor = Boolean(
+    profileColor && !PASTEL_COLORS.some((color) => color.hex === profileColor),
+  );
 
   const saveColor = (value: string | null) => {
     const color = normalizeAccent(value);
@@ -223,22 +232,46 @@ function ProfilePicker() {
         </select>
       </label>
       <div className="profile-color">
-        <label className="field">
-          <span>Color</span>
-          <input
-            type="color"
-            value={profileColor ?? currentAccent()}
-            onChange={(event) => saveColor(event.target.value)}
-          />
-        </label>
-        <button
-          className="btn btn-sm"
-          type="button"
-          disabled={!profileColor}
-          onClick={() => saveColor(null)}
-        >
-          Default
-        </button>
+        <div className="profile-color-head">
+          <span className="profile-color-title">Color</span>
+          <button
+            className="link-btn"
+            type="button"
+            disabled={!profileColor}
+            onClick={() => saveColor(null)}
+          >
+            Default
+          </button>
+        </div>
+        <div className="profile-swatches">
+          {PASTEL_COLORS.map((color) => (
+            <button
+              key={color.hex}
+              className={`profile-swatch${profileColor === color.hex ? ' is-active' : ''}`}
+              type="button"
+              title={color.name}
+              aria-label={color.name}
+              style={{ background: color.hex }}
+              onClick={() => saveColor(color.hex)}
+            />
+          ))}
+          <label
+            className={`profile-swatch-custom${customColor ? ' is-active' : ''}`}
+            title="Custom color"
+            style={
+              customColor && profileColor
+                ? { background: profileColor, borderStyle: 'solid' }
+                : undefined
+            }
+          >
+            <input
+              type="color"
+              value={profileColor ?? currentAccent()}
+              onChange={(event) => saveColor(event.target.value)}
+            />
+            {!customColor && <span aria-hidden="true">+</span>}
+          </label>
+        </div>
       </div>
       {newName !== null && (
         <form
