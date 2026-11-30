@@ -4040,6 +4040,39 @@ code {
   margin-top: 5px;
 }
 
+.kube-pods-table {
+  table-layout: fixed;
+}
+
+.kube-pods-table td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kube-ns-cell {
+  white-space: nowrap;
+}
+
+.kube-pod-name {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kube-pod-name:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.kube-pod-drawer {
+  width: min(660px, 94vw);
+}
+
 .saml-login-drawer {
   width: min(760px, 94vw);
 }

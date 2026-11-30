@@ -82,6 +82,7 @@ export default function Kubernetes() {
     output: string;
   } | null>(null);
 
+  const [detailPod, setDetailPod] = useState<Pod | null>(null);
   const [logPod, setLogPod] = useState<Pod | null>(null);
   const [logContainer, setLogContainer] = useState<string>('');
   const [logs, setLogs] = useState('');
@@ -674,11 +675,21 @@ export default function Kubernetes() {
 
       {tab === 'pods' && (
         <div className="table-wrap">
-          <table className="table">
+          <table className="table kube-pods-table">
+            <colgroup>
+              <col />
+              <col style={{ width: '110px' }} />
+              <col style={{ width: '110px' }} />
+              <col style={{ width: '60px' }} />
+              <col style={{ width: '80px' }} />
+              <col style={{ width: '160px' }} />
+              <col style={{ width: '60px' }} />
+              <col style={{ width: '120px' }} />
+            </colgroup>
             <thead>
               <tr>
                 <th>Name</th>
-                <th>Namespace</th>
+                <th className="kube-ns-cell">Namespace</th>
                 <th>Status</th>
                 <th>Ready</th>
                 <th className="num">Restarts</th>
@@ -690,8 +701,17 @@ export default function Kubernetes() {
             <tbody>
               {filteredPods.map((pod) => (
                 <tr key={`${pod.namespace}/${pod.name}`}>
-                  <td className="mono strong">{pod.name}</td>
-                  <td className="mono dim">{pod.namespace}</td>
+                  <td className="mono strong">
+                    <button
+                      className="kube-pod-name"
+                      type="button"
+                      title={pod.name}
+                      onClick={() => setDetailPod(pod)}
+                    >
+                      {pod.name}
+                    </button>
+                  </td>
+                  <td className="mono dim kube-ns-cell">{pod.namespace}</td>
                   <td>
                     <Badge status={pod.status} />
                   </td>
@@ -987,6 +1007,117 @@ export default function Kubernetes() {
               </div>
             )}
           </Card>
+        </div>
+      )}
+
+      {detailPod && (
+        <div className="drawer-backdrop" onClick={() => setDetailPod(null)}>
+          <aside
+            className="drawer kube-pod-drawer"
+            onClick={(event) => event.stopPropagation()}
+            aria-label={`${detailPod.name} details`}
+          >
+            <header className="drawer-head">
+              <div>
+                <h2 className="mono">{detailPod.name}</h2>
+                <p className="muted">
+                  {detailPod.namespace} · {detailPod.node ?? 'no node'}
+                </p>
+              </div>
+              <div className="jira-detail-head-actions">
+                <Badge status={detailPod.status} />
+                <button
+                  className="icon-btn"
+                  type="button"
+                  onClick={() => setDetailPod(null)}
+                  aria-label="Close"
+                >
+                  ✕
+                </button>
+              </div>
+            </header>
+
+            <div className="jira-detail-body">
+              <div className="jira-detail-meta">
+                <div>
+                  <span className="muted">Status</span>
+                  <strong>{detailPod.status}</strong>
+                </div>
+                <div>
+                  <span className="muted">Phase</span>
+                  <strong>{detailPod.phase}</strong>
+                </div>
+                <div>
+                  <span className="muted">Ready</span>
+                  <strong>{detailPod.ready}</strong>
+                </div>
+                <div>
+                  <span className="muted">Restarts</span>
+                  <strong>{detailPod.restarts}</strong>
+                </div>
+                <div>
+                  <span className="muted">Node</span>
+                  <strong>{detailPod.node ?? '—'}</strong>
+                </div>
+                <div>
+                  <span className="muted">Age</span>
+                  <strong>{formatAge(detailPod.ageSeconds)}</strong>
+                </div>
+              </div>
+
+              <section className="jira-detail-section">
+                <h3>Containers ({detailPod.containers.length})</h3>
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Image</th>
+                      <th>State</th>
+                      <th className="num">Restarts</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detailPod.containers.map((container) => (
+                      <tr key={container.name}>
+                        <td className="mono strong">{container.name}</td>
+                        <td className="mono dim" title={container.image}>
+                          {container.image}
+                        </td>
+                        <td className="mono dim">
+                          {container.state}
+                          {container.ready ? ' · ready' : ''}
+                        </td>
+                        <td className="num mono">{container.restarts}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+
+              <div className="jira-detail-actions">
+                <button
+                  className="btn btn-sm"
+                  type="button"
+                  onClick={() => {
+                    openLogs(detailPod);
+                    setDetailPod(null);
+                  }}
+                >
+                  View logs
+                </button>
+                <button
+                  className="btn btn-sm"
+                  type="button"
+                  onClick={() => {
+                    openTunnelForPod(detailPod);
+                    setDetailPod(null);
+                  }}
+                >
+                  Port forward
+                </button>
+              </div>
+            </div>
+          </aside>
         </div>
       )}
 
