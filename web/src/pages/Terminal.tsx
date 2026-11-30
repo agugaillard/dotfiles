@@ -81,11 +81,13 @@ export function TerminalSession({
   container,
   shell = 'bash',
   sessionKey = SESSION_STORAGE_KEY,
+  samlAccount,
 }: {
   resolved: 'light' | 'dark';
   container?: string;
   shell?: string;
   sessionKey?: string;
+  samlAccount?: string;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
@@ -126,7 +128,8 @@ export function TerminalSession({
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const sessionId = terminalSessionId(profileStorageKey(sessionKey));
     const params = new URLSearchParams({ session: sessionId, profile: String(activeProfileId) });
-    if (container) {
+    if (samlAccount) params.set('saml', samlAccount);
+    else if (container) {
       params.set('container', container);
       params.set('shell', shell);
     }

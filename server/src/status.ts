@@ -3,6 +3,7 @@ import { getAwsProfilesSummary, type AwsProfilesSummary } from './aws.js';
 import { getGithubStatus } from './github.js';
 import { getJiraStatus } from './jira.js';
 import { getKubeLocalSummary, type KubeLocalSummary } from './k8s.js';
+import { samlStatus, type SamlStatus } from './saml.js';
 
 const REMOTE_CACHE_TTL_MS = 60_000;
 
@@ -30,6 +31,7 @@ export type AppStatusPayload = {
   jira: StatusJiraAccount[];
   k8s: KubeLocalSummary;
   aws: AwsProfilesSummary;
+  saml: SamlStatus;
   updatedAt: string;
 };
 
@@ -134,6 +136,7 @@ export async function getAppStatus(refresh = false): Promise<AppStatusPayload> {
     jira: remote.jira,
     k8s: getKubeLocalSummary(),
     aws: getAwsProfilesSummary(),
+    saml: samlStatus(),
     updatedAt: new Date().toISOString(),
   };
 }

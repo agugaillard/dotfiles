@@ -43,6 +43,7 @@ export type KubeStatus = {
   server: string | null;
   version: string | null;
   contexts: { name: string; cluster: string; namespace?: string }[];
+  awsProfile: string | null;
   error?: string;
 };
 
@@ -277,6 +278,17 @@ export function resolveK8sConfig(accountId?: number | null): K8sConfig {
   };
 }
 
+function awsProfileFor(kc: KubeConfig): string | null {
+  const exec = kc.getCurrentUser()?.exec as
+    | { env?: { name?: string; value?: string }[] }
+    | undefined;
+  const entry = (exec?.env ?? []).find(
+    (item) => item.name === 'AWS_PROFILE' || item.name === 'AWS_DEFAULT_PROFILE',
+  );
+  const value = entry?.value?.trim();
+  return value ? value : null;
+}
+
 function loadConfig(accountId?: number | null, context?: string): KubeConfig {
   const account = resolveK8sConfig(accountId);
   const configPath = account.configPath ?? undefined;
@@ -322,6 +334,7 @@ export async function getStatus(
       server: null,
       version: null,
       contexts: [],
+      awsProfile: null,
       error: detail,
     };
   }
@@ -339,6 +352,7 @@ export async function getStatus(
       cluster: ctx.cluster,
       namespace: ctx.namespace,
     })),
+    awsProfile: awsProfileFor(kc),
   };
 
   try {

@@ -72,6 +72,7 @@ export type KubeStatus = {
   server: string | null;
   version: string | null;
   contexts: KubeContext[];
+  awsProfile?: string | null;
   error?: string;
 };
 
@@ -836,9 +837,15 @@ export type KubeDirFileSummary = {
   valid: boolean;
 };
 
+export type SamlStatus = {
+  available: boolean;
+  accounts: string[];
+};
+
 export type AppStatusPayload = {
   github: StatusGithubAccount[];
   jira: StatusJiraAccount[];
+  saml: SamlStatus;
   k8s: {
     accounts: KubeLoadedAccountSummary[];
     kubeDirFiles: KubeDirFileSummary[];
@@ -858,6 +865,9 @@ export const api = {
   stats: () => getJson<Stats>('/api/stats'),
   appStatus: (refresh = false) =>
     getJson<AppStatusPayload>(`/api/app/status${refresh ? '?refresh=1' : ''}`),
+  saml: {
+    accounts: () => getJson<SamlStatus>('/api/saml/accounts'),
+  },
   k8s: {
     status: (context?: string, account?: number) =>
       getJson<KubeStatus>(`/api/k8s/status${query({ context, account })}`),

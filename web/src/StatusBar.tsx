@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Icon } from './icons';
 import { api, type AppStatusPayload } from './lib/api';
+import { useSamlLogin } from './SamlLogin';
 
-type PopoverKey = 'github' | 'jira' | 'k8s' | 'aws' | null;
+type PopoverKey = 'github' | 'jira' | 'k8s' | 'aws' | 'saml' | null;
 
 function summarizeList(items: string[], emptyLabel: string, maxInline = 2): string {
   if (items.length === 0) return emptyLabel;
@@ -32,6 +33,8 @@ export default function StatusBar() {
       if (force) setRefreshing(false);
     }
   }, []);
+
+  const { openSamlLogin, samlDrawer } = useSamlLogin(() => void load(true));
 
   useEffect(() => {
     void load(false);
@@ -138,9 +141,17 @@ export default function StatusBar() {
         ? 'env creds'
         : 'no profiles';
 
+  const samlAccounts = status?.saml.accounts ?? [];
+  const samlAvailable = status?.saml.available ?? false;
+  const samlTone = samlAvailable ? (samlAccounts.length > 0 ? 'ok' : 'muted') : 'muted';
+  const samlLabel = samlAvailable
+    ? summarizeList(samlAccounts, 'no accounts', 2)
+    : 'not installed';
+
   const tunnelsCount = status?.k8s.activeTunnels ?? 0;
 
   return (
+    <>
     <footer className="status-bar" ref={barRef} aria-label="Application status">
       <div className="status-bar-group">
         <Link
@@ -324,6 +335,56 @@ export default function StatusBar() {
           )}
         </div>
 
+        {/* SAML sessions */}
+        {samlAvailable && (
+          <div className="status-slot">
+            <button
+              type="button"
+              className={`status-item${openPopover === 'saml' ? ' is-open' : ''}`}
+              onClick={() => toggle('saml')}
+              title="SAML logins"
+            >
+              <span className={`status-dot status-dot-${samlTone}`} />
+              <span className="status-item-value">saml: {samlLabel}</span>
+            </button>
+
+            {openPopover === 'saml' && (
+              <div className="status-popover" role="dialog" aria-label="SAML logins">
+                <div className="status-popover-head">
+                  <strong>SAML logins</strong>
+                </div>
+                {samlAccounts.length === 0 ? (
+                  <p className="status-popover-empty">
+                    No accounts in <code>~/.saml2aws</code>.
+                  </p>
+                ) : (
+                  <ul className="status-popover-list">
+                    {samlAccounts.map((account) => (
+                      <li key={account}>
+                        <button
+                          type="button"
+                          className="status-popover-row"
+                          onClick={() => {
+                            setOpenPopover(null);
+                            openSamlLogin(account);
+                          }}
+                          title={`saml2aws login -a ${account}`}
+                        >
+                          <span className="status-dot status-dot-muted" />
+                          <span className="status-popover-main">
+                            <strong className="mono">{account}</strong>
+                            <small>click to sign in</small>
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* AWS Profiles */}
         <div className="status-slot">
           <button
@@ -355,8 +416,9 @@ export default function StatusBar() {
                 <ul className="status-popover-list">
                   {awsProfiles.map((profile) => {
                     const isActive = profile.name === awsActive;
-                    return (
-                      <li key={profile.name}>
+                    const canSignIn = samlAccounts.includes(profile.name);
+                    const body = (
+                      <>
                         <span
                           className={`status-dot status-dot-${isActive ? 'ok' : 'muted'}`}
                         />
@@ -365,8 +427,30 @@ export default function StatusBar() {
                             {profile.name}
                             {isActive ? ' (active)' : ''}
                           </strong>
-                          <small>{profile.region ?? status?.aws.activeRegion ?? '—'}</small>
+                          <small>
+                            {profile.region ?? status?.aws.activeRegion ?? '—'}
+                            {canSignIn ? ' · click to sign in' : ''}
+                          </small>
                         </span>
+                      </>
+                    );
+                    return (
+                      <li key={profile.name}>
+                        {canSignIn ? (
+                          <button
+                            type="button"
+                            className="status-popover-row"
+                            onClick={() => {
+                              setOpenPopover(null);
+                              openSamlLogin(profile.name);
+                            }}
+                            title={`saml2aws login -a ${profile.name}`}
+                          >
+                            {body}
+                          </button>
+                        ) : (
+                          body
+                        )}
                       </li>
                     );
                   })}
@@ -397,5 +481,7 @@ export default function StatusBar() {
         </button>
       </div>
     </footer>
+    {samlDrawer}
+    </>
   );
 }

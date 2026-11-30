@@ -4014,6 +4014,65 @@ code {
   min-height: 0;
 }
 
+/* SAML login ---------------------------------------------------------- */
+
+.status-popover-list li > .status-popover-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px;
+  margin: -4px -6px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.status-popover-list li > .status-popover-row:hover {
+  background: var(--bg-hover);
+}
+
+.status-popover-row .status-dot {
+  margin-top: 5px;
+}
+
+.saml-login-drawer {
+  width: min(760px, 94vw);
+}
+
+.saml-login-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+}
+
+.saml-login-body .terminal-card {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.saml-login-body .terminal-host {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.saml-login-foot {
+  padding: 10px 20px;
+  border-top: 1px solid var(--border-soft);
+  font-size: 12px;
+}
+
 /* Jira issue detail --------------------------------------------------- */
 
 .jira-detail-drawer {

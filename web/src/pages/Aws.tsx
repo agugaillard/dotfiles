@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Card, PageHeader } from '../components';
+import { pickSamlAccount, useSamlAccounts, useSamlLogin } from '../SamlLogin';
 import {
   api,
   formatAge,
@@ -58,6 +59,10 @@ export default function Aws() {
   const [status, setStatus] = useState<AwsStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [profile, setProfile] = useState('');
+  const saml = useSamlAccounts();
+  const { openSamlLogin, samlDrawer } = useSamlLogin(() => {
+    void loadStatus(profile || undefined, region || undefined, true);
+  });
   const [region, setRegion] = useState('');
   const [resources, setResources] = useState<AwsResources | null>(null);
   const [loading, setLoading] = useState(false);
@@ -307,6 +312,23 @@ export default function Aws() {
             </select>
           </label>
 
+          {(() => {
+            const account = pickSamlAccount(saml, profile || null);
+            return (
+              <button
+                className="btn"
+                type="button"
+                disabled={!account}
+                title={account ? `saml2aws login -a ${account}` : 'No SAML accounts configured'}
+                onClick={() => {
+                  if (account) openSamlLogin(account);
+                }}
+              >
+                SAML login
+              </button>
+            );
+          })()}
+
           <label className="field grow">
             <span>Search</span>
             <input
@@ -488,6 +510,8 @@ export default function Aws() {
           )}
         </div>
       )}
+
+      {samlDrawer}
     </>
   );
 }

@@ -18,6 +18,7 @@ import {
   stopTunnel,
   toKubeError,
 } from './k8s.js';
+import { samlStatus } from './saml.js';
 import { getAwsResources, getAwsStatus } from './aws.js';
 import { getGithubOverview, getGithubStatus } from './github.js';
 import {
@@ -860,6 +861,11 @@ async function jiraRoute(res: Response, fn: () => Promise<unknown>) {
     res.status(status).json({ error: err instanceof Error ? err.message : String(err) });
   }
 }
+
+app.get('/api/saml/accounts', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(samlStatus());
+});
 
 app.get('/api/jira/status', (req, res) =>
   jiraRoute(res, () => getJiraStatus(accountId(req))),

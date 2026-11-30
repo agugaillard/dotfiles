@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AccountSelect, useIntegrationAccounts } from '../accounts';
 import { Card, PageHeader } from '../components';
+import { pickSamlAccount, useSamlAccounts, useSamlLogin } from '../SamlLogin';
 import { useUI } from '../ui';
 import {
   api,
@@ -52,6 +53,10 @@ export default function Kubernetes() {
   const ui = useUI();
   const { accounts, accountId, setAccountId } = useIntegrationAccounts('k8s', 'xj-k8s-account');
   const [status, setStatus] = useState<KubeStatus | null>(null);
+  const saml = useSamlAccounts();
+  const { openSamlLogin, samlDrawer } = useSamlLogin(() => {
+    void loadStatus(context);
+  });
   const [statusLoading, setStatusLoading] = useState(true);
   const [context, setContext] = useState('');
   const [namespace, setNamespace] = useState('');
@@ -436,6 +441,20 @@ export default function Kubernetes() {
                 onChange={setAccountId}
                 label="Kubeconfig"
               />
+              {(() => {
+                const account = pickSamlAccount(saml, null);
+                if (!account) return null;
+                return (
+                  <button
+                    className="btn"
+                    type="button"
+                    onClick={() => openSamlLogin(account)}
+                    title={`saml2aws login -a ${account}`}
+                  >
+                    SAML login
+                  </button>
+                );
+              })()}
               <span className="pill pill-bad">no kubeconfig</span>
             </>
           }
@@ -469,6 +488,20 @@ export default function Kubernetes() {
                 {dataLoading ? 'updating…' : `updated ${lastUpdated.toLocaleTimeString('en-US')}`}
               </span>
             )}
+            {(() => {
+              const account = pickSamlAccount(saml, status?.awsProfile ?? null);
+              if (!account) return null;
+              return (
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={() => openSamlLogin(account)}
+                  title={`saml2aws login -a ${account}`}
+                >
+                  SAML login
+                </button>
+              );
+            })()}
             <button className="btn" onClick={() => void loadStatus(context)} disabled={statusLoading}>
               Reconnect
             </button>
@@ -486,6 +519,20 @@ export default function Kubernetes() {
             Check that the context <code>{status.context}</code> is reachable from this machine. Retrying
             automatically every 15 seconds.
           </span>
+          {(() => {
+            const account = pickSamlAccount(saml, status.awsProfile ?? null);
+            if (!account) return null;
+            return (
+              <button
+                className="btn btn-sm mt"
+                type="button"
+                onClick={() => openSamlLogin(account)}
+                title={`saml2aws login -a ${account}`}
+              >
+                Renew AWS session
+              </button>
+            );
+          })()}
         </div>
       )}
 
@@ -1032,6 +1079,8 @@ export default function Kubernetes() {
           </aside>
         </div>
       )}
+
+      {samlDrawer}
     </>
   );
 }

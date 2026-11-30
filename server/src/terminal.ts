@@ -4,6 +4,7 @@ import type { Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import * as pty from 'node-pty';
+import { isKnownSamlAccount, samlBinary } from './saml.js';
 import {
   ConfigError,
   currentSettingsProfileId,
@@ -76,6 +77,7 @@ type TerminalSession = {
 };
 
 const CONTAINER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+const SAML_ACCOUNT_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 const DOCKER_SHELLS = new Set(['bash', 'sh']);
 
 const sessions = new Map<string, TerminalSession>();
@@ -91,8 +93,32 @@ function touchSession(session: TerminalSession): void {
   session.idleTimer.unref();
 }
 
-function createSession(id: string, container: string | null, shell: string): TerminalSession {
-  const shellProcess = container
+function createSession(
+  id: string,
+  container: string | null,
+  shell: string,
+  saml: string | null = null,
+): TerminalSession {
+  const binary = saml ? samlBinary() : null;
+  if (saml && !binary) {
+    throw new Error('saml2aws is not installed on this machine');
+  }
+
+  const spawnOptions = {
+    name: 'xterm-256color',
+    cols: 80,
+    rows: 24,
+    cwd: projectRoot,
+    env: {
+      ...process.env,
+      TERM: 'xterm-256color',
+      COLORTERM: 'truecolor',
+    },
+  };
+
+  const shellProcess = saml && binary
+    ? pty.spawn(binary, ['login', '-a', saml], spawnOptions)
+    : container
     ? pty.spawn(
         'docker',
         ['exec', '-i', '-t', '-e', 'TERM=xterm-256color', container, shell],
@@ -108,17 +134,7 @@ function createSession(id: string, container: string | null, shell: string): Ter
           },
         },
       )
-    : pty.spawn(TERMINAL_SHELL, [], {
-        name: 'xterm-256color',
-        cols: 80,
-        rows: 24,
-        cwd: projectRoot,
-        env: {
-          ...process.env,
-          TERM: 'xterm-256color',
-          COLORTERM: 'truecolor',
-        },
-      });
+    : pty.spawn(TERMINAL_SHELL, [], spawnOptions);
 
   const session: TerminalSession = {
     id,
@@ -222,6 +238,12 @@ export function attachTerminal(server: Server): void {
       return;
     }
 
+    const saml = url.searchParams.get('saml');
+    if (saml && !(SAML_ACCOUNT_PATTERN.test(saml) && isKnownSamlAccount(saml))) {
+      reject(socket, '400 Bad Request');
+      return;
+    }
+
     const sessionKey = `${profileId}:${sessionId}`;
     if (!sessions.has(sessionKey) && sessions.size >= MAX_SESSIONS) {
       const detached = [...sessions.values()]
@@ -235,11 +257,17 @@ export function attachTerminal(server: Server): void {
     }
 
     wss.handleUpgrade(request, socket, head, (ws) => {
-      connectSession(ws, sessionKey, container, shell);
+      connectSession(ws, sessionKey, container, shell, saml);
     });
   });
 
-  function connectSession(ws: WebSocket, sessionId: string, container: string | null, shell: string) {
+  function connectSession(
+    ws: WebSocket,
+    sessionId: string,
+    container: string | null,
+    shell: string,
+    saml: string | null,
+  ) {
     let session = sessions.get(sessionId);
     if (session && session.container !== container) {
       killSession(sessionId);
@@ -247,7 +275,7 @@ export function attachTerminal(server: Server): void {
     }
     if (!session) {
       try {
-        session = createSession(sessionId, container, shell);
+        session = createSession(sessionId, container, shell, saml);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         ws.close(1011, `Could not open the shell: ${message}`);
