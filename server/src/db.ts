@@ -229,7 +229,12 @@ export class ConfigError extends Error {
   }
 }
 
-export type SettingsProfile = { id: number; name: string; color: string | null };
+export type SettingsProfile = {
+  id: number;
+  name: string;
+  color: string | null;
+  databasePath: string | null;
+};
 
 const DEFAULT_PROFILE_ID = 1;
 const profileContext = new AsyncLocalStorage<number>();
@@ -265,6 +270,9 @@ const profileColumns = defaultDatabase
 if (!profileColumns.some((column) => column.name === 'color')) {
   defaultDatabase.exec('ALTER TABLE settings_profiles ADD COLUMN color TEXT');
 }
+if (!profileColumns.some((column) => column.name === 'database_path')) {
+  defaultDatabase.exec('ALTER TABLE settings_profiles ADD COLUMN database_path TEXT');
+}
 // The default AWS profile setting is gone: the page always picks one.
 defaultDatabase.prepare("DELETE FROM app_settings WHERE key = 'aws_profile'").run();
 defaultDatabase.prepare(
@@ -274,8 +282,17 @@ const databases = new Map([[DEFAULT_PROFILE_ID, defaultDatabase]]);
 
 export function listSettingsProfiles(): SettingsProfile[] {
   return defaultDatabase
-    .prepare('SELECT id, name, color FROM settings_profiles ORDER BY id')
+    .prepare(
+      'SELECT id, name, color, database_path AS databasePath FROM settings_profiles ORDER BY id',
+    )
     .all() as unknown as SettingsProfile[];
+}
+
+function profileDatabasePathValue(value: unknown): string | null {
+  const raw = String(value ?? '').trim();
+  if (!raw) return null;
+  if (raw.length > 1000) throw new ConfigError('Profile database path is too long.');
+  return path.isAbsolute(expandHome(raw)) ? expandHome(raw) : path.resolve(projectRoot, expandHome(raw));
 }
 
 function profileColor(value: unknown): string | null {
@@ -291,7 +308,7 @@ export function createSettingsProfile(rawName: unknown): SettingsProfile {
   const name = settingText(rawName, 'Profile name', 80);
   if (!name) throw new ConfigError('Profile name is required.');
   const profile = defaultDatabase.prepare(
-    'INSERT INTO settings_profiles (name) VALUES (?) ON CONFLICT(name) DO NOTHING RETURNING id, name, color',
+    'INSERT INTO settings_profiles (name) VALUES (?) ON CONFLICT(name) DO NOTHING RETURNING id, name, color, database_path AS databasePath',
   ).get(name) as SettingsProfile | undefined;
   if (!profile) throw new ConfigError('A profile with that name already exists.', 409);
   return profile;
@@ -299,10 +316,10 @@ export function createSettingsProfile(rawName: unknown): SettingsProfile {
 
 export function updateSettingsProfile(
   id: number,
-  input: { name?: unknown; color?: unknown },
+  input: { name?: unknown; color?: unknown; databasePath?: unknown },
 ): SettingsProfile {
   const current = defaultDatabase
-    .prepare('SELECT id, name, color FROM settings_profiles WHERE id = ?')
+    .prepare('SELECT id, name, color, database_path AS databasePath FROM settings_profiles WHERE id = ?')
     .get(id) as SettingsProfile | undefined;
   if (!current) throw new ConfigError('Settings profile not found.', 404);
 
@@ -310,13 +327,20 @@ export function updateSettingsProfile(
   if (!name) throw new ConfigError('Profile name is required.');
   const color =
     input.color === undefined ? current.color : profileColor(input.color);
+  const databasePath =
+    input.databasePath === undefined
+      ? current.databasePath
+      : profileDatabasePathValue(input.databasePath);
 
   const updated = defaultDatabase
     .prepare(
-      'UPDATE settings_profiles SET name = ?, color = ? WHERE id = ? RETURNING id, name, color',
+      'UPDATE settings_profiles SET name = ?, color = ?, database_path = ? WHERE id = ? RETURNING id, name, color, database_path AS databasePath',
     )
-    .get(name, color, id) as SettingsProfile | undefined;
+    .get(name, color, databasePath, id) as SettingsProfile | undefined;
   if (!updated) throw new ConfigError('A profile with that name already exists.', 409);
+  profilePaths.delete(id);
+  databases.get(id)?.close();
+  databases.delete(id);
   return updated;
 }
 
@@ -340,8 +364,22 @@ export function withSettingsProfile<T>(id: number, fn: () => T): T {
   return profileContext.run(id, fn);
 }
 
+const profilePaths = new Map<number, string | null>();
+
+function configuredProfilePath(id: number): string | null {
+  if (profilePaths.has(id)) return profilePaths.get(id) ?? null;
+  const row = defaultDatabase
+    .prepare('SELECT database_path AS databasePath FROM settings_profiles WHERE id = ?')
+    .get(id) as { databasePath: string | null } | undefined;
+  const value = row?.databasePath ?? null;
+  profilePaths.set(id, value);
+  return value;
+}
+
 export function currentDatabasePath(): string {
   const id = currentSettingsProfileId();
+  const configured = configuredProfilePath(id);
+  if (configured) return configured;
   return id === DEFAULT_PROFILE_ID ? databasePath : path.join(`${databasePath}.profiles`, `${id}.sqlite`);
 }
 

@@ -143,7 +143,7 @@ app.put('/api/settings/profiles/:id', (req, res) =>
   settingsRoute(res, () =>
     updateSettingsProfile(
       resolveSettingsProfileId(req.params.id),
-      (req.body ?? {}) as { name?: unknown; color?: unknown },
+      (req.body ?? {}) as { name?: unknown; color?: unknown; databasePath?: unknown },
     ),
   ),
 );

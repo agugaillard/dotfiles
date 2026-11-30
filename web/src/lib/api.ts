@@ -1,6 +1,11 @@
 import { activeProfileId } from './profile';
 
-export type SettingsProfile = { id: number; name: string; color: string | null };
+export type SettingsProfile = {
+  id: number;
+  name: string;
+  color: string | null;
+  databasePath: string | null;
+};
 
 export type Health = {
   ok: boolean;
@@ -1068,7 +1073,10 @@ export const api = {
     profiles: {
       list: () => getJson<SettingsProfile[]>('/api/settings/profiles'),
       create: (name: string) => sendJson<SettingsProfile>('/api/settings/profiles', 'POST', { name }),
-      update: (id: number, input: { name?: string; color?: string | null }) =>
+      update: (
+        id: number,
+        input: { name?: string; color?: string | null; databasePath?: string | null },
+      ) =>
         sendJson<SettingsProfile>(`/api/settings/profiles/${id}`, 'PUT', input),
     },
     storage: () => getJson<StorageInfo>('/api/settings'),
