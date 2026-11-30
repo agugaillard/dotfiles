@@ -729,7 +729,7 @@ export default function Kubernetes() {
               <col style={{ width: '100px' }} />
               <col style={{ width: '55px' }} />
               <col style={{ width: '70px' }} />
-              <col style={{ width: '300px' }} />
+              <col />
               <col style={{ width: '55px' }} />
               <col style={{ width: '110px' }} />
             </colgroup>
