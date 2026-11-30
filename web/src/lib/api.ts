@@ -735,6 +735,7 @@ export type SqliteTable = {
   type: string;
   rows: number | null;
   columns: SqliteColumn[];
+  primaryKey: string[];
 };
 
 export type SqlSchema = {
@@ -1184,6 +1185,17 @@ export const api = {
     connectionSchema: (id: number) => getJson<SqlSchema>(`/api/sql/connections/${id}/schema`),
     connectionQuery: (id: number, sql: string, limit: number) =>
       sendJson<SqliteQueryResult>(`/api/sql/connections/${id}/query`, 'POST', { sql, limit }),
+    updateRow: (
+      id: number,
+      table: string,
+      key: Record<string, unknown>,
+      changes: Record<string, unknown>,
+    ) =>
+      sendJson<{ updated: number }>(`/api/sql/connections/${id}/rows`, 'POST', {
+        table,
+        key,
+        changes,
+      }),
     queries: {
       list: () => getJson<SavedSqlQuerySummary[]>('/api/sql/queries'),
       get: (id: number) => getJson<SavedSqlQuery>(`/api/sql/queries/${id}`),

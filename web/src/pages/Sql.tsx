@@ -73,6 +73,10 @@ export default function Sql() {
   const [sql, setSql] = useState(DEFAULT_SQL);
   const [limit, setLimit] = useState(200);
   const [result, setResult] = useState<SqliteQueryResult | null>(null);
+  const [editingTable, setEditingTable] = useState<SqliteTable | null>(null);
+  const [editCell, setEditCell] = useState<{ row: number; column: string } | null>(null);
+  const [draft, setDraft] = useState('');
+  const [savingCell, setSavingCell] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
 
@@ -282,13 +286,17 @@ export default function Sql() {
     }
   };
 
-  const run = async (text = sql) => {
+  const run = async (text = sql, table: SqliteTable | null = null) => {
     setRunning(true);
     setError(null);
+    setEditCell(null);
     try {
-      setResult(await execute(selection, text, limit));
+      const next = await execute(selection, text, limit);
+      setResult(next);
+      setEditingTable(table && table.type === 'table' && table.primaryKey.length > 0 ? table : null);
     } catch (err) {
       setResult(null);
+      setEditingTable(null);
       setError(err instanceof Error ? err.message : 'Could not run the query');
     } finally {
       setRunning(false);
@@ -299,7 +307,53 @@ export default function Sql() {
     if (!schema) return;
     const next = `SELECT * FROM ${quoteIdentifier(table.name, schema.kind)} LIMIT 100;`;
     setSql(next);
-    void run(next);
+    void run(next, table);
+  };
+
+  const editable =
+    Boolean(editingTable && result) &&
+    selection !== 'config' &&
+    (editingTable?.primaryKey ?? []).every((column) => result?.columns.includes(column) ?? false);
+
+  const commitCell = async (rowIndex: number, column: string, original: unknown) => {
+    if (!editingTable || !result) return;
+    const text = draft;
+    setEditCell(null);
+    const unchanged = text === cellValue(original);
+    if (unchanged) return;
+
+    const key: Record<string, unknown> = {};
+    for (const pk of editingTable.primaryKey) key[pk] = result.rows[rowIndex]?.[pk];
+
+    let value: unknown = text === '' ? null : text;
+    if (text !== '' && typeof original === 'number' && Number.isFinite(Number(text))) {
+      value = Number(text);
+    }
+
+    setSavingCell(true);
+    setError(null);
+    try {
+      const { updated } = await api.sql.updateRow(
+        Number(selection),
+        editingTable.name,
+        key,
+        { [column]: value },
+      );
+      if (updated === 0) {
+        setError('No row matched that primary key.');
+        return;
+      }
+      setResult({
+        ...result,
+        rows: result.rows.map((row, index) =>
+          index === rowIndex ? { ...row, [column]: value } : row,
+        ),
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update the row');
+    } finally {
+      setSavingCell(false);
+    }
   };
 
   const copyColumnName = async (columnName: string) => {
@@ -921,6 +975,12 @@ export default function Sql() {
               {result && (
                 <span className="sql-hint">
                   {result.rows.length} row(s) · {result.elapsedMs} ms
+                  {editable && (
+                    <span className="sql-editable-hint">
+                      {' '}
+                      · editable: {editingTable?.name} (pk: {editingTable?.primaryKey.join(', ')})
+                    </span>
+                  )}
                   {result.truncated ? ' · truncated' : ''}
                 </span>
               )}
@@ -945,11 +1005,46 @@ export default function Sql() {
                       <tr key={index}>
                         {result.columns.map((column) => {
                           const value = row[column];
+                          const masked = value === '[hidden]';
+                          const isPk = editingTable?.primaryKey.includes(column) ?? false;
+                          const canEdit = editable && !isPk && !masked && !savingCell;
+                          const editing = editCell?.row === index && editCell.column === column;
+
+                          if (editing) {
+                            return (
+                              <td key={column} className="sql-edit-cell">
+                                <input
+                                  className="sql-cell-input"
+                                  value={draft}
+                                  autoFocus
+                                  onChange={(event) => setDraft(event.target.value)}
+                                  onBlur={() => void commitCell(index, column, value)}
+                                  onKeyDown={(event) => {
+                                    if (event.key === 'Enter') {
+                                      event.preventDefault();
+                                      void commitCell(index, column, value);
+                                    } else if (event.key === 'Escape') {
+                                      event.preventDefault();
+                                      setEditCell(null);
+                                    }
+                                  }}
+                                />
+                              </td>
+                            );
+                          }
+
                           return (
                             <td
                               key={column}
-                              className={value === null || value === '[hidden]' ? 'sql-null' : 'mono'}
-                              title={cellValue(value)}
+                              className={`${masked || value === null ? 'sql-null' : 'mono'}${
+                                canEdit ? ' is-editable' : ''
+                              }`}
+                              title={canEdit ? 'Click to edit' : cellValue(value)}
+                              onClick={() => {
+                                if (!canEdit) return;
+                                setDraft(cellValue(value));
+                                setEditCell({ row: index, column });
+                              }}
                             >
                               {cellValue(value)}
                             </td>
@@ -973,8 +1068,9 @@ export default function Sql() {
           </section>
 
           <p className="terminal-hint">
-            Connections are queried in read-only mode. Sensitive columns in the configuration
-            file are shown as <code>[hidden]</code>. Manage connections in{' '}
+            Queries run read-only. Opening a table with a primary key lets you click a cell to
+            edit that row in place. Sensitive columns in the configuration file are shown as{' '}
+            <code>[hidden]</code>. Manage connections in{' '}
             <Link className="inline-link" to="/settings">
               Settings
             </Link>

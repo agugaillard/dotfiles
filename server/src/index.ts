@@ -103,7 +103,7 @@ import {
   terminalStartupWarning,
 } from './terminal.js';
 import { getConfigDatabaseInfo, runConfigQuery } from './sqlite.js';
-import { getConnectionSchema, runConnectionQuery } from './sql.js';
+import { getConnectionSchema, runConnectionQuery, updateConnectionRow } from './sql.js';
 import { sendHttpRequest } from './http.js';
 import { getRedisInfo, getRedisKeyValue, runRedisCommand, scanRedisKeys } from './redis.js';
 import { getAppStatus, invalidateAppStatusCache } from './status.js';
@@ -473,6 +473,13 @@ app.post('/api/sql/config/query', (req, res) =>
 
 app.get('/api/sql/connections/:id/schema', (req, res) =>
   settingsRoute(res, () => getConnectionSchema(connectionId(req))),
+);
+
+app.post('/api/sql/connections/:id/rows', (req, res) =>
+  settingsRoute(res, () => {
+    const body = (req.body ?? {}) as { table?: unknown; key?: unknown; changes?: unknown };
+    return updateConnectionRow(connectionId(req), body);
+  }),
 );
 
 app.post('/api/sql/connections/:id/query', (req, res) =>

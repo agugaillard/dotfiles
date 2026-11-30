@@ -17,6 +17,7 @@ export type SqlTableInfo = {
   type: string;
   rows: number | null;
   columns: { name: string; type: string }[];
+  primaryKey: string[];
 };
 
 export type SqlSchema = {
@@ -103,6 +104,7 @@ function sqliteSchema(filePath: string, connection: DbConnection): SqlSchema {
         const columns = db.prepare(`PRAGMA table_info(${quoted})`).all() as unknown as {
           name: string;
           type: string;
+          pk: number;
         }[];
         let rows: number | null = null;
         try {
@@ -118,6 +120,10 @@ function sqliteSchema(filePath: string, connection: DbConnection): SqlSchema {
           type: table.type,
           rows,
           columns: columns.map((column) => ({ name: column.name, type: column.type })),
+          primaryKey: columns
+            .filter((column) => column.pk > 0)
+            .sort((a, b) => a.pk - b.pk)
+            .map((column) => column.name),
         };
       }),
     };
@@ -152,11 +158,38 @@ async function pgSchema(connection: DbConnection & { password: string | null }):
        LIMIT 5000`,
     );
 
+    const pkResult = await client.query<{
+      table_schema: string;
+      table_name: string;
+      column_name: string;
+    }>(
+      `SELECT tc.table_schema, tc.table_name, kcu.column_name, kcu.ordinal_position
+       FROM information_schema.table_constraints tc
+       JOIN information_schema.key_column_usage kcu
+         ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
+       WHERE tc.constraint_type = 'PRIMARY KEY'
+       ORDER BY tc.table_schema, tc.table_name, kcu.ordinal_position`,
+    );
+    const primaryKeys = new Map<string, string[]>();
+    for (const row of pkResult.rows) {
+      const name =
+        row.table_schema === 'public' ? row.table_name : `${row.table_schema}.${row.table_name}`;
+      const list = primaryKeys.get(name) ?? [];
+      list.push(row.column_name);
+      primaryKeys.set(name, list);
+    }
+
     const tables = new Map<string, SqlTableInfo>();
     for (const row of result.rows) {
       const name =
         row.table_schema === 'public' ? row.table_name : `${row.table_schema}.${row.table_name}`;
-      const table = tables.get(name) ?? { name, type: 'table', rows: null, columns: [] };
+      const table = tables.get(name) ?? {
+        name,
+        type: 'table',
+        rows: null,
+        columns: [],
+        primaryKey: primaryKeys.get(name) ?? [],
+      };
       table.columns.push({ name: row.column_name, type: row.data_type });
       tables.set(name, table);
     }
@@ -193,6 +226,23 @@ async function mysqlSchema(connection: DbConnection & { password: string | null 
        ORDER BY table_name, ordinal_position`,
     )) as unknown as [{ table_name: string; column_name: string; data_type: string }[], unknown];
 
+    const [pkRows] = (await client.query(
+      `SELECT tc.table_name, kcu.column_name
+       FROM information_schema.table_constraints tc
+       JOIN information_schema.key_column_usage kcu
+         ON tc.constraint_name = kcu.constraint_name
+        AND tc.table_schema = kcu.table_schema
+        AND tc.table_name = kcu.table_name
+       WHERE tc.constraint_type = 'PRIMARY KEY' AND kcu.table_schema = DATABASE()
+       ORDER BY kcu.ordinal_position`,
+    )) as unknown as [{ table_name: string; column_name: string }[], unknown];
+    const primaryKeys = new Map<string, string[]>();
+    for (const row of pkRows) {
+      const list = primaryKeys.get(row.table_name) ?? [];
+      list.push(row.column_name);
+      primaryKeys.set(row.table_name, list);
+    }
+
     const tables = new Map<string, SqlTableInfo>();
     for (const row of rows) {
       const table = tables.get(row.table_name) ?? {
@@ -200,6 +250,7 @@ async function mysqlSchema(connection: DbConnection & { password: string | null 
         type: 'table',
         rows: null,
         columns: [],
+        primaryKey: primaryKeys.get(row.table_name) ?? [],
       };
       table.columns.push({ name: row.column_name, type: row.data_type });
       tables.set(row.table_name, table);
@@ -326,6 +377,134 @@ export async function runConnectionQuery(
         truncated: list.length > limit,
         elapsedMs: Math.round(performance.now() - started),
       };
+    } finally {
+      await client.end().catch(() => {});
+    }
+  } catch (err) {
+    throw errorMessage(err);
+  }
+}
+
+function quoteIdentifier(name: string, kind: SqlSchema['kind']): string {
+  if (kind === 'mysql') return `\`${name.replaceAll('`', '``')}\``;
+  return `"${name.replaceAll('"', '""')}"`;
+}
+
+function tableTarget(table: string, kind: SqlSchema['kind']): string {
+  if (kind === 'postgres' && table.includes('.')) {
+    const [schemaName, ...rest] = table.split('.');
+    return `${quoteIdentifier(schemaName ?? 'public', kind)}.${quoteIdentifier(rest.join('.'), kind)}`;
+  }
+  return quoteIdentifier(table, kind);
+}
+
+function parameterValue(value: unknown): unknown {
+  if (value === undefined) return null;
+  if (typeof value === 'boolean') return value;
+  return value;
+}
+
+/**
+ * Updates a single row in place. Only tables with a primary key can be edited,
+ * and the key must come from the schema so identifiers are never interpolated
+ * from arbitrary input.
+ */
+export async function updateConnectionRow(
+  id: number,
+  raw: { table?: unknown; key?: unknown; changes?: unknown },
+): Promise<{ updated: number }> {
+  const connection = getConnectionForQuery(id);
+  const tableName = String(raw.table ?? '').trim();
+  if (!tableName) throw new ConfigError('Table is required.');
+  const key = (raw.key ?? {}) as Record<string, unknown>;
+  const changes = (raw.changes ?? {}) as Record<string, unknown>;
+
+  const schema = await getConnectionSchema(id);
+  const table = schema.tables.find((item) => item.name === tableName);
+  if (!table) throw new ConfigError(`Unknown table "${tableName}".`);
+  if (table.type !== 'table') throw new ConfigError('Views cannot be edited.');
+  if (table.primaryKey.length === 0) {
+    throw new ConfigError(`Table "${tableName}" has no primary key, so rows cannot be edited.`);
+  }
+
+  const columns = new Set(table.columns.map((column) => column.name));
+  const entries = Object.entries(changes);
+  if (entries.length === 0) throw new ConfigError('There is nothing to update.');
+  for (const [column] of entries) {
+    if (!columns.has(column)) throw new ConfigError(`Unknown column "${column}".`);
+    if (table.primaryKey.includes(column)) {
+      throw new ConfigError('Primary key columns cannot be edited.');
+    }
+  }
+  for (const column of table.primaryKey) {
+    if (!(column in key)) throw new ConfigError(`Missing primary key column "${column}".`);
+  }
+  for (const column of Object.keys(key)) {
+    if (!columns.has(column)) throw new ConfigError(`Unknown column "${column}".`);
+  }
+
+  const kind = schema.kind;
+  const values: unknown[] = [];
+  const marker = (value: unknown) => {
+    values.push(parameterValue(value));
+    return kind === 'postgres' ? `$${values.length}` : '?';
+  };
+
+  const setSql = entries
+    .map(([column, value]) => `${quoteIdentifier(column, kind)} = ${marker(value)}`)
+    .join(', ');
+  const whereSql = table.primaryKey
+    .map((column) => `${quoteIdentifier(column, kind)} = ${marker(key[column])}`)
+    .join(' AND ');
+
+  const statement = `UPDATE ${tableTarget(tableName, kind)} SET ${setSql} WHERE ${whereSql}`;
+
+  try {
+    if (kind === 'sqlite') {
+      if (!connection.filePath) throw new ConfigError('SQLite connection has no file.');
+      const db = new DatabaseSync(resolveSqlitePath(connection.filePath));
+      try {
+        const result = db.prepare(statement).run(...(values as never[]));
+        return { updated: Number(result.changes ?? 0) };
+      } finally {
+        db.close();
+      }
+    }
+
+    if (kind === 'postgres') {
+      const client = new PgClient({
+        host: connection.host ?? undefined,
+        port: connection.port ?? undefined,
+        database: connection.database ?? undefined,
+        user: connection.username ?? undefined,
+        password: connection.password ?? undefined,
+        ssl: connection.ssl ? true : undefined,
+        connectionTimeoutMillis: 10_000,
+      });
+      try {
+        await client.connect();
+        const result = await client.query(statement, values);
+        return { updated: result.rowCount ?? 0 };
+      } finally {
+        await client.end().catch(() => {});
+      }
+    }
+
+    const client = await createMysqlConnection({
+      host: connection.host ?? undefined,
+      port: connection.port ?? undefined,
+      database: connection.database ?? undefined,
+      user: connection.username ?? undefined,
+      password: connection.password ?? undefined,
+      ssl: connection.ssl ? {} : undefined,
+      connectTimeout: 10_000,
+    });
+    try {
+      const [result] = (await client.query(statement, values)) as unknown as [
+        { affectedRows?: number },
+        unknown,
+      ];
+      return { updated: result.affectedRows ?? 0 };
     } finally {
       await client.end().catch(() => {});
     }
