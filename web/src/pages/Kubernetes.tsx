@@ -8,14 +8,13 @@ import {
   formatAge,
   formatBytes,
   type Deployment,
-  type KubeEvent,
   type KubeLogRecording,
   type KubeStatus,
   type KubeTunnel,
   type Pod,
 } from '../lib/api';
 
-type Tab = 'pods' | 'deployments' | 'events' | 'tunnels';
+type Tab = 'pods' | 'deployments' | 'tunnels';
 
 function statusTone(status: string): string {
   if (['Running', 'Completed', 'Succeeded', 'Active'].includes(status)) return 'ok';
@@ -76,11 +75,9 @@ export default function Kubernetes() {
   const [pods, setPods] = useState<Pod[]>([]);
   const [namespaces, setNamespaces] = useState<string[]>([]);
   const [deployments, setDeployments] = useState<Deployment[]>([]);
-  const [events, setEvents] = useState<KubeEvent[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
   const [dataWarning, setDataWarning] = useState<string | null>(null);
-  const [eventsError, setEventsError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
@@ -153,7 +150,6 @@ export default function Kubernetes() {
     setNamespace('');
     setPods([]);
     setDeployments([]);
-    setEvents([]);
   }, [accountId]);
 
   const reachable = status?.reachable ?? false;
@@ -161,31 +157,21 @@ export default function Kubernetes() {
   const loadData = useCallback(async () => {
     if (!reachable) return;
     setDataLoading(true);
-    // A single forbidden resource (for example events at cluster scope) must not
-    // hide the pods and deployments that did load.
-    const [p, d, e, ns] = await Promise.allSettled([
+    // A forbidden resource must not hide the ones that did load.
+    const [p, d, ns] = await Promise.allSettled([
       api.k8s.pods(context, namespace, accountId ?? undefined),
       api.k8s.deployments(context, namespace, accountId ?? undefined),
-      api.k8s.events(context, namespace, accountId ?? undefined),
       api.k8s.namespaces(context, accountId ?? undefined),
     ]);
 
     if (p.status === 'fulfilled') setPods(p.value);
     if (d.status === 'fulfilled') setDeployments(d.value);
-    if (e.status === 'fulfilled') setEvents(e.value);
-    if (e.status === 'rejected') {
-      setEvents([]);
-      setEventsError(e.reason instanceof Error ? e.reason.message : String(e.reason));
-    } else {
-      setEventsError(null);
-    }
     if (ns.status === 'fulfilled') setNamespaces(ns.value);
     if (ns.status === 'rejected') setNamespaces([]);
 
     const failures = [
       ['pods', p],
       ['deployments', d],
-      ['events', e],
     ].filter(([, result]) => (result as PromiseSettledResult<unknown>).status === 'rejected');
 
     if (p.status === 'rejected') setPods([]);
@@ -194,7 +180,7 @@ export default function Kubernetes() {
     if (failures.length === 0) {
       setDataError(null);
       setDataWarning(null);
-    } else if (failures.length === 3) {
+    } else if (failures.length === 2) {
       const first = failures[0]?.[1] as PromiseRejectedResult;
       setDataError(
         first.reason instanceof Error ? first.reason.message : 'Could not read the cluster',
@@ -423,7 +409,6 @@ export default function Kubernetes() {
   const unhealthy = pods.filter((p) => statusTone(p.status) === 'bad').length;
   const restarts = pods.reduce((sum, pod) => sum + pod.restarts, 0);
   const readyDeployments = deployments.filter((d) => d.readyCount >= d.replicas && d.replicas > 0).length;
-  const warnings = events.filter((event) => event.type === 'Warning').length;
 
   const term = search.trim().toLowerCase();
   const filteredPods = useMemo(
@@ -449,26 +434,13 @@ export default function Kubernetes() {
       ),
     [deployments, term],
   );
-  const filteredEvents = useMemo(
-    () =>
-      events.filter(
-        (event) =>
-          !term ||
-          event.reason.toLowerCase().includes(term) ||
-          event.message.toLowerCase().includes(term) ||
-          event.object.toLowerCase().includes(term) ||
-          event.namespace.toLowerCase().includes(term),
-      ),
-    [events, term],
-  );
-
   if (!statusLoading && status && !status.configured) {
     return (
       <>
         <PageHeader
           icon="kubernetes"
           title="Kubernetes"
-          subtitle="List pods, deployments, events, and logs without leaving the dashboard."
+          subtitle="List pods, deployments, and logs without leaving the dashboard."
           actions={
             <>
               <AccountSelect
@@ -590,7 +562,7 @@ export default function Kubernetes() {
         </div>
       )}
 
-      <div className="grid grid-4">
+      <div className="grid grid-3">
         <Card title="Pods" hint={namespace || 'whole cluster'}>
           <span className="big-number">{pods.length}</span>
           <span className="muted">
@@ -607,10 +579,6 @@ export default function Kubernetes() {
             {readyDeployments}/{deployments.length}
           </span>
           <span className="muted">with all pods ready</span>
-        </Card>
-        <Card title="Events">
-          <span className="big-number">{events.length}</span>
-          <span className="muted">{warnings} warnings in the last 100</span>
         </Card>
       </div>
 
@@ -667,27 +635,19 @@ export default function Kubernetes() {
       </div>
 
       <div className="tabs">
-        {(['pods', 'deployments', 'events', 'tunnels'] as Tab[]).map((item) => (
+        {(['pods', 'deployments', 'tunnels'] as Tab[]).map((item) => (
           <button
             key={item}
             className={`tab${tab === item ? ' is-active' : ''}`}
             onClick={() => setTab(item)}
           >
-            {item === 'pods'
-              ? 'Pods'
-              : item === 'deployments'
-                ? 'Deployments'
-                : item === 'events'
-                  ? 'Events'
-                  : 'Tunnels'}
+            {item === 'pods' ? 'Pods' : item === 'deployments' ? 'Deployments' : 'Tunnels'}
             <span className="tab-count">
               {item === 'pods'
                 ? pods.length
                 : item === 'deployments'
                   ? deployments.length
-                  : item === 'events'
-                    ? events.length
-                    : tunnels.length}
+                  : tunnels.length}
             </span>
           </button>
         ))}
@@ -777,54 +737,6 @@ export default function Kubernetes() {
           </table>
           {filteredDeployments.length === 0 && (
             <p className="table-empty">{dataLoading ? 'Loading deployments…' : 'No matching deployments.'}</p>
-          )}
-        </div>
-      )}
-
-      {tab === 'events' && (
-        <div className="table-wrap">
-          {eventsError && (
-            <div className="alert alert-tight">
-              {eventsError}
-              <span className="alert-hint">
-                Events need <code>list events</code> permission; the rest of the page still works.
-              </span>
-            </div>
-          )}
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Type</th>
-                <th>Reason</th>
-                <th>Object</th>
-                <th>Namespace</th>
-                <th>Message</th>
-                <th className="num">Age</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredEvents.map((event) => (
-                <tr key={`${event.namespace}/${event.name}`}>
-                  <td>
-                    <span className={`badge ${event.type === 'Warning' ? 'badge-bad' : 'badge-neutral'}`}>
-                      {event.type}
-                    </span>
-                  </td>
-                  <td className="mono strong">{event.reason}</td>
-                  <td className="mono dim">{event.object}</td>
-                  <td className="mono dim">{event.namespace}</td>
-                  <td className="message-cell" title={event.message}>
-                    {event.message || '—'}
-                  </td>
-                  <td className="num mono dim">{formatAge(event.ageSeconds)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {filteredEvents.length === 0 && (
-            <p className="table-empty">
-              {dataLoading ? 'Loading events…' : eventsError ? 'Events are not readable.' : 'No matching events.'}
-            </p>
           )}
         </div>
       )}
