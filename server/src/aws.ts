@@ -175,7 +175,6 @@ function hasEnvCredentials(): boolean {
   return Boolean(
     process.env.AWS_ACCESS_KEY_ID ||
       process.env.AWS_PROFILE ||
-      getAppSettings().awsProfile ||
       process.env.AWS_ROLE_ARN ||
       process.env.AWS_WEB_IDENTITY_TOKEN_FILE ||
       process.env.AWS_CONTAINER_CREDENTIALS_RELATIVE_URI ||
@@ -184,7 +183,7 @@ function hasEnvCredentials(): boolean {
 }
 
 function resolveProfile(requested: string | undefined, profiles: ProfileInfo[]): string | null {
-  const explicit = requested || getAppSettings().awsProfile || process.env.AWS_PROFILE;
+  const explicit = requested || process.env.AWS_PROFILE;
   if (explicit) return explicit;
   if (process.env.AWS_ACCESS_KEY_ID) return null;
   if (profiles.some((profile) => profile.name === 'default')) return 'default';

@@ -265,6 +265,8 @@ const profileColumns = defaultDatabase
 if (!profileColumns.some((column) => column.name === 'color')) {
   defaultDatabase.exec('ALTER TABLE settings_profiles ADD COLUMN color TEXT');
 }
+// The default AWS profile setting is gone: the page always picks one.
+defaultDatabase.prepare("DELETE FROM app_settings WHERE key = 'aws_profile'").run();
 defaultDatabase.prepare(
   'INSERT INTO settings_profiles (id, name) VALUES (?, ?) ON CONFLICT(id) DO NOTHING',
 ).run(DEFAULT_PROFILE_ID, 'Invenco');
@@ -2285,7 +2287,6 @@ export function deleteIntegrationAccount(id: number): void {
 
 export type AppSettings = {
   terminalEnabled: 'auto' | 'true' | 'false';
-  awsProfile: string;
   awsRegion: string;
   k8sConfigPath: string;
   k8sContext: string;
@@ -2293,7 +2294,6 @@ export type AppSettings = {
 
 const APP_SETTING_DEFAULTS: Record<string, string> = {
   terminal_enabled: 'auto',
-  aws_profile: '',
   aws_region: '',
   k8s_config_path: '',
   k8s_context: '',
@@ -2320,7 +2320,6 @@ export function getAppSettings(): AppSettings {
       values.terminal_enabled === 'true' || values.terminal_enabled === 'false'
         ? values.terminal_enabled
         : 'auto',
-    awsProfile: values.aws_profile || '',
     awsRegion: values.aws_region || '',
     k8sConfigPath: values.k8s_config_path || '',
     k8sContext: values.k8s_context || '',
@@ -2343,9 +2342,6 @@ export function updateAppSettings(raw: Record<string, unknown>): AppSettings {
       throw new ConfigError('Terminal enabled must be auto, true, or false.');
     }
     updates.terminal_enabled = value;
-  }
-  if (raw.awsProfile !== undefined) {
-    updates.aws_profile = settingText(raw.awsProfile, 'AWS profile', 255);
   }
   if (raw.awsRegion !== undefined) {
     updates.aws_region = settingText(raw.awsRegion, 'AWS region', 100);

@@ -41,7 +41,6 @@ type FormState = {
 
 type AppFormState = {
   terminalEnabled: 'auto' | 'true' | 'false';
-  awsProfile: string;
   awsRegion: string;
   k8sConfigPath: string;
   k8sContext: string;
@@ -344,7 +343,6 @@ export default function Settings() {
       setAccounts(accountList);
       setAppForm({
         terminalEnabled: app.terminalEnabled,
-        awsProfile: app.awsProfile,
         awsRegion: app.awsRegion,
         k8sConfigPath: app.k8sConfigPath,
         k8sContext: app.k8sContext,
@@ -509,14 +507,12 @@ export default function Settings() {
     try {
       const updated = await api.settings.app.update({
         terminalEnabled: appForm.terminalEnabled,
-        awsProfile: appForm.awsProfile,
         awsRegion: appForm.awsRegion,
         k8sConfigPath: appForm.k8sConfigPath,
         k8sContext: appForm.k8sContext,
       } satisfies Partial<AppSettings>);
       setAppForm({
         terminalEnabled: updated.terminalEnabled,
-        awsProfile: updated.awsProfile,
         awsRegion: updated.awsRegion,
         k8sConfigPath: updated.k8sConfigPath,
         k8sContext: updated.k8sContext,
@@ -1045,16 +1041,6 @@ export default function Settings() {
                   <option value="true">Enabled</option>
                   <option value="false">Disabled</option>
                 </select>
-              </label>
-              <label className="field">
-                <span>Default AWS profile</span>
-                <input
-                  value={appForm.awsProfile}
-                  placeholder="default"
-                  onChange={(event) =>
-                    setAppForm({ ...appForm, awsProfile: event.target.value })
-                  }
-                />
               </label>
               <label className="field">
                 <span>Default AWS region</span>
