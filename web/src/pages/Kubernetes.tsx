@@ -675,7 +675,7 @@ export default function Kubernetes() {
 
       {tab === 'pods' && (
         <div className="table-wrap">
-          <table className="table kube-pods-table">
+          <table className="table table-fixed">
             <colgroup>
               <col />
               <col style={{ width: '110px' }} />
@@ -741,7 +741,16 @@ export default function Kubernetes() {
 
       {tab === 'deployments' && (
         <div className="table-wrap">
-          <table className="table">
+          <table className="table table-fixed">
+            <colgroup>
+              <col />
+              <col style={{ width: '110px' }} />
+              <col style={{ width: '80px' }} />
+              <col style={{ width: '90px' }} />
+              <col style={{ width: '90px' }} />
+              <col style={{ width: '260px' }} />
+              <col style={{ width: '60px' }} />
+            </colgroup>
             <thead>
               <tr>
                 <th>Name</th>
@@ -887,7 +896,16 @@ export default function Kubernetes() {
               <p className="connection-empty">No active tunnels.</p>
             ) : (
               <div className="table-wrap">
-                <table className="table">
+                <table className="table table-fixed">
+                  <colgroup>
+                    <col style={{ width: '120px' }} />
+                    <col />
+                    <col style={{ width: '110px' }} />
+                    <col style={{ width: '90px' }} />
+                    <col style={{ width: '70px' }} />
+                    <col style={{ width: '60px' }} />
+                    <col style={{ width: '100px' }} />
+                  </colgroup>
                   <thead>
                     <tr>
                       <th>Local</th>

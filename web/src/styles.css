@@ -4040,11 +4040,11 @@ code {
   margin-top: 5px;
 }
 
-.kube-pods-table {
+.table-fixed {
   table-layout: fixed;
 }
 
-.kube-pods-table td {
+.table-fixed td {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

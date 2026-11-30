@@ -474,7 +474,15 @@ export default function Aws() {
       {tab === 'alarms' && (
         <div className="table-wrap">
           {alarms?.error && <div className="alert alert-tight">{alarms.error}</div>}
-          <table className="table">
+          <table className="table table-fixed">
+            <colgroup>
+              <col />
+              <col style={{ width: '100px' }} />
+              <col style={{ width: '170px' }} />
+              <col style={{ width: '140px' }} />
+              <col style={{ width: '120px' }} />
+              <col style={{ width: '80px' }} />
+            </colgroup>
             <thead>
               <tr>
                 <th>Alarm</th>
@@ -493,7 +501,7 @@ export default function Aws() {
                     <span className="badge badge-bad">{alarm.state}</span>
                   </td>
                   <td className="mono">{alarm.metric}</td>
-                  <td className="mono dim">{alarm.namespace}</td>
+                  <td className="mono dim" title={alarm.namespace}>{alarm.namespace}</td>
                   <td className="mono dim">
                     {alarm.comparison}
                     {alarm.threshold !== null ? ` ${alarm.threshold}` : ''}
