@@ -35,6 +35,10 @@ export function SamlLoginDrawer({
           setPhase('ok');
         } else if (result.mfaRequired) {
           setPhase('mfa');
+        } else if (code) {
+          // The code was sent but the IdP rejected it: ask for a fresh one.
+          setError('El código MFA fue rechazado. Probá con uno nuevo.');
+          setPhase('mfa');
         } else {
           setError('No se pudo iniciar sesión.');
           setPhase('error');
@@ -76,7 +80,7 @@ export function SamlLoginDrawer({
   const statusLine = (() => {
     if (phase === 'running') return `Signing in como ${account}…`;
     if (phase === 'ok') return `Sesión iniciada (${account}).`;
-    if (phase === 'mfa') return `Ingresá el código MFA de ${account}.`;
+    if (phase === 'mfa') return error ?? `Ingresá el código MFA de ${account}.`;
     if (phase === 'error') return error ?? 'No se pudo iniciar sesión.';
     return '';
   })();
@@ -115,7 +119,7 @@ export function SamlLoginDrawer({
           </>
         ) : (
           <div className="saml-login-form">
-            <p className={phase === 'error' ? 'saml-login-status is-error' : 'saml-login-status'}>
+            <p className={error ? 'saml-login-status is-error' : 'saml-login-status'}>
               {phase === 'ok' && <span aria-hidden="true">✓ </span>}
               {statusLine}
             </p>
@@ -158,7 +162,7 @@ export function SamlLoginDrawer({
               </div>
             )}
 
-            {output && phase !== 'running' && (
+            {output && (phase === 'error' || phase === 'ok') && (
               <details className="saml-login-details">
                 <summary>Detalle</summary>
                 <pre className="saml-log-output">{output}</pre>

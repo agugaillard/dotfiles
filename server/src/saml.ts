@@ -80,6 +80,16 @@ export type SamlLoginResult = {
   output: string;
 };
 
+/** Strip the terminal control sequences saml2aws emits when it is not attached to a TTY. */
+function cleanOutput(raw: string): string {
+  return raw
+    .replace(/\u001b\[[0-9;?]*[A-Za-z]/g, '')
+    .replace(/\u001b[()][A-Za-z0-9]/g, '')
+    .replace(/\u001b[78]/g, '')
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
+    .trim();
+}
+
 /**
  * Runs a non-interactive login. saml2aws already stores the username and
  * password, so `--skip-prompt` avoids both prompts; the MFA token is passed
@@ -131,8 +141,8 @@ export async function runSamlLogin(account: string, mfaToken?: string): Promise<
         ok: code === 0,
         mfaRequired: !token && askedMfa,
         output: timedOut
-          ? `${output.trim()}\n[saml2aws no respondió en 45s]`.trim()
-          : output.trim(),
+          ? `${cleanOutput(output)}\n[saml2aws no respondió en 45s]`.trim()
+          : cleanOutput(output),
       });
     });
   });
