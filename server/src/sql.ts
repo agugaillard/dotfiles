@@ -85,8 +85,9 @@ function describe(connection: DbConnection): string {
   return `${connection.host ?? '—'}:${connection.port ?? '—'}/${connection.database ?? '—'}`;
 }
 
-function sqliteSchema(filePath: string, connection: DbConnection): SqlSchema {
-  const db = new DatabaseSync(resolveSqlitePath(filePath), { readOnly: true });
+/** Reads tables, columns and primary keys from any SQLite file. */
+export function readSqliteSchema(filePath: string): SqlTableInfo[] {
+  const db = new DatabaseSync(filePath, { readOnly: true });
   try {
     const tables = db
       .prepare(
@@ -94,42 +95,61 @@ function sqliteSchema(filePath: string, connection: DbConnection): SqlSchema {
       )
       .all() as unknown as { name: string; type: string }[];
 
-    return {
-      kind: 'sqlite',
-      label: connection.name,
-      path: describe(connection),
-      readOnly: true,
-      tables: tables.map((table) => {
-        const quoted = `"${table.name.replaceAll('"', '""')}"`;
-        const columns = db.prepare(`PRAGMA table_info(${quoted})`).all() as unknown as {
-          name: string;
-          type: string;
-          pk: number;
-        }[];
-        let rows: number | null = null;
-        try {
-          const count = db.prepare(`SELECT COUNT(*) AS total FROM ${quoted}`).get() as
-            | { total: number | bigint }
-            | undefined;
-          rows = Number(count?.total ?? 0);
-        } catch {
-          // a view may not be countable
-        }
-        return {
-          name: table.name,
-          type: table.type,
-          rows,
-          columns: columns.map((column) => ({ name: column.name, type: column.type })),
-          primaryKey: columns
-            .filter((column) => column.pk > 0)
-            .sort((a, b) => a.pk - b.pk)
-            .map((column) => column.name),
-        };
-      }),
-    };
+    return tables.map((table) => {
+      const quoted = `"${table.name.replaceAll('"', '""')}"`;
+      const columns = db.prepare(`PRAGMA table_info(${quoted})`).all() as unknown as {
+        name: string;
+        type: string;
+        pk: number;
+      }[];
+      let rows: number | null = null;
+      try {
+        const count = db.prepare(`SELECT COUNT(*) AS total FROM ${quoted}`).get() as
+          | { total: number | bigint }
+          | undefined;
+        rows = Number(count?.total ?? 0);
+      } catch {
+        // a view may not be countable
+      }
+      return {
+        name: table.name,
+        type: table.type,
+        rows,
+        columns: columns.map((column) => ({ name: column.name, type: column.type })),
+        primaryKey: columns
+          .filter((column) => column.pk > 0)
+          .sort((a, b) => a.pk - b.pk)
+          .map((column) => column.name),
+      };
+    });
   } finally {
     db.close();
   }
+}
+
+/** Runs an UPDATE against any SQLite file. */
+export function execSqliteUpdate(
+  filePath: string,
+  statement: string,
+  values: unknown[],
+): number {
+  const db = new DatabaseSync(filePath);
+  try {
+    const result = db.prepare(statement).run(...(values as never[]));
+    return Number(result.changes ?? 0);
+  } finally {
+    db.close();
+  }
+}
+
+function sqliteSchema(filePath: string, connection: DbConnection): SqlSchema {
+  return {
+    kind: 'sqlite',
+    label: connection.name,
+    path: describe(connection),
+    readOnly: true,
+    tables: readSqliteSchema(resolveSqlitePath(filePath)),
+  };
 }
 
 async function pgSchema(connection: DbConnection & { password: string | null }): Promise<SqlSchema> {
@@ -479,13 +499,9 @@ export async function updateConnectionRow(
   try {
     if (schema.kind === 'sqlite') {
       if (!connection.filePath) throw new ConfigError('SQLite connection has no file.');
-      const db = new DatabaseSync(resolveSqlitePath(connection.filePath));
-      try {
-        const result = db.prepare(statement).run(...(values as never[]));
-        return { updated: Number(result.changes ?? 0) };
-      } finally {
-        db.close();
-      }
+      return {
+        updated: execSqliteUpdate(resolveSqlitePath(connection.filePath), statement, values),
+      };
     }
 
     if (schema.kind === 'postgres') {

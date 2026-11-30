@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { ConfigError, currentDatabase, currentDatabasePath } from './db.js';
-import { buildRowUpdate } from './sql.js';
+import { buildRowUpdate, execSqliteUpdate, readSqliteSchema } from './sql.js';
 
 function withReadDatabase<T>(read: (database: DatabaseSync, filePath: string) => T): T {
   currentDatabase(); // Initialize the profile before opening its read-only connection.
@@ -41,10 +41,6 @@ export type SqliteQueryResult = {
   elapsedMs: number;
 };
 
-function quoteIdentifier(name: string): string {
-  return `"${name.replaceAll('"', '""')}"`;
-}
-
 export function updateConfigRow(raw: {
   table?: unknown;
   key?: unknown;
@@ -65,55 +61,19 @@ export function updateConfigRow(raw: {
     (raw.changes ?? {}) as Record<string, unknown>,
   );
 
-  const database = new DatabaseSync(currentDatabasePath());
-  try {
-    const result = database.prepare(statement).run(...(values as never[]));
-    return { updated: Number(result.changes ?? 0) };
-  } finally {
-    database.close();
-  }
+  return { updated: execSqliteUpdate(currentDatabasePath(), statement, values) };
 }
 
 export function getConfigDatabaseInfo(): SqliteConfigInfo {
-  return withReadDatabase((readDb, databasePath) => {
-    const tables = readDb
-      .prepare(
-        "SELECT name, type FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' ORDER BY name",
-      )
-      .all() as unknown as { name: string; type: string }[];
-
-    return {
-      path: databasePath,
-      readOnly: true,
-      tables: tables.map((table) => {
-        const quoted = quoteIdentifier(table.name);
-        const columns = readDb.prepare(`PRAGMA table_info(${quoted})`).all() as unknown as {
-          name: string;
-          type: string;
-          pk: number;
-        }[];
-        let rows = 0;
-        try {
-          const count = readDb.prepare(`SELECT COUNT(*) AS total FROM ${quoted}`).get() as
-            | { total: number | bigint }
-            | undefined;
-          rows = Number(count?.total ?? 0);
-        } catch {
-          // some views may fail to be counted
-        }
-        return {
-          name: table.name,
-          type: table.type,
-          rows,
-          columns: columns.map((column) => ({ name: column.name, type: column.type })),
-          primaryKey: columns
-            .filter((column) => column.pk > 0)
-            .sort((a, b) => a.pk - b.pk)
-            .map((column) => column.name),
-        };
-      }),
-    };
-  });
+  currentDatabase(); // Initialize the profile before opening its file.
+  return {
+    path: currentDatabasePath(),
+    readOnly: true,
+    tables: readSqliteSchema(currentDatabasePath()).map((table) => ({
+      ...table,
+      rows: table.rows ?? 0,
+    })),
+  };
 }
 
 function normalizeSql(raw: unknown): string {
