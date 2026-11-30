@@ -725,13 +725,13 @@ export default function Kubernetes() {
           <table className="table table-fixed">
             <colgroup>
               <col />
+              <col style={{ width: '90px' }} />
+              <col style={{ width: '100px' }} />
+              <col style={{ width: '55px' }} />
+              <col style={{ width: '70px' }} />
+              <col style={{ width: '300px' }} />
+              <col style={{ width: '55px' }} />
               <col style={{ width: '110px' }} />
-              <col style={{ width: '110px' }} />
-              <col style={{ width: '60px' }} />
-              <col style={{ width: '80px' }} />
-              <col style={{ width: '160px' }} />
-              <col style={{ width: '60px' }} />
-              <col style={{ width: '120px' }} />
             </colgroup>
             <thead>
               <tr>
@@ -740,7 +740,7 @@ export default function Kubernetes() {
                 <th>Status</th>
                 <th>Ready</th>
                 <th className="num">Restarts</th>
-                <th>Node</th>
+                <th>Image</th>
                 <th className="num">Age</th>
                 <th />
               </tr>
@@ -764,7 +764,13 @@ export default function Kubernetes() {
                   </td>
                   <td className="mono">{pod.ready}</td>
                   <td className={`num mono${pod.restarts > 0 ? ' text-warn' : ''}`}>{pod.restarts}</td>
-                  <td className="mono dim">{pod.node ?? '—'}</td>
+                  <td
+                    className="mono dim"
+                    title={pod.containers.map((container) => container.image).join('\n')}
+                  >
+                    {pod.containers[0]?.image ?? '—'}
+                    {pod.containers.length > 1 ? ` +${pod.containers.length - 1}` : ''}
+                  </td>
                   <td className="num mono dim">{formatAge(pod.ageSeconds)}</td>
                   <td className="actions-cell">
                     <div className="kube-row-actions">
@@ -790,13 +796,13 @@ export default function Kubernetes() {
         <div className="table-wrap">
           <table className="table table-fixed">
             <colgroup>
-              <col />
-              <col style={{ width: '110px' }} />
+              <col style={{ width: '240px' }} />
+              <col style={{ width: '90px' }} />
               <col style={{ width: '80px' }} />
-              <col style={{ width: '90px' }} />
-              <col style={{ width: '90px' }} />
-              <col style={{ width: '260px' }} />
-              <col style={{ width: '60px' }} />
+              <col style={{ width: '85px' }} />
+              <col style={{ width: '85px' }} />
+              <col />
+              <col style={{ width: '55px' }} />
             </colgroup>
             <thead>
               <tr>
