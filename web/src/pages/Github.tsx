@@ -105,9 +105,19 @@ function PullRequestRow({
         </span>
       </td>
       <td>
-        <span className={`badge badge-${reviewTone(pr.reviewDecision)}`}>
-          {reviewLabel(pr.reviewDecision)}
-        </span>
+        <div className="cell-stack review-review-cell">
+          <span className={`badge badge-${reviewTone(pr.reviewDecision)}`}>
+            {reviewLabel(pr.reviewDecision)}
+          </span>
+          {pr.approvedBy?.length > 0 && (
+            <span
+              className="sub review-approvers"
+              title={`Approved by ${pr.approvedBy.join(', ')}`}
+            >
+              approved by {pr.approvedBy.join(', ')}
+            </span>
+          )}
+        </div>
       </td>
       <td className="num mono dim">{formatAge(Math.max(0, (Date.now() - new Date(pr.updatedAt).getTime()) / 1000))}</td>
       <td className="actions-cell">

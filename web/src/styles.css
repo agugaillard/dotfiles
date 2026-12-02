@@ -939,6 +939,14 @@ code {
   max-width: 420px;
 }
 
+.review-review-cell {
+  align-items: flex-start;
+}
+
+.review-approvers {
+  max-width: 220px;
+}
+
 .row-link {
   color: var(--text);
   font-weight: 600;

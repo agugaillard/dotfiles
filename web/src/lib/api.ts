@@ -266,6 +266,7 @@ export type GithubPullRequest = {
   author: string;
   isDraft: boolean;
   reviewDecision: string | null;
+  approvedBy: string[];
   checks: string | null;
   updatedAt: string;
 };

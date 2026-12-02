@@ -292,8 +292,9 @@ PRs it shows:
 - Where you were asked to review (`review-requested:@me`).
 - Opened by you (`author:@me`).
 - With check status, review, draft, and source (`review` / `mine`).
+- The Review column shows the review decision and who approved the PR.
 
-Configure repositories per account in **Settings → Integrations**. The list
+Configure repositories per account in **Settings → Git**. The list
 scopes both PRs and Actions. With an empty list, PRs are searched across the
 account and Actions requires configured repositories.
 

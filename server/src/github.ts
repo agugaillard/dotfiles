@@ -30,6 +30,7 @@ export type GithubPullRequest = {
   author: string;
   isDraft: boolean;
   reviewDecision: string | null;
+  approvedBy: string[];
   checks: string | null;
   updatedAt: string;
 };
@@ -325,6 +326,9 @@ type GqlPullRequest = {
   updatedAt: string;
   repository: { nameWithOwner: string };
   author: { login: string } | null;
+  latestOpinionatedReviews: {
+    nodes: { state: string; author: { login: string } | null }[];
+  } | null;
   commits: {
     nodes: { commit: { statusCheckRollup: { state: string } | null } }[];
   };
@@ -346,6 +350,9 @@ const PR_FRAGMENT = `
     updatedAt
     repository { nameWithOwner }
     author { login }
+    latestOpinionatedReviews(first: 10) {
+      nodes { state author { login } }
+    }
     commits(last: 1) {
       nodes { commit { statusCheckRollup { state } } }
     }
@@ -366,6 +373,14 @@ const PULL_REQUESTS_QUERY = `
 `;
 
 function toPullRequest(pr: GqlPullRequest): GithubPullRequest {
+  const approvedBy = [
+    ...new Set(
+      (pr.latestOpinionatedReviews?.nodes ?? [])
+        .filter((review) => review.state === 'APPROVED')
+        .map((review) => review.author?.login)
+        .filter((login): login is string => Boolean(login)),
+    ),
+  ];
   return {
     id: `${pr.repository.nameWithOwner}#${pr.number}`,
     number: pr.number,
@@ -375,6 +390,7 @@ function toPullRequest(pr: GqlPullRequest): GithubPullRequest {
     author: pr.author?.login ?? '—',
     isDraft: pr.isDraft,
     reviewDecision: pr.reviewDecision,
+    approvedBy,
     checks: pr.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null,
     updatedAt: pr.updatedAt,
   };
