@@ -30,6 +30,8 @@ export const TERMINAL_SHELL =
     : process.env.SHELL || '/bin/bash';
 const MAX_SESSIONS = 10;
 const IDLE_MINUTES = 0;
+export const TMUX_SESSION = 'xj';
+const TMUX_ENABLED = process.platform !== 'win32';
 
 export function terminalInfo() {
   const prefix = `${currentSettingsProfileId()}:`;
@@ -139,6 +141,8 @@ function createSession(
           },
         },
       )
+    : TMUX_ENABLED
+    ? pty.spawn('tmux', ['new-session', '-A', '-s', TMUX_SESSION], spawnOptions)
     : pty.spawn(TERMINAL_SHELL, [], spawnOptions);
 
   const session: TerminalSession = {

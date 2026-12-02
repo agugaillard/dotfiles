@@ -348,6 +348,9 @@ returning to the page shows them immediately and revalidates in the background.
 the backend, and a WebSocket at `/api/terminal`.
 
 - Runs as **your user** and starts at the project root.
+- The local shell always runs inside the **tmux** session `xj`: it attaches if
+  the session exists and creates it otherwise (`tmux new-session -A -s xj`).
+  Closing the browser detaches that client but keeps the session alive.
 - Takes up the available window height.
 - The session is **persistent**: it survives changing sections or reloading the
   page, and reattaches with its history when you come back. The identifier lives
