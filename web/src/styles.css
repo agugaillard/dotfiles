@@ -5531,3 +5531,38 @@ button.row-link {
   font-size: 11.5px;
   font-style: italic;
 }
+
+.review-document .md-preview {
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.review-document .md-preview p {
+  margin: 0 0 0.5em;
+}
+
+.review-document .md-preview h1,
+.review-document .md-preview h2,
+.review-document .md-preview h3,
+.review-document .md-preview h4 {
+  margin: 0.9em 0 0.35em;
+}
+
+.review-document .md-preview h1:first-child,
+.review-document .md-preview h2:first-child,
+.review-document .md-preview h3:first-child {
+  margin-top: 0;
+}
+
+.review-document .md-preview ul,
+.review-document .md-preview ol {
+  margin: 0 0 0.55em;
+}
+
+.review-document .md-preview li {
+  margin: 0.1em 0;
+}
+
+.review-document .md-preview .md-code-block {
+  margin: 0.5em 0;
+}

@@ -314,13 +314,12 @@ Clicking a PR name opens a three-tab review view:
   bullet summary and hides noise (imports, formatting, dependency churn) at
   file, hunk, or line level, including import/formatting lines inside mixed
   hunks; **Show hidden** reveals it.
-- **Guided**: a short narrative explanation of what the PR does, why it matters,
-  and the important changes, generated with `opencode run` using the OpenCode
-  model and the editable Guided prompt. It avoids review steps, commands, and
-  verification instructions, and code excerpts use fenced blocks with syntax
-  highlighting. It is saved per PR; **Regenerate** continues the same OpenCode
-  session. Comments and questions are stored per PR; **Ask AI to answer**
-  answers them in the Guided session.
+- **Guided**: a compact explanation for a staff engineer: what the PR does, the
+  important changes with before/after diff blocks, and the impact. It avoids
+  basic explanations, review steps, commands, and verification instructions.
+  Fenced diffs and code blocks are syntax-highlighted. It is saved per PR;
+  **Regenerate** continues the same OpenCode session. Comments and questions are
+  stored per PR; **Ask AI to answer** answers them in the Guided session.
 - **AI**: a markdown risk report generated the same way, with its own OpenCode
   session per PR.
 

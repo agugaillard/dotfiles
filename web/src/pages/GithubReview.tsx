@@ -1040,7 +1040,7 @@ export default function GithubReview({
               title={tab === 'guide' ? 'No guided review yet' : 'No AI notes yet'}
               description={
                 tab === 'guide'
-                  ? 'A short narrative explanation of what this PR does, why it matters, and the important changes, in plain language.'
+                  ? 'A compact explanation of what this PR does and the important changes, with before/after diffs.'
                   : 'The AI will explain the suspicious parts of this PR and anything that would block approval.'
               }
               action={

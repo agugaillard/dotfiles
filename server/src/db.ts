@@ -202,7 +202,7 @@ const TABLE_DEFINITIONS: Record<string, string> = {
 
 const DATABASE_SCHEMA = `${Object.values(TABLE_DEFINITIONS).join(';')};`;
 
-// Used only to replace the first default guide prompt if it was persisted unchanged.
+// Used only to replace old default guide prompts if they were persisted unchanged.
 const LEGACY_OPENCODE_GUIDE_PROMPT = `You are writing a guided review for a pull request. Produce a Markdown document that tells a reviewer how to review this exact PR.
 
 Order the sections from most to least important for deciding whether to approve. For each significant change:
@@ -211,6 +211,16 @@ Order the sections from most to least important for deciding whether to approve.
 - reference the exact file and, when possible, the relevant symbol or line range.
 
 Be specific to this PR. Skip generic advice and do not repeat the diff line by line. Do not approve or reject the PR; help the reviewer decide.`;
+
+const LEGACY_OPENCODE_GUIDE_PROMPT_V2 = `You explain pull requests as a short, clear story for a developer who wants to understand the change quickly.
+
+Open with two or three sentences: what problem this PR solves and what it does overall.
+
+Then tell the story of the important changes, in order of importance. For each one, explain in plain language what changed, why it matters, and how it connects to the others. Use a short code excerpt, with a language tag, only when it makes the change easier to understand.
+
+Close with the impact: what is different now for users, callers, or operators.
+
+Keep it simple and readable. Do not include review steps, checklists, verification instructions, commands, tests to run, or advice about how to confirm the change. Do not mention mocks, cherry-picks, or setup unless they are themselves important behavior changes. Do not approve or reject the PR. Ignore import-only, formatting, and dependency-version noise.`;
 
 
 function migrateGithubReviewSessionKinds(db: DatabaseSync): void {
@@ -411,10 +421,15 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
   migrateProfileColumns(db);
   migrateGithubReviewSessionKinds(db);
 
-  // Replace the old default guide prompt if it was persisted unchanged.
-  db.prepare(
-    "DELETE FROM app_settings WHERE key = 'opencode_guide_prompt' AND value = ?",
-  ).run(LEGACY_OPENCODE_GUIDE_PROMPT);
+  // Replace old default guide prompts if they were persisted unchanged.
+  for (const prompt of [
+    LEGACY_OPENCODE_GUIDE_PROMPT,
+    LEGACY_OPENCODE_GUIDE_PROMPT_V2,
+  ]) {
+    db.prepare(
+      "DELETE FROM app_settings WHERE key = 'opencode_guide_prompt' AND value = ?",
+    ).run(prompt);
+  }
 
   db.prepare(
     "INSERT INTO app_settings (profile_id, key, value) VALUES (1, 'schema_version', '1') ON CONFLICT(profile_id, key) DO NOTHING",
@@ -2705,15 +2720,16 @@ export type AppSettings = {
 const DEFAULT_OPENCODE_PORT = process.platform === 'win32' ? 28894 : 49374;
 const DEFAULT_AWS_REGION = 'us-east-1';
 
-const DEFAULT_OPENCODE_GUIDE_PROMPT = `You explain pull requests as a short, clear story for a developer who wants to understand the change quickly.
+const DEFAULT_OPENCODE_GUIDE_PROMPT = `You explain a pull request to a staff engineer. Be short, dense, and specific.
 
-Open with two or three sentences: what problem this PR solves and what it does overall.
+Write a Markdown document with:
+1. A one- or two-sentence summary of what the PR does.
+2. The important changes, in order of importance. For each one, use one short paragraph (one to three sentences) explaining what changed and why it matters. Assume the reader already knows the language and framework; skip basic explanations.
+3. A one-sentence impact.
 
-Then tell the story of the important changes, in order of importance. For each one, explain in plain language what changed, why it matters, and how it connects to the others. Use a short code excerpt, with a language tag, only when it makes the change easier to understand.
+When a change needs an example, show a fenced diff block with the removed and added lines and a little context, using the diff language tag. Show what changed, not the current file.
 
-Close with the impact: what is different now for users, callers, or operators.
-
-Keep it simple and readable. Do not include review steps, checklists, verification instructions, commands, tests to run, or advice about how to confirm the change. Do not mention mocks, cherry-picks, or setup unless they are themselves important behavior changes. Do not approve or reject the PR. Ignore import-only, formatting, and dependency-version noise.`;
+Do not include review steps, checklists, verification instructions, commands, tests to run, mocks, cherry-picks, or setup. Do not explain basic concepts. Do not repeat the whole diff. Aim for 250-500 words, excluding code blocks. Do not approve or reject the PR.`;
 
 const DEFAULT_OPENCODE_AI_PROMPT = `You review pull requests for risks. In Markdown, report the parts that look suspicious, unusual, or risky, and anything that should block approval.
 
