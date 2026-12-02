@@ -75,11 +75,12 @@ profiles reloads the dashboard and applies the selected profile's settings,
 accounts, connections, and saved data across the dashboard.
 
 - **Application**: terminal mode, AWS defaults (us-east-1 by default), default
-  Kubernetes kubeconfig/context, the OpenCode server port, the default OpenCode
-  model, and the Basic/Guided/AI prompts.
+  Kubernetes kubeconfig/context, and the OpenCode server port and model.
   The port field shows the `opencode service set port <port>` command needed to
   pin the OpenCode service; the model selector is filled from `opencode models`.
-- **Integrations**: GitHub/Jira accounts plus Kubernetes kubeconfigs.
+- **Git**: Basic/Guided/AI review prompts and GitHub accounts.
+- **Integrations**: Jira accounts plus Kubernetes kubeconfigs. GitHub accounts
+  live under Git.
 - **SQL/Redis**: connection settings.
 
 Terminal mode applies to new WebSocket connections. AWS, Kubernetes, GitHub,
@@ -322,8 +323,8 @@ Each PR row has a **Review** button that opens a three-tab review view:
 Guided and AI documents live in `github_review_documents`, comments in
 `github_review_comments`, and one OpenCode session per PR and mode in
 `github_review_sessions`. Generation runs in the background; the page polls
-until the document is ready. The prompts (Settings → Application) get the PR
-metadata and diff appended automatically.
+until the document is ready. The prompts (Settings → Git) get the PR metadata
+and diff appended automatically.
 
 Data refreshes every 60 s. To avoid wasting quota, the overview uses a single
 GraphQL query for PRs and queries Actions only for the account's repositories.
@@ -502,13 +503,13 @@ The overview queries open issues with `assignee = currentUser()` and
   The password is not returned; when editing, leaving it empty keeps the current
   one.
 - **Application**: terminal mode, AWS defaults (us-east-1 by default), default
-  Kubernetes kubeconfig/context, the OpenCode server port, the default OpenCode
-  model, and the Basic/Guided/AI prompts.
+  Kubernetes kubeconfig/context, and the OpenCode server port and model.
   The port field shows the `opencode service set port <port>` command needed to
   pin the OpenCode service; the model selector is filled from `opencode models`.
-- **Integrations**: add, edit, and delete GitHub/Jira accounts and Kubernetes
-  kubeconfigs. Credentials are stored as plain text in the local SQLite
-  file.
+- **Git**: Basic/Guided/AI review prompts and GitHub accounts.
+- **Integrations**: add, edit, and delete Jira accounts and Kubernetes
+  kubeconfigs. GitHub accounts live under Git. Credentials are stored as plain
+  text in the local SQLite file.
 - **Storage**: shows the SQLite file path and how many connections it contains.
 
 Endpoints:

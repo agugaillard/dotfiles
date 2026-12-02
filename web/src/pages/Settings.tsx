@@ -483,6 +483,8 @@ export default function Settings() {
   const [appForm, setAppForm] = useState<AppFormState | null>(null);
   const [appError, setAppError] = useState<string | null>(null);
   const [savingApp, setSavingApp] = useState(false);
+  const [savingGitPrompts, setSavingGitPrompts] = useState(false);
+  const [gitPromptsError, setGitPromptsError] = useState<string | null>(null);
   const [opencodeModels, setOpenCodeModels] = useState<string[]>([]);
   const [opencodeModelsError, setOpenCodeModelsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -703,26 +705,55 @@ export default function Settings() {
         k8sContext: appForm.k8sContext,
         opencodePort: port,
         opencodeModel: appForm.opencodeModel,
-        opencodeGuidePrompt: appForm.opencodeGuidePrompt,
-        opencodeAiPrompt: appForm.opencodeAiPrompt,
-        opencodeBasicPrompt: appForm.opencodeBasicPrompt,
       } satisfies Partial<AppSettings>);
-      setAppForm({
-        terminalEnabled: updated.terminalEnabled,
-        awsRegion: updated.awsRegion,
-        k8sConfigPath: updated.k8sConfigPath,
-        k8sContext: updated.k8sContext,
-        opencodePort: String(updated.opencodePort),
-        opencodeModel: updated.opencodeModel,
-        opencodeGuidePrompt: updated.opencodeGuidePrompt,
-        opencodeAiPrompt: updated.opencodeAiPrompt,
-        opencodeBasicPrompt: updated.opencodeBasicPrompt,
-      });
+      setAppForm((current) =>
+        current
+          ? {
+              ...current,
+              terminalEnabled: updated.terminalEnabled,
+              awsRegion: updated.awsRegion,
+              k8sConfigPath: updated.k8sConfigPath,
+              k8sContext: updated.k8sContext,
+              opencodePort: String(updated.opencodePort),
+              opencodeModel: updated.opencodeModel,
+            }
+          : current,
+      );
       ui.toast('Application settings saved', 'ok');
     } catch (err) {
       setAppError(err instanceof Error ? err.message : 'Could not save application settings');
     } finally {
       setSavingApp(false);
+    }
+  };
+
+  const saveGitPrompts = async () => {
+    if (!appForm) return;
+    setSavingGitPrompts(true);
+    setGitPromptsError(null);
+    try {
+      const updated = await api.settings.app.update({
+        opencodeGuidePrompt: appForm.opencodeGuidePrompt,
+        opencodeAiPrompt: appForm.opencodeAiPrompt,
+        opencodeBasicPrompt: appForm.opencodeBasicPrompt,
+      } satisfies Partial<AppSettings>);
+      setAppForm((current) =>
+        current
+          ? {
+              ...current,
+              opencodeGuidePrompt: updated.opencodeGuidePrompt,
+              opencodeAiPrompt: updated.opencodeAiPrompt,
+              opencodeBasicPrompt: updated.opencodeBasicPrompt,
+            }
+          : current,
+      );
+      ui.toast('Review prompts saved', 'ok');
+    } catch (err) {
+      setGitPromptsError(
+        err instanceof Error ? err.message : 'Could not save the review prompts',
+      );
+    } finally {
+      setSavingGitPrompts(false);
     }
   };
 
@@ -876,7 +907,13 @@ export default function Settings() {
   const showApplication = matchesText(
     'application terminal aws profile region kubernetes kubeconfig context opencode port server',
   );
-  const showGithub = matchesText('github account token repositories repos api graphql');
+  const showGitPrompts = matchesText(
+    'git prompt prompts opencode review guided ai basic',
+  );
+  const showGithub = matchesText(
+    'git github account accounts token repositories repos api graphql',
+  );
+  const showGit = showGitPrompts || showGithub;
   const showJira = matchesText(
     'jira account base url email token api version',
   );
@@ -897,7 +934,7 @@ export default function Settings() {
     matchesText('active profiles switch create new') ||
     showAppearance ||
     showApplication ||
-    showGithub ||
+    showGit ||
     showJira ||
     showKubernetes ||
     showSql ||
@@ -1107,16 +1144,19 @@ export default function Settings() {
     description: string,
     addLabel: string,
     sectionVisible: boolean,
+    nested = false,
   ) => {
     const list = visibleAccounts(kind, sectionVisible);
     const formOpen = accountForm?.kind === kind;
     const visible = sectionVisible || formOpen || list.length > 0;
     if (!visible) return null;
+    const Wrapper = nested ? 'div' : 'section';
+    const Heading = nested ? 'h3' : 'h2';
     return (
-      <section className="settings-block">
+      <Wrapper className={nested ? 'settings-subblock' : 'settings-block'}>
         <div className="settings-block-head settings-block-head-row">
           <div>
-            <h2>{title}</h2>
+            <Heading>{title}</Heading>
             <p>{description}</p>
           </div>
           {!formOpen && (
@@ -1173,7 +1213,7 @@ export default function Settings() {
         )}
 
         {formOpen && renderAccountForm(kind)}
-      </section>
+      </Wrapper>
     );
   };
 
@@ -1337,45 +1377,7 @@ export default function Settings() {
                   </span>
                 )}
               </label>
-              <label className="field full">
-                <span>Guided prompt</span>
-                <textarea
-                  rows={6}
-                  value={appForm.opencodeGuidePrompt}
-                  onChange={(event) =>
-                    setAppForm({ ...appForm, opencodeGuidePrompt: event.target.value })
-                  }
-                />
-              </label>
-              <label className="field full">
-                <span>AI prompt</span>
-                <textarea
-                  rows={6}
-                  value={appForm.opencodeAiPrompt}
-                  onChange={(event) =>
-                    setAppForm({ ...appForm, opencodeAiPrompt: event.target.value })
-                  }
-                />
-              </label>
-              <label className="field full">
-                <span>Basic prompt</span>
-                <textarea
-                  rows={6}
-                  value={appForm.opencodeBasicPrompt}
-                  onChange={(event) =>
-                    setAppForm({ ...appForm, opencodeBasicPrompt: event.target.value })
-                  }
-                />
-                <span className="settings-field-hint">
-                  Must return JSON with `summary`, `hideFiles`, and `hideHunks`.
-                </span>
-              </label>
             </div>
-
-            <p className="settings-field-hint">
-              The PR title, description, and diff are appended to every prompt
-              automatically.
-            </p>
 
             <div className="settings-port-note">
               <div className="settings-port-note-head">
@@ -1750,13 +1752,92 @@ export default function Settings() {
         )}
       </section>
 
-      {renderAccountSection(
-        'github',
-        'GitHub accounts',
-        'Tokens and repositories for GitHub. Each account has its own rate limit and permissions.',
-        'Add GitHub account',
-        showGithub,
-      )}
+      <section className="settings-block" hidden={!showGit}>
+        <div className="settings-block-head">
+          <h2>Git</h2>
+          <p>Pull request review prompts and GitHub accounts used by the dashboard.</p>
+        </div>
+
+        <div className="settings-subblock" hidden={!showGitPrompts}>
+          <div className="settings-block-head settings-block-head-row">
+            <div>
+              <h3>Review prompts</h3>
+              <p>
+                Prompts for the Basic, Guided, and AI review tabs. The PR title,
+                description, and diff are appended automatically.
+              </p>
+            </div>
+            <button
+              className="btn btn-primary"
+              type="submit"
+              form="git-prompts-form"
+              disabled={savingGitPrompts || loading || !appForm}
+            >
+              {savingGitPrompts ? 'Saving…' : 'Save prompts'}
+            </button>
+          </div>
+
+          {loading || !appForm ? (
+            <Skeleton lines={4} height={18} />
+          ) : (
+            <form
+              id="git-prompts-form"
+              className="connection-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void saveGitPrompts();
+              }}
+            >
+              <div className="form-grid">
+                <label className="field full">
+                  <span>Basic prompt</span>
+                  <textarea
+                    rows={6}
+                    value={appForm.opencodeBasicPrompt}
+                    onChange={(event) =>
+                      setAppForm({ ...appForm, opencodeBasicPrompt: event.target.value })
+                    }
+                  />
+                  <span className="settings-field-hint">
+                    Must return JSON with `summary`, `hideFiles`, and `hideHunks`.
+                  </span>
+                </label>
+                <label className="field full">
+                  <span>Guided prompt</span>
+                  <textarea
+                    rows={6}
+                    value={appForm.opencodeGuidePrompt}
+                    onChange={(event) =>
+                      setAppForm({ ...appForm, opencodeGuidePrompt: event.target.value })
+                    }
+                  />
+                </label>
+                <label className="field full">
+                  <span>AI prompt</span>
+                  <textarea
+                    rows={6}
+                    value={appForm.opencodeAiPrompt}
+                    onChange={(event) =>
+                      setAppForm({ ...appForm, opencodeAiPrompt: event.target.value })
+                    }
+                  />
+                </label>
+              </div>
+
+              {gitPromptsError && <div className="alert mt">{gitPromptsError}</div>}
+            </form>
+          )}
+        </div>
+
+        {renderAccountSection(
+          'github',
+          'GitHub accounts',
+          'Tokens and repositories for GitHub. Each account has its own rate limit and permissions.',
+          'Add GitHub account',
+          showGithub,
+          true,
+        )}
+      </section>
 
       {renderAccountSection(
         'jira',

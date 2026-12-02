@@ -5375,3 +5375,34 @@ code {
   color: var(--text-muted);
   font-style: italic;
 }
+
+.settings-subblock {
+  padding: 18px 0;
+  border-top: 1px solid var(--border-soft);
+}
+
+.settings-subblock:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.settings-subblock:last-child {
+  padding-bottom: 0;
+}
+
+.settings-subblock .settings-block-head h3 {
+  margin: 0 0 3px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.settings-subblock .settings-block-head p {
+  margin: 0 0 16px;
+  color: var(--text-muted);
+  font-size: 13.5px;
+}
+
+.settings-block > .settings-block-head + .settings-subblock {
+  padding-top: 0;
+  border-top: 0;
+}
