@@ -202,6 +202,16 @@ const TABLE_DEFINITIONS: Record<string, string> = {
 
 const DATABASE_SCHEMA = `${Object.values(TABLE_DEFINITIONS).join(';')};`;
 
+// Used only to replace the first default guide prompt if it was persisted unchanged.
+const LEGACY_OPENCODE_GUIDE_PROMPT = `You are writing a guided review for a pull request. Produce a Markdown document that tells a reviewer how to review this exact PR.
+
+Order the sections from most to least important for deciding whether to approve. For each significant change:
+- explain what changed and why it matters;
+- say what to verify and how, including a short command, example, or edge case when useful;
+- reference the exact file and, when possible, the relevant symbol or line range.
+
+Be specific to this PR. Skip generic advice and do not repeat the diff line by line. Do not approve or reject the PR; help the reviewer decide.`;
+
 
 function migrateGithubReviewSessionKinds(db: DatabaseSync): void {
   const row = db
@@ -400,6 +410,11 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
   db.exec(DATABASE_SCHEMA);
   migrateProfileColumns(db);
   migrateGithubReviewSessionKinds(db);
+
+  // Replace the old default guide prompt if it was persisted unchanged.
+  db.prepare(
+    "DELETE FROM app_settings WHERE key = 'opencode_guide_prompt' AND value = ?",
+  ).run(LEGACY_OPENCODE_GUIDE_PROMPT);
 
   db.prepare(
     "INSERT INTO app_settings (profile_id, key, value) VALUES (1, 'schema_version', '1') ON CONFLICT(profile_id, key) DO NOTHING",
@@ -2690,14 +2705,15 @@ export type AppSettings = {
 const DEFAULT_OPENCODE_PORT = process.platform === 'win32' ? 28894 : 49374;
 const DEFAULT_AWS_REGION = 'us-east-1';
 
-const DEFAULT_OPENCODE_GUIDE_PROMPT = `You are writing a guided review for a pull request. Produce a Markdown document that tells a reviewer how to review this exact PR.
+const DEFAULT_OPENCODE_GUIDE_PROMPT = `You explain pull requests as a short, clear story for a developer who wants to understand the change quickly.
 
-Order the sections from most to least important for deciding whether to approve. For each significant change:
-- explain what changed and why it matters;
-- say what to verify and how, including a short command, example, or edge case when useful;
-- reference the exact file and, when possible, the relevant symbol or line range.
+Open with two or three sentences: what problem this PR solves and what it does overall.
 
-Be specific to this PR. Skip generic advice and do not repeat the diff line by line. Do not approve or reject the PR; help the reviewer decide.`;
+Then tell the story of the important changes, in order of importance. For each one, explain in plain language what changed, why it matters, and how it connects to the others. Use a short code excerpt, with a language tag, only when it makes the change easier to understand.
+
+Close with the impact: what is different now for users, callers, or operators.
+
+Keep it simple and readable. Do not include review steps, checklists, verification instructions, commands, tests to run, or advice about how to confirm the change. Do not mention mocks, cherry-picks, or setup unless they are themselves important behavior changes. Do not approve or reject the PR. Ignore import-only, formatting, and dependency-version noise.`;
 
 const DEFAULT_OPENCODE_AI_PROMPT = `You review pull requests for risks. In Markdown, report the parts that look suspicious, unusual, or risky, and anything that should block approval.
 

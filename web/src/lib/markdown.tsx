@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { highlightedCode } from './highlight';
 
 function renderInline(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
@@ -54,6 +55,8 @@ export function MarkdownPreview({ content }: { content: string }) {
 
     // Fenced code block
     if (/^```/.test(line.trim())) {
+      const fence = /^```(.*)$/.exec(line.trim());
+      const language = fence?.[1]?.trim() ?? '';
       const codeLines: string[] = [];
       i += 1;
       while (i < lines.length && !/^```/.test((lines[i] ?? '').trim())) {
@@ -61,9 +64,21 @@ export function MarkdownPreview({ content }: { content: string }) {
         i += 1;
       }
       i += 1; // skip closing fence
+      const code = codeLines.join('\n');
+      const highlighted = highlightedCode(code, language);
+      const languageClass = (language.split(/\s+/)[0] || 'text')
+        .replace(/[^a-z0-9#+.-]/gi, '')
+        .toLowerCase();
       blocks.push(
         <pre key={key++} className="md-code-block">
-          <code>{codeLines.join('\n')}</code>
+          {highlighted ? (
+            <code
+              className={`hljs language-${languageClass}`}
+              dangerouslySetInnerHTML={{ __html: highlighted }}
+            />
+          ) : (
+            <code>{code}</code>
+          )}
         </pre>,
       );
       continue;

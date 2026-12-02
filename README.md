@@ -314,10 +314,13 @@ Each PR row has a **Review** button that opens a three-tab review view:
   bullet summary and hides noise (imports, formatting, dependency churn) at
   file, hunk, or line level, including import/formatting lines inside mixed
   hunks; **Show hidden** reveals it.
-- **Guided**: a markdown walkthrough generated with `opencode run` using the
-  OpenCode model and the editable Guided prompt. It is saved per PR;
-  **Regenerate** continues the same OpenCode session. Comments and questions are
-  stored per PR; **Ask AI to answer** answers them in the Guided session.
+- **Guided**: a short narrative explanation of what the PR does, why it matters,
+  and the important changes, generated with `opencode run` using the OpenCode
+  model and the editable Guided prompt. It avoids review steps, commands, and
+  verification instructions, and code excerpts use fenced blocks with syntax
+  highlighting. It is saved per PR; **Regenerate** continues the same OpenCode
+  session. Comments and questions are stored per PR; **Ask AI to answer**
+  answers them in the Guided session.
 - **AI**: a markdown risk report generated the same way, with its own OpenCode
   session per PR.
 
@@ -325,7 +328,8 @@ Guided and AI documents live in `github_review_documents`, comments in
 `github_review_comments`, and one OpenCode session per PR and mode in
 `github_review_sessions`. Generation runs in the background; the page polls
 until the document is ready. The prompts (Settings → Git) get the PR metadata
-and diff appended automatically. If the PR head changed after Basic, Guided, or
+and diff appended automatically. Markdown code blocks in Guided and AI are
+rendered with `highlight.js`. If the PR head changed after Basic, Guided, or
 AI content was generated, the tab shows a warning with the old and current short
 SHAs and asks you to regenerate.
 
