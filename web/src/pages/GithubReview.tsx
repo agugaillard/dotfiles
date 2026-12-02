@@ -718,7 +718,7 @@ function CommentsPanel({
           className="btn"
           type="button"
           onClick={onAsk}
-          disabled={!hasUnanswered || busy === 'ask' || askDisabled}
+          disabled={(!hasUnanswered && !draft.trim()) || busy === 'ask' || askDisabled}
         >
           {busy === 'ask' ? 'Asking…' : 'Ask AI to answer'}
         </button>
@@ -934,6 +934,17 @@ export default function GithubReview({
     setBusy('ask');
     setActionError(null);
     try {
+      const body = draft.trim();
+      if (body) {
+        const added = await api.github.addReviewComment(
+          pr.repo,
+          pr.number,
+          body,
+          accountId,
+        );
+        setComments((current) => [...current, added.comment]);
+        setDraft('');
+      }
       const result = await api.github.askReviewAi(
         pr.repo,
         pr.number,
@@ -947,7 +958,7 @@ export default function GithubReview({
     } finally {
       setBusy(null);
     }
-  }, [pr.repo, pr.number, tab, accountId]);
+  }, [draft, pr.repo, pr.number, tab, accountId]);
 
   const deleteComment = useCallback(
     async (id: number) => {
