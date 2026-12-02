@@ -83,9 +83,14 @@ function PullRequestRow({
       <td>
         <div className="cell-stack">
           <span>
-            <a className="row-link mono strong" href={pr.url} target="_blank" rel="noreferrer">
+            <button
+              className="row-link mono strong"
+              type="button"
+              onClick={onReview}
+              title="Open the review for this pull request"
+            >
               {pr.repo}#{pr.number}
-            </a>
+            </button>
             {pr.isDraft && <span className="badge badge-neutral draft-badge">draft</span>}
           </span>
           <span className="sub" title={pr.title}>
@@ -107,14 +112,6 @@ function PullRequestRow({
       <td className="num mono dim">{formatAge(Math.max(0, (Date.now() - new Date(pr.updatedAt).getTime()) / 1000))}</td>
       <td className="actions-cell">
         <div className="row-actions">
-          <button
-            className="link-btn"
-            type="button"
-            onClick={onReview}
-            title="Review this pull request"
-          >
-            review
-          </button>
           <a className="icon-link" href={pr.url} target="_blank" rel="noreferrer" aria-label="Open in GitHub">
             ↗
           </a>

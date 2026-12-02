@@ -306,7 +306,7 @@ Actions, and Checks (read). The integration uses the public GitHub API.
 
 ### PR review
 
-Each PR row has a **Review** button that opens a three-tab review view:
+Clicking a PR name opens a three-tab review view:
 
 - **Basic**: a file explorer with the changed files next to unified diffs with
   line numbers; clicking a file jumps to its diff. Tests and generated files can

@@ -944,6 +944,15 @@ code {
   font-weight: 600;
 }
 
+button.row-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  line-height: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 .row-link:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
