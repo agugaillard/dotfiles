@@ -60,6 +60,20 @@ function parseVerdict(
   return { score, approved: score >= 4 };
 }
 
+function stripVerdict(content: string): string {
+  const lines = content.split('\n');
+  let inFence = false;
+  let cut = -1;
+  lines.forEach((line, index) => {
+    if (/^\s*```/.test(line)) {
+      inFence = !inFence;
+      return;
+    }
+    if (!inFence && /^##\s+Verdict\s*$/i.test(line.trim())) cut = index;
+  });
+  return cut >= 0 ? lines.slice(0, cut).join('\n').trimEnd() : content;
+}
+
 function readFlag(key: string): boolean {
   try {
     return localStorage.getItem(profileStorageKey(key)) === '1';
@@ -955,6 +969,8 @@ export default function GithubReview({
   const basicGenerating = basicJob?.status === 'running' || busy === 'basic-generate';
   const verdict =
     tab === 'ai' && document ? parseVerdict(document.content) : null;
+  const documentContent =
+    tab === 'ai' && document ? stripVerdict(document.content) : document?.content ?? '';
 
   const toggleTests = (value: boolean) => {
     setHideTests(value);
@@ -1117,7 +1133,7 @@ export default function GithubReview({
                 </button>
               </div>
               <article className="review-document">
-                <MarkdownPreview content={document.content} />
+                <MarkdownPreview content={documentContent} />
               </article>
             </>
           )}

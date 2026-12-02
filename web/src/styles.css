@@ -5581,12 +5581,16 @@ button.row-link {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  margin: 16px 0;
+  margin: 16px 0 0;
   padding: 8px 12px;
   border: 1px solid;
   border-radius: 6px;
   font-size: 13px;
   font-weight: 600;
+}
+
+.review-verdict + .review-doc-toolbar {
+  margin-top: 8px;
 }
 
 .review-verdict-score {
