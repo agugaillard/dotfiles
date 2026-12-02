@@ -1,0 +1,808 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Card, EmptyState, PageHeader } from '../components';
+import {
+  api,
+  type GithubPullRequest,
+  type GithubPullRequestFile,
+  type GithubPullRequestReview,
+  type GithubReviewComment,
+  type GithubReviewDocument,
+  type GithubReviewDocumentKind,
+  type GithubReviewJob,
+} from '../lib/api';
+import { MarkdownPreview } from '../lib/markdown';
+import { profileStorageKey } from '../lib/profile';
+import { isGeneratedFile, isTestFile, parsePatch } from '../lib/review';
+
+type Tab = 'basic' | 'guide' | 'ai';
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'basic', label: 'Basic' },
+  { id: 'guide', label: 'Guided' },
+  { id: 'ai', label: 'AI' },
+];
+
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
+function formatWhen(value: string | null): string {
+  if (!value) return '';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-US');
+}
+
+function readFlag(key: string): boolean {
+  try {
+    return localStorage.getItem(profileStorageKey(key)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeFlag(key: string, value: boolean): void {
+  try {
+    localStorage.setItem(profileStorageKey(key), value ? '1' : '0');
+  } catch {
+    // no localStorage
+  }
+}
+
+function statusLetter(status: string): string {
+  switch (status) {
+    case 'added':
+      return 'A';
+    case 'removed':
+      return 'D';
+    case 'renamed':
+      return 'R';
+    case 'copied':
+      return 'C';
+    case 'modified':
+    case 'changed':
+      return 'M';
+    default:
+      return '·';
+  }
+}
+
+type FileTreeNode = {
+  name: string;
+  path: string;
+  kind: 'dir' | 'file';
+  file?: GithubPullRequestFile;
+  children: FileTreeNode[];
+};
+
+function buildFileTree(files: GithubPullRequestFile[]): FileTreeNode[] {
+  const root: FileTreeNode = { name: '', path: '', kind: 'dir', children: [] };
+
+  for (const file of files) {
+    const parts = file.filename.split('/');
+    let current = root;
+    parts.forEach((part, index) => {
+      const path = parts.slice(0, index + 1).join('/');
+      if (index === parts.length - 1) {
+        current.children.push({ name: part, path, kind: 'file', file, children: [] });
+        return;
+      }
+      let dir = current.children.find((node) => node.kind === 'dir' && node.name === part);
+      if (!dir) {
+        dir = { name: part, path, kind: 'dir', children: [] };
+        current.children.push(dir);
+      }
+      current = dir;
+    });
+  }
+
+  const sort = (nodes: FileTreeNode[]) => {
+    nodes.sort((a, b) =>
+      a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'dir' ? -1 : 1,
+    );
+    nodes.forEach((node) => sort(node.children));
+  };
+  sort(root.children);
+
+  return root.children;
+}
+
+function FileTreeNodes({
+  nodes,
+  depth,
+  collapsedDirs,
+  selectedPath,
+  onToggleDir,
+  onSelect,
+}: {
+  nodes: FileTreeNode[];
+  depth: number;
+  collapsedDirs: Record<string, boolean>;
+  selectedPath: string | null;
+  onToggleDir: (path: string) => void;
+  onSelect: (path: string) => void;
+}) {
+  return (
+    <>
+      {nodes.map((node) => {
+        if (node.kind === 'dir') {
+          const collapsed = Boolean(collapsedDirs[node.path]);
+          return (
+            <li key={node.path} className="review-tree-item">
+              <button
+                className="review-tree-dir"
+                type="button"
+                style={{ paddingLeft: `${6 + depth * 14}px` }}
+                onClick={() => onToggleDir(node.path)}
+                aria-expanded={!collapsed}
+              >
+                <span className="review-tree-chevron">{collapsed ? '▸' : '▾'}</span>
+                <span className="review-tree-name">{node.name}</span>
+              </button>
+              {!collapsed && (
+                <ul className="review-tree-children">
+                  <FileTreeNodes
+                    nodes={node.children}
+                    depth={depth + 1}
+                    collapsedDirs={collapsedDirs}
+                    selectedPath={selectedPath}
+                    onToggleDir={onToggleDir}
+                    onSelect={onSelect}
+                  />
+                </ul>
+              )}
+            </li>
+          );
+        }
+
+        const file = node.file;
+        if (!file) return null;
+
+        return (
+          <li key={node.path} className="review-tree-item">
+            <button
+              className={`review-tree-file${selectedPath === node.path ? ' is-selected' : ''}`}
+              type="button"
+              style={{ paddingLeft: `${6 + depth * 14}px` }}
+              onClick={() => onSelect(node.path)}
+              title={file.filename}
+            >
+              <span className={`review-file-status status-${file.status}`}>
+                {statusLetter(file.status)}
+              </span>
+              <span className="review-tree-name mono">{node.name}</span>
+              <span className="review-tree-stats">
+                <span className="review-file-add">+{file.additions}</span>{' '}
+                <span className="review-file-del">−{file.deletions}</span>
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </>
+  );
+}
+
+function DiffView({ patch }: { patch: string }) {
+  const lines = useMemo(() => parsePatch(patch), [patch]);
+  return (
+    <div className="diff-view">
+      {lines.map((line, index) =>
+        line.kind === 'hunk' || line.kind === 'meta' ? (
+          <div key={index} className={`diff-line diff-${line.kind}`}>
+            <span className="diff-hunk-text">{line.text}</span>
+          </div>
+        ) : (
+          <div key={index} className={`diff-line diff-${line.kind}`}>
+            <span className="diff-num">{line.oldLine ?? ''}</span>
+            <span className="diff-num">{line.newLine ?? ''}</span>
+            <span className="diff-sign">
+              {line.kind === 'add' ? '+' : line.kind === 'del' ? '−' : ' '}
+            </span>
+            <span className="diff-code">{line.text || ' '}</span>
+          </div>
+        ),
+      )}
+    </div>
+  );
+}
+
+function BasicTab({
+  review,
+  hideTests,
+  hideGenerated,
+  onToggleTests,
+  onToggleGenerated,
+}: {
+  review: GithubPullRequestReview;
+  hideTests: boolean;
+  hideGenerated: boolean;
+  onToggleTests: (value: boolean) => void;
+  onToggleGenerated: (value: boolean) => void;
+}) {
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [collapsedDirs, setCollapsedDirs] = useState<Record<string, boolean>>({});
+  const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const fileRefs = useRef<Record<string, HTMLElement | null>>({});
+
+  const testCount = useMemo(
+    () => review.files.filter((file) => isTestFile(file.filename)).length,
+    [review.files],
+  );
+  const generatedCount = useMemo(
+    () => review.files.filter((file) => isGeneratedFile(file.filename)).length,
+    [review.files],
+  );
+  const visibleFiles = useMemo(
+    () =>
+      review.files.filter(
+        (file) =>
+          (!hideTests || !isTestFile(file.filename)) &&
+          (!hideGenerated || !isGeneratedFile(file.filename)),
+      ),
+    [review.files, hideTests, hideGenerated],
+  );
+  const fileTree = useMemo(() => buildFileTree(visibleFiles), [visibleFiles]);
+
+  useEffect(() => {
+    if (selectedPath && !visibleFiles.some((file) => file.filename === selectedPath)) {
+      setSelectedPath(null);
+    }
+  }, [visibleFiles, selectedPath]);
+
+  const selectFile = (path: string) => {
+    setSelectedPath(path);
+    setCollapsed((current) => (current[path] ? { ...current, [path]: false } : current));
+    window.requestAnimationFrame(() => {
+      fileRefs.current[path]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
+  const toggleDir = (path: string) => {
+    setCollapsedDirs((current) => ({ ...current, [path]: !current[path] }));
+  };
+
+  return (
+    <>
+      <div className="review-toolbar">
+        <label className="review-toggle">
+          <input
+            type="checkbox"
+            checked={hideTests}
+            onChange={(event) => onToggleTests(event.target.checked)}
+          />
+          Hide tests <span className="muted">({testCount})</span>
+        </label>
+        <label className="review-toggle">
+          <input
+            type="checkbox"
+            checked={hideGenerated}
+            onChange={(event) => onToggleGenerated(event.target.checked)}
+          />
+          Hide generated <span className="muted">({generatedCount})</span>
+        </label>
+        <span className="review-toolbar-count muted">
+          {visibleFiles.length} of {review.files.length} files
+        </span>
+        {review.truncated && (
+          <span className="badge badge-warn">only the first 1000 files are shown</span>
+        )}
+      </div>
+
+      <div className="review-basic-layout">
+        <aside className="review-files-panel" aria-label="Changed files">
+          <div className="review-files-head">
+            <span>Files</span>
+            <span className="muted">{visibleFiles.length}</span>
+          </div>
+          {fileTree.length > 0 && (
+            <ul className="review-tree">
+              <FileTreeNodes
+                nodes={fileTree}
+                depth={0}
+                collapsedDirs={collapsedDirs}
+                selectedPath={selectedPath}
+                onToggleDir={toggleDir}
+                onSelect={selectFile}
+              />
+            </ul>
+          )}
+        </aside>
+
+        <div className="review-diffs">
+          {visibleFiles.map((file) => {
+            const isCollapsed = Boolean(collapsed[file.filename]);
+            return (
+              <article
+                className={`review-file${selectedPath === file.filename ? ' is-selected' : ''}`}
+                key={file.filename}
+                ref={(element) => {
+                  fileRefs.current[file.filename] = element;
+                }}
+              >
+                <button
+                  className="review-file-head"
+                  type="button"
+                  onClick={() =>
+                    setCollapsed((current) => ({
+                      ...current,
+                      [file.filename]: !current[file.filename],
+                    }))
+                  }
+                  aria-expanded={!isCollapsed}
+                >
+                  <span className={`review-file-status status-${file.status}`}>
+                    {statusLetter(file.status)}
+                  </span>
+                  <span className="review-file-path mono">{file.filename}</span>
+                  {file.previousFilename && (
+                    <span className="review-file-renamed">from {file.previousFilename}</span>
+                  )}
+                  <span className="review-file-stats">
+                    <span className="review-file-add">+{file.additions}</span>{' '}
+                    <span className="review-file-del">−{file.deletions}</span>
+                  </span>
+                  <span className="review-file-chevron">{isCollapsed ? '▸' : '▾'}</span>
+                </button>
+                {!isCollapsed &&
+                  (file.patch ? (
+                    <DiffView patch={file.patch} />
+                  ) : (
+                    <p className="review-file-empty">
+                      Binary file, renamed without content changes, or diff too large to
+                      display.
+                    </p>
+                  ))}
+              </article>
+            );
+          })}
+
+          {visibleFiles.length === 0 && (
+            <EmptyState
+              icon="github"
+              title="No files to show"
+              description="Every changed file is hidden by the current filters."
+            />
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function CommentsPanel({
+  comments,
+  draft,
+  busy,
+  askDisabled,
+  onDraft,
+  onAdd,
+  onAsk,
+  onDelete,
+}: {
+  comments: GithubReviewComment[];
+  draft: string;
+  busy: string | null;
+  askDisabled?: boolean;
+  onDraft: (value: string) => void;
+  onAdd: () => void;
+  onAsk: () => void;
+  onDelete: (id: number) => void;
+}) {
+  const hasUnanswered = comments.some((comment) => !comment.answer);
+  return (
+    <Card
+      title="Questions & comments"
+      hint={`${comments.length} ${comments.length === 1 ? 'note' : 'notes'}`}
+    >
+      {comments.length === 0 ? (
+        <p className="muted-block">
+          Leave a question or comment about this guided review. Ask the AI to answer
+          them with the PR context and the guided review.
+        </p>
+      ) : (
+        <ul className="review-comments">
+          {comments.map((comment) => (
+            <li className="review-comment" key={comment.id}>
+              <div className="review-comment-body">
+                <span className="review-comment-text">{comment.body}</span>
+                <button
+                  className="link-btn"
+                  type="button"
+                  onClick={() => onDelete(comment.id)}
+                  disabled={busy === `delete-${comment.id}`}
+                >
+                  delete
+                </button>
+              </div>
+              {comment.answer && (
+                <div className="review-comment-answer">
+                  <strong>AI answer</strong>
+                  <MarkdownPreview content={comment.answer} />
+                </div>
+              )}
+              <span className="review-comment-meta mono">
+                {formatWhen(comment.createdAt)}
+                {!comment.answer && ' · awaiting answer'}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <textarea
+        className="review-comment-input"
+        rows={3}
+        placeholder="Ask something about this PR or leave a note for the AI…"
+        value={draft}
+        onChange={(event) => onDraft(event.target.value)}
+      />
+      <div className="review-comment-actions">
+        <button
+          className="btn"
+          type="button"
+          onClick={onAdd}
+          disabled={!draft.trim() || busy === 'comment'}
+        >
+          {busy === 'comment' ? 'Adding…' : 'Add comment'}
+        </button>
+        <button
+          className="btn"
+          type="button"
+          onClick={onAsk}
+          disabled={!hasUnanswered || busy === 'ask' || askDisabled}
+        >
+          {busy === 'ask' ? 'Asking…' : 'Ask AI to answer'}
+        </button>
+      </div>
+    </Card>
+  );
+}
+
+export default function GithubReview({
+  pr,
+  accountId,
+  onBack,
+}: {
+  pr: GithubPullRequest;
+  accountId?: number;
+  onBack: () => void;
+}) {
+  const [tab, setTab] = useState<Tab>('basic');
+  const [review, setReview] = useState<GithubPullRequestReview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [hideTests, setHideTests] = useState(() => readFlag('xj-review-hide-tests'));
+  const [hideGenerated, setHideGenerated] = useState(() =>
+    readFlag('xj-review-hide-generated'),
+  );
+  const [documents, setDocuments] = useState<
+    Record<GithubReviewDocumentKind, GithubReviewDocument | null>
+  >({ guide: null, ai: null });
+  const [documentsLoaded, setDocumentsLoaded] = useState<
+    Record<GithubReviewDocumentKind, boolean>
+  >({ guide: false, ai: false });
+  const [jobs, setJobs] = useState<
+    Record<GithubReviewDocumentKind, GithubReviewJob | null>
+  >({ guide: null, ai: null });
+  const [comments, setComments] = useState<GithubReviewComment[]>([]);
+  const [commentsLoaded, setCommentsLoaded] = useState(false);
+  const [draft, setDraft] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setError(null);
+    api.github
+      .review(pr.repo, pr.number, accountId)
+      .then((data) => {
+        if (alive) setReview(data);
+      })
+      .catch((err: unknown) => {
+        if (alive) setError(errorMessage(err, 'Could not load the pull request.'));
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [pr.repo, pr.number, accountId]);
+
+  const loadDocument = useCallback(
+    async (kind: GithubReviewDocumentKind) => {
+      try {
+        const result = await api.github.reviewDocument(
+          pr.repo,
+          pr.number,
+          kind,
+          accountId,
+        );
+        setDocuments((current) => ({ ...current, [kind]: result.document }));
+        setJobs((current) => ({ ...current, [kind]: result.job }));
+        setDocumentsLoaded((current) => ({ ...current, [kind]: true }));
+        if (result.job?.status === 'error' && result.job.error) {
+          setActionError(result.job.error);
+        }
+      } catch (err) {
+        setActionError(errorMessage(err, 'Could not load the review document.'));
+        setDocumentsLoaded((current) => ({ ...current, [kind]: true }));
+      }
+    },
+    [pr.repo, pr.number, accountId],
+  );
+
+  useEffect(() => {
+    if (tab === 'basic' || documentsLoaded[tab]) return;
+    void loadDocument(tab);
+  }, [tab, documentsLoaded, loadDocument]);
+
+  // While OpenCode works, poll for the job state and the finished document.
+  useEffect(() => {
+    if (tab === 'basic' || jobs[tab]?.status !== 'running') return;
+    const timer = window.setInterval(() => {
+      void loadDocument(tab);
+    }, 3_000);
+    return () => window.clearInterval(timer);
+  }, [tab, jobs, loadDocument]);
+
+  useEffect(() => {
+    if (tab !== 'guide' || commentsLoaded) return;
+    let alive = true;
+    api.github
+      .reviewComments(pr.repo, pr.number, accountId)
+      .then((result) => {
+        if (!alive) return;
+        setComments(result.comments);
+        setCommentsLoaded(true);
+      })
+      .catch((err: unknown) => {
+        if (alive) {
+          setActionError(errorMessage(err, 'Could not load the review comments.'));
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [tab, commentsLoaded, pr.repo, pr.number, accountId]);
+
+  const generate = useCallback(
+    async (kind: GithubReviewDocumentKind) => {
+      setBusy(`${kind}-generate`);
+      setActionError(null);
+      try {
+        const result = await api.github.generateReviewDocument(
+          pr.repo,
+          pr.number,
+          kind,
+          accountId,
+        );
+        setJobs((current) => ({ ...current, [kind]: result.job }));
+        setDocumentsLoaded((current) => ({ ...current, [kind]: true }));
+        if (result.job.status === 'error' && result.job.error) {
+          setActionError(result.job.error);
+        }
+      } catch (err) {
+        setActionError(errorMessage(err, 'Could not generate the review document.'));
+      } finally {
+        setBusy(null);
+      }
+    },
+    [pr.repo, pr.number, accountId],
+  );
+
+  const addComment = useCallback(async () => {
+    const body = draft.trim();
+    if (!body) return;
+    setBusy('comment');
+    setActionError(null);
+    try {
+      const result = await api.github.addReviewComment(
+        pr.repo,
+        pr.number,
+        body,
+        accountId,
+      );
+      setComments((current) => [...current, result.comment]);
+      setDraft('');
+    } catch (err) {
+      setActionError(errorMessage(err, 'Could not save the comment.'));
+    } finally {
+      setBusy(null);
+    }
+  }, [draft, pr.repo, pr.number, accountId]);
+
+  const askAi = useCallback(async () => {
+    setBusy('ask');
+    setActionError(null);
+    try {
+      const result = await api.github.askReviewAi(pr.repo, pr.number, accountId);
+      setComments(result.comments);
+      if (result.error) setActionError(result.error);
+    } catch (err) {
+      setActionError(errorMessage(err, 'Could not ask the AI.'));
+    } finally {
+      setBusy(null);
+    }
+  }, [pr.repo, pr.number, accountId]);
+
+  const deleteComment = useCallback(
+    async (id: number) => {
+      setBusy(`delete-${id}`);
+      setActionError(null);
+      try {
+        await api.github.deleteReviewComment(id);
+        setComments((current) => current.filter((comment) => comment.id !== id));
+      } catch (err) {
+        setActionError(errorMessage(err, 'Could not delete the comment.'));
+      } finally {
+        setBusy(null);
+      }
+    },
+    [],
+  );
+
+  const document = tab === 'basic' ? null : documents[tab];
+  const documentBusy = tab === 'basic' ? null : `${tab}-generate`;
+  const job = tab === 'basic' ? null : jobs[tab];
+  const generating = job?.status === 'running';
+  const documentLoading = tab !== 'basic' && !documentsLoaded[tab];
+  const generatingOrBusy = generating || busy === documentBusy;
+
+  const toggleTests = (value: boolean) => {
+    setHideTests(value);
+    writeFlag('xj-review-hide-tests', value);
+  };
+  const toggleGenerated = (value: boolean) => {
+    setHideGenerated(value);
+    writeFlag('xj-review-hide-generated', value);
+  };
+
+  return (
+    <>
+      <PageHeader
+        icon="github"
+        title={`${pr.repo}#${pr.number}`}
+        subtitle={pr.title}
+        actions={
+          <>
+            <button className="btn" type="button" onClick={onBack}>
+              Back to PRs
+            </button>
+            <a className="btn" href={pr.url} target="_blank" rel="noreferrer">
+              Open in GitHub ↗
+            </a>
+          </>
+        }
+      />
+
+      {loading && <p className="connection-empty">Loading pull request…</p>}
+      {error && <div className="alert">{error}</div>}
+
+      {review && (
+        <>
+          <div className="review-meta">
+            <span className="badge badge-neutral">
+              {review.state}
+              {review.draft ? ' · draft' : ''}
+            </span>
+            <span className="mono dim">@{review.author}</span>
+            <span className="mono dim">
+              {review.baseRef} ← {review.headRef}
+            </span>
+            <span className="mono dim">{review.commits} commits</span>
+            <span className="mono dim">{review.changedFiles} files</span>
+            <span className="review-file-add">+{review.additions}</span>
+            <span className="review-file-del">−{review.deletions}</span>
+          </div>
+
+          <div className="tabs review-tabs">
+            {TABS.map((item) => (
+              <button
+                key={item.id}
+                className={`tab${tab === item.id ? ' is-active' : ''}`}
+                type="button"
+                onClick={() => {
+                  setTab(item.id);
+                  setActionError(null);
+                }}
+              >
+                {item.label}
+                {item.id === 'basic' && (
+                  <span className="tab-count">{review.files.length}</span>
+                )}
+              </button>
+            ))}
+          </div>
+
+          {actionError && <div className="alert alert-tight mt">{actionError}</div>}
+
+          {tab === 'basic' && (
+            <BasicTab
+              review={review}
+              hideTests={hideTests}
+              hideGenerated={hideGenerated}
+              onToggleTests={toggleTests}
+              onToggleGenerated={toggleGenerated}
+            />
+          )}
+
+          {tab !== 'basic' && (documentLoading || generating) && !document && (
+            <p className="connection-empty">
+              {generating ? 'Generating with OpenCode…' : 'Loading document…'}
+            </p>
+          )}
+
+          {tab !== 'basic' && !documentLoading && !generating && !document && (
+            <EmptyState
+              icon={tab === 'guide' ? 'note' : 'code'}
+              title={tab === 'guide' ? 'No guided review yet' : 'No AI notes yet'}
+              description={
+                tab === 'guide'
+                  ? 'A guided review is a markdown walkthrough of this PR, ordered from most to least important, with explanations and examples.'
+                  : 'The AI will explain the suspicious parts of this PR and anything that would block approval.'
+              }
+              action={
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={() => void generate(tab)}
+                  disabled={generatingOrBusy}
+                >
+                  {generatingOrBusy ? 'Generating…' : 'Generate'}
+                </button>
+              }
+            />
+          )}
+
+          {tab !== 'basic' && document && (
+            <>
+              <div className="review-doc-toolbar">
+                <span className="muted mono">
+                  {generating
+                    ? 'Generating with OpenCode…'
+                    : document.content
+                      ? `updated ${formatWhen(document.updatedAt)}`
+                      : 'empty document'}
+                  {!generating &&
+                    document.headSha &&
+                    review.headSha &&
+                    document.headSha !== review.headSha && (
+                      <span className="badge badge-warn doc-stale-badge">outdated</span>
+                    )}
+                </span>
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={() => void generate(tab)}
+                  disabled={generatingOrBusy}
+                >
+                  {generatingOrBusy ? 'Generating…' : 'Regenerate'}
+                </button>
+              </div>
+              <article className="review-document">
+                <MarkdownPreview content={document.content} />
+              </article>
+            </>
+          )}
+
+          {tab === 'guide' && (
+            <div className="review-comments-wrap">
+              <CommentsPanel
+                comments={comments}
+                draft={draft}
+                busy={busy}
+                askDisabled={jobs.guide?.status === 'running'}
+                onDraft={setDraft}
+                onAdd={() => void addComment()}
+                onAsk={() => void askAi()}
+                onDelete={(id) => void deleteComment(id)}
+              />
+            </div>
+          )}
+        </>
+      )}
+    </>
+  );
+}

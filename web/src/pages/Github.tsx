@@ -9,6 +9,7 @@ import {
   type GithubRun,
   type GithubStatus,
 } from '../lib/api';
+import GithubReview from './GithubReview';
 
 type Tab = 'pulls' | 'actions';
 type RunFilter = 'all' | 'failing' | 'active';
@@ -69,7 +70,13 @@ function SetupHelp({ error }: { error?: string }) {
   );
 }
 
-function PullRequestRow({ pr }: { pr: GithubPullRequest }) {
+function PullRequestRow({
+  pr,
+  onReview,
+}: {
+  pr: GithubPullRequest;
+  onReview: () => void;
+}) {
   return (
     <tr>
       <td>
@@ -98,9 +105,19 @@ function PullRequestRow({ pr }: { pr: GithubPullRequest }) {
       </td>
       <td className="num mono dim">{formatAge(Math.max(0, (Date.now() - new Date(pr.updatedAt).getTime()) / 1000))}</td>
       <td className="actions-cell">
-        <a className="icon-link" href={pr.url} target="_blank" rel="noreferrer" aria-label="Open in GitHub">
-          ↗
-        </a>
+        <div className="row-actions">
+          <button
+            className="link-btn"
+            type="button"
+            onClick={onReview}
+            title="Review this pull request"
+          >
+            review
+          </button>
+          <a className="icon-link" href={pr.url} target="_blank" rel="noreferrer" aria-label="Open in GitHub">
+            ↗
+          </a>
+        </div>
       </td>
     </tr>
   );
@@ -121,6 +138,7 @@ export default function Github() {
   const [runFilter, setRunFilter] = useState<RunFilter>('all');
   const [search, setSearch] = useState('');
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<GithubPullRequest | null>(null);
 
   const loadStatus = useCallback(async (silent = false) => {
     if (!silent) setStatusLoading(true);
@@ -243,6 +261,17 @@ export default function Github() {
       }),
     [runs, repo, runFilter, term],
   );
+
+  if (reviewTarget) {
+    return (
+      <GithubReview
+        key={reviewTarget.id}
+        pr={reviewTarget}
+        accountId={accountId ?? undefined}
+        onBack={() => setReviewTarget(null)}
+      />
+    );
+  }
 
   if (!statusLoading && status && !status.configured) {
     return (
@@ -411,7 +440,11 @@ export default function Github() {
             </thead>
             <tbody>
               {filteredPulls.map((pr) => (
-                <PullRequestRow key={pr.id} pr={pr} />
+                <PullRequestRow
+                  key={pr.id}
+                  pr={pr}
+                  onReview={() => setReviewTarget(pr)}
+                />
               ))}
             </tbody>
           </table>

@@ -1,5 +1,12 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
-import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  NavLink,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
 import { Icon, type IconName } from './icons';
 import CommandPalette from './CommandPalette';
 import StatusBar from './StatusBar';
@@ -48,11 +55,9 @@ const navItems: NavItem[] = [
 function Shell({
   children,
   collapsed,
-  onToggle,
 }: {
   children: ReactNode;
   collapsed: boolean;
-  onToggle: () => void;
 }) {
   return (
     <div className={`shell${collapsed ? ' is-sidebar-collapsed' : ''}`}>
@@ -85,18 +90,6 @@ function Shell({
             </span>
             <span className="nav-text">Settings</span>
           </NavLink>
-          <div className="sidebar-toggle-row">
-            <button
-              className="sidebar-toggle"
-              type="button"
-              onClick={onToggle}
-              title={collapsed ? 'Show menu' : 'Hide menu'}
-              aria-label={collapsed ? 'Show menu' : 'Hide menu'}
-              aria-expanded={!collapsed}
-            >
-              <Icon name={collapsed ? 'chevron-right' : 'chevron-left'} />
-            </button>
-          </div>
         </div>
       </aside>
 
@@ -115,6 +108,19 @@ export default function App() {
     }
   });
   const navigate = useNavigate();
+  const location = useLocation();
+  const previousLocation = useRef(
+    location.pathname === '/terminal'
+      ? '/'
+      : `${location.pathname}${location.search}${location.hash}`,
+  );
+
+  // Remember the last non-terminal page so Ctrl+` can toggle back to it.
+  useEffect(() => {
+    if (location.pathname !== '/terminal') {
+      previousLocation.current = `${location.pathname}${location.search}${location.hash}`;
+    }
+  }, [location]);
 
   // Keep the profile accent in sync with the server (it is cached for the
   // pre-flight paint in index.html).
@@ -155,7 +161,23 @@ export default function App() {
       ) {
         event.preventDefault();
         event.stopPropagation();
-        navigate('/terminal');
+        if (location.pathname === '/terminal') {
+          navigate(previousLocation.current || '/');
+        } else {
+          navigate('/terminal');
+        }
+        return;
+      }
+
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.shiftKey &&
+        !event.altKey &&
+        event.key.toLowerCase() === 'b'
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        setSidebarCollapsed((value) => !value);
         return;
       }
 
@@ -184,14 +206,11 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [navigate]);
+  }, [navigate, location.pathname]);
 
   return (
     <>
-      <Shell
-        collapsed={sidebarCollapsed}
-        onToggle={() => setSidebarCollapsed((value) => !value)}
-      >
+      <Shell collapsed={sidebarCollapsed}>
         <Suspense fallback={<p className="connection-empty">Loading…</p>}>
           <Routes>
             <Route path="/" element={<Overview />} />

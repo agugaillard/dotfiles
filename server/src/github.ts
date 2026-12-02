@@ -493,6 +493,158 @@ async function fetchRuns(
   };
 }
 
+export type GithubPullRequestFile = {
+  filename: string;
+  previousFilename: string | null;
+  status: string;
+  additions: number;
+  deletions: number;
+  changes: number;
+  patch: string | null;
+  blobUrl: string | null;
+};
+
+export type GithubPullRequestReview = {
+  repo: string;
+  number: number;
+  title: string;
+  body: string;
+  url: string;
+  author: string;
+  state: string;
+  draft: boolean;
+  createdAt: string;
+  updatedAt: string;
+  baseRef: string;
+  headRef: string;
+  baseSha: string;
+  headSha: string;
+  commits: number;
+  additions: number;
+  deletions: number;
+  changedFiles: number;
+  files: GithubPullRequestFile[];
+  truncated: boolean;
+};
+
+type RestPullRequestDetail = {
+  number: number;
+  title: string;
+  body: string | null;
+  html_url: string;
+  state: string;
+  draft: boolean;
+  created_at: string;
+  updated_at: string;
+  user: { login: string } | null;
+  base: { ref: string; sha: string };
+  head: { ref: string; sha: string };
+  commits: number;
+  additions: number;
+  deletions: number;
+  changed_files: number;
+};
+
+type RestPullRequestFile = {
+  filename: string;
+  previous_filename?: string;
+  status: string;
+  additions: number;
+  deletions: number;
+  changes: number;
+  patch?: string;
+  blob_url?: string;
+};
+
+const REPO_PART = /^[A-Za-z0-9_.-]+$/;
+const MAX_FILE_PAGES = 10;
+
+function reviewRepoPart(value: string, label: string): string {
+  if (!REPO_PART.test(value)) {
+    throw new GithubError(`Invalid GitHub ${label}.`, 400);
+  }
+  return value;
+}
+
+async function fetchPullRequestFiles(
+  config: GithubConfig,
+  owner: string,
+  repo: string,
+  number: number,
+): Promise<{ files: RestPullRequestFile[]; truncated: boolean }> {
+  const files: RestPullRequestFile[] = [];
+  let truncated = false;
+
+  for (let page = 1; page <= MAX_FILE_PAGES; page += 1) {
+    const { data } = await githubFetch<RestPullRequestFile[]>(
+      config,
+      `/repos/${owner}/${repo}/pulls/${number}/files?per_page=100&page=${page}`,
+    );
+    files.push(...data);
+    if (data.length < 100) return { files, truncated: false };
+    if (page === MAX_FILE_PAGES) truncated = true;
+  }
+
+  return { files, truncated };
+}
+
+export async function getGithubPullRequestReview(
+  owner: string,
+  repo: string,
+  number: number,
+  accountId?: number | null,
+): Promise<GithubPullRequestReview> {
+  const cleanOwner = reviewRepoPart(owner, 'repository owner');
+  const cleanRepo = reviewRepoPart(repo, 'repository name');
+  if (!Number.isInteger(number) || number <= 0) {
+    throw new GithubError('Invalid pull request number.', 400);
+  }
+
+  const config = resolveGithubConfig(accountId);
+  if (!config.token) {
+    throw new GithubError('GitHub token is missing.', 401);
+  }
+
+  const detailPromise = githubFetch<RestPullRequestDetail>(
+    config,
+    `/repos/${cleanOwner}/${cleanRepo}/pulls/${number}`,
+  );
+  const filesPromise = fetchPullRequestFiles(config, cleanOwner, cleanRepo, number);
+  const [detail, files] = await Promise.all([detailPromise, filesPromise]);
+
+  return {
+    repo: `${cleanOwner}/${cleanRepo}`,
+    number: detail.data.number,
+    title: detail.data.title,
+    body: detail.data.body ?? '',
+    url: detail.data.html_url,
+    author: detail.data.user?.login ?? '—',
+    state: detail.data.state,
+    draft: detail.data.draft,
+    createdAt: detail.data.created_at,
+    updatedAt: detail.data.updated_at,
+    baseRef: detail.data.base.ref,
+    headRef: detail.data.head.ref,
+    baseSha: detail.data.base.sha,
+    headSha: detail.data.head.sha,
+    commits: detail.data.commits,
+    additions: detail.data.additions,
+    deletions: detail.data.deletions,
+    changedFiles: detail.data.changed_files,
+    files: files.files.map((file) => ({
+      filename: file.filename,
+      previousFilename: file.previous_filename ?? null,
+      status: file.status,
+      additions: file.additions,
+      deletions: file.deletions,
+      changes: file.changes,
+      patch: file.patch ?? null,
+      blobUrl: file.blob_url ?? null,
+    })),
+    truncated: files.truncated,
+  };
+}
+
 export async function getGithubOverview(accountId?: number | null): Promise<GithubOverview> {
   const config = resolveGithubConfig(accountId);
   if (!config.token) {

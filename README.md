@@ -9,8 +9,8 @@ Personal dashboard: a single place for the things I check every day
 - **Web**: Vite + React + TypeScript + React Router
 - **Terminal**: `@xterm/xterm` + `node-pty` over WebSocket.
 - Minimalist Notion-style interface with Inter, light/dark/system themes, and a
-  dark mode built on neutral grays. The sidebar is collapsible (icons only) and
-  the preference is saved in the browser.
+  dark mode built on neutral grays. The sidebar is collapsible (icons only) with
+  `Ctrl+B` (or `Cmd+B`), and the preference is saved in the browser.
 - **Configuration**: local SQLite (`data/xj.sqlite`) with `node:sqlite`. SQL
   connections live there; integration credentials stay in environment variables
   or local files.
@@ -74,8 +74,11 @@ profiles start with default settings and their own SQLite database. Switching
 profiles reloads the dashboard and applies the selected profile's settings,
 accounts, connections, and saved data across the dashboard.
 
-- **Application**: terminal mode, AWS defaults, and default Kubernetes
-  kubeconfig/context.
+- **Application**: terminal mode, AWS defaults (us-east-1 by default), default
+  Kubernetes kubeconfig/context, the OpenCode server port, the default OpenCode
+  model, and the Guided/AI prompts.
+  The port field shows the `opencode service set port <port>` command needed to
+  pin the OpenCode service; the model selector is filled from `opencode models`.
 - **Integrations**: GitHub/Jira accounts plus Kubernetes kubeconfigs.
 - **SQL/Redis**: connection settings.
 
@@ -240,7 +243,9 @@ services, and actions are validated. The Docker CLI is read from `PATH` as
 
 Also **read-only**, using the official SDK. It uses the same credentials as the
 AWS CLI (`~/.aws/config`, `~/.aws/credentials`, an active SSO session, or `AWS_*`
-variables). There is no need to export keys in the repo.
+variables). There is no need to export keys in the repo. The default region is
+**us-east-1** (Settings → Application); the page selector can override it per
+request.
 
 - `GET /api/aws/status?profile=&region=` — identity (account/ARN), profiles, and regions.
 - `GET /api/aws/resources?profile=&region=` — EC2, S3, Lambda, and alarms.
@@ -298,6 +303,26 @@ Actions:
 Fine-grained token permissions: Metadata, Contents, Issues, Pull requests,
 Actions, and Checks (read). The integration uses the public GitHub API.
 
+### PR review
+
+Each PR row has a **Review** button that opens a three-tab review view:
+
+- **Basic**: a file explorer with the changed files next to unified diffs with
+  line numbers; clicking a file jumps to its diff. Tests and generated files can
+  be hidden with persistent toggles.
+- **Guided**: a markdown walkthrough generated with `opencode run` using the
+  OpenCode model and the editable Guided prompt. It is saved per PR;
+  **Regenerate** continues the same OpenCode session. Comments and questions are
+  stored per PR; **Ask AI to answer** answers them in the Guided session.
+- **AI**: a markdown risk report generated the same way, with its own OpenCode
+  session per PR.
+
+Guided and AI documents live in `github_review_documents`, comments in
+`github_review_comments`, and one OpenCode session per PR and mode in
+`github_review_sessions`. Generation runs in the background; the page polls
+until the document is ready. The prompts (Settings → Application) get the PR
+metadata and diff appended automatically.
+
 Data refreshes every 60 s. To avoid wasting quota, the overview uses a single
 GraphQL query for PRs and queries Actions only for the account's repositories.
 
@@ -341,7 +366,9 @@ Security:
 
 - Search across sections, Service Catalog entries, Scratchpad notes, saved HTTP requests, saved SQL queries, SQL connections, and Redis connections.
 - `↑`/`↓` to move, `Enter` to run, `Esc` to close.
-- `Ctrl+`` (or `Cmd+``) goes straight to the Terminal.
+- `Ctrl+`` (or `Cmd+``) toggles the Terminal: it opens it from any page and
+  returns to the previous page when pressed again.
+- `Ctrl+B` (or `Cmd+B`) collapses or expands the sidebar.
 
 ## SQL
 
@@ -472,8 +499,11 @@ The overview queries open issues with `assignee = currentUser()` and
 - **SQL connections**: create, edit, and delete connections saved in SQLite.
   The password is not returned; when editing, leaving it empty keeps the current
   one.
-- **Application**: terminal mode, AWS defaults, and default Kubernetes
-  kubeconfig/context.
+- **Application**: terminal mode, AWS defaults (us-east-1 by default), default
+  Kubernetes kubeconfig/context, the OpenCode server port, the default OpenCode
+  model, and the Guided/AI prompts.
+  The port field shows the `opencode service set port <port>` command needed to
+  pin the OpenCode service; the model selector is filled from `opencode models`.
 - **Integrations**: add, edit, and delete GitHub/Jira accounts and Kubernetes
   kubeconfigs. Credentials are stored as plain text in the local SQLite
   file.

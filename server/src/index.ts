@@ -22,7 +22,17 @@ import {
 } from './k8s.js';
 import { runSamlLogin, SamlError, samlStatus } from './saml.js';
 import { getAwsResources, getAwsStatus } from './aws.js';
-import { getGithubOverview, getGithubStatus } from './github.js';
+import {
+  getGithubOverview,
+  getGithubPullRequestReview,
+  getGithubStatus,
+  GithubError,
+} from './github.js';
+import { answerReviewQuestions } from './review-ai.js';
+import {
+  getGithubReviewJob,
+  startGithubReviewGeneration,
+} from './github-review-job.js';
 import {
   addJiraComment,
   getJiraIssueDetail,
@@ -99,6 +109,16 @@ import {
   updateSqlQuery,
   updateSqlQueryFolder,
   withSettingsProfile,
+  answerGithubReviewComment,
+  createGithubReviewComment,
+  deleteGithubReviewComment,
+  getGithubReviewDocument,
+  getGithubReviewSession,
+  listGithubReviewComments,
+  normalizeReviewKind,
+  normalizeReviewNumber,
+  normalizeReviewRepo,
+  saveGithubReviewSession,
 } from './db.js';
 import {
   attachTerminal,
@@ -115,6 +135,7 @@ import {
 import { sendHttpRequest } from './http.js';
 import { getRedisInfo, getRedisKeyValue, runRedisCommand, scanRedisKeys } from './redis.js';
 import { getAppStatus, invalidateAppStatusCache } from './status.js';
+import { listOpenCodeModels } from './opencode.js';
 import {
   dockerBulkAction,
   dockerComposeAction,
@@ -182,6 +203,10 @@ app.get('/api/health', (_req, res) => {
     node: process.version,
   });
 });
+
+app.get('/api/opencode/models', (_req, res) =>
+  serviceRoute(res, () => listOpenCodeModels()),
+);
 
 app.get('/api/stats', async (_req, res) => {
   const load = os.loadavg();
@@ -917,6 +942,124 @@ app.get('/api/github/overview', (req, res) =>
   serviceRoute(res, () => getGithubOverview(accountId(req))),
 );
 
+// ------------------------------------------------------------- PR review UI
+
+async function githubReviewRoute(res: Response, fn: () => Promise<unknown> | unknown) {
+  res.set('Cache-Control', 'no-store');
+  try {
+    res.json(await fn());
+  } catch (err) {
+    const status =
+      err instanceof GithubError
+        ? (err.status ?? 502)
+        : err instanceof ConfigError
+          ? err.status
+          : 502;
+    res.status(status).json({ error: err instanceof Error ? err.message : String(err) });
+  }
+}
+
+function reviewKey(params: { owner: string; repo: string; number: string }) {
+  return {
+    repo: normalizeReviewRepo(`${params.owner}/${params.repo}`),
+    number: normalizeReviewNumber(params.number),
+  };
+}
+
+app.get('/api/github/reviews/:owner/:repo/:number', (req, res) =>
+  githubReviewRoute(res, () => {
+    const { repo, number } = reviewKey(req.params);
+    const [owner, name] = repo.split('/');
+    return getGithubPullRequestReview(owner, name, number, accountId(req));
+  }),
+);
+
+app.get('/api/github/reviews/:owner/:repo/:number/documents/:kind', (req, res) =>
+  githubReviewRoute(res, () => {
+    const { repo, number } = reviewKey(req.params);
+    const kind = normalizeReviewKind(req.params.kind);
+    return {
+      document: getGithubReviewDocument(repo, number, kind),
+      job: getGithubReviewJob(repo, number, kind),
+    };
+  }),
+);
+
+app.post('/api/github/reviews/:owner/:repo/:number/documents/:kind/generate', (req, res) =>
+  githubReviewRoute(res, () => {
+    const { repo, number } = reviewKey(req.params);
+    const kind = normalizeReviewKind(req.params.kind);
+    const [owner, name] = repo.split('/');
+    return {
+      job: startGithubReviewGeneration(owner, name, number, kind, accountId(req)),
+    };
+  }),
+);
+
+app.get('/api/github/reviews/:owner/:repo/:number/comments', (req, res) =>
+  githubReviewRoute(res, () => {
+    const { repo, number } = reviewKey(req.params);
+    return { comments: listGithubReviewComments(repo, number) };
+  }),
+);
+
+app.post('/api/github/reviews/:owner/:repo/:number/comments', (req, res) =>
+  githubReviewRoute(res, () => {
+    const { repo, number } = reviewKey(req.params);
+    const body = (req.body as { body?: unknown } | undefined)?.body;
+    return {
+      comment: createGithubReviewComment(
+        repo,
+        number,
+        typeof body === 'string' ? body : '',
+      ),
+    };
+  }),
+);
+
+app.post('/api/github/reviews/:owner/:repo/:number/comments/ask', (req, res) =>
+  githubReviewRoute(res, async () => {
+    const { repo, number } = reviewKey(req.params);
+    const [owner, name] = repo.split('/');
+    const review = await getGithubPullRequestReview(owner, name, number, accountId(req));
+    const comments = listGithubReviewComments(repo, number);
+    const unanswered = comments.filter((comment) => !comment.answer);
+    if (unanswered.length === 0) {
+      throw new ConfigError('There are no unanswered comments.', 400);
+    }
+    const settings = getAppSettings();
+    const guide = getGithubReviewDocument(repo, number, 'guide');
+    const sessionId = getGithubReviewSession(repo, number, 'guide');
+    const result = await answerReviewQuestions(review, unanswered, {
+      model: settings.opencodeModel || undefined,
+      sessionId,
+      guideContent: guide?.content ?? '',
+      title: `xj · ${repo}#${number} · Guided`,
+    });
+    if (result.sessionId) {
+      saveGithubReviewSession(repo, number, 'guide', result.sessionId);
+    }
+    for (const item of result.answers) {
+      answerGithubReviewComment(item.id, item.answer);
+    }
+    return {
+      comments: listGithubReviewComments(repo, number),
+      ...(result.error ? { error: result.error } : {}),
+    };
+  }),
+);
+
+app.delete('/api/github/reviews/comments/:id', (req, res) =>
+  githubReviewRoute(res, () => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      throw new ConfigError('Invalid review comment.', 400);
+    }
+    deleteGithubReviewComment(id);
+    return { ok: true };
+  }),
+);
+
 // --------------------------------------------------------------------- Jira
 
 async function jiraRoute(res: Response, fn: () => Promise<unknown>) {
@@ -1011,6 +1154,8 @@ if (fs.existsSync(webDist)) {
 }
 
 const server = app.listen(PORT, HOST, () => {
+  // AI generations and answers can take several minutes; do not cut them off.
+  server.requestTimeout = 16 * 60 * 1000;
   console.log(`[${DASHBOARD_NAME}] API listening on http://${HOST}:${PORT}`);
   const warning = terminalStartupWarning();
   if (warning) console.warn(warning);

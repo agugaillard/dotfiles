@@ -62,6 +62,15 @@ function query(params: Record<string, string | number | undefined>): string {
   return qs ? `?${qs}` : '';
 }
 
+function repoPath(repo: string): string {
+  const [owner, name] = repo.split('/');
+  return `${encodeURIComponent(owner ?? '')}/${encodeURIComponent(name ?? '')}`;
+}
+
+function reviewPath(repo: string, number: number): string {
+  return `/api/github/reviews/${repoPath(repo)}/${number}`;
+}
+
 export type KubeContext = { name: string; cluster: string; namespace?: string };
 
 export type KubeStatus = {
@@ -115,6 +124,15 @@ export type AppSettings = {
   awsRegion: string;
   k8sConfigPath: string;
   k8sContext: string;
+  opencodePort: number;
+  opencodeModel: string;
+  opencodeGuidePrompt: string;
+  opencodeAiPrompt: string;
+};
+
+export type OpenCodeModels = {
+  models: string[];
+  error?: string;
 };
 
 export type IntegrationKind = 'github' | 'jira' | 'k8s';
@@ -272,6 +290,70 @@ export type GithubOverview = {
   runs: GithubRun[];
   rate: GithubRate | null;
   errors: { pullRequests?: string; runs?: string };
+};
+
+export type GithubPullRequestFile = {
+  filename: string;
+  previousFilename: string | null;
+  status: string;
+  additions: number;
+  deletions: number;
+  changes: number;
+  patch: string | null;
+  blobUrl: string | null;
+};
+
+export type GithubPullRequestReview = {
+  repo: string;
+  number: number;
+  title: string;
+  body: string;
+  url: string;
+  author: string;
+  state: string;
+  draft: boolean;
+  createdAt: string;
+  updatedAt: string;
+  baseRef: string;
+  headRef: string;
+  baseSha: string;
+  headSha: string;
+  commits: number;
+  additions: number;
+  deletions: number;
+  changedFiles: number;
+  files: GithubPullRequestFile[];
+  truncated: boolean;
+};
+
+export type GithubReviewDocumentKind = 'guide' | 'ai';
+
+export type GithubReviewDocument = {
+  id: number;
+  repo: string;
+  prNumber: number;
+  kind: GithubReviewDocumentKind;
+  headSha: string;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type GithubReviewJob = {
+  status: 'running' | 'done' | 'error';
+  startedAt: string;
+  finishedAt?: string;
+  error?: string;
+};
+
+export type GithubReviewComment = {
+  id: number;
+  repo: string;
+  prNumber: number;
+  body: string;
+  answer: string;
+  createdAt: string;
+  answeredAt: string | null;
 };
 
 export type JiraIssue = {
@@ -865,6 +947,9 @@ export type AppStatusPayload = {
 export const api = {
   health: () => getJson<Health>('/api/health'),
   stats: () => getJson<Stats>('/api/stats'),
+  opencode: {
+    models: () => getJson<OpenCodeModels>('/api/opencode/models'),
+  },
   appStatus: (refresh = false) =>
     getJson<AppStatusPayload>(`/api/app/status${refresh ? '?refresh=1' : ''}`),
   saml: {
@@ -961,6 +1046,55 @@ export const api = {
       getJson<GithubStatus>(`/api/github/status${query({ account })}`),
     overview: (account?: number) =>
       getJson<GithubOverview>(`/api/github/overview${query({ account })}`),
+    review: (repo: string, number: number, account?: number) =>
+      getJson<GithubPullRequestReview>(
+        `${reviewPath(repo, number)}${query({ account })}`,
+      ),
+    reviewDocument: (
+      repo: string,
+      number: number,
+      kind: GithubReviewDocumentKind,
+      account?: number,
+    ) =>
+      getJson<{ document: GithubReviewDocument | null; job: GithubReviewJob | null }>(
+        `${reviewPath(repo, number)}/documents/${kind}${query({ account })}`,
+      ),
+    generateReviewDocument: (
+      repo: string,
+      number: number,
+      kind: GithubReviewDocumentKind,
+      account?: number,
+    ) =>
+      sendJson<{ job: GithubReviewJob }>(
+        `${reviewPath(repo, number)}/documents/${kind}/generate${query({ account })}`,
+        'POST',
+        {},
+      ),
+    reviewComments: (repo: string, number: number, account?: number) =>
+      getJson<{ comments: GithubReviewComment[] }>(
+        `${reviewPath(repo, number)}/comments${query({ account })}`,
+      ),
+    addReviewComment: (
+      repo: string,
+      number: number,
+      body: string,
+      account?: number,
+    ) =>
+      sendJson<{ comment: GithubReviewComment }>(
+        `${reviewPath(repo, number)}/comments${query({ account })}`,
+        'POST',
+        { body },
+      ),
+    deleteReviewComment: (id: number) =>
+      requestJson<{ ok: true }>(`/api/github/reviews/comments/${id}`, {
+        method: 'DELETE',
+      }),
+    askReviewAi: (repo: string, number: number, account?: number) =>
+      sendJson<{ comments: GithubReviewComment[]; error?: string }>(
+        `${reviewPath(repo, number)}/comments/ask${query({ account })}`,
+        'POST',
+        {},
+      ),
   },
   jira: {
     status: (account?: number) =>

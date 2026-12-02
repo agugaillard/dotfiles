@@ -153,6 +153,39 @@ const TABLE_DEFINITIONS: Record<string, string> = {
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     UNIQUE (profile_id, kind, name)
   )`,
+  github_review_documents: `CREATE TABLE IF NOT EXISTS github_review_documents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL DEFAULT 1,
+    repo TEXT NOT NULL COLLATE NOCASE,
+    pr_number INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('guide', 'ai')),
+    head_sha TEXT NOT NULL DEFAULT '',
+    content TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (profile_id, repo, pr_number, kind)
+  )`,
+  github_review_comments: `CREATE TABLE IF NOT EXISTS github_review_comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL DEFAULT 1,
+    repo TEXT NOT NULL COLLATE NOCASE,
+    pr_number INTEGER NOT NULL,
+    body TEXT NOT NULL,
+    answer TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    answered_at TEXT
+  )`,
+  github_review_sessions: `CREATE TABLE IF NOT EXISTS github_review_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL DEFAULT 1,
+    repo TEXT NOT NULL COLLATE NOCASE,
+    pr_number INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('guide', 'ai')),
+    session_id TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (profile_id, repo, pr_number, kind)
+  )`,
 };
 
 const DATABASE_SCHEMA = `${Object.values(TABLE_DEFINITIONS).join(';')};`;
@@ -2609,13 +2642,43 @@ export type AppSettings = {
   awsRegion: string;
   k8sConfigPath: string;
   k8sContext: string;
+  opencodePort: number;
+  opencodeModel: string;
+  opencodeGuidePrompt: string;
+  opencodeAiPrompt: string;
 };
+
+const DEFAULT_OPENCODE_PORT = process.platform === 'win32' ? 28894 : 49374;
+const DEFAULT_AWS_REGION = 'us-east-1';
+
+const DEFAULT_OPENCODE_GUIDE_PROMPT = `You are writing a guided review for a pull request. Produce a Markdown document that tells a reviewer how to review this exact PR.
+
+Order the sections from most to least important for deciding whether to approve. For each significant change:
+- explain what changed and why it matters;
+- say what to verify and how, including a short command, example, or edge case when useful;
+- reference the exact file and, when possible, the relevant symbol or line range.
+
+Be specific to this PR. Skip generic advice and do not repeat the diff line by line. Do not approve or reject the PR; help the reviewer decide.`;
+
+const DEFAULT_OPENCODE_AI_PROMPT = `You review pull requests for risks. In Markdown, report the parts that look suspicious, unusual, or risky, and anything that should block approval.
+
+For each finding:
+- cite the file and the relevant code;
+- explain why it is risky and what could go wrong;
+- say what evidence, test, or check is missing;
+- suggest a concrete way to verify or fix it.
+
+If nothing blocks approval, say so explicitly. Do not summarize the whole diff and do not approve the PR.`;
 
 const APP_SETTING_DEFAULTS: Record<string, string> = {
   terminal_enabled: 'auto',
-  aws_region: '',
+  aws_region: DEFAULT_AWS_REGION,
   k8s_config_path: '',
   k8s_context: '',
+  opencode_port: String(DEFAULT_OPENCODE_PORT),
+  opencode_model: '',
+  opencode_guide_prompt: DEFAULT_OPENCODE_GUIDE_PROMPT,
+  opencode_ai_prompt: DEFAULT_OPENCODE_AI_PROMPT,
 };
 
 function readSettingRows(): Record<string, string> {
@@ -2639,10 +2702,21 @@ export function getAppSettings(): AppSettings {
       values.terminal_enabled === 'true' || values.terminal_enabled === 'false'
         ? values.terminal_enabled
         : 'auto',
-    awsRegion: values.aws_region || '',
+    awsRegion: values.aws_region || DEFAULT_AWS_REGION,
     k8sConfigPath: values.k8s_config_path || '',
     k8sContext: values.k8s_context || '',
+    opencodePort: settingPort(values.opencode_port, DEFAULT_OPENCODE_PORT),
+    opencodeModel: values.opencode_model || '',
+    opencodeGuidePrompt:
+      values.opencode_guide_prompt || DEFAULT_OPENCODE_GUIDE_PROMPT,
+    opencodeAiPrompt: values.opencode_ai_prompt || DEFAULT_OPENCODE_AI_PROMPT,
   };
+}
+
+function settingPort(value: string | undefined, fallback: number): number {
+  if (value === undefined || value === '') return fallback;
+  const port = Number(value);
+  return Number.isInteger(port) && port >= 1 && port <= 65535 ? port : fallback;
 }
 
 function settingText(value: unknown, label: string, max = 1000): string {
@@ -2671,6 +2745,31 @@ export function updateAppSettings(raw: Record<string, unknown>): AppSettings {
   if (raw.k8sContext !== undefined) {
     updates.k8s_context = settingText(raw.k8sContext, 'Kubernetes context', 255);
   }
+  if (raw.opencodePort !== undefined) {
+    const port =
+      typeof raw.opencodePort === 'number' ? raw.opencodePort : Number(raw.opencodePort);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new ConfigError('OpenCode port must be an integer between 1 and 65535.');
+    }
+    updates.opencode_port = String(port);
+  }
+  if (raw.opencodeModel !== undefined) {
+    const model = typeof raw.opencodeModel === 'string' ? raw.opencodeModel.trim() : '';
+    if (model && (!/^[^\s/]+\/[^\s/]+$/.test(model) || model.length > 200)) {
+      throw new ConfigError('OpenCode model must use the provider/model form.');
+    }
+    updates.opencode_model = model;
+  }
+  if (raw.opencodeGuidePrompt !== undefined) {
+    updates.opencode_guide_prompt = settingText(
+      raw.opencodeGuidePrompt,
+      'Guided prompt',
+      50_000,
+    );
+  }
+  if (raw.opencodeAiPrompt !== undefined) {
+    updates.opencode_ai_prompt = settingText(raw.opencodeAiPrompt, 'AI prompt', 50_000);
+  }
 
   const statement = db.prepare(
     `INSERT INTO app_settings (key, value, updated_at)
@@ -2679,4 +2778,230 @@ export function updateAppSettings(raw: Record<string, unknown>): AppSettings {
   );
   for (const [key, value] of Object.entries(updates)) statement.run(key, value);
   return getAppSettings();
+}
+
+// ------------------------------------------------------ GitHub review records
+
+export type GithubReviewDocumentKind = 'guide' | 'ai';
+
+export type GithubReviewDocument = {
+  id: number;
+  repo: string;
+  prNumber: number;
+  kind: GithubReviewDocumentKind;
+  headSha: string;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type GithubReviewComment = {
+  id: number;
+  repo: string;
+  prNumber: number;
+  body: string;
+  answer: string;
+  createdAt: string;
+  answeredAt: string | null;
+};
+
+type GithubReviewDocumentRow = {
+  id: number;
+  repo: string;
+  pr_number: number;
+  kind: GithubReviewDocumentKind;
+  head_sha: string;
+  content: string;
+  created_at: string;
+  updated_at: string;
+};
+
+type GithubReviewCommentRow = {
+  id: number;
+  repo: string;
+  pr_number: number;
+  body: string;
+  answer: string;
+  created_at: string;
+  answered_at: string | null;
+};
+
+export function normalizeReviewRepo(value: unknown): string {
+  const repo = typeof value === 'string' ? value.trim() : '';
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
+    throw new ConfigError('Repository must use the owner/name form.', 400);
+  }
+  return repo;
+}
+
+export function normalizeReviewNumber(value: unknown): number {
+  const number = typeof value === 'number' ? value : Number(value);
+  if (!Number.isInteger(number) || number <= 0) {
+    throw new ConfigError('Invalid pull request number.', 400);
+  }
+  return number;
+}
+
+export function normalizeReviewKind(value: unknown): GithubReviewDocumentKind {
+  if (value === 'guide' || value === 'ai') return value;
+  throw new ConfigError('Review document kind must be guide or ai.', 400);
+}
+
+function toReviewDocument(row: GithubReviewDocumentRow): GithubReviewDocument {
+  return {
+    id: row.id,
+    repo: row.repo,
+    prNumber: row.pr_number,
+    kind: row.kind,
+    headSha: row.head_sha,
+    content: row.content,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toReviewComment(row: GithubReviewCommentRow): GithubReviewComment {
+  return {
+    id: row.id,
+    repo: row.repo,
+    prNumber: row.pr_number,
+    body: row.body,
+    answer: row.answer,
+    createdAt: row.created_at,
+    answeredAt: row.answered_at,
+  };
+}
+
+const reviewDocumentSelect = `
+  id, repo, pr_number, kind, head_sha, content, created_at, updated_at
+`;
+
+const reviewCommentSelect = `
+  id, repo, pr_number, body, answer, created_at, answered_at
+`;
+
+export function getGithubReviewDocument(
+  repo: string,
+  prNumber: number,
+  kind: GithubReviewDocumentKind,
+): GithubReviewDocument | null {
+  const row = db
+    .prepare(
+      `SELECT ${reviewDocumentSelect} FROM github_review_documents
+       WHERE repo = ? AND pr_number = ? AND kind = ?`,
+    )
+    .get(repo, prNumber, kind) as GithubReviewDocumentRow | undefined;
+  return row ? toReviewDocument(row) : null;
+}
+
+export function saveGithubReviewDocument(
+  repo: string,
+  prNumber: number,
+  kind: GithubReviewDocumentKind,
+  content: string,
+  headSha = '',
+): GithubReviewDocument {
+  const text = typeof content === 'string' ? content : '';
+  if (text.length > 2_000_000) {
+    throw new ConfigError('Review document cannot exceed 2 MB.', 400);
+  }
+  db.prepare(
+    `INSERT INTO github_review_documents (repo, pr_number, kind, head_sha, content)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(repo, pr_number, kind) DO UPDATE SET
+       head_sha = excluded.head_sha,
+       content = excluded.content,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+  ).run(repo, prNumber, kind, headSha, text);
+  const saved = getGithubReviewDocument(repo, prNumber, kind);
+  if (!saved) throw new ConfigError('Could not save the review document.', 500);
+  return saved;
+}
+
+export function listGithubReviewComments(
+  repo: string,
+  prNumber: number,
+): GithubReviewComment[] {
+  const rows = db
+    .prepare(
+      `SELECT ${reviewCommentSelect} FROM github_review_comments
+       WHERE repo = ? AND pr_number = ?
+       ORDER BY id`,
+    )
+    .all(repo, prNumber) as unknown as GithubReviewCommentRow[];
+  return rows.map(toReviewComment);
+}
+
+export function getGithubReviewComment(id: number): GithubReviewComment {
+  const row = db
+    .prepare(`SELECT ${reviewCommentSelect} FROM github_review_comments WHERE id = ?`)
+    .get(id) as GithubReviewCommentRow | undefined;
+  if (!row) throw new ConfigError('Review comment does not exist.', 404);
+  return toReviewComment(row);
+}
+
+export function createGithubReviewComment(
+  repo: string,
+  prNumber: number,
+  body: string,
+): GithubReviewComment {
+  const text = typeof body === 'string' ? body.trim() : '';
+  if (!text) throw new ConfigError('Comment cannot be empty.', 400);
+  if (text.length > 20_000) throw new ConfigError('Comment cannot exceed 20 KB.', 400);
+  const result = db
+    .prepare('INSERT INTO github_review_comments (repo, pr_number, body) VALUES (?, ?, ?)')
+    .run(repo, prNumber, text);
+  return getGithubReviewComment(Number(result.lastInsertRowid));
+}
+
+export function deleteGithubReviewComment(id: number): void {
+  const result = db.prepare('DELETE FROM github_review_comments WHERE id = ?').run(id);
+  if (Number(result.changes) === 0) {
+    throw new ConfigError('Review comment does not exist.', 404);
+  }
+}
+
+export function answerGithubReviewComment(
+  id: number,
+  answer: string,
+): GithubReviewComment {
+  getGithubReviewComment(id);
+  db.prepare(
+    `UPDATE github_review_comments
+     SET answer = ?, answered_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     WHERE id = ?`,
+  ).run(answer, id);
+  return getGithubReviewComment(id);
+}
+
+export function getGithubReviewSession(
+  repo: string,
+  prNumber: number,
+  kind: GithubReviewDocumentKind,
+): string | null {
+  const row = db
+    .prepare(
+      `SELECT session_id FROM github_review_sessions
+       WHERE repo = ? AND pr_number = ? AND kind = ?`,
+    )
+    .get(repo, prNumber, kind) as { session_id: string } | undefined;
+  return row?.session_id || null;
+}
+
+export function saveGithubReviewSession(
+  repo: string,
+  prNumber: number,
+  kind: GithubReviewDocumentKind,
+  sessionId: string,
+): void {
+  const value = typeof sessionId === 'string' ? sessionId.trim() : '';
+  if (!value) throw new ConfigError('OpenCode session id is required.', 400);
+  if (value.length > 200) throw new ConfigError('OpenCode session id is too long.', 400);
+  db.prepare(
+    `INSERT INTO github_review_sessions (repo, pr_number, kind, session_id)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(repo, pr_number, kind) DO UPDATE SET
+       session_id = excluded.session_id,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+  ).run(repo, prNumber, kind, value);
 }

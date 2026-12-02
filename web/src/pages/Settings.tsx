@@ -43,6 +43,10 @@ type AppFormState = {
   awsRegion: string;
   k8sConfigPath: string;
   k8sContext: string;
+  opencodePort: string;
+  opencodeModel: string;
+  opencodeGuidePrompt: string;
+  opencodeAiPrompt: string;
 };
 
 type AccountFormState = {
@@ -478,6 +482,8 @@ export default function Settings() {
   const [appForm, setAppForm] = useState<AppFormState | null>(null);
   const [appError, setAppError] = useState<string | null>(null);
   const [savingApp, setSavingApp] = useState(false);
+  const [opencodeModels, setOpenCodeModels] = useState<string[]>([]);
+  const [opencodeModelsError, setOpenCodeModelsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -493,6 +499,18 @@ export default function Settings() {
   const [savingAccount, setSavingAccount] = useState(false);
 
   const load = useCallback(async () => {
+    void api.opencode
+      .models()
+      .then((result) => {
+        setOpenCodeModels(result.models);
+        setOpenCodeModelsError(result.error ?? null);
+      })
+      .catch((err: unknown) => {
+        setOpenCodeModels([]);
+        setOpenCodeModelsError(
+          err instanceof Error ? err.message : 'Could not list OpenCode models',
+        );
+      });
     try {
       const [list, redisList, accountList, app] = await Promise.all([
         api.settings.connections.list(),
@@ -508,6 +526,10 @@ export default function Settings() {
         awsRegion: app.awsRegion,
         k8sConfigPath: app.k8sConfigPath,
         k8sContext: app.k8sContext,
+        opencodePort: String(app.opencodePort),
+        opencodeModel: app.opencodeModel,
+        opencodeGuidePrompt: app.opencodeGuidePrompt,
+        opencodeAiPrompt: app.opencodeAiPrompt,
       });
       setError(null);
     } catch (err) {
@@ -664,6 +686,11 @@ export default function Settings() {
 
   const saveAppSettings = async () => {
     if (!appForm) return;
+    const port = Number(appForm.opencodePort);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      setAppError('OpenCode port must be an integer between 1 and 65535.');
+      return;
+    }
     setSavingApp(true);
     setAppError(null);
     try {
@@ -672,18 +699,42 @@ export default function Settings() {
         awsRegion: appForm.awsRegion,
         k8sConfigPath: appForm.k8sConfigPath,
         k8sContext: appForm.k8sContext,
+        opencodePort: port,
+        opencodeModel: appForm.opencodeModel,
+        opencodeGuidePrompt: appForm.opencodeGuidePrompt,
+        opencodeAiPrompt: appForm.opencodeAiPrompt,
       } satisfies Partial<AppSettings>);
       setAppForm({
         terminalEnabled: updated.terminalEnabled,
         awsRegion: updated.awsRegion,
         k8sConfigPath: updated.k8sConfigPath,
         k8sContext: updated.k8sContext,
+        opencodePort: String(updated.opencodePort),
+        opencodeModel: updated.opencodeModel,
+        opencodeGuidePrompt: updated.opencodeGuidePrompt,
+        opencodeAiPrompt: updated.opencodeAiPrompt,
       });
       ui.toast('Application settings saved', 'ok');
     } catch (err) {
       setAppError(err instanceof Error ? err.message : 'Could not save application settings');
     } finally {
       setSavingApp(false);
+    }
+  };
+
+  const copyOpenCodePortCommand = async () => {
+    if (!appForm) return;
+    const port = Number(appForm.opencodePort);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      ui.toast('Enter a valid OpenCode port first', 'danger');
+      return;
+    }
+    const command = `opencode service set port ${port}\nopencode service start`;
+    try {
+      await navigator.clipboard.writeText(command);
+      ui.toast('OpenCode commands copied', 'ok');
+    } catch {
+      ui.toast('Could not copy the commands', 'danger');
     }
   };
 
@@ -819,7 +870,7 @@ export default function Settings() {
     `${account.kind} ${account.name} ${JSON.stringify(account.config)}`;
   const showAppearance = matchesText('appearance theme system light dark browser');
   const showApplication = matchesText(
-    'application terminal aws profile region kubernetes kubeconfig context',
+    'application terminal aws profile region kubernetes kubeconfig context opencode port server',
   );
   const showGithub = matchesText('github account token repositories repos api graphql');
   const showJira = matchesText(
@@ -1160,8 +1211,8 @@ export default function Settings() {
           <div>
             <h2>Application</h2>
             <p>
-              Terminal, AWS, and default Kubernetes settings. The AWS page also lists the AWS profiles discovered
-              in ~/.aws.
+              Terminal, AWS, Kubernetes, and OpenCode server settings. The AWS page also lists the AWS profiles
+              discovered in ~/.aws.
             </p>
           </div>
           <button
@@ -1232,6 +1283,102 @@ export default function Settings() {
                   }
                 />
               </label>
+              <label className="field">
+                <span>OpenCode server port</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={appForm.opencodePort}
+                  placeholder="49374"
+                  onChange={(event) =>
+                    setAppForm({ ...appForm, opencodePort: event.target.value })
+                  }
+                />
+              </label>
+              <label className="field full">
+                <span>Default model</span>
+                {opencodeModelsError ? (
+                  <input
+                    value={appForm.opencodeModel}
+                    placeholder="provider/model"
+                    onChange={(event) =>
+                      setAppForm({ ...appForm, opencodeModel: event.target.value })
+                    }
+                  />
+                ) : (
+                  <select
+                    value={appForm.opencodeModel}
+                    onChange={(event) =>
+                      setAppForm({ ...appForm, opencodeModel: event.target.value })
+                    }
+                  >
+                    <option value="">OpenCode default</option>
+                    {appForm.opencodeModel &&
+                      !opencodeModels.includes(appForm.opencodeModel) && (
+                        <option value={appForm.opencodeModel}>
+                          {appForm.opencodeModel} (not currently available)
+                        </option>
+                      )}
+                    {opencodeModels.map((model) => (
+                      <option key={model} value={model}>
+                        {model}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {opencodeModelsError && (
+                  <span className="settings-field-hint">
+                    {opencodeModelsError}; enter provider/model manually.
+                  </span>
+                )}
+              </label>
+              <label className="field full">
+                <span>Guided prompt</span>
+                <textarea
+                  rows={6}
+                  value={appForm.opencodeGuidePrompt}
+                  onChange={(event) =>
+                    setAppForm({ ...appForm, opencodeGuidePrompt: event.target.value })
+                  }
+                />
+              </label>
+              <label className="field full">
+                <span>AI prompt</span>
+                <textarea
+                  rows={6}
+                  value={appForm.opencodeAiPrompt}
+                  onChange={(event) =>
+                    setAppForm({ ...appForm, opencodeAiPrompt: event.target.value })
+                  }
+                />
+              </label>
+            </div>
+
+            <p className="settings-field-hint">
+              The PR title, description, and diff are appended to both prompts
+              automatically.
+            </p>
+
+            <div className="settings-port-note">
+              <div className="settings-port-note-head">
+                <span>Pin the OpenCode service to this port</span>
+                <button
+                  className="btn btn-sm"
+                  type="button"
+                  onClick={() => void copyOpenCodePortCommand()}
+                >
+                  Copy commands
+                </button>
+              </div>
+              <pre className="settings-port-command">
+                <code>
+                  {'opencode service set port '}
+                  {appForm.opencodePort || '49374'}
+                  {'\n'}
+                  {'opencode service start'}
+                </code>
+              </pre>
             </div>
 
             {appError && <div className="alert mt">{appError}</div>}
