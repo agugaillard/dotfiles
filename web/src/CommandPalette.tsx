@@ -72,6 +72,7 @@ export default function CommandPalette({
       go('/http', 'Go to HTTP', 'http'),
       go('/services', 'Go to Service Catalog', 'catalog'),
       go('/scratchpad', 'Go to Scratchpad', 'note'),
+      go('/tasks', 'Go to Tareas', 'check'),
       go('/settings', 'Go to Settings', 'settings'),
       {
         id: 'theme-system',

@@ -23,6 +23,7 @@ export type IconName =
   | 'chevron-right'
   | 'chevron-down'
   | 'plus'
+  | 'check'
   | 'copy'
   | 'edit'
   | 'x'
@@ -163,6 +164,13 @@ export function Icon({ name, ...props }: IconProps) {
       return (
         <svg {...stroke}>
           <path d="M12 5v14M5 12h14" />
+        </svg>
+      );
+    case 'check':
+      return (
+        <svg {...stroke}>
+          <rect x="4" y="4" width="16" height="16" rx="3" />
+          <path d="m8 12 2.5 2.5L16 9" />
         </svg>
       );
     case 'copy':

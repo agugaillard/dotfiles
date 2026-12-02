@@ -28,7 +28,7 @@ xj/
 ├── data/            # local SQLite file (git-ignored)
 ├── web/             # Vite SPA
 │   └── src/
-│       ├── pages/   # Overview, Terminal, Docker, GitHub, Jira, Kubernetes, AWS, SQL, Redis, HTTP, Services, Scratchpad, Settings
+│       ├── pages/   # Overview, Terminal, Docker, GitHub, Jira, Kubernetes, AWS, SQL, Redis, HTTP, Services, Scratchpad, Tareas, Settings
 │       ├── lib/     # API client and helpers
 │       └── components.tsx
 └── package.json     # workspaces + root scripts
@@ -470,6 +470,17 @@ POST                /api/http/send
   `GET/PUT/DELETE /api/scratchpad/notes/:id` endpoints.
 
 The previous `scratchpad` table is migrated automatically to `scratchpad_notes`.
+
+## Tareas
+
+`/tasks` is a flat task list with no page title and no cards. The **+** button
+opens a small prompt to create a task; checkboxes mark tasks done and
+**Eliminar** deletes them. Undone tasks stay first.
+
+- `GET/POST /api/tasks`
+- `PATCH/DELETE /api/tasks/:id`
+
+Tasks live in the `tasks` table, isolated by profile.
 
 ## Jira
 

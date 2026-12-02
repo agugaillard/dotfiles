@@ -153,6 +153,14 @@ const TABLE_DEFINITIONS: Record<string, string> = {
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     UNIQUE (profile_id, kind, name)
   )`,
+  tasks: `CREATE TABLE IF NOT EXISTS tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL DEFAULT 1,
+    title TEXT NOT NULL,
+    done INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  )`,
   github_review_documents: `CREATE TABLE IF NOT EXISTS github_review_documents (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     profile_id INTEGER NOT NULL DEFAULT 1,
@@ -2938,6 +2946,91 @@ export function updateAppSettings(raw: Record<string, unknown>): AppSettings {
   );
   for (const [key, value] of Object.entries(updates)) statement.run(key, value);
   return getAppSettings();
+}
+
+// ------------------------------------------------------------------- Tasks
+
+export type Task = {
+  id: number;
+  title: string;
+  done: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type TaskRow = {
+  id: number;
+  title: string;
+  done: number;
+  created_at: string;
+  updated_at: string;
+};
+
+function taskTitle(value: unknown): string {
+  if (typeof value !== 'string') throw new ConfigError('Task title is required.');
+  const title = value.trim();
+  if (!title) throw new ConfigError('Task title is required.');
+  if (title.length > 500) throw new ConfigError('Task title is too long.');
+  return title;
+}
+
+function toTask(row: TaskRow): Task {
+  return {
+    id: row.id,
+    title: row.title,
+    done: row.done === 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+const taskSelect = 'id, title, done, created_at, updated_at';
+
+export function listTasks(): Task[] {
+  const rows = db
+    .prepare(
+      `SELECT ${taskSelect} FROM tasks ORDER BY done ASC, created_at DESC, id DESC`,
+    )
+    .all() as unknown as TaskRow[];
+  return rows.map(toTask);
+}
+
+export function getTask(id: number): Task {
+  const row = db
+    .prepare(`SELECT ${taskSelect} FROM tasks WHERE id = ?`)
+    .get(id) as TaskRow | undefined;
+  if (!row) throw new ConfigError('Task does not exist.', 404);
+  return toTask(row);
+}
+
+export function createTask(title: unknown): Task {
+  const result = db
+    .prepare('INSERT INTO tasks (title) VALUES (?)')
+    .run(taskTitle(title));
+  return getTask(Number(result.lastInsertRowid));
+}
+
+export function updateTask(id: number, raw: Record<string, unknown>): Task {
+  const current = getTask(id);
+  const title = raw.title === undefined ? current.title : taskTitle(raw.title);
+  let done = current.done;
+  if (raw.done !== undefined) {
+    if (typeof raw.done !== 'boolean') {
+      throw new ConfigError('Task done must be a boolean.');
+    }
+    done = raw.done;
+  }
+  db.prepare(
+    `UPDATE tasks SET title = ?, done = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`,
+  ).run(title, done ? 1 : 0, id);
+  return getTask(id);
+}
+
+export function deleteTask(id: number): void {
+  const result = db.prepare('DELETE FROM tasks WHERE id = ?').run(id);
+  if (Number(result.changes) === 0) {
+    throw new ConfigError('Task does not exist.', 404);
+  }
 }
 
 // ------------------------------------------------------ GitHub review records

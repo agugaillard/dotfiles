@@ -120,6 +120,10 @@ import {
   normalizeReviewNumber,
   normalizeReviewRepo,
   saveGithubReviewSession,
+  createTask,
+  deleteTask,
+  listTasks,
+  updateTask,
 } from './db.js';
 import {
   attachTerminal,
@@ -451,6 +455,37 @@ app.put('/api/scratchpad/notes/:id', (req, res) =>
 app.delete('/api/scratchpad/notes/:id', (req, res) =>
   settingsRoute(res, () => {
     deleteScratchpadNote(noteId(req));
+    return { ok: true };
+  }),
+);
+
+// ------------------------------------------------------------------- Tasks
+
+function taskId(req: Request): number {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new ConfigError('Invalid task.', 400);
+  }
+  return id;
+}
+
+app.get('/api/tasks', (_req, res) => settingsRoute(res, () => listTasks()));
+
+app.post('/api/tasks', (req, res) =>
+  settingsRoute(res, () =>
+    createTask((req.body as { title?: unknown } | undefined)?.title),
+  ),
+);
+
+app.patch('/api/tasks/:id', (req, res) =>
+  settingsRoute(res, () =>
+    updateTask(taskId(req), (req.body ?? {}) as Record<string, unknown>),
+  ),
+);
+
+app.delete('/api/tasks/:id', (req, res) =>
+  settingsRoute(res, () => {
+    deleteTask(taskId(req));
     return { ok: true };
   }),
 );

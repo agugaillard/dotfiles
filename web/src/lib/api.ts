@@ -886,6 +886,14 @@ export type SavedSqlQuery = SavedSqlQuerySummary & {
   createdAt: string;
 };
 
+export type Task = {
+  id: number;
+  title: string;
+  done: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type ScratchpadFolder = {
   id: number;
   name: string;
@@ -1430,6 +1438,15 @@ export const api = {
       duplicate: (id: number) =>
         sendJson<SqlQueryFolder>(`/api/sql/folders/${id}/duplicate`, 'POST', {}),
     },
+  },
+  tasks: {
+    list: () => getJson<Task[]>('/api/tasks'),
+    create: (title: string) =>
+      sendJson<Task>('/api/tasks', 'POST', { title }),
+    update: (id: number, input: { title?: string; done?: boolean }) =>
+      sendJson<Task>(`/api/tasks/${id}`, 'PATCH', input),
+    delete: (id: number) =>
+      requestJson<{ ok: boolean }>(`/api/tasks/${id}`, { method: 'DELETE' }),
   },
   scratchpad: {
     list: () => getJson<ScratchpadNote[]>('/api/scratchpad/notes'),

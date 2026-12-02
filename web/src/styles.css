@@ -5615,3 +5615,75 @@ button.row-link {
 .review-ai-summary .md-preview li {
   margin: 0 0 4px;
 }
+
+/* ------------------------------------------------------------------- Tasks */
+
+.tasks-page {
+  max-width: 760px;
+}
+
+.tasks-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 10px;
+}
+
+.tasks-add {
+  width: 34px;
+  padding: 0;
+}
+
+.tasks-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.task-row:last-child {
+  border-bottom: 0;
+}
+
+.task-row input[type='checkbox'] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.task-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14.5px;
+}
+
+.task-row.is-done .task-title {
+  color: var(--text-dim);
+  text-decoration: line-through;
+}
+
+.task-delete {
+  flex: none;
+  color: var(--danger-text);
+  opacity: 0;
+}
+
+.task-row:hover .task-delete,
+.task-row:focus-within .task-delete {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .task-delete {
+    opacity: 1;
+  }
+}
