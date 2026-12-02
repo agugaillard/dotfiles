@@ -4981,6 +4981,31 @@ button.row-link {
   font-size: 13px;
 }
 
+.review-service {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-decoration: none;
+}
+
+.review-service:hover {
+  border-color: var(--text-muted);
+}
+
+.review-service.is-missing {
+  border-style: dashed;
+  border-color: var(--border-soft);
+  background: transparent;
+  color: var(--text-dim);
+}
+
 .review-file-add {
   color: var(--ok-text);
   font-family: var(--mono);

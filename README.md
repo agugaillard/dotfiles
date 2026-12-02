@@ -307,7 +307,10 @@ Actions, and Checks (read). The integration uses the public GitHub API.
 
 ### PR review
 
-Clicking a PR name opens a three-tab review view:
+Clicking a PR name opens a three-tab review view. The header shows the matching
+**service catalog** entry for the PR repository (linked to its catalog page) when
+one matches, or `Service: not in catalog` otherwise. Matching uses the service
+`repoUrl`, then its `localPath`, then its name.
 
 - **Basic**: a file explorer with the changed files next to unified diffs with
   line numbers; clicking a file jumps to its diff. Tests and generated files can

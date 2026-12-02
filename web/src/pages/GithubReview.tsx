@@ -6,7 +6,9 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { Link } from 'react-router-dom';
 import { Card, EmptyState, PageHeader } from '../components';
+import { Icon } from '../icons';
 import {
   api,
   type GithubPullRequest,
@@ -17,6 +19,7 @@ import {
   type GithubReviewDocument,
   type GithubReviewDocumentKind,
   type GithubReviewJob,
+  type ServiceCatalogItem,
 } from '../lib/api';
 import { MarkdownPreview } from '../lib/markdown';
 import { profileStorageKey } from '../lib/profile';
@@ -38,6 +41,44 @@ const TABS: { id: Tab; label: string }[] = [
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
+}
+
+function normalizeRepoTarget(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:ssh:\/\/)?git@[^/:]+[:/]/, '')
+    .replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]+\//, '')
+    .replace(/\.git$/, '')
+    .replace(/\/+$/, '');
+}
+
+function pathBase(value: string): string {
+  const parts = value.trim().replace(/[\\/]+$/, '').split(/[\\/]/);
+  return (parts[parts.length - 1] ?? '').toLowerCase();
+}
+
+function findCatalogService(
+  services: ServiceCatalogItem[],
+  repo: string,
+): ServiceCatalogItem | null {
+  const target = normalizeRepoTarget(repo);
+  const repoName = target.split('/').pop() ?? target;
+  return (
+    services.find(
+      (service) =>
+        Boolean(service.repoUrl) &&
+        normalizeRepoTarget(service.repoUrl) === target,
+    ) ??
+    services.find(
+      (service) =>
+        Boolean(service.localPath) && pathBase(service.localPath) === repoName,
+    ) ??
+    services.find(
+      (service) => service.name.trim().toLowerCase() === repoName,
+    ) ??
+    null
+  );
 }
 
 function formatWhen(value: string | null): string {
@@ -761,6 +802,31 @@ export default function GithubReview({
   const [comments, setComments] = useState<GithubReviewComment[]>([]);
   const [commentsLoaded, setCommentsLoaded] = useState(false);
   const [draft, setDraft] = useState('');
+  const [services, setServices] = useState<ServiceCatalogItem[]>([]);
+  const [servicesLoaded, setServicesLoaded] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    api.services
+      .list()
+      .then((list) => {
+        if (alive) setServices(list);
+      })
+      .catch(() => {
+        // the catalog is optional; the review still works without it
+      })
+      .finally(() => {
+        if (alive) setServicesLoaded(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const catalogService = useMemo(
+    () => findCatalogService(services, pr.repo),
+    [services, pr.repo],
+  );
 
   useEffect(() => {
     let alive = true;
@@ -1025,6 +1091,25 @@ export default function GithubReview({
               {review.state}
               {review.draft ? ' · draft' : ''}
             </span>
+            {servicesLoaded &&
+              (catalogService ? (
+                <Link
+                  className="review-service"
+                  to={`/services?id=${catalogService.id}`}
+                  title={`Open ${catalogService.name} in the service catalog`}
+                >
+                  <Icon name="catalog" width={14} height={14} />
+                  Service: {catalogService.name}
+                </Link>
+              ) : (
+                <span
+                  className="review-service is-missing"
+                  title="No service in the catalog matches this repository"
+                >
+                  <Icon name="catalog" width={14} height={14} />
+                  Service: not in catalog
+                </span>
+              ))}
             <span className="mono dim">@{review.author}</span>
             <span className="mono dim">
               {review.baseRef} ← {review.headRef}
