@@ -36,6 +36,81 @@ export function isGeneratedFile(path: string): boolean {
   return GENERATED_PATTERNS.some((pattern) => pattern.test(path));
 }
 
+export type LineNoiseReason = 'import' | 'formatting';
+
+function normalizedLine(text: string): string {
+  return text.trim().replace(/\s+/g, ' ');
+}
+
+function isImportLine(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (/^import\s/.test(trimmed)) return true;
+  if (/^from\s+['"].+['"]/.test(trimmed)) return true;
+  if (/^from\s+\S+\s+import\s/.test(trimmed)) return true;
+  if (/^["'][^"']+["']$/.test(trimmed)) return true;
+  return false;
+}
+
+/**
+ * Marks changed lines inside one hunk that are only import churn or
+ * whitespace/alignment changes. Mixed hunks keep their meaningful lines.
+ */
+export function findNoiseLines(hunk: string): Map<number, LineNoiseReason> {
+  const lines = hunk.replace(/\r\n/g, '\n').split('\n');
+  const noise = new Map<number, LineNoiseReason>();
+  const removed: { index: number; normalized: string }[] = [];
+  const added: { index: number; normalized: string }[] = [];
+  let inImportBlock = false;
+
+  lines.forEach((raw, index) => {
+    if (index === 0 && raw.startsWith('@@')) return;
+    const sign = raw[0];
+    if (sign !== '+' && sign !== '-' && sign !== ' ') return;
+
+    const content = raw.slice(1);
+    const trimmed = content.trim();
+
+    if (inImportBlock) {
+      if (sign !== ' ') noise.set(index, 'import');
+      if (
+        trimmed.startsWith(')') ||
+        trimmed === '}' ||
+        /^}\s*from\s+['"].+['"];?$/.test(trimmed)
+      ) {
+        inImportBlock = false;
+      }
+    } else if (/^import\s*[({]$/.test(trimmed)) {
+      inImportBlock = true;
+      if (sign !== ' ') noise.set(index, 'import');
+    } else if (sign !== ' ' && isImportLine(content)) {
+      noise.set(index, 'import');
+    }
+
+    if (sign === '+') {
+      added.push({ index, normalized: normalizedLine(content) });
+    } else if (sign === '-') {
+      removed.push({ index, normalized: normalizedLine(content) });
+    }
+  });
+
+  const usedRemoved = new Set<number>();
+  for (const add of added) {
+    if (!add.normalized) continue;
+    const match = removed.find(
+      (remove) =>
+        !usedRemoved.has(remove.index) &&
+        remove.normalized === add.normalized,
+    );
+    if (!match) continue;
+    usedRemoved.add(match.index);
+    if (!noise.has(add.index)) noise.set(add.index, 'formatting');
+    if (!noise.has(match.index)) noise.set(match.index, 'formatting');
+  }
+
+  return noise;
+}
+
 export function splitPatchHunks(patch: string): string[] {
   const lines = patch.replace(/\r\n/g, '\n').split('\n');
   const hunks: string[] = [];

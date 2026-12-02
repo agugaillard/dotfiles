@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Card, EmptyState, PageHeader } from '../components';
 import {
   api,
@@ -13,7 +20,13 @@ import {
 } from '../lib/api';
 import { MarkdownPreview } from '../lib/markdown';
 import { profileStorageKey } from '../lib/profile';
-import { isGeneratedFile, isTestFile, parsePatch, splitPatchHunks } from '../lib/review';
+import {
+  findNoiseLines,
+  isGeneratedFile,
+  isTestFile,
+  parsePatch,
+  splitPatchHunks,
+} from '../lib/review';
 
 type Tab = 'basic' | 'guide' | 'ai';
 
@@ -187,11 +200,54 @@ function FileTreeNodes({
   );
 }
 
-function DiffLines({ patch }: { patch: string }) {
+function DiffLines({
+  patch,
+  applyNoise,
+  showHidden,
+}: {
+  patch: string;
+  applyNoise?: boolean;
+  showHidden?: boolean;
+}) {
   const lines = useMemo(() => parsePatch(patch), [patch]);
-  return (
-    <>
-      {lines.map((line, index) =>
+  const noise = useMemo(
+    () => (applyNoise ? findNoiseLines(patch) : new Map<number, string>()),
+    [patch, applyNoise],
+  );
+  const nodes = useMemo(() => {
+    const result: ReactNode[] = [];
+    let hiddenRun = 0;
+    const hiddenReasons = new Set<string>();
+
+    const flush = () => {
+      if (hiddenRun === 0) return;
+      const noun = hiddenRun === 1 ? 'line' : 'lines';
+      const kind =
+        hiddenReasons.size === 1
+          ? hiddenReasons.has('import')
+            ? 'import'
+            : hiddenReasons.has('formatting')
+              ? 'formatting'
+              : 'noise'
+          : 'noise';
+      result.push(
+        <div className="diff-hidden-lines" key={`hidden-${result.length}`}>
+          {hiddenRun} {kind} {noun} hidden by AI
+        </div>,
+      );
+      hiddenRun = 0;
+      hiddenReasons.clear();
+    };
+
+    lines.forEach((line, index) => {
+      const reason = noise.get(index);
+      if (reason && !showHidden) {
+        hiddenRun += 1;
+        hiddenReasons.add(reason);
+        return;
+      }
+      flush();
+      result.push(
         line.kind === 'hunk' || line.kind === 'meta' ? (
           <div key={index} className={`diff-line diff-${line.kind}`}>
             <span className="diff-hunk-text">{line.text}</span>
@@ -206,19 +262,25 @@ function DiffLines({ patch }: { patch: string }) {
             <span className="diff-code">{line.text || ' '}</span>
           </div>
         ),
-      )}
-    </>
-  );
+      );
+    });
+    flush();
+    return result;
+  }, [lines, noise, showHidden]);
+
+  return <>{nodes}</>;
 }
 
 function DiffView({
   patch,
   hiddenHunks,
   showHidden,
+  applyNoise,
 }: {
   patch: string;
   hiddenHunks?: Map<number, string>;
   showHidden?: boolean;
+  applyNoise?: boolean;
 }) {
   const hunks = useMemo(() => splitPatchHunks(patch), [patch]);
   return (
@@ -233,7 +295,14 @@ function DiffView({
             </div>
           );
         }
-        return <DiffLines key={index} patch={hunk} />;
+        return (
+          <DiffLines
+            key={index}
+            patch={hunk}
+            applyNoise={applyNoise}
+            showHidden={showHidden}
+          />
+        );
       })}
     </div>
   );
@@ -303,6 +372,17 @@ function BasicTab({
     () => new Set([...hiddenFiles, ...fullyHidden]),
     [hiddenFiles, fullyHidden],
   );
+  const lineNoiseCount = useMemo(() => {
+    if (!basic) return 0;
+    let count = 0;
+    for (const file of review.files) {
+      if (!file.patch) continue;
+      for (const hunk of splitPatchHunks(file.patch)) {
+        count += findNoiseLines(hunk).size;
+      }
+    }
+    return count;
+  }, [review.files, basic]);
   const hiddenFileCount = effectiveHiddenFiles.size;
   const hiddenHunkCount = basic?.hidden.hunks.length ?? 0;
   const summary = basic?.summary?.trim() ?? '';
@@ -387,7 +467,9 @@ function BasicTab({
                 ? 'Regenerate analysis'
                 : 'Analyze with AI'}
           </button>
-          {(hiddenFileCount > 0 || hiddenHunkCount > 0) && (
+          {(hiddenFileCount > 0 ||
+            hiddenHunkCount > 0 ||
+            lineNoiseCount > 0) && (
             <label className="review-toggle">
               <input
                 type="checkbox"
@@ -396,7 +478,8 @@ function BasicTab({
               />
               Show hidden{' '}
               <span className="muted">
-                ({hiddenFileCount} files, {hiddenHunkCount} hunks)
+                ({hiddenFileCount} files, {hiddenHunkCount} hunks,{' '}
+                {lineNoiseCount} lines)
               </span>
             </label>
           )}
@@ -492,6 +575,7 @@ function BasicTab({
                       patch={file.patch}
                       hiddenHunks={hiddenHunks.get(file.filename)}
                       showHidden={showHidden}
+                      applyNoise={Boolean(basic)}
                     />
                   ) : (
                     <p className="review-file-empty">

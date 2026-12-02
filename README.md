@@ -311,8 +311,9 @@ Each PR row has a **Review** button that opens a three-tab review view:
 - **Basic**: a file explorer with the changed files next to unified diffs with
   line numbers; clicking a file jumps to its diff. Tests and generated files can
   be hidden with persistent toggles. An **AI review** card generates a short
-  bullet summary and hides noise (imports, formatting, dependency churn) at file
-  or hunk level; **Show hidden** reveals it.
+  bullet summary and hides noise (imports, formatting, dependency churn) at
+  file, hunk, or line level, including import/formatting lines inside mixed
+  hunks; **Show hidden** reveals it.
 - **Guided**: a markdown walkthrough generated with `opencode run` using the
   OpenCode model and the editable Guided prompt. It is saved per PR;
   **Regenerate** continues the same OpenCode session. Comments and questions are
