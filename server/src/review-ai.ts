@@ -28,6 +28,60 @@ export type GeneratedBasicReview = {
   error?: string;
 };
 
+function normalizeFilePath(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+/**
+ * Repairs file paths the model normalized (often dropping underscores) by
+ * matching them back to the exact paths in the PR. Code fences are untouched.
+ */
+export function fixFilePaths(
+  content: string,
+  files: GithubPullRequestReview['files'],
+): string {
+  const exact = new Map<string, string>();
+  const basenames = new Map<string, string | null>();
+
+  for (const file of files) {
+    const filePath = file.filename;
+    exact.set(normalizeFilePath(filePath), filePath);
+    const base = filePath.split('/').pop() ?? filePath;
+    const key = normalizeFilePath(base);
+    const existing = basenames.get(key);
+    if (existing === undefined) basenames.set(key, filePath);
+    else if (existing !== filePath) basenames.set(key, null);
+  }
+
+  let inFence = false;
+  return content
+    .split('\n')
+    .map((line) => {
+      if (/^\s*```/.test(line)) {
+        inFence = !inFence;
+        return line;
+      }
+      if (inFence) return line;
+
+      let fixed = line.replace(
+        /[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+\.[A-Za-z0-9]+/g,
+        (match) => exact.get(normalizeFilePath(match)) ?? match,
+      );
+
+      const heading = /^(\s*#{1,6}\s+)(.*)$/.exec(fixed);
+      if (heading) {
+        const name = heading[2].replace(
+          /(^|[\s`(])([A-Za-z0-9_.-]+\.[A-Za-z0-9]+)(?=$|[\s`).,;:])/g,
+          (_match, prefix: string, token: string) =>
+            `${prefix}${basenames.get(normalizeFilePath(token)) ?? token}`,
+        );
+        fixed = `${heading[1]}${name}`;
+      }
+      return fixed;
+    })
+    .join('\n');
+}
+
 function cleanOutput(text: string): string {
   const trimmed = text.trim();
   if (!trimmed) return '';
@@ -289,7 +343,7 @@ export async function generateReviewDocument(
     model: options.model,
     title: sessionId ? undefined : options.title,
   });
-  const content = cleanOutput(result.text);
+  const content = fixFilePaths(cleanOutput(result.text), review.files);
   const error =
     result.error ??
     (!content ? 'OpenCode returned an empty document.' : undefined);
@@ -320,7 +374,10 @@ export async function generateBasicReview(
   if (result.text.trim()) {
     try {
       const parsed = extractJson(result.text) as Record<string, unknown>;
-      summary = typeof parsed.summary === 'string' ? parsed.summary.trim() : '';
+      summary = fixFilePaths(
+        typeof parsed.summary === 'string' ? parsed.summary.trim() : '',
+        review.files,
+      );
       hidden = normalizeBasicHidden(parsed, review);
       if (!summary && hidden.files.length === 0 && hidden.hunks.length === 0) {
         error = error ?? 'OpenCode returned an empty analysis.';
