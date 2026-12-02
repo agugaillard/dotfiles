@@ -4,7 +4,7 @@ import { highlightedCode } from './highlight';
 function renderInline(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
   const pattern =
-    /(`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*]+\*|_[^_]+_|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))/g;
+    /(`[^`]+`|\*\*.+?\*\*|__.+?__|~~.+?~~|\*[^*\n]+\*|_[^_\n]+_|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let key = 0;
@@ -17,19 +17,30 @@ function renderInline(text: string): ReactNode[] {
     if (token.startsWith('`')) {
       nodes.push(<code key={key++}>{token.slice(1, -1)}</code>);
     } else if (token.startsWith('**') || token.startsWith('__')) {
-      nodes.push(<strong key={key++}>{token.slice(2, -2)}</strong>);
+      // Recurse so code spans with a pointer star (for example `*Token`) work
+      // inside bold text.
+      nodes.push(<strong key={key++}>{renderInline(token.slice(2, -2))}</strong>);
     } else if (token.startsWith('~~')) {
-      nodes.push(<del key={key++}>{token.slice(2, -2)}</del>);
+      nodes.push(<del key={key++}>{renderInline(token.slice(2, -2))}</del>);
     } else if (token.startsWith('*') || token.startsWith('_')) {
-      nodes.push(<em key={key++}>{token.slice(1, -1)}</em>);
-    } else if (match[2] && match[3]) {
-      nodes.push(
-        <a key={key++} className="inline-link" href={match[3]} target="_blank" rel="noreferrer">
-          {match[2]}
-        </a>,
-      );
+      nodes.push(<em key={key++}>{renderInline(token.slice(1, -1))}</em>);
     } else {
-      nodes.push(token);
+      const link = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(token);
+      if (link) {
+        nodes.push(
+          <a
+            key={key++}
+            className="inline-link"
+            href={link[2]}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {link[1]}
+          </a>,
+        );
+      } else {
+        nodes.push(token);
+      }
     }
     lastIndex = pattern.lastIndex;
   }
