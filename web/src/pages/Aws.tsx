@@ -191,8 +191,6 @@ export default function Aws() {
     [alarms, term],
   );
 
-  const running = (ec2?.items ?? []).filter((instance) => instance.state === 'running').length;
-
   if (!statusLoading && status && !status.configured) {
     return (
       <>
@@ -265,25 +263,6 @@ export default function Aws() {
       )}
 
       {error && <div className="alert">{error}</div>}
-
-      <div className="grid grid-4">
-        <Card title="EC2" hint={status?.region}>
-          <span className="big-number">{ec2?.error ? '—' : (ec2?.items.length ?? 0)}</span>
-          <span className="muted">{ec2?.error ? 'no data' : `${running} running`}</span>
-        </Card>
-        <Card title="S3">
-          <span className="big-number">{s3?.error ? '—' : (s3?.items.length ?? 0)}</span>
-          <span className="muted">buckets</span>
-        </Card>
-        <Card title="Lambda">
-          <span className="big-number">{lambda?.error ? '—' : (lambda?.items.length ?? 0)}</span>
-          <span className="muted">functions</span>
-        </Card>
-        <Card title="Alarms">
-          <span className="big-number">{alarms?.error ? '—' : (alarms?.items.length ?? 0)}</span>
-          <span className="muted">in ALARM state</span>
-        </Card>
-      </div>
 
       <div className="toolbar">
         <div className="toolbar-group">
