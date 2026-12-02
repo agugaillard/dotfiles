@@ -5085,19 +5085,20 @@ button.row-link {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 13px;
 }
 
 .review-file-renamed {
   flex: none;
   color: var(--text-dim);
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
 .review-file-stats {
   margin-left: auto;
   white-space: nowrap;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
 .review-file-chevron {
@@ -5366,6 +5367,7 @@ button.row-link {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 12.5px;
 }
 
 .review-tree-dir .review-tree-name {
@@ -5394,7 +5396,7 @@ button.row-link {
 
 .review-tree-stats .review-file-add,
 .review-tree-stats .review-file-del {
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
 .review-file {
