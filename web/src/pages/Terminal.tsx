@@ -82,12 +82,16 @@ export function TerminalSession({
   shell = 'bash',
   sessionKey = SESSION_STORAGE_KEY,
   samlAccount,
+  tmuxWindow,
+  tmuxCwd,
 }: {
   resolved: 'light' | 'dark';
   container?: string;
   shell?: string;
   sessionKey?: string;
   samlAccount?: string;
+  tmuxWindow?: string;
+  tmuxCwd?: string;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
@@ -128,6 +132,12 @@ export function TerminalSession({
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const sessionId = terminalSessionId(profileStorageKey(sessionKey));
     const params = new URLSearchParams({ session: sessionId, profile: String(activeProfileId) });
+    if (tmuxWindow) {
+      params.set('window', tmuxWindow);
+    }
+    if (tmuxCwd) {
+      params.set('cwd', tmuxCwd);
+    }
     if (samlAccount) {
       params.set('saml', samlAccount);
       params.set('interactive', '1');
@@ -225,7 +235,7 @@ export function TerminalSession({
       term.dispose();
       terminalRef.current = null;
     };
-  }, [container, shell, sessionKey]);
+  }, [container, shell, sessionKey, tmuxWindow, tmuxCwd, samlAccount]);
 
   return (
     <div className="terminal-card">

@@ -1,11 +1,9 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import {
   NavLink,
   Navigate,
   Route,
   Routes,
-  useLocation,
-  useNavigate,
 } from 'react-router-dom';
 import { Icon, type IconName } from './icons';
 import CommandPalette from './CommandPalette';
@@ -109,20 +107,6 @@ export default function App() {
       return false;
     }
   });
-  const navigate = useNavigate();
-  const location = useLocation();
-  const previousLocation = useRef(
-    location.pathname === '/terminal'
-      ? '/'
-      : `${location.pathname}${location.search}${location.hash}`,
-  );
-
-  // Remember the last non-terminal page so Ctrl+` can toggle back to it.
-  useEffect(() => {
-    if (location.pathname !== '/terminal') {
-      previousLocation.current = `${location.pathname}${location.search}${location.hash}`;
-    }
-  }, [location]);
 
   // Keep the profile accent in sync with the server (it is cached for the
   // pre-flight paint in index.html).
@@ -155,22 +139,6 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (
-        (event.ctrlKey || event.metaKey) &&
-        !event.shiftKey &&
-        !event.altKey &&
-        event.code === 'Backquote'
-      ) {
-        event.preventDefault();
-        event.stopPropagation();
-        if (location.pathname === '/terminal') {
-          navigate(previousLocation.current || '/');
-        } else {
-          navigate('/terminal');
-        }
-        return;
-      }
-
       if (
         (event.ctrlKey || event.metaKey) &&
         !event.shiftKey &&
@@ -208,7 +176,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [navigate, location.pathname]);
+  }, []);
 
   return (
     <>

@@ -1522,6 +1522,81 @@ button.row-link {
   height: 100%;
 }
 
+/* Floating terminal for GitHub PR reviews ------------------------------- */
+
+.pr-terminal-drawer {
+  position: fixed;
+  left: 252px;
+  right: 0;
+  bottom: 28px;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  height: min(46vh, 480px);
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -14px 44px rgba(0, 0, 0, 0.24);
+}
+
+.shell.is-sidebar-collapsed .pr-terminal-drawer {
+  left: 68px;
+}
+
+.pr-terminal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-raised);
+}
+
+.pr-terminal-title {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pr-terminal-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  font-size: 12px;
+}
+
+.pr-terminal-drawer .terminal-card {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.pr-terminal-drawer .terminal-host {
+  height: 100%;
+  min-height: 0;
+  padding: 6px 10px;
+}
+
+.pr-terminal-loading {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .pr-terminal-drawer,
+  .shell.is-sidebar-collapsed .pr-terminal-drawer {
+    left: 0;
+    height: 52vh;
+  }
+}
+
 .terminal-hint {
   margin: 8px 2px 0;
   color: var(--text-dim);

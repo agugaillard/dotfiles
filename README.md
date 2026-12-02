@@ -307,7 +307,10 @@ Actions, and Checks (read). The integration uses the public GitHub API.
 
 ### PR review
 
-Clicking a PR name opens a three-tab review view. The open review is remembered in
+Clicking a PR name opens a three-tab review view. Pressing `Ctrl+`` (or `Cmd+``)
+inside the review opens a bottom terminal attached to the tmux session `xj`; it
+creates or reuses a window named after the PR branch or worktree and starts it in
+the resolved service checkout. The open review is remembered in
 `sessionStorage`, so leaving GitHub and coming back restores it; **Back to PRs**
 clears it and returns to the list. Closed and merged PRs stay in
 the list only while the database still has Basic, Guided or AI data for them;
@@ -400,8 +403,6 @@ Security:
 
 - Search across sections, Service Catalog entries, Scratchpad notes, saved HTTP requests, saved SQL queries, SQL connections, and Redis connections.
 - `↑`/`↓` to move, `Enter` to run, `Esc` to close.
-- `Ctrl+`` (or `Cmd+``) toggles the Terminal: it opens it from any page and
-  returns to the previous page when pressed again.
 - `Ctrl+B` (or `Cmd+B`) collapses or expands the sidebar.
 
 ## SQL

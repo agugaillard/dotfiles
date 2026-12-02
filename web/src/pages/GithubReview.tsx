@@ -23,6 +23,7 @@ import {
 } from '../lib/api';
 import { MarkdownPreview } from '../lib/markdown';
 import { profileStorageKey } from '../lib/profile';
+import { useTheme } from '../theme';
 import {
   findNoiseLines,
   isGeneratedFile,
@@ -30,6 +31,7 @@ import {
   parsePatch,
   splitPatchHunks,
 } from '../lib/review';
+import { TerminalSession } from './Terminal';
 
 type Tab = 'basic' | 'guide' | 'ai';
 
@@ -802,6 +804,8 @@ export default function GithubReview({
   const [comments, setComments] = useState<GithubReviewComment[]>([]);
   const [commentsLoaded, setCommentsLoaded] = useState(false);
   const [draft, setDraft] = useState('');
+  const [terminalOpen, setTerminalOpen] = useState(false);
+  const { resolved } = useTheme();
   const [services, setServices] = useState<ServiceCatalogItem[]>([]);
   const [servicesLoaded, setServicesLoaded] = useState(false);
 
@@ -827,6 +831,36 @@ export default function GithubReview({
     () => findCatalogService(services, pr.repo),
     [services, pr.repo],
   );
+  const workspace = review?.workspace ?? null;
+  const tmuxWindowName = (
+    workspace?.worktree && workspace.checkoutPath
+      ? workspace.checkoutPath.split(/[\\/]/).filter(Boolean).pop()
+      : review?.headRef ||
+        catalogService?.localPath.split(/[\\/]/).filter(Boolean).pop() ||
+        `${pr.repo.split('/').pop() ?? 'pr'}-${pr.number}`
+  )?.trim();
+  const tmuxCwd =
+    workspace?.checkoutPath ??
+    workspace?.localPath ??
+    catalogService?.localPath ??
+    undefined;
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.shiftKey &&
+        !event.altKey &&
+        event.code === 'Backquote'
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        setTerminalOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -1274,6 +1308,38 @@ export default function GithubReview({
             />
           </div>
         </>
+      )}
+
+      {terminalOpen && (
+        <div className="pr-terminal-drawer">
+          <div className="pr-terminal-bar">
+            <span className="mono pr-terminal-title">
+              tmux · xj · {tmuxWindowName}
+            </span>
+            <div className="pr-terminal-actions">
+              <span className="muted mono">Ctrl+`</span>
+              <button
+                className="link-btn"
+                type="button"
+                onClick={() => setTerminalOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+          {review ? (
+            <TerminalSession
+              resolved={resolved}
+              tmuxWindow={tmuxWindowName}
+              tmuxCwd={tmuxCwd}
+              sessionKey={`xj-github-review:${pr.repo}:${pr.number}`}
+            />
+          ) : (
+            <p className="connection-empty pr-terminal-loading">
+              Loading review…
+            </p>
+          )}
+        </div>
       )}
     </>
   );

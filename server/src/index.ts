@@ -1007,10 +1007,20 @@ function reviewKey(params: { owner: string; repo: string; number: string }) {
 }
 
 app.get('/api/github/reviews/:owner/:repo/:number', (req, res) =>
-  githubReviewRoute(res, () => {
+  githubReviewRoute(res, async () => {
     const { repo, number } = reviewKey(req.params);
     const [owner, name] = repo.split('/');
-    return getGithubPullRequestReview(owner, name, number, accountId(req));
+    const review = await getGithubPullRequestReview(
+      owner,
+      name,
+      number,
+      accountId(req),
+    );
+    const workspace = await resolveServiceWorkspace(
+      findServiceForRepo(repo),
+      review,
+    );
+    return { ...review, workspace };
   }),
 );
 

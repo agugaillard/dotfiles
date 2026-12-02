@@ -1,4 +1,7 @@
 import path from 'node:path';
+import fs from 'node:fs';
+import os from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { Server } from 'node:http';
 import type { Duplex } from 'node:stream';
@@ -32,6 +35,105 @@ const MAX_SESSIONS = 10;
 const IDLE_MINUTES = 0;
 export const TMUX_SESSION = 'xj';
 const TMUX_ENABLED = process.platform !== 'win32';
+
+function tmuxOutput(args: string[]): string {
+  return execFileSync('tmux', args, {
+    encoding: 'utf8',
+    timeout: 3_000,
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+}
+
+function tmuxRun(args: string[]): void {
+  execFileSync('tmux', args, {
+    timeout: 3_000,
+    stdio: 'ignore',
+  });
+}
+
+export function sanitizeTmuxWindow(value: string | null): string | null {
+  if (!value) return null;
+  const cleaned = value
+    .replace(/[\u0000-\u001f:]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+  return cleaned || null;
+}
+
+function resolveTerminalCwd(value: string | null): string | null {
+  if (!value) return null;
+  const expanded =
+    value === '~'
+      ? os.homedir()
+      : value.startsWith('~/')
+        ? path.join(os.homedir(), value.slice(2))
+        : value;
+  try {
+    return fs.statSync(expanded).isDirectory() ? expanded : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Creates the window when missing and selects it in the xj session. Reusing an
+ * existing window by name keeps the shell history for that branch/worktree.
+ */
+function ensureTmuxWindow(name: string, cwd: string | null): void {
+  let hasSession = true;
+  try {
+    tmuxRun(['has-session', '-t', TMUX_SESSION]);
+  } catch {
+    hasSession = false;
+  }
+
+  if (!hasSession) {
+    tmuxRun([
+      'new-session',
+      '-d',
+      '-s',
+      TMUX_SESSION,
+      '-n',
+      name,
+      ...(cwd ? ['-c', cwd] : []),
+    ]);
+    return;
+  }
+
+  const listing = tmuxOutput([
+    'list-windows',
+    '-t',
+    TMUX_SESSION,
+    '-F',
+    '#{window_name}\t#{window_id}',
+  ]);
+  let windowId: string | null = null;
+  for (const line of listing.split(/\r?\n/)) {
+    const separator = line.indexOf('\t');
+    if (separator < 0) continue;
+    if (line.slice(0, separator) === name) {
+      windowId = line.slice(separator + 1).trim() || null;
+      break;
+    }
+  }
+
+  if (!windowId) {
+    windowId =
+      tmuxOutput([
+        'new-window',
+        '-t',
+        TMUX_SESSION,
+        '-n',
+        name,
+        ...(cwd ? ['-c', cwd] : []),
+        '-P',
+        '-F',
+        '#{window_id}',
+      ]).trim() || null;
+  }
+  if (windowId) tmuxRun(['select-window', '-t', windowId]);
+}
 
 export function terminalInfo() {
   const prefix = `${currentSettingsProfileId()}:`;
@@ -101,6 +203,7 @@ function createSession(
   shell: string,
   saml: string | null = null,
   interactive = false,
+  cwd: string | null = null,
 ): TerminalSession {
   const binary = saml ? samlBinary() : null;
   if (saml && !binary) {
@@ -111,7 +214,7 @@ function createSession(
     name: 'xterm-256color',
     cols: 80,
     rows: 24,
-    cwd: projectRoot,
+    cwd: cwd ?? projectRoot,
     env: {
       ...process.env,
       TERM: 'xterm-256color',
@@ -253,6 +356,9 @@ export function attachTerminal(server: Server): void {
       return;
     }
 
+    const tmuxWindow = sanitizeTmuxWindow(url.searchParams.get('window'));
+    const tmuxCwd = resolveTerminalCwd(url.searchParams.get('cwd'));
+
     const sessionKey = `${profileId}:${sessionId}`;
     if (!sessions.has(sessionKey) && sessions.size >= MAX_SESSIONS) {
       const detached = [...sessions.values()]
@@ -266,7 +372,16 @@ export function attachTerminal(server: Server): void {
     }
 
     wss.handleUpgrade(request, socket, head, (ws) => {
-      connectSession(ws, sessionKey, container, shell, saml, url.searchParams.get('interactive') === '1');
+      connectSession(
+        ws,
+        sessionKey,
+        container,
+        shell,
+        saml,
+        url.searchParams.get('interactive') === '1',
+        tmuxWindow,
+        tmuxCwd,
+      );
     });
   });
 
@@ -277,7 +392,17 @@ export function attachTerminal(server: Server): void {
     shell: string,
     saml: string | null,
     interactive: boolean,
+    tmuxWindow: string | null,
+    tmuxCwd: string | null,
   ) {
+    if (TMUX_ENABLED && tmuxWindow && !container && !saml) {
+      try {
+        ensureTmuxWindow(tmuxWindow, tmuxCwd);
+      } catch {
+        // Fall back to the plain attach; the session will still open.
+      }
+    }
+
     let session = sessions.get(sessionId);
     if (session && session.container !== container) {
       killSession(sessionId);
@@ -285,7 +410,14 @@ export function attachTerminal(server: Server): void {
     }
     if (!session) {
       try {
-        session = createSession(sessionId, container, shell, saml, interactive);
+        session = createSession(
+          sessionId,
+          container,
+          shell,
+          saml,
+          interactive,
+          tmuxCwd,
+        );
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         ws.close(1011, `Could not open the shell: ${message}`);

@@ -307,6 +307,19 @@ export type GithubPullRequestFile = {
   blobUrl: string | null;
 };
 
+export type GithubReviewWorkspace = {
+  serviceId: number;
+  serviceName: string;
+  localPath: string;
+  headSha: string;
+  checkoutPath: string | null;
+  checkoutHead: string | null;
+  checkoutBranch: string | null;
+  matchesHead: boolean;
+  worktree: boolean;
+  note?: string;
+};
+
 export type GithubPullRequestReview = {
   repo: string;
   number: number;
@@ -328,6 +341,7 @@ export type GithubPullRequestReview = {
   changedFiles: number;
   files: GithubPullRequestFile[];
   truncated: boolean;
+  workspace?: GithubReviewWorkspace | null;
 };
 
 export type GithubReviewDocumentKind = 'guide' | 'ai';
