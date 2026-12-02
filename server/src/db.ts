@@ -243,6 +243,24 @@ For each finding:
 
 If nothing blocks approval, say so explicitly. Do not summarize the whole diff and do not approve the PR.`;
 
+const LEGACY_OPENCODE_BASIC_PROMPT = `You analyze a pull request diff for review noise. Return a JSON object with a short bullet summary and the changes a reviewer can skip.
+
+Hide only noise:
+- import-only edits or reordering;
+- formatting, gofmt/prettier, or whitespace-only changes;
+- dependency versions, lockfiles, and go.sum/package-lock churn;
+- generated files;
+- pure renames with no content changes.
+
+Keep visible: logic, behavior, configuration, API or schema changes, error handling, and tests. Use the zero-based hunk numbers provided in the context. Never hide a hunk that changes behavior.
+
+Return only this JSON shape:
+{
+  "summary": "- what changed\\n- why it matters\\n- what to look at first",
+  "hideFiles": [{ "file": "path", "reason": "..." }],
+  "hideHunks": [{ "file": "path", "hunk": 0, "reason": "imports only" }]
+}`;
+
 
 function migrateGithubReviewSessionKinds(db: DatabaseSync): void {
   const row = db
@@ -455,6 +473,9 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
   db.prepare(
     "DELETE FROM app_settings WHERE key = 'opencode_ai_prompt' AND value = ?",
   ).run(LEGACY_OPENCODE_AI_PROMPT);
+  db.prepare(
+    "DELETE FROM app_settings WHERE key = 'opencode_basic_prompt' AND value = ?",
+  ).run(LEGACY_OPENCODE_BASIC_PROMPT);
 
   db.prepare(
     "INSERT INTO app_settings (profile_id, key, value) VALUES (1, 'schema_version', '1') ON CONFLICT(profile_id, key) DO NOTHING",
@@ -2779,7 +2800,9 @@ Scale:
 
 Do not include review steps, commands, or generic advice.`;
 
-const DEFAULT_OPENCODE_BASIC_PROMPT = `You analyze a pull request diff for review noise. Return a JSON object with a short bullet summary and the changes a reviewer can skip.
+const DEFAULT_OPENCODE_BASIC_PROMPT = `You analyze a pull request diff for review noise. Return a JSON object with a short Markdown bullet summary and the changes a reviewer can skip.
+
+The summary field is Markdown: use bullets, bold labels, and inline code (backticks) for identifiers, files, and commands.
 
 Hide only noise:
 - import-only edits or reordering;
@@ -2792,7 +2815,7 @@ Keep visible: logic, behavior, configuration, API or schema changes, error handl
 
 Return only this JSON shape:
 {
-  "summary": "- what changed\\n- why it matters\\n- what to look at first",
+  "summary": "- **What changed:** ... use \`inline code\` for identifiers and files.\\n- **Why it matters:** ...\\n- **Look first:** ...",
   "hideFiles": [{ "file": "path", "reason": "..." }],
   "hideHunks": [{ "file": "path", "hunk": 0, "reason": "imports only" }]
 }`;

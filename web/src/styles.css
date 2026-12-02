@@ -5595,3 +5595,13 @@ button.row-link {
   background: var(--danger-soft);
   border-color: var(--danger-border);
 }
+
+.review-ai-summary .md-preview ul,
+.review-ai-summary .md-preview ol {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.review-ai-summary .md-preview li {
+  margin: 0 0 4px;
+}

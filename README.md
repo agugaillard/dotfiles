@@ -311,7 +311,8 @@ Clicking a PR name opens a three-tab review view:
 - **Basic**: a file explorer with the changed files next to unified diffs with
   line numbers; clicking a file jumps to its diff. Tests and generated files can
   be hidden with persistent toggles. An **AI review** card generates a short
-  bullet summary and hides noise (imports, formatting, dependency churn) at
+  Markdown bullet summary (bold labels and inline code) and hides noise
+  (imports, formatting, dependency churn) at
   file, hunk, or line level, including import/formatting lines inside mixed
   hunks; **Show hidden** reveals it.
 - **Guided**: a compact explanation for a staff engineer: what the PR does, the
