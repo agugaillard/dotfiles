@@ -457,8 +457,7 @@ function BasicTab({
           </div>
         ) : (
           <p className="muted-block">
-            Generate a short bullet summary and let AI hide imports, formatting,
-            dependency churn, and other noise.
+            Generate a short summary and hide irrelevant noise.
           </p>
         )}
         {basicGenerating && (
@@ -1053,7 +1052,7 @@ export default function GithubReview({
               description={
                 tab === 'guide'
                   ? 'A compact explanation of what this PR does and the important changes, with before/after diffs.'
-                  : 'A regression-only review of this PR with a 1–5 verdict. Scores 4 and 5 mean approved.'
+                  : "I'll review what this PR changes and flag only new risks. At the end I'll score it from 1 to 5; a 4 or 5 means approved."
               }
               action={
                 <button
