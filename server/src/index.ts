@@ -30,6 +30,7 @@ import {
 } from './github.js';
 import { answerReviewQuestions } from './review-ai.js';
 import {
+  clearGithubReviewJobs,
   getGithubReviewJob,
   startGithubReviewGeneration,
 } from './github-review-job.js';
@@ -121,6 +122,7 @@ import {
   normalizeReviewRepo,
   saveGithubReviewSession,
   createTask,
+  deleteGithubReviewData,
   deleteTask,
   findServiceForRepo,
   listTasks,
@@ -1009,6 +1011,15 @@ app.get('/api/github/reviews/:owner/:repo/:number', (req, res) =>
     const { repo, number } = reviewKey(req.params);
     const [owner, name] = repo.split('/');
     return getGithubPullRequestReview(owner, name, number, accountId(req));
+  }),
+);
+
+app.delete('/api/github/reviews/:owner/:repo/:number', (req, res) =>
+  githubReviewRoute(res, () => {
+    const { repo, number } = reviewKey(req.params);
+    deleteGithubReviewData(repo, number);
+    clearGithubReviewJobs(repo, number);
+    return { ok: true };
   }),
 );
 

@@ -11,6 +11,7 @@ import {
 } from '../lib/api';
 import GithubReview from './GithubReview';
 import { readQueryCache, writeQueryCache } from '../lib/queryCache';
+import { useUI } from '../ui';
 
 type Tab = 'pulls' | 'actions';
 type RunFilter = 'all' | 'failing' | 'active';
@@ -48,6 +49,10 @@ function reviewLabel(decision: string | null): string {
   return decision.toLowerCase().replace(/_/g, ' ');
 }
 
+function isInactive(pr: GithubPullRequest): boolean {
+  return pr.state === 'CLOSED' || pr.state === 'MERGED';
+}
+
 function SetupHelp({ error }: { error?: string }) {
   return (
     <>
@@ -74,12 +79,17 @@ function SetupHelp({ error }: { error?: string }) {
 function PullRequestRow({
   pr,
   onReview,
+  onDelete,
+  deleting,
 }: {
   pr: GithubPullRequest;
   onReview: () => void;
+  onDelete: () => void;
+  deleting: boolean;
 }) {
+  const inactive = isInactive(pr);
   return (
-    <tr>
+    <tr className={inactive ? 'is-inactive' : undefined}>
       <td>
         <div className="cell-stack">
           <span>
@@ -87,11 +97,21 @@ function PullRequestRow({
               className="row-link mono strong"
               type="button"
               onClick={onReview}
-              title="Open the review for this pull request"
+              disabled={inactive}
+              title={
+                inactive
+                  ? 'Closed pull request with saved review data'
+                  : 'Open the review for this pull request'
+              }
             >
               {pr.repo}#{pr.number}
             </button>
             {pr.isDraft && <span className="badge badge-neutral draft-badge">draft</span>}
+            {inactive && (
+              <span className="badge badge-neutral archived-badge">
+                {pr.state === 'MERGED' ? 'merged' : 'closed'}
+              </span>
+            )}
           </span>
           <span className="sub" title={pr.title}>
             {pr.title}
@@ -122,9 +142,22 @@ function PullRequestRow({
       <td className="num mono dim">{formatAge(Math.max(0, (Date.now() - new Date(pr.updatedAt).getTime()) / 1000))}</td>
       <td className="actions-cell">
         <div className="row-actions">
-          <a className="icon-link" href={pr.url} target="_blank" rel="noreferrer" aria-label="Open in GitHub">
-            ↗
-          </a>
+          {inactive ? (
+            <button
+              className="link-btn link-btn-danger"
+              type="button"
+              onClick={onDelete}
+              disabled={deleting}
+              title={`Delete the saved Basic, Guided and AI data for ${pr.repo}#${pr.number}`}
+              aria-label={`Delete saved review for ${pr.repo}#${pr.number}`}
+            >
+              ×
+            </button>
+          ) : (
+            <a className="icon-link" href={pr.url} target="_blank" rel="noreferrer" aria-label="Open in GitHub">
+              ↗
+            </a>
+          )}
         </div>
       </td>
     </tr>
@@ -136,6 +169,7 @@ function githubCacheKey(kind: 'status' | 'overview', account: number | null): st
 }
 
 export default function Github() {
+  const ui = useUI();
   const { accounts, accountId, setAccountId } = useIntegrationAccounts(
     'github',
     'xj-github-account',
@@ -163,6 +197,7 @@ export default function Github() {
     initialOverview ? new Date(initialOverview.updatedAt) : null,
   );
   const [reviewTarget, setReviewTarget] = useState<GithubPullRequest | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
 
   const loadStatus = useCallback(async (silent = false) => {
     if (!silent) setStatusLoading(true);
@@ -260,6 +295,8 @@ export default function Github() {
   }, [status?.configured, status?.reachable, loadStatus]);
 
   const pullRequests = overview?.pullRequests ?? [];
+  const openPullRequests = pullRequests.filter((pr) => !isInactive(pr));
+  const archivedPullRequests = pullRequests.filter(isInactive);
   const runs = overview?.runs ?? [];
   const repos = overview?.repos ?? status?.repos ?? [];
 
@@ -313,6 +350,37 @@ export default function Github() {
     [runs, repo, runFilter, term],
   );
 
+  const deleteReview = async (pr: GithubPullRequest) => {
+    const ok = await ui.confirm({
+      title: 'Delete saved review',
+      message: `Delete all Basic, Guided and AI data for ${pr.repo}#${pr.number}? This also removes its comments and saved OpenCode sessions.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
+    setDeleting(pr.id);
+    try {
+      await api.github.deleteReview(pr.repo, pr.number, accountId ?? undefined);
+      setOverview((current) => {
+        if (!current) return current;
+        const next = {
+          ...current,
+          pullRequests: current.pullRequests.filter((item) => item.id !== pr.id),
+        };
+        writeQueryCache(githubCacheKey('overview', accountId), next);
+        return next;
+      });
+      ui.toast(`Deleted saved review for ${pr.repo}#${pr.number}`, 'ok');
+    } catch (err) {
+      ui.toast(
+        err instanceof Error ? err.message : 'Could not delete the saved review',
+        'danger',
+      );
+    } finally {
+      setDeleting(null);
+    }
+  };
+
   if (reviewTarget) {
     return (
       <GithubReview
@@ -352,7 +420,11 @@ export default function Github() {
         title="GitHub"
         subtitle={
           status?.reachable
-            ? `@${status.login ?? '—'} · ${repos.length} repos · ${pullRequests.length} open PRs`
+            ? `@${status.login ?? '—'} · ${repos.length} repos · ${openPullRequests.length} open PRs${
+                archivedPullRequests.length > 0
+                  ? ` · ${archivedPullRequests.length} with saved reviews`
+                  : ''
+              }`
             : 'Connecting to GitHub…'
         }
         actions={
@@ -495,13 +567,15 @@ export default function Github() {
                   key={pr.id}
                   pr={pr}
                   onReview={() => setReviewTarget(pr)}
+                  onDelete={() => void deleteReview(pr)}
+                  deleting={deleting === pr.id}
                 />
               ))}
             </tbody>
           </table>
           {filteredPulls.length === 0 && !overview?.errors.pullRequests && (
             <p className="table-empty">
-              {loading ? 'Loading PRs…' : 'No matching open PRs.'}
+              {loading ? 'Loading PRs…' : 'No matching PRs.'}
             </p>
           )}
         </div>

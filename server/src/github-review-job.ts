@@ -50,6 +50,12 @@ export function getGithubReviewJob(
   return jobs.get(jobKey(repo, number, kind)) ?? null;
 }
 
+export function clearGithubReviewJobs(repo: string, number: number): void {
+  for (const kind of ['basic', 'guide', 'ai'] as GithubReviewSessionKind[]) {
+    jobs.delete(jobKey(repo, number, kind));
+  }
+}
+
 /**
  * Starts a generation in the background and returns immediately. The UI polls
  * the document endpoint for the job state and the resulting document.

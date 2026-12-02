@@ -268,6 +268,8 @@ export type GithubPullRequest = {
   reviewDecision: string | null;
   approvedBy: string[];
   checks: string | null;
+  state: string;
+  merged: boolean;
   updatedAt: string;
 };
 
@@ -1081,6 +1083,11 @@ export const api = {
     review: (repo: string, number: number, account?: number) =>
       getJson<GithubPullRequestReview>(
         `${reviewPath(repo, number)}${query({ account })}`,
+      ),
+    deleteReview: (repo: string, number: number, account?: number) =>
+      requestJson<{ ok: true }>(
+        `${reviewPath(repo, number)}${query({ account })}`,
+        { method: 'DELETE' },
       ),
     reviewDocument: (
       repo: string,

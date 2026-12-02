@@ -1007,6 +1007,34 @@ button.row-link {
   padding: 0 5px;
 }
 
+.archived-badge {
+  margin-left: 6px;
+  padding: 0 5px;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.table tr.is-inactive > td:not(.actions-cell) {
+  opacity: 0.5;
+}
+
+.table tr.is-inactive .row-link:disabled {
+  color: var(--text-dim);
+  cursor: default;
+}
+
+.table tr.is-inactive .row-link:disabled:hover {
+  text-decoration: none;
+}
+
+.table tr.is-inactive .link-btn-danger {
+  opacity: 0.7;
+}
+
+.table tr.is-inactive .link-btn-danger:hover:not(:disabled) {
+  opacity: 1;
+}
+
 .table-empty {
   margin: 0;
   padding: 24px 14px;

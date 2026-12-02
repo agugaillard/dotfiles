@@ -3138,6 +3138,50 @@ export function normalizeReviewKind(value: unknown): GithubReviewDocumentKind {
   throw new ConfigError('Review document kind must be guide or ai.', 400);
 }
 
+export type GithubReviewTrackedPr = {
+  repo: string;
+  prNumber: number;
+};
+
+/**
+ * PRs that still have Basic, Guided or AI review data. Used to keep closed and
+ * merged PRs in the overview after GitHub stops returning them.
+ */
+export function listGithubReviewTrackedPrs(): GithubReviewTrackedPr[] {
+  const rows = db
+    .prepare(
+      `SELECT repo, pr_number FROM github_review_documents
+       UNION
+       SELECT repo, pr_number FROM github_review_basic
+       ORDER BY repo COLLATE NOCASE, pr_number`,
+    )
+    .all() as unknown as { repo: string; pr_number: number }[];
+  return rows.map((row) => ({ repo: row.repo, prNumber: row.pr_number }));
+}
+
+/** Deletes all review data stored for one PR. */
+export function deleteGithubReviewData(repo: string, prNumber: number): void {
+  db.exec('BEGIN');
+  try {
+    db.prepare(
+      'DELETE FROM github_review_documents WHERE repo = ? AND pr_number = ?',
+    ).run(repo, prNumber);
+    db.prepare(
+      'DELETE FROM github_review_basic WHERE repo = ? AND pr_number = ?',
+    ).run(repo, prNumber);
+    db.prepare(
+      'DELETE FROM github_review_comments WHERE repo = ? AND pr_number = ?',
+    ).run(repo, prNumber);
+    db.prepare(
+      'DELETE FROM github_review_sessions WHERE repo = ? AND pr_number = ?',
+    ).run(repo, prNumber);
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
 function toReviewDocument(row: GithubReviewDocumentRow): GithubReviewDocument {
   return {
     id: row.id,

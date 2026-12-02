@@ -307,7 +307,10 @@ Actions, and Checks (read). The integration uses the public GitHub API.
 
 ### PR review
 
-Clicking a PR name opens a three-tab review view. The header shows the matching
+Clicking a PR name opens a three-tab review view. Closed and merged PRs stay in
+the list only while the database still has Basic, Guided or AI data for them;
+they render dimmed and disabled, with an **×** at the end that deletes all saved
+review data for that PR. The header shows the matching
 **service catalog** entry for the PR repository (linked to its catalog page) when
 one matches, or `Service: not in catalog` otherwise. Matching uses the service
 `repoUrl`, then its `localPath`, then its name.

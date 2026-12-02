@@ -1,4 +1,4 @@
-import { getIntegrationAccount, listIntegrationAccounts } from './db.js';
+import { getIntegrationAccount, listGithubReviewTrackedPrs, listIntegrationAccounts } from './db.js';
 
 const DEFAULT_API = 'https://api.github.com';
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -32,6 +32,8 @@ export type GithubPullRequest = {
   reviewDecision: string | null;
   approvedBy: string[];
   checks: string | null;
+  state: string;
+  merged: boolean;
   updatedAt: string;
 };
 
@@ -323,6 +325,8 @@ type GqlPullRequest = {
   url: string;
   isDraft: boolean;
   reviewDecision: string | null;
+  state: string;
+  merged: boolean;
   updatedAt: string;
   repository: { nameWithOwner: string };
   author: { login: string } | null;
@@ -347,6 +351,8 @@ const PR_FRAGMENT = `
     url
     isDraft
     reviewDecision
+    state
+    merged
     updatedAt
     repository { nameWithOwner }
     author { login }
@@ -392,6 +398,8 @@ function toPullRequest(pr: GqlPullRequest): GithubPullRequest {
     reviewDecision: pr.reviewDecision,
     approvedBy,
     checks: pr.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null,
+    state: pr.merged ? 'MERGED' : pr.state,
+    merged: pr.merged,
     updatedAt: pr.updatedAt,
   };
 }
@@ -441,6 +449,92 @@ async function fetchPullRequests(
         }
       : null,
   };
+}
+
+type RestPullRequestSummary = {
+  number: number;
+  title: string;
+  html_url: string;
+  state: 'open' | 'closed';
+  draft: boolean;
+  merged_at: string | null;
+  updated_at: string;
+  user: { login: string } | null;
+};
+
+const trackedCache = new Map<
+  string,
+  { pr: GithubPullRequest; checkedAt: number }
+>();
+const TRACKED_CACHE_MS = 5 * 60 * 1000;
+const MAX_TRACKED_PRS = 100;
+
+function trackedKey(repo: string, number: number): string {
+  return `${repo.toLowerCase()}#${number}`;
+}
+
+async function fetchTrackedPullRequest(
+  config: GithubConfig,
+  repo: string,
+  number: number,
+): Promise<GithubPullRequest | null> {
+  const key = `${config.accountId ?? 'default'}:${trackedKey(repo, number)}`;
+  const cached = trackedCache.get(key);
+  const now = Date.now();
+  if (cached && cached.pr.state !== 'OPEN' && now - cached.checkedAt < TRACKED_CACHE_MS) {
+    return cached.pr;
+  }
+
+  try {
+    const { data } = await githubFetch<RestPullRequestSummary>(
+      config,
+      `/repos/${repo}/pulls/${number}`,
+    );
+    const pr: GithubPullRequest = {
+      id: `${repo}#${number}`,
+      number: data.number,
+      title: data.title,
+      url: data.html_url,
+      repo,
+      author: data.user?.login ?? '—',
+      isDraft: data.draft,
+      reviewDecision: null,
+      approvedBy: [],
+      checks: null,
+      state: data.merged_at ? 'MERGED' : data.state.toUpperCase(),
+      merged: Boolean(data.merged_at),
+      updatedAt: data.updated_at,
+    };
+    trackedCache.set(key, { pr, checkedAt: now });
+    return pr;
+  } catch {
+    return cached?.pr ?? null;
+  }
+}
+
+/**
+ * Closed and merged PRs that still have Basic, Guided or AI data. Open PRs are
+ * already returned by the search query, so they are excluded here.
+ */
+async function fetchTrackedPullRequests(
+  config: GithubConfig,
+  openIds: Set<string>,
+): Promise<GithubPullRequest[]> {
+  const tracked = listGithubReviewTrackedPrs()
+    .filter((item) => !openIds.has(trackedKey(item.repo, item.prNumber)))
+    .slice(0, MAX_TRACKED_PRS);
+  const results = await Promise.allSettled(
+    tracked.map((item) =>
+      fetchTrackedPullRequest(config, item.repo, item.prNumber),
+    ),
+  );
+  return results
+    .filter(
+      (result): result is PromiseFulfilledResult<GithubPullRequest> =>
+        result.status === 'fulfilled' && result.value !== null,
+    )
+    .map((result) => result.value)
+    .filter((pr) => pr.state !== 'OPEN');
 }
 
 type RestRun = {
@@ -682,9 +776,18 @@ export async function getGithubOverview(accountId?: number | null): Promise<Gith
     fetchRuns(config),
   ]);
 
+  const openPulls = pulls.status === 'fulfilled' ? pulls.value.items : [];
+  const trackedPulls = await fetchTrackedPullRequests(
+    config,
+    new Set(openPulls.map((pr) => trackedKey(pr.repo, pr.number))),
+  );
+  const pullRequests = [...openPulls, ...trackedPulls].sort((a, b) =>
+    b.updatedAt.localeCompare(a.updatedAt),
+  );
+
   return {
     repos: runs.status === 'fulfilled' ? runs.value.repos : configuredRepos(config),
-    pullRequests: pulls.status === 'fulfilled' ? pulls.value.items : [],
+    pullRequests,
     counts: pulls.status === 'fulfilled' ? pulls.value.counts : { review: 0, mine: 0 },
     runs: runs.status === 'fulfilled' ? runs.value.items : [],
     rate: pulls.status === 'fulfilled' ? pulls.value.rate : null,
