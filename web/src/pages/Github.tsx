@@ -11,6 +11,7 @@ import {
 } from '../lib/api';
 import GithubReview from './GithubReview';
 import { readQueryCache, writeQueryCache } from '../lib/queryCache';
+import { profileStorageKey } from '../lib/profile';
 import { useUI } from '../ui';
 
 type Tab = 'pulls' | 'actions';
@@ -168,6 +169,42 @@ function githubCacheKey(kind: 'status' | 'overview', account: number | null): st
   return `github:${kind}:${account ?? 'default'}`;
 }
 
+const REVIEW_STORAGE_KEY = profileStorageKey('xj-github-review');
+
+function readStoredReview(): GithubPullRequest | null {
+  try {
+    const raw = sessionStorage.getItem(REVIEW_STORAGE_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw) as Partial<GithubPullRequest>;
+    if (
+      typeof value?.repo !== 'string' ||
+      typeof value?.number !== 'number' ||
+      typeof value?.title !== 'string'
+    ) {
+      return null;
+    }
+    return value as GithubPullRequest;
+  } catch {
+    return null;
+  }
+}
+
+function storeReview(pr: GithubPullRequest): void {
+  try {
+    sessionStorage.setItem(REVIEW_STORAGE_KEY, JSON.stringify(pr));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+function clearStoredReview(): void {
+  try {
+    sessionStorage.removeItem(REVIEW_STORAGE_KEY);
+  } catch {
+    // ignore storage failures
+  }
+}
+
 export default function Github() {
   const ui = useUI();
   const { accounts, accountId, setAccountId } = useIntegrationAccounts(
@@ -196,7 +233,9 @@ export default function Github() {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(
     initialOverview ? new Date(initialOverview.updatedAt) : null,
   );
-  const [reviewTarget, setReviewTarget] = useState<GithubPullRequest | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<GithubPullRequest | null>(() =>
+    readStoredReview(),
+  );
   const [deleting, setDeleting] = useState<string | null>(null);
 
   const loadStatus = useCallback(async (silent = false) => {
@@ -387,7 +426,10 @@ export default function Github() {
         key={reviewTarget.id}
         pr={reviewTarget}
         accountId={accountId ?? undefined}
-        onBack={() => setReviewTarget(null)}
+        onBack={() => {
+          clearStoredReview();
+          setReviewTarget(null);
+        }}
       />
     );
   }
@@ -566,7 +608,10 @@ export default function Github() {
                 <PullRequestRow
                   key={pr.id}
                   pr={pr}
-                  onReview={() => setReviewTarget(pr)}
+                  onReview={() => {
+                    storeReview(pr);
+                    setReviewTarget(pr);
+                  }}
                   onDelete={() => void deleteReview(pr)}
                   deleting={deleting === pr.id}
                 />

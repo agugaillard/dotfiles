@@ -307,7 +307,9 @@ Actions, and Checks (read). The integration uses the public GitHub API.
 
 ### PR review
 
-Clicking a PR name opens a three-tab review view. Closed and merged PRs stay in
+Clicking a PR name opens a three-tab review view. The open review is remembered in
+`sessionStorage`, so leaving GitHub and coming back restores it; **Back to PRs**
+clears it and returns to the list. Closed and merged PRs stay in
 the list only while the database still has Basic, Guided or AI data for them;
 they render dimmed and disabled, with an **×** at the end that deletes all saved
 review data for that PR. The header shows the matching
