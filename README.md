@@ -312,6 +312,13 @@ Clicking a PR name opens a three-tab review view. The header shows the matching
 one matches, or `Service: not in catalog` otherwise. Matching uses the service
 `repoUrl`, then its `localPath`, then its name.
 
+When the service has a `localPath`, OpenCode sessions know that checkout and may
+read it (read-only) to answer questions with more context. The backend resolves
+the PR content against the local `HEAD` and `git worktree` list, so it works when
+the PR branch lives in another worktree; otherwise it can read the exact commit
+with `git show <headSha>:<path>`. If there is no matching service or it has no
+`localPath`, the review shows a warning and AI answers use only the PR diff.
+
 - **Basic**: a file explorer with the changed files next to unified diffs with
   line numbers; clicking a file jumps to its diff. Tests and generated files can
   be hidden with persistent toggles. An **AI review** card generates a short

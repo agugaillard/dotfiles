@@ -1,5 +1,6 @@
 import {
   currentSettingsProfileId,
+  findServiceForRepo,
   getAppSettings,
   getGithubReviewSession,
   saveGithubReviewBasic,
@@ -9,6 +10,7 @@ import {
 } from './db.js';
 import { getGithubPullRequestReview } from './github.js';
 import { generateBasicReview, generateReviewDocument } from './review-ai.js';
+import { resolveServiceWorkspace } from './service-workspace.js';
 
 export type GithubReviewJobStatus = 'running' | 'done' | 'error';
 
@@ -76,6 +78,10 @@ export function startGithubReviewGeneration(
       const review = await getGithubPullRequestReview(owner, repoName, number, accountId);
       const settings = getAppSettings();
       const sessionId = getGithubReviewSession(repo, number, kind);
+      const workspace = await resolveServiceWorkspace(
+        findServiceForRepo(repo),
+        review,
+      );
 
       if (kind === 'basic') {
         const result = await generateBasicReview(review, {
@@ -83,6 +89,7 @@ export function startGithubReviewGeneration(
           model: settings.opencodeModel || undefined,
           sessionId,
           title: `xj · ${repo}#${number} · Basic`,
+          workspace,
         });
         if (result.sessionId) {
           saveGithubReviewSession(repo, number, kind, result.sessionId);
@@ -104,6 +111,7 @@ export function startGithubReviewGeneration(
           model: settings.opencodeModel || undefined,
           sessionId,
           title: `xj · ${repo}#${number} · ${kind === 'guide' ? 'Guided' : 'AI'}`,
+          workspace,
         });
         if (result.sessionId) {
           saveGithubReviewSession(repo, number, kind, result.sessionId);

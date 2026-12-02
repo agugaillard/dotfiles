@@ -2479,6 +2479,43 @@ export function listServices(): ServiceCatalogItem[] {
   return rows.map(toServiceItem);
 }
 
+function normalizeRepoTarget(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:ssh:\/\/)?git@[^/:]+[:/]/, '')
+    .replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]+\//, '')
+    .replace(/\.git$/, '')
+    .replace(/\/+$/, '');
+}
+
+function pathBase(value: string): string {
+  const parts = value.trim().replace(/[\\/]+$/, '').split(/[\\/]/);
+  return (parts[parts.length - 1] ?? '').toLowerCase();
+}
+
+/** Finds the catalog service that owns a GitHub repository slug (owner/name). */
+export function findServiceForRepo(repo: string): ServiceCatalogItem | null {
+  const services = listServices();
+  const target = normalizeRepoTarget(repo);
+  const repoName = target.split('/').pop() ?? target;
+  return (
+    services.find(
+      (service) =>
+        Boolean(service.repoUrl) &&
+        normalizeRepoTarget(service.repoUrl) === target,
+    ) ??
+    services.find(
+      (service) =>
+        Boolean(service.localPath) && pathBase(service.localPath) === repoName,
+    ) ??
+    services.find(
+      (service) => service.name.trim().toLowerCase() === repoName,
+    ) ??
+    null
+  );
+}
+
 export function getService(id: number): ServiceCatalogItem {
   const row = db
     .prepare(`SELECT ${serviceSelect} FROM service_catalog WHERE id = ?`)

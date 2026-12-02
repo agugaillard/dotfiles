@@ -1120,6 +1120,28 @@ export default function GithubReview({
             <span className="review-file-del">−{review.deletions}</span>
           </div>
 
+          {servicesLoaded && (!catalogService || !catalogService.localPath.trim()) && (
+            <div className="alert alert-warn mt">
+              {catalogService ? (
+                <>
+                  The catalog service <strong>{catalogService.name}</strong> has no
+                  local path. AI answers will use only the PR diff; add its local
+                  path so OpenCode can inspect the code.{' '}
+                  <Link to={`/services?id=${catalogService.id}`}>
+                    Edit service
+                  </Link>
+                </>
+              ) : (
+                <>
+                  No service in the catalog matches this repository. AI answers
+                  will use only the PR diff; add a service with a local path so
+                  OpenCode can inspect the code.{' '}
+                  <Link to="/services">Open service catalog</Link>
+                </>
+              )}
+            </div>
+          )}
+
           <div className="tabs review-tabs">
             {TABS.map((item) => (
               <button

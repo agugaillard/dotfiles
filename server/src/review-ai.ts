@@ -5,6 +5,10 @@ import type {
   GithubReviewHidden,
 } from './db.js';
 import { runOpenCode } from './opencode.js';
+import {
+  buildWorkspacePrompt,
+  type ServiceWorkspace,
+} from './service-workspace.js';
 
 // Keep the prompt bounded; the file list is always complete, patches stop at the cap.
 const MAX_CONTEXT_CHARS = 120_000;
@@ -96,7 +100,10 @@ function fileHeader(file: GithubPullRequestReview['files'][number]): string {
   return `${file.filename} (${file.status}, +${file.additions} -${file.deletions})`;
 }
 
-function buildContext(review: GithubPullRequestReview): string {
+function buildContext(
+  review: GithubPullRequestReview,
+  workspace?: ServiceWorkspace | null,
+): string {
   const lines: string[] = [
     `Repository: ${review.repo}`,
     `Pull request: #${review.number} — ${review.title}`,
@@ -105,6 +112,9 @@ function buildContext(review: GithubPullRequestReview): string {
     `Head: ${review.headRef} (${review.headSha.slice(0, 12)})`,
     `Commits: ${review.commits}`,
     `Changes: ${review.changedFiles} files, +${review.additions} -${review.deletions}`,
+  ];
+  if (workspace) lines.push('', buildWorkspacePrompt(workspace));
+  lines.push(
     '',
     'Description:',
     review.body.trim() || '(no description)',
@@ -113,7 +123,7 @@ function buildContext(review: GithubPullRequestReview): string {
     ...review.files.map((file) => `- ${fileHeader(file)}`),
     '',
     'Patches:',
-  ];
+  );
 
   let used = 0;
   for (const file of review.files) {
@@ -153,13 +163,19 @@ export function splitPatchHunks(patch: string): string[] {
   return hunks.length > 0 ? hunks : [patch];
 }
 
-function buildBasicContext(review: GithubPullRequestReview): string {
+function buildBasicContext(
+  review: GithubPullRequestReview,
+  workspace?: ServiceWorkspace | null,
+): string {
   const lines: string[] = [
     `Repository: ${review.repo}`,
     `Pull request: #${review.number} — ${review.title}`,
     `Base: ${review.baseRef} (${review.baseSha.slice(0, 12)})`,
     `Head: ${review.headRef} (${review.headSha.slice(0, 12)})`,
     `Changes: ${review.changedFiles} files, +${review.additions} -${review.deletions}`,
+  ];
+  if (workspace) lines.push('', buildWorkspacePrompt(workspace));
+  lines.push(
     '',
     'Description:',
     review.body.trim() || '(no description)',
@@ -168,7 +184,7 @@ function buildBasicContext(review: GithubPullRequestReview): string {
     ...review.files.map((file) => `- ${fileHeader(file)}`),
     '',
     'Patches with hunk numbers:',
-  ];
+  );
 
   let used = 0;
   for (const file of review.files) {
@@ -199,6 +215,7 @@ function buildBasicPrompt(
   template: string,
   review: GithubPullRequestReview,
   sessionId: string | null,
+  workspace?: ServiceWorkspace | null,
 ): string {
   return `${template.trim()}
 
@@ -208,7 +225,7 @@ function buildBasicPrompt(
 - Return only the JSON object, with no preamble and no enclosing code fence.
 ${sessionId ? '- This is a regeneration. Use the latest context and return a fresh object.\n' : ''}
 ## Pull request context
-${buildBasicContext(review)}`;
+${buildBasicContext(review, workspace)}`;
 }
 
 function extractJson(text: string): unknown {
@@ -287,6 +304,7 @@ function buildGenerationPrompt(
   review: GithubPullRequestReview,
   sessionId: string | null,
   kind: GithubReviewDocumentKind,
+  workspace?: ServiceWorkspace | null,
 ): string {
   const modeRule =
     kind === 'guide'
@@ -302,7 +320,7 @@ function buildGenerationPrompt(
 - Return only the final Markdown document, with no preamble and no enclosing code fence.
 ${modeRule}${sessionId ? '- This is a regeneration. Use the latest context below and produce a fresh document.\n' : ''}
 ## Pull request context
-${buildContext(review)}`;
+${buildContext(review, workspace)}`;
 }
 
 function buildAnswerPrompt(
@@ -311,6 +329,7 @@ function buildAnswerPrompt(
     sessionId: string | null;
     guideContent: string;
     context: string;
+    workspace?: ServiceWorkspace | null;
   },
 ): string {
   const reference =
@@ -321,10 +340,16 @@ function buildAnswerPrompt(
             ? `## Review notes\n${options.guideContent.trim()}\n\n`
             : ''
         }`;
+  const workspace = options.workspace
+    ? `${buildWorkspacePrompt(options.workspace, { tools: true })}\n\n`
+    : '';
+  const toolRule = options.workspace
+    ? '- You may read files under the resolved checkout for extra context, but never modify files or run mutating commands. Treat the PR diff as authoritative; if the checkout does not match the PR head, use its files only for unchanged surrounding context and say so when it matters.\n'
+    : '- Do not use tools, read files, or modify anything; use only the context below.\n';
 
-  return `Answer this question about the pull request using the context above. Be concise, cite files or lines when useful, answer in the language of the question, and return only the answer in Markdown.
+  return `${workspace}Answer this question about the pull request using the context above. Be concise, cite files or lines when useful, answer in the language of the question, and return only the answer in Markdown.
 
-${reference}Question:
+${toolRule}${reference}Question:
 ${comment.body}`;
 }
 
@@ -336,14 +361,22 @@ export async function generateReviewDocument(
     model?: string;
     sessionId?: string | null;
     title?: string;
+    workspace?: ServiceWorkspace | null;
   },
 ): Promise<GeneratedReview> {
   const sessionId = options.sessionId ?? null;
   const result = await runOpenCode({
-    prompt: buildGenerationPrompt(options.prompt, review, sessionId, kind),
+    prompt: buildGenerationPrompt(
+      options.prompt,
+      review,
+      sessionId,
+      kind,
+      options.workspace,
+    ),
     sessionId,
     model: options.model,
     title: sessionId ? undefined : options.title,
+    cwd: options.workspace?.checkoutPath ?? undefined,
   });
   const content = fixFilePaths(cleanOutput(result.text), review.files);
   const error =
@@ -359,14 +392,21 @@ export async function generateBasicReview(
     model?: string;
     sessionId?: string | null;
     title?: string;
+    workspace?: ServiceWorkspace | null;
   },
 ): Promise<GeneratedBasicReview> {
   const sessionId = options.sessionId ?? null;
   const result = await runOpenCode({
-    prompt: buildBasicPrompt(options.prompt, review, sessionId),
+    prompt: buildBasicPrompt(
+      options.prompt,
+      review,
+      sessionId,
+      options.workspace,
+    ),
     sessionId,
     model: options.model,
     title: sessionId ? undefined : options.title,
+    cwd: options.workspace?.checkoutPath ?? undefined,
   });
 
   let error = result.error;
@@ -409,6 +449,7 @@ export async function answerReviewQuestions(
     sessionId?: string | null;
     guideContent?: string;
     title?: string;
+    workspace?: ServiceWorkspace | null;
   },
 ): Promise<AnsweredQuestions> {
   let sessionId = options.sessionId ?? null;
@@ -424,10 +465,12 @@ export async function answerReviewQuestions(
         sessionId: firstRun ? null : sessionId,
         guideContent,
         context,
+        workspace: options.workspace,
       }),
       sessionId,
       model: options.model,
       title: firstRun ? options.title : undefined,
+      cwd: options.workspace?.checkoutPath ?? undefined,
     });
     if (result.sessionId) sessionId = result.sessionId;
 

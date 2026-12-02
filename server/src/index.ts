@@ -122,6 +122,7 @@ import {
   saveGithubReviewSession,
   createTask,
   deleteTask,
+  findServiceForRepo,
   listTasks,
   updateTask,
 } from './db.js';
@@ -138,6 +139,7 @@ import {
   updateConnectionRow,
 } from './sql.js';
 import { sendHttpRequest } from './http.js';
+import { resolveServiceWorkspace } from './service-workspace.js';
 import { getRedisInfo, getRedisKeyValue, runRedisCommand, scanRedisKeys } from './redis.js';
 import { getAppStatus, invalidateAppStatusCache } from './status.js';
 import { listOpenCodeModels } from './opencode.js';
@@ -1091,6 +1093,10 @@ app.post('/api/github/reviews/:owner/:repo/:number/comments/ask', (req, res) =>
         ? getGithubReviewBasic(repo, number)?.summary ?? ''
         : getGithubReviewDocument(repo, number, tab)?.content ?? '';
     const sessionId = getGithubReviewSession(repo, number, tab);
+    const workspace = await resolveServiceWorkspace(
+      findServiceForRepo(repo),
+      review,
+    );
     const title = `xj · ${repo}#${number} · ${
       tab === 'guide' ? 'Guided' : tab === 'ai' ? 'AI' : 'Basic'
     }`;
@@ -1099,6 +1105,7 @@ app.post('/api/github/reviews/:owner/:repo/:number/comments/ask', (req, res) =>
       sessionId,
       guideContent: document,
       title,
+      workspace,
     });
     if (result.sessionId) {
       saveGithubReviewSession(repo, number, tab, result.sessionId);
