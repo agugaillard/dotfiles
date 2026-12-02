@@ -321,8 +321,9 @@ Clicking a PR name opens a three-tab review view:
   Fenced diffs and code blocks are syntax-highlighted. It is saved per PR;
   **Regenerate** continues the same OpenCode session. Comments and questions are
   stored per PR; **Ask AI to answer** answers them in the Guided session.
-- **AI**: a markdown risk report generated the same way, with its own OpenCode
-  session per PR.
+- **AI**: a regression-only risk report with its own OpenCode session per PR. It
+  ignores behavior that predates the PR and the PR's intended change, and ends
+  with a 1–5 verdict; 4 or 5 means approved.
 
 Guided and AI documents live in `github_review_documents`, comments in
 `github_review_comments`, and one OpenCode session per PR and mode in

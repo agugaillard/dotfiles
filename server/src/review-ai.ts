@@ -291,7 +291,9 @@ function buildGenerationPrompt(
   const modeRule =
     kind === 'guide'
       ? '- Write a narrative explanation, not a review checklist. Do not include steps, commands, tests, or verification instructions.\n'
-      : '';
+      : kind === 'ai'
+        ? '- Report only regressions introduced by this PR; do not question its intended change or behavior that predates it. End with a "## Verdict" section containing "Score: N/5 — Approved" or "Score: N/5 — Changes requested"; 4 or 5 means Approved.\n'
+        : '';
   return `${template.trim()}
 
 ## Rules

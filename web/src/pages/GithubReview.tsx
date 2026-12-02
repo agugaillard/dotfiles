@@ -50,6 +50,16 @@ function shortSha(value: string | null | undefined): string {
   return value ? value.slice(0, 12) : 'unknown';
 }
 
+function parseVerdict(
+  content: string,
+): { score: number; approved: boolean } | null {
+  const section = content.split(/^##\s+Verdict\s*$/im).pop() ?? content;
+  const match = section.match(/\bScore\s*:\s*([1-5])\s*\/\s*5\b/i);
+  if (!match) return null;
+  const score = Number(match[1]);
+  return { score, approved: score >= 4 };
+}
+
 function readFlag(key: string): boolean {
   try {
     return localStorage.getItem(profileStorageKey(key)) === '1';
@@ -944,6 +954,8 @@ export default function GithubReview({
   const documentLoading = tab !== 'basic' && !documentsLoaded[tab];
   const generatingOrBusy = generating || busy === documentBusy;
   const basicGenerating = basicJob?.status === 'running' || busy === 'basic-generate';
+  const verdict =
+    tab === 'ai' && document ? parseVerdict(document.content) : null;
 
   const toggleTests = (value: boolean) => {
     setHideTests(value);
@@ -1041,7 +1053,7 @@ export default function GithubReview({
               description={
                 tab === 'guide'
                   ? 'A compact explanation of what this PR does and the important changes, with before/after diffs.'
-                  : 'The AI will explain the suspicious parts of this PR and anything that would block approval.'
+                  : 'A regression-only review of this PR with a 1–5 verdict. Scores 4 and 5 mean approved.'
               }
               action={
                 <button
@@ -1070,6 +1082,18 @@ export default function GithubReview({
                     </span>
                   </div>
                 )}
+              {tab === 'ai' && verdict && (
+                <div
+                  className={`review-verdict ${
+                    verdict.approved ? 'is-approved' : 'is-blocked'
+                  }`}
+                >
+                  <span className="review-verdict-score">{verdict.score}/5</span>
+                  <span>
+                    {verdict.approved ? 'Approved' : 'Changes requested'}
+                  </span>
+                </div>
+              )}
               <div className="review-doc-toolbar">
                 <span className="muted mono">
                   {generating

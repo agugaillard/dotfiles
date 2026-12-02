@@ -233,6 +233,16 @@ When a change needs an example, show a fenced diff block with the removed and ad
 
 Do not include review steps, checklists, verification instructions, commands, tests to run, mocks, cherry-picks, or setup. Do not explain basic concepts. Do not repeat the whole diff. Aim for 250-500 words, excluding code blocks. Do not approve or reject the PR.`;
 
+const LEGACY_OPENCODE_AI_PROMPT = `You review pull requests for risks. In Markdown, report the parts that look suspicious, unusual, or risky, and anything that should block approval.
+
+For each finding:
+- cite the file and the relevant code;
+- explain why it is risky and what could go wrong;
+- say what evidence, test, or check is missing;
+- suggest a concrete way to verify or fix it.
+
+If nothing blocks approval, say so explicitly. Do not summarize the whole diff and do not approve the PR.`;
+
 
 function migrateGithubReviewSessionKinds(db: DatabaseSync): void {
   const row = db
@@ -442,6 +452,9 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
       "DELETE FROM app_settings WHERE key = 'opencode_guide_prompt' AND value = ?",
     ).run(prompt);
   }
+  db.prepare(
+    "DELETE FROM app_settings WHERE key = 'opencode_ai_prompt' AND value = ?",
+  ).run(LEGACY_OPENCODE_AI_PROMPT);
 
   db.prepare(
     "INSERT INTO app_settings (profile_id, key, value) VALUES (1, 'schema_version', '1') ON CONFLICT(profile_id, key) DO NOTHING",
@@ -2743,15 +2756,28 @@ When a change needs an example, show a fenced diff block with the removed and ad
 
 Do not include review steps, checklists, verification instructions, commands, tests to run, mocks, cherry-picks, or setup. Do not explain basic concepts. Do not repeat the whole diff. Aim for 250-500 words, excluding code blocks. Do not approve or reject the PR.`;
 
-const DEFAULT_OPENCODE_AI_PROMPT = `You review pull requests for risks. In Markdown, report the parts that look suspicious, unusual, or risky, and anything that should block approval.
+const DEFAULT_OPENCODE_AI_PROMPT = `You review a pull request for regressions introduced by this change. Be concise and specific.
 
-For each finding:
-- cite the file and the relevant code;
-- explain why it is risky and what could go wrong;
-- say what evidence, test, or check is missing;
-- suggest a concrete way to verify or fix it.
+- Compare the PR with the base branch and report only new problems caused by this PR.
+- Do not report behavior that already existed before the PR, even if it is imperfect, unless the PR makes it strictly worse or adds a new path to it.
+- Assume the PR's stated goal is correct. Do not question its intent: if it changes auth, deletes data, removes a feature, or replaces a dependency, do not argue that the old behavior or data should be preserved. Do not warn about data loss, breaking changes, or removed features that are the purpose of the PR.
+- Do not require backward compatibility or a migration path for an intended behavior change. Review whether the intended change is implemented correctly.
+- Ignore style, naming, and basic explanations.
 
-If nothing blocks approval, say so explicitly. Do not summarize the whole diff and do not approve the PR.`;
+For each real finding, cite the file, explain the regression briefly, and give a concrete fix. If there are no real findings, say so.
+
+End with exactly this section:
+## Verdict
+**Score: N/5 — Approved** for 4 or 5, or **Score: N/5 — Changes requested** for 1, 2, or 3.
+
+Scale:
+5 = no issues, approve.
+4 = minor non-blocking issues, approve.
+3 = significant issues, changes requested.
+2 = serious issues, changes requested.
+1 = critical or unsafe, do not approve.
+
+Do not include review steps, commands, or generic advice.`;
 
 const DEFAULT_OPENCODE_BASIC_PROMPT = `You analyze a pull request diff for review noise. Return a JSON object with a short bullet summary and the changes a reviewer can skip.
 
