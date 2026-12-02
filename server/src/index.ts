@@ -1084,16 +1084,24 @@ app.post('/api/github/reviews/:owner/:repo/:number/comments/ask', (req, res) =>
       throw new ConfigError('There are no unanswered comments.', 400);
     }
     const settings = getAppSettings();
-    const guide = getGithubReviewDocument(repo, number, 'guide');
-    const sessionId = getGithubReviewSession(repo, number, 'guide');
+    const rawTab = (req.body as { tab?: unknown } | undefined)?.tab;
+    const tab = rawTab === 'ai' || rawTab === 'basic' ? rawTab : 'guide';
+    const document =
+      tab === 'basic'
+        ? getGithubReviewBasic(repo, number)?.summary ?? ''
+        : getGithubReviewDocument(repo, number, tab)?.content ?? '';
+    const sessionId = getGithubReviewSession(repo, number, tab);
+    const title = `xj · ${repo}#${number} · ${
+      tab === 'guide' ? 'Guided' : tab === 'ai' ? 'AI' : 'Basic'
+    }`;
     const result = await answerReviewQuestions(review, unanswered, {
       model: settings.opencodeModel || undefined,
       sessionId,
-      guideContent: guide?.content ?? '',
-      title: `xj · ${repo}#${number} · Guided`,
+      guideContent: document,
+      title,
     });
     if (result.sessionId) {
-      saveGithubReviewSession(repo, number, 'guide', result.sessionId);
+      saveGithubReviewSession(repo, number, tab, result.sessionId);
     }
     for (const item of result.answers) {
       answerGithubReviewComment(item.id, item.answer);

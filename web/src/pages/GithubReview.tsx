@@ -845,7 +845,7 @@ export default function GithubReview({
   }, [tab, jobs, loadDocument]);
 
   useEffect(() => {
-    if (tab !== 'guide' || commentsLoaded) return;
+    if (commentsLoaded) return;
     let alive = true;
     api.github
       .reviewComments(pr.repo, pr.number, accountId)
@@ -862,7 +862,7 @@ export default function GithubReview({
     return () => {
       alive = false;
     };
-  }, [tab, commentsLoaded, pr.repo, pr.number, accountId]);
+  }, [commentsLoaded, pr.repo, pr.number, accountId]);
 
   const generate = useCallback(
     async (kind: GithubReviewDocumentKind) => {
@@ -934,7 +934,12 @@ export default function GithubReview({
     setBusy('ask');
     setActionError(null);
     try {
-      const result = await api.github.askReviewAi(pr.repo, pr.number, accountId);
+      const result = await api.github.askReviewAi(
+        pr.repo,
+        pr.number,
+        tab,
+        accountId,
+      );
       setComments(result.comments);
       if (result.error) setActionError(result.error);
     } catch (err) {
@@ -942,7 +947,7 @@ export default function GithubReview({
     } finally {
       setBusy(null);
     }
-  }, [pr.repo, pr.number, accountId]);
+  }, [pr.repo, pr.number, tab, accountId]);
 
   const deleteComment = useCallback(
     async (id: number) => {
@@ -1138,20 +1143,18 @@ export default function GithubReview({
             </>
           )}
 
-          {tab === 'guide' && (
-            <div className="review-comments-wrap">
-              <CommentsPanel
-                comments={comments}
-                draft={draft}
-                busy={busy}
-                askDisabled={jobs.guide?.status === 'running'}
-                onDraft={setDraft}
-                onAdd={() => void addComment()}
-                onAsk={() => void askAi()}
-                onDelete={(id) => void deleteComment(id)}
-              />
-            </div>
-          )}
+          <div className="review-comments-wrap">
+            <CommentsPanel
+              comments={comments}
+              draft={draft}
+              busy={busy}
+              askDisabled={generating || basicGenerating}
+              onDraft={setDraft}
+              onAdd={() => void addComment()}
+              onAsk={() => void askAi()}
+              onDelete={(id) => void deleteComment(id)}
+            />
+          </div>
         </>
       )}
     </>

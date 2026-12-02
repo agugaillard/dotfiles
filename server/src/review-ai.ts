@@ -318,7 +318,7 @@ function buildAnswerPrompt(
       ? ''
       : `## Pull request context\n${options.context}\n\n${
           options.guideContent.trim()
-            ? `## Guided review\n${options.guideContent.trim()}\n\n`
+            ? `## Review notes\n${options.guideContent.trim()}\n\n`
             : ''
         }`;
 

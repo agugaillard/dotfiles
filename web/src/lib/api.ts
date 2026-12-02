@@ -1131,11 +1131,16 @@ export const api = {
       requestJson<{ ok: true }>(`/api/github/reviews/comments/${id}`, {
         method: 'DELETE',
       }),
-    askReviewAi: (repo: string, number: number, account?: number) =>
+    askReviewAi: (
+      repo: string,
+      number: number,
+      tab: 'guide' | 'ai' | 'basic',
+      account?: number,
+    ) =>
       sendJson<{ comments: GithubReviewComment[]; error?: string }>(
         `${reviewPath(repo, number)}/comments/ask${query({ account })}`,
         'POST',
-        {},
+        { tab },
       ),
   },
   jira: {
