@@ -33,6 +33,10 @@ function formatWhen(value: string | null): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-US');
 }
 
+function shortSha(value: string | null | undefined): string {
+  return value ? value.slice(0, 12) : 'unknown';
+}
+
 function readFlag(key: string): boolean {
   try {
     return localStorage.getItem(profileStorageKey(key)) === '1';
@@ -342,6 +346,17 @@ function BasicTab({
 
   return (
     <>
+      {outdated && (
+        <div className="alert alert-warn">
+          This AI review was generated for commit{' '}
+          <code>{shortSha(basic?.headSha)}</code>, but the PR is now at{' '}
+          <code>{shortSha(review.headSha)}</code>.
+          <span className="alert-hint">
+            Regenerate the analysis to include the latest changes.
+          </span>
+        </div>
+      )}
+
       <Card
         title="AI review"
         hint={outdated ? <span className="badge badge-warn">outdated</span> : undefined}
@@ -959,6 +974,18 @@ export default function GithubReview({
 
           {tab !== 'basic' && document && (
             <>
+              {document.headSha &&
+                review.headSha &&
+                document.headSha !== review.headSha && (
+                  <div className="alert alert-warn">
+                    This {tab === 'guide' ? 'guided review' : 'AI report'} was
+                    generated for commit <code>{shortSha(document.headSha)}</code>,
+                    but the PR is now at <code>{shortSha(review.headSha)}</code>.
+                    <span className="alert-hint">
+                      Regenerate it to include the latest changes.
+                    </span>
+                  </div>
+                )}
               <div className="review-doc-toolbar">
                 <span className="muted mono">
                   {generating

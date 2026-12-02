@@ -590,6 +590,17 @@ code {
   font-size: 13px;
 }
 
+.alert-warn {
+  border-color: color-mix(in srgb, var(--warn-text) 35%, transparent);
+  background: var(--warn-soft);
+  color: var(--warn-text);
+}
+
+.alert-warn .alert-hint {
+  color: var(--warn-text);
+  opacity: 0.82;
+}
+
 .alert-tight {
   margin: 10px 12px;
 }

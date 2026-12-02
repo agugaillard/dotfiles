@@ -324,7 +324,9 @@ Guided and AI documents live in `github_review_documents`, comments in
 `github_review_comments`, and one OpenCode session per PR and mode in
 `github_review_sessions`. Generation runs in the background; the page polls
 until the document is ready. The prompts (Settings → Git) get the PR metadata
-and diff appended automatically.
+and diff appended automatically. If the PR head changed after Basic, Guided, or
+AI content was generated, the tab shows a warning with the old and current short
+SHAs and asks you to regenerate.
 
 Data refreshes every 60 s. To avoid wasting quota, the overview uses a single
 GraphQL query for PRs and queries Actions only for the account's repositories.
