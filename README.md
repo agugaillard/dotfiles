@@ -328,6 +328,9 @@ and diff appended automatically.
 
 Data refreshes every 60 s. To avoid wasting quota, the overview uses a single
 GraphQL query for PRs and queries Actions only for the account's repositories.
+Each account's last status and overview are cached in `sessionStorage`;
+returning to the page shows them immediately and revalidates in the background.
+**Refresh** bypasses the cache.
 
 ## Terminal
 
@@ -468,7 +471,9 @@ selector to switch between Jira instances:
 - Tables with key, summary, type, status, priority, project, assignee, and a
   direct link to Jira.
 - Project filter and search.
-- Refresh every 60 s.
+- Refresh every 60 s. The last status and overview are cached per account in
+  `sessionStorage`; returning to the page shows them immediately and revalidates
+  in the background. **Refresh** bypasses the cache.
 - Click a status badge to move the issue through the transitions allowed by its
   Jira workflow. Required fields (for example resolution) are requested inline.
 - Click **Open** to see the description and comments, and edit the assignee,

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'r
 import { AccountSelect, useIntegrationAccounts } from '../accounts';
 import { PageHeader } from '../components';
 import { MarkdownPreview } from '../lib/markdown';
+import { readQueryCache, writeQueryCache } from '../lib/queryCache';
 import {
   api,
   formatAge,
@@ -15,6 +16,10 @@ import {
 type Tab = 'assigned' | 'reported';
 
 const HIGH_PRIORITIES = new Set(['Highest', 'High', 'Blocker', 'Critical']);
+
+function jiraCacheKey(kind: 'status' | 'overview', account: number | null): string {
+  return `jira:${kind}:${account ?? 'default'}`;
+}
 
 function statusTone(issue: JiraIssue): string {
   if (issue.statusCategory === 'done') return 'ok';
@@ -676,15 +681,27 @@ function SetupHelp({ error }: { error?: string }) {
 
 export default function Jira() {
   const { accounts, accountId, setAccountId } = useIntegrationAccounts('jira', 'xj-jira-account');
-  const [status, setStatus] = useState<JiraStatus | null>(null);
-  const [statusLoading, setStatusLoading] = useState(true);
-  const [overview, setOverview] = useState<JiraOverview | null>(null);
+  const initialStatus = readQueryCache<JiraStatus>(
+    jiraCacheKey('status', accountId),
+  );
+  const initialOverview = readQueryCache<JiraOverview>(
+    jiraCacheKey('overview', accountId),
+  );
+  const [status, setStatus] = useState<JiraStatus | null>(
+    initialStatus?.data ?? null,
+  );
+  const [statusLoading, setStatusLoading] = useState(!initialStatus);
+  const [overview, setOverview] = useState<JiraOverview | null>(
+    initialOverview?.data ?? null,
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('assigned');
   const [project, setProject] = useState('');
   const [search, setSearch] = useState('');
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(
+    initialOverview ? new Date(initialOverview.updatedAt) : null,
+  );
   const [moveIssue, setMoveIssue] = useState<JiraIssue | null>(null);
   const [detailKey, setDetailKey] = useState<string | null>(null);
   const [moveNotice, setMoveNotice] = useState<string | null>(null);
@@ -698,7 +715,9 @@ export default function Jira() {
   const loadStatus = async (silent = false) => {
     if (!silent) setStatusLoading(true);
     try {
-      setStatus(await api.jira.status(accountId ?? undefined));
+      const data = await api.jira.status(accountId ?? undefined);
+      setStatus(data);
+      writeQueryCache(jiraCacheKey('status', accountId), data);
     } catch (err) {
       setStatus({
         configured: true,
@@ -716,11 +735,20 @@ export default function Jira() {
     }
   };
 
-  const loadOverview = async () => {
+  const loadOverview = async (force = false) => {
     if (!status?.reachable) return;
+    const key = jiraCacheKey('overview', accountId);
+    const cached = readQueryCache<JiraOverview>(key);
+    if (!force && cached && Date.now() - cached.updatedAt < 10_000) {
+      setOverview(cached.data);
+      setLastUpdated(new Date(cached.updatedAt));
+      return;
+    }
     setLoading(true);
     try {
-      setOverview(await api.jira.overview(accountId ?? undefined));
+      const data = await api.jira.overview(accountId ?? undefined);
+      setOverview(data);
+      writeQueryCache(key, data);
       setError(null);
       setLastUpdated(new Date());
     } catch (err) {
@@ -732,12 +760,27 @@ export default function Jira() {
   };
 
   useEffect(() => {
-    void loadStatus();
+    const cached = readQueryCache<JiraStatus>(
+      jiraCacheKey('status', accountId),
+    );
+    void loadStatus(Boolean(cached));
   }, [accountId]);
 
   useEffect(() => {
     setProject('');
-    setOverview(null);
+    const cachedStatus = readQueryCache<JiraStatus>(
+      jiraCacheKey('status', accountId),
+    );
+    setStatus(cachedStatus?.data ?? null);
+    setStatusLoading(!cachedStatus);
+    const cachedOverview = readQueryCache<JiraOverview>(
+      jiraCacheKey('overview', accountId),
+    );
+    setOverview(cachedOverview?.data ?? null);
+    setLastUpdated(
+      cachedOverview ? new Date(cachedOverview.updatedAt) : null,
+    );
+    setError(null);
   }, [accountId]);
 
   useEffect(() => {
@@ -795,7 +838,7 @@ export default function Jira() {
   const handleMoved = (key: string, transition: JiraTransition) => {
     setMoveIssue(null);
     setMoveNotice(`${key} moved to ${transition.to.name}`);
-    void loadOverview();
+    void loadOverview(true);
   };
 
   if (!statusLoading && status && !status.configured) {
@@ -841,7 +884,7 @@ export default function Jira() {
               type="button"
               onClick={() => {
                 void loadStatus(true);
-                void loadOverview();
+                void loadOverview(true);
               }}
               disabled={loading}
             >
@@ -1035,7 +1078,7 @@ export default function Jira() {
           onClose={() => setDetailKey(null)}
           onUpdated={(detail) => {
             setMoveNotice(`${detail.key} updated`);
-            void loadOverview();
+            void loadOverview(true);
           }}
         />
       )}

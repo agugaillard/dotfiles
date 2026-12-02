@@ -10,6 +10,7 @@ import {
   type GithubStatus,
 } from '../lib/api';
 import GithubReview from './GithubReview';
+import { readQueryCache, writeQueryCache } from '../lib/queryCache';
 
 type Tab = 'pulls' | 'actions';
 type RunFilter = 'all' | 'failing' | 'active';
@@ -123,21 +124,37 @@ function PullRequestRow({
   );
 }
 
+function githubCacheKey(kind: 'status' | 'overview', account: number | null): string {
+  return `github:${kind}:${account ?? 'default'}`;
+}
+
 export default function Github() {
   const { accounts, accountId, setAccountId } = useIntegrationAccounts(
     'github',
     'xj-github-account',
   );
-  const [status, setStatus] = useState<GithubStatus | null>(null);
-  const [statusLoading, setStatusLoading] = useState(true);
-  const [overview, setOverview] = useState<GithubOverview | null>(null);
+  const initialStatus = readQueryCache<GithubStatus>(
+    githubCacheKey('status', accountId),
+  );
+  const initialOverview = readQueryCache<GithubOverview>(
+    githubCacheKey('overview', accountId),
+  );
+  const [status, setStatus] = useState<GithubStatus | null>(
+    initialStatus?.data ?? null,
+  );
+  const [statusLoading, setStatusLoading] = useState(!initialStatus);
+  const [overview, setOverview] = useState<GithubOverview | null>(
+    initialOverview?.data ?? null,
+  );
   const [loading, setLoading] = useState(false);
   const [fatalError, setFatalError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('pulls');
   const [repo, setRepo] = useState('');
   const [runFilter, setRunFilter] = useState<RunFilter>('all');
   const [search, setSearch] = useState('');
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(
+    initialOverview ? new Date(initialOverview.updatedAt) : null,
+  );
   const [reviewTarget, setReviewTarget] = useState<GithubPullRequest | null>(null);
 
   const loadStatus = useCallback(async (silent = false) => {
@@ -145,6 +162,7 @@ export default function Github() {
     try {
       const data = await api.github.status(accountId ?? undefined);
       setStatus(data);
+      writeQueryCache(githubCacheKey('status', accountId), data);
     } catch (err) {
       setStatus({
         configured: true,
@@ -163,31 +181,57 @@ export default function Github() {
   }, [accountId]);
 
   useEffect(() => {
-    void loadStatus();
-  }, [loadStatus]);
+    const cached = readQueryCache<GithubStatus>(
+      githubCacheKey('status', accountId),
+    );
+    void loadStatus(Boolean(cached));
+  }, [loadStatus, accountId]);
 
   useEffect(() => {
     setRepo('');
-    setOverview(null);
+    const cachedStatus = readQueryCache<GithubStatus>(
+      githubCacheKey('status', accountId),
+    );
+    setStatus(cachedStatus?.data ?? null);
+    setStatusLoading(!cachedStatus);
+    const cachedOverview = readQueryCache<GithubOverview>(
+      githubCacheKey('overview', accountId),
+    );
+    setOverview(cachedOverview?.data ?? null);
+    setLastUpdated(
+      cachedOverview ? new Date(cachedOverview.updatedAt) : null,
+    );
+    setFatalError(null);
   }, [accountId]);
 
   const reachable = status?.reachable ?? false;
 
-  const loadOverview = useCallback(async () => {
-    if (!reachable) return;
-    setLoading(true);
-    try {
-      const data = await api.github.overview(accountId ?? undefined);
-      setOverview(data);
-      setFatalError(null);
-      setLastUpdated(new Date());
-    } catch (err) {
-      setFatalError(err instanceof Error ? err.message : 'Could not read GitHub');
-      void loadStatus(true);
-    } finally {
-      setLoading(false);
-    }
-  }, [accountId, reachable, loadStatus]);
+  const loadOverview = useCallback(
+    async (force = false) => {
+      if (!reachable) return;
+      const key = githubCacheKey('overview', accountId);
+      const cached = readQueryCache<GithubOverview>(key);
+      if (!force && cached && Date.now() - cached.updatedAt < 10_000) {
+        setOverview(cached.data);
+        setLastUpdated(new Date(cached.updatedAt));
+        return;
+      }
+      setLoading(true);
+      try {
+        const data = await api.github.overview(accountId ?? undefined);
+        setOverview(data);
+        writeQueryCache(key, data);
+        setFatalError(null);
+        setLastUpdated(new Date());
+      } catch (err) {
+        setFatalError(err instanceof Error ? err.message : 'Could not read GitHub');
+        void loadStatus(true);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [accountId, reachable, loadStatus],
+  );
 
   useEffect(() => {
     void loadOverview();
@@ -321,7 +365,7 @@ export default function Github() {
               className="btn"
               onClick={() => {
                 void loadStatus(true);
-                void loadOverview();
+                void loadOverview(true);
               }}
               disabled={loading}
             >
