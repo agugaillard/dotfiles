@@ -36,6 +36,27 @@ export function isGeneratedFile(path: string): boolean {
   return GENERATED_PATTERNS.some((pattern) => pattern.test(path));
 }
 
+export function splitPatchHunks(patch: string): string[] {
+  const lines = patch.replace(/\r\n/g, '\n').split('\n');
+  const hunks: string[] = [];
+  let current: string[] = [];
+
+  const push = () => {
+    if (current.length > 0) {
+      hunks.push(current.join('\n'));
+      current = [];
+    }
+  };
+
+  for (const line of lines) {
+    if (line.startsWith('@@')) push();
+    current.push(line);
+  }
+  push();
+
+  return hunks.length > 0 ? hunks : [patch];
+}
+
 export function parsePatch(patch: string): DiffLine[] {
   const lines = patch.replace(/\r\n/g, '\n').split('\n');
   const output: DiffLine[] = [];

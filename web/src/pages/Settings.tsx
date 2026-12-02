@@ -47,6 +47,7 @@ type AppFormState = {
   opencodeModel: string;
   opencodeGuidePrompt: string;
   opencodeAiPrompt: string;
+  opencodeBasicPrompt: string;
 };
 
 type AccountFormState = {
@@ -530,6 +531,7 @@ export default function Settings() {
         opencodeModel: app.opencodeModel,
         opencodeGuidePrompt: app.opencodeGuidePrompt,
         opencodeAiPrompt: app.opencodeAiPrompt,
+        opencodeBasicPrompt: app.opencodeBasicPrompt,
       });
       setError(null);
     } catch (err) {
@@ -703,6 +705,7 @@ export default function Settings() {
         opencodeModel: appForm.opencodeModel,
         opencodeGuidePrompt: appForm.opencodeGuidePrompt,
         opencodeAiPrompt: appForm.opencodeAiPrompt,
+        opencodeBasicPrompt: appForm.opencodeBasicPrompt,
       } satisfies Partial<AppSettings>);
       setAppForm({
         terminalEnabled: updated.terminalEnabled,
@@ -713,6 +716,7 @@ export default function Settings() {
         opencodeModel: updated.opencodeModel,
         opencodeGuidePrompt: updated.opencodeGuidePrompt,
         opencodeAiPrompt: updated.opencodeAiPrompt,
+        opencodeBasicPrompt: updated.opencodeBasicPrompt,
       });
       ui.toast('Application settings saved', 'ok');
     } catch (err) {
@@ -1353,10 +1357,23 @@ export default function Settings() {
                   }
                 />
               </label>
+              <label className="field full">
+                <span>Basic prompt</span>
+                <textarea
+                  rows={6}
+                  value={appForm.opencodeBasicPrompt}
+                  onChange={(event) =>
+                    setAppForm({ ...appForm, opencodeBasicPrompt: event.target.value })
+                  }
+                />
+                <span className="settings-field-hint">
+                  Must return JSON with `summary`, `hideFiles`, and `hideHunks`.
+                </span>
+              </label>
             </div>
 
             <p className="settings-field-hint">
-              The PR title, description, and diff are appended to both prompts
+              The PR title, description, and diff are appended to every prompt
               automatically.
             </p>
 

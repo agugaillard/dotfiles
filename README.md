@@ -76,7 +76,7 @@ accounts, connections, and saved data across the dashboard.
 
 - **Application**: terminal mode, AWS defaults (us-east-1 by default), default
   Kubernetes kubeconfig/context, the OpenCode server port, the default OpenCode
-  model, and the Guided/AI prompts.
+  model, and the Basic/Guided/AI prompts.
   The port field shows the `opencode service set port <port>` command needed to
   pin the OpenCode service; the model selector is filled from `opencode models`.
 - **Integrations**: GitHub/Jira accounts plus Kubernetes kubeconfigs.
@@ -309,7 +309,9 @@ Each PR row has a **Review** button that opens a three-tab review view:
 
 - **Basic**: a file explorer with the changed files next to unified diffs with
   line numbers; clicking a file jumps to its diff. Tests and generated files can
-  be hidden with persistent toggles.
+  be hidden with persistent toggles. An **AI review** card generates a short
+  bullet summary and hides noise (imports, formatting, dependency churn) at file
+  or hunk level; **Show hidden** reveals it.
 - **Guided**: a markdown walkthrough generated with `opencode run` using the
   OpenCode model and the editable Guided prompt. It is saved per PR;
   **Regenerate** continues the same OpenCode session. Comments and questions are
@@ -501,7 +503,7 @@ The overview queries open issues with `assignee = currentUser()` and
   one.
 - **Application**: terminal mode, AWS defaults (us-east-1 by default), default
   Kubernetes kubeconfig/context, the OpenCode server port, the default OpenCode
-  model, and the Guided/AI prompts.
+  model, and the Basic/Guided/AI prompts.
   The port field shows the `opencode service set port <port>` command needed to
   pin the OpenCode service; the model selector is filled from `opencode models`.
 - **Integrations**: add, edit, and delete GitHub/Jira accounts and Kubernetes

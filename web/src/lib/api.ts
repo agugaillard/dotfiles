@@ -128,6 +128,7 @@ export type AppSettings = {
   opencodeModel: string;
   opencodeGuidePrompt: string;
   opencodeAiPrompt: string;
+  opencodeBasicPrompt: string;
 };
 
 export type OpenCodeModels = {
@@ -344,6 +345,28 @@ export type GithubReviewJob = {
   startedAt: string;
   finishedAt?: string;
   error?: string;
+};
+
+export type GithubReviewHiddenHunk = {
+  file: string;
+  hunk: number;
+  reason: string;
+};
+
+export type GithubReviewHidden = {
+  files: string[];
+  hunks: GithubReviewHiddenHunk[];
+};
+
+export type GithubReviewBasic = {
+  id: number;
+  repo: string;
+  prNumber: number;
+  summary: string;
+  hidden: GithubReviewHidden;
+  headSha: string;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type GithubReviewComment = {
@@ -1067,6 +1090,16 @@ export const api = {
     ) =>
       sendJson<{ job: GithubReviewJob }>(
         `${reviewPath(repo, number)}/documents/${kind}/generate${query({ account })}`,
+        'POST',
+        {},
+      ),
+    reviewBasic: (repo: string, number: number, account?: number) =>
+      getJson<{ basic: GithubReviewBasic | null; job: GithubReviewJob | null }>(
+        `${reviewPath(repo, number)}/basic${query({ account })}`,
+      ),
+    generateReviewBasic: (repo: string, number: number, account?: number) =>
+      sendJson<{ job: GithubReviewJob }>(
+        `${reviewPath(repo, number)}/basic/generate${query({ account })}`,
         'POST',
         {},
       ),

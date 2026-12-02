@@ -112,6 +112,7 @@ import {
   answerGithubReviewComment,
   createGithubReviewComment,
   deleteGithubReviewComment,
+  getGithubReviewBasic,
   getGithubReviewDocument,
   getGithubReviewSession,
   listGithubReviewComments,
@@ -971,6 +972,26 @@ app.get('/api/github/reviews/:owner/:repo/:number', (req, res) =>
     const { repo, number } = reviewKey(req.params);
     const [owner, name] = repo.split('/');
     return getGithubPullRequestReview(owner, name, number, accountId(req));
+  }),
+);
+
+app.get('/api/github/reviews/:owner/:repo/:number/basic', (req, res) =>
+  githubReviewRoute(res, () => {
+    const { repo, number } = reviewKey(req.params);
+    return {
+      basic: getGithubReviewBasic(repo, number),
+      job: getGithubReviewJob(repo, number, 'basic'),
+    };
+  }),
+);
+
+app.post('/api/github/reviews/:owner/:repo/:number/basic/generate', (req, res) =>
+  githubReviewRoute(res, () => {
+    const { repo, number } = reviewKey(req.params);
+    const [owner, name] = repo.split('/');
+    return {
+      job: startGithubReviewGeneration(owner, name, number, 'basic', accountId(req)),
+    };
   }),
 );
 

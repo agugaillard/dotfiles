@@ -180,16 +180,53 @@ const TABLE_DEFINITIONS: Record<string, string> = {
     profile_id INTEGER NOT NULL DEFAULT 1,
     repo TEXT NOT NULL COLLATE NOCASE,
     pr_number INTEGER NOT NULL,
-    kind TEXT NOT NULL CHECK (kind IN ('guide', 'ai')),
+    kind TEXT NOT NULL CHECK (kind IN ('guide', 'ai', 'basic')),
     session_id TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     UNIQUE (profile_id, repo, pr_number, kind)
   )`,
+  github_review_basic: `CREATE TABLE IF NOT EXISTS github_review_basic (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL DEFAULT 1,
+    repo TEXT NOT NULL COLLATE NOCASE,
+    pr_number INTEGER NOT NULL,
+    summary TEXT NOT NULL DEFAULT '',
+    hidden TEXT NOT NULL DEFAULT '{}',
+    head_sha TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (profile_id, repo, pr_number)
+  )`,
 };
 
 const DATABASE_SCHEMA = `${Object.values(TABLE_DEFINITIONS).join(';')};`;
 
+
+function migrateGithubReviewSessionKinds(db: DatabaseSync): void {
+  const row = db
+    .prepare(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'github_review_sessions'",
+    )
+    .get() as { sql: string } | undefined;
+  if (!row || row.sql.includes("'basic'")) return;
+
+  const legacy = 'github_review_sessions_legacy_basic';
+  db.exec(`ALTER TABLE github_review_sessions RENAME TO ${legacy}`);
+  db.exec(
+    TABLE_DEFINITIONS.github_review_sessions.replace(
+      'CREATE TABLE IF NOT EXISTS',
+      'CREATE TABLE',
+    ),
+  );
+  db.exec(
+    `INSERT INTO github_review_sessions
+       (id, profile_id, repo, pr_number, kind, session_id, created_at, updated_at)
+     SELECT id, profile_id, repo, pr_number, kind, session_id, created_at, updated_at
+     FROM ${legacy}`,
+  );
+  db.exec(`DROP TABLE ${legacy}`);
+}
 
 function migrateProfileColumns(db: DatabaseSync): void {
   for (const [name, definition] of Object.entries(TABLE_DEFINITIONS)) {
@@ -362,6 +399,7 @@ function importProfileDatabases(database: DatabaseSync, basePath: string): void 
 function initializeDatabase(db: DatabaseSync, filePath: string): void {
   db.exec(DATABASE_SCHEMA);
   migrateProfileColumns(db);
+  migrateGithubReviewSessionKinds(db);
 
   db.prepare(
     "INSERT INTO app_settings (profile_id, key, value) VALUES (1, 'schema_version', '1') ON CONFLICT(profile_id, key) DO NOTHING",
@@ -2646,6 +2684,7 @@ export type AppSettings = {
   opencodeModel: string;
   opencodeGuidePrompt: string;
   opencodeAiPrompt: string;
+  opencodeBasicPrompt: string;
 };
 
 const DEFAULT_OPENCODE_PORT = process.platform === 'win32' ? 28894 : 49374;
@@ -2670,6 +2709,24 @@ For each finding:
 
 If nothing blocks approval, say so explicitly. Do not summarize the whole diff and do not approve the PR.`;
 
+const DEFAULT_OPENCODE_BASIC_PROMPT = `You analyze a pull request diff for review noise. Return a JSON object with a short bullet summary and the changes a reviewer can skip.
+
+Hide only noise:
+- import-only edits or reordering;
+- formatting, gofmt/prettier, or whitespace-only changes;
+- dependency versions, lockfiles, and go.sum/package-lock churn;
+- generated files;
+- pure renames with no content changes.
+
+Keep visible: logic, behavior, configuration, API or schema changes, error handling, and tests. Use the zero-based hunk numbers provided in the context. Never hide a hunk that changes behavior.
+
+Return only this JSON shape:
+{
+  "summary": "- what changed\\n- why it matters\\n- what to look at first",
+  "hideFiles": [{ "file": "path", "reason": "..." }],
+  "hideHunks": [{ "file": "path", "hunk": 0, "reason": "imports only" }]
+}`;
+
 const APP_SETTING_DEFAULTS: Record<string, string> = {
   terminal_enabled: 'auto',
   aws_region: DEFAULT_AWS_REGION,
@@ -2679,6 +2736,7 @@ const APP_SETTING_DEFAULTS: Record<string, string> = {
   opencode_model: '',
   opencode_guide_prompt: DEFAULT_OPENCODE_GUIDE_PROMPT,
   opencode_ai_prompt: DEFAULT_OPENCODE_AI_PROMPT,
+  opencode_basic_prompt: DEFAULT_OPENCODE_BASIC_PROMPT,
 };
 
 function readSettingRows(): Record<string, string> {
@@ -2710,6 +2768,8 @@ export function getAppSettings(): AppSettings {
     opencodeGuidePrompt:
       values.opencode_guide_prompt || DEFAULT_OPENCODE_GUIDE_PROMPT,
     opencodeAiPrompt: values.opencode_ai_prompt || DEFAULT_OPENCODE_AI_PROMPT,
+    opencodeBasicPrompt:
+      values.opencode_basic_prompt || DEFAULT_OPENCODE_BASIC_PROMPT,
   };
 }
 
@@ -2770,6 +2830,13 @@ export function updateAppSettings(raw: Record<string, unknown>): AppSettings {
   if (raw.opencodeAiPrompt !== undefined) {
     updates.opencode_ai_prompt = settingText(raw.opencodeAiPrompt, 'AI prompt', 50_000);
   }
+  if (raw.opencodeBasicPrompt !== undefined) {
+    updates.opencode_basic_prompt = settingText(
+      raw.opencodeBasicPrompt,
+      'Basic prompt',
+      50_000,
+    );
+  }
 
   const statement = db.prepare(
     `INSERT INTO app_settings (key, value, updated_at)
@@ -2783,6 +2850,7 @@ export function updateAppSettings(raw: Record<string, unknown>): AppSettings {
 // ------------------------------------------------------ GitHub review records
 
 export type GithubReviewDocumentKind = 'guide' | 'ai';
+export type GithubReviewSessionKind = GithubReviewDocumentKind | 'basic';
 
 export type GithubReviewDocument = {
   id: number;
@@ -2977,7 +3045,7 @@ export function answerGithubReviewComment(
 export function getGithubReviewSession(
   repo: string,
   prNumber: number,
-  kind: GithubReviewDocumentKind,
+  kind: GithubReviewSessionKind,
 ): string | null {
   const row = db
     .prepare(
@@ -2991,7 +3059,7 @@ export function getGithubReviewSession(
 export function saveGithubReviewSession(
   repo: string,
   prNumber: number,
-  kind: GithubReviewDocumentKind,
+  kind: GithubReviewSessionKind,
   sessionId: string,
 ): void {
   const value = typeof sessionId === 'string' ? sessionId.trim() : '';
@@ -3004,4 +3072,143 @@ export function saveGithubReviewSession(
        session_id = excluded.session_id,
        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
   ).run(repo, prNumber, kind, value);
+}
+
+export type GithubReviewHiddenHunk = {
+  file: string;
+  hunk: number;
+  reason: string;
+};
+
+export type GithubReviewHidden = {
+  files: string[];
+  hunks: GithubReviewHiddenHunk[];
+};
+
+export type GithubReviewBasic = {
+  id: number;
+  repo: string;
+  prNumber: number;
+  summary: string;
+  hidden: GithubReviewHidden;
+  headSha: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type GithubReviewBasicRow = {
+  id: number;
+  repo: string;
+  pr_number: number;
+  summary: string;
+  hidden: string;
+  head_sha: string;
+  created_at: string;
+  updated_at: string;
+};
+
+function normalizeHidden(raw: unknown): GithubReviewHidden {
+  let value: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      value = JSON.parse(raw) as unknown;
+    } catch {
+      value = null;
+    }
+  }
+  if (!value || typeof value !== 'object') return { files: [], hunks: [] };
+
+  const source = value as { files?: unknown; hunks?: unknown };
+  const files = Array.isArray(source.files)
+    ? [
+        ...new Set(
+          source.files
+            .filter((item): item is string => typeof item === 'string')
+            .map((item) => item.trim())
+            .filter(Boolean),
+        ),
+      ].slice(0, 1_000)
+    : [];
+
+  const seen = new Set<string>();
+  const hunks: GithubReviewHiddenHunk[] = [];
+  if (Array.isArray(source.hunks)) {
+    for (const item of source.hunks) {
+      if (!item || typeof item !== 'object') continue;
+      const entry = item as { file?: unknown; hunk?: unknown; reason?: unknown };
+      const file =
+        typeof entry.file === 'string' ? entry.file.trim() : '';
+      const hunk =
+        typeof entry.hunk === 'number' ? entry.hunk : Number(entry.hunk);
+      if (!file || !Number.isInteger(hunk) || hunk < 0) continue;
+      const key = `${file}#${hunk}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      hunks.push({
+        file,
+        hunk,
+        reason:
+          typeof entry.reason === 'string' ? entry.reason.trim().slice(0, 300) : '',
+      });
+      if (hunks.length >= 1_000) break;
+    }
+  }
+
+  return { files, hunks };
+}
+
+function toReviewBasic(row: GithubReviewBasicRow): GithubReviewBasic {
+  return {
+    id: row.id,
+    repo: row.repo,
+    prNumber: row.pr_number,
+    summary: row.summary,
+    hidden: normalizeHidden(row.hidden),
+    headSha: row.head_sha,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+const reviewBasicSelect = `
+  id, repo, pr_number, summary, hidden, head_sha, created_at, updated_at
+`;
+
+export function getGithubReviewBasic(
+  repo: string,
+  prNumber: number,
+): GithubReviewBasic | null {
+  const row = db
+    .prepare(
+      `SELECT ${reviewBasicSelect} FROM github_review_basic
+       WHERE repo = ? AND pr_number = ?`,
+    )
+    .get(repo, prNumber) as GithubReviewBasicRow | undefined;
+  return row ? toReviewBasic(row) : null;
+}
+
+export function saveGithubReviewBasic(
+  repo: string,
+  prNumber: number,
+  summary: string,
+  hidden: unknown,
+  headSha = '',
+): GithubReviewBasic {
+  const text = typeof summary === 'string' ? summary.trim() : '';
+  if (text.length > 200_000) {
+    throw new ConfigError('Review summary cannot exceed 200 KB.', 400);
+  }
+  const normalized = normalizeHidden(hidden);
+  db.prepare(
+    `INSERT INTO github_review_basic (repo, pr_number, summary, hidden, head_sha)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(repo, pr_number) DO UPDATE SET
+       summary = excluded.summary,
+       hidden = excluded.hidden,
+       head_sha = excluded.head_sha,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+  ).run(repo, prNumber, text, JSON.stringify(normalized), headSha);
+  const saved = getGithubReviewBasic(repo, prNumber);
+  if (!saved) throw new ConfigError('Could not save the review summary.', 500);
+  return saved;
 }

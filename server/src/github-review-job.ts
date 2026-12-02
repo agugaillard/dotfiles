@@ -2,12 +2,13 @@ import {
   currentSettingsProfileId,
   getAppSettings,
   getGithubReviewSession,
+  saveGithubReviewBasic,
   saveGithubReviewDocument,
   saveGithubReviewSession,
-  type GithubReviewDocumentKind,
+  type GithubReviewSessionKind,
 } from './db.js';
 import { getGithubPullRequestReview } from './github.js';
-import { generateReviewDocument } from './review-ai.js';
+import { generateBasicReview, generateReviewDocument } from './review-ai.js';
 
 export type GithubReviewJobStatus = 'running' | 'done' | 'error';
 
@@ -24,7 +25,7 @@ const JOB_TTL_MS = 30 * 60 * 1000;
 function jobKey(
   repo: string,
   number: number,
-  kind: GithubReviewDocumentKind,
+  kind: GithubReviewSessionKind,
 ): string {
   return `${currentSettingsProfileId()}:${repo.toLowerCase()}#${number}:${kind}`;
 }
@@ -41,7 +42,7 @@ function prune(): void {
 export function getGithubReviewJob(
   repo: string,
   number: number,
-  kind: GithubReviewDocumentKind,
+  kind: GithubReviewSessionKind,
 ): GithubReviewJob | null {
   prune();
   return jobs.get(jobKey(repo, number, kind)) ?? null;
@@ -55,7 +56,7 @@ export function startGithubReviewGeneration(
   owner: string,
   repoName: string,
   number: number,
-  kind: GithubReviewDocumentKind,
+  kind: GithubReviewSessionKind,
   accountId?: number | null,
 ): GithubReviewJob {
   const repo = `${owner}/${repoName}`;
@@ -75,22 +76,44 @@ export function startGithubReviewGeneration(
       const review = await getGithubPullRequestReview(owner, repoName, number, accountId);
       const settings = getAppSettings();
       const sessionId = getGithubReviewSession(repo, number, kind);
-      const result = await generateReviewDocument(review, kind, {
-        prompt:
-          kind === 'guide'
-            ? settings.opencodeGuidePrompt
-            : settings.opencodeAiPrompt,
-        model: settings.opencodeModel || undefined,
-        sessionId,
-        title: `xj · ${repo}#${number} · ${kind === 'guide' ? 'Guided' : 'AI'}`,
-      });
-      if (result.sessionId) {
-        saveGithubReviewSession(repo, number, kind, result.sessionId);
+
+      if (kind === 'basic') {
+        const result = await generateBasicReview(review, {
+          prompt: settings.opencodeBasicPrompt,
+          model: settings.opencodeModel || undefined,
+          sessionId,
+          title: `xj · ${repo}#${number} · Basic`,
+        });
+        if (result.sessionId) {
+          saveGithubReviewSession(repo, number, kind, result.sessionId);
+        }
+        if (result.error) throw new Error(result.error);
+        saveGithubReviewBasic(
+          repo,
+          number,
+          result.summary,
+          result.hidden,
+          review.headSha,
+        );
+      } else {
+        const result = await generateReviewDocument(review, kind, {
+          prompt:
+            kind === 'guide'
+              ? settings.opencodeGuidePrompt
+              : settings.opencodeAiPrompt,
+          model: settings.opencodeModel || undefined,
+          sessionId,
+          title: `xj · ${repo}#${number} · ${kind === 'guide' ? 'Guided' : 'AI'}`,
+        });
+        if (result.sessionId) {
+          saveGithubReviewSession(repo, number, kind, result.sessionId);
+        }
+        if (result.error || !result.content) {
+          throw new Error(result.error ?? 'OpenCode returned an empty document.');
+        }
+        saveGithubReviewDocument(repo, number, kind, result.content, review.headSha);
       }
-      if (result.error || !result.content) {
-        throw new Error(result.error ?? 'OpenCode returned an empty document.');
-      }
-      saveGithubReviewDocument(repo, number, kind, result.content, review.headSha);
+
       jobs.set(key, {
         ...job,
         status: 'done',

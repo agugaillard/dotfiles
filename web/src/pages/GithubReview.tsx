@@ -5,6 +5,7 @@ import {
   type GithubPullRequest,
   type GithubPullRequestFile,
   type GithubPullRequestReview,
+  type GithubReviewBasic,
   type GithubReviewComment,
   type GithubReviewDocument,
   type GithubReviewDocumentKind,
@@ -12,7 +13,7 @@ import {
 } from '../lib/api';
 import { MarkdownPreview } from '../lib/markdown';
 import { profileStorageKey } from '../lib/profile';
-import { isGeneratedFile, isTestFile, parsePatch } from '../lib/review';
+import { isGeneratedFile, isTestFile, parsePatch, splitPatchHunks } from '../lib/review';
 
 type Tab = 'basic' | 'guide' | 'ai';
 
@@ -182,10 +183,10 @@ function FileTreeNodes({
   );
 }
 
-function DiffView({ patch }: { patch: string }) {
+function DiffLines({ patch }: { patch: string }) {
   const lines = useMemo(() => parsePatch(patch), [patch]);
   return (
-    <div className="diff-view">
+    <>
       {lines.map((line, index) =>
         line.kind === 'hunk' || line.kind === 'meta' ? (
           <div key={index} className={`diff-line diff-${line.kind}`}>
@@ -202,18 +203,56 @@ function DiffView({ patch }: { patch: string }) {
           </div>
         ),
       )}
+    </>
+  );
+}
+
+function DiffView({
+  patch,
+  hiddenHunks,
+  showHidden,
+}: {
+  patch: string;
+  hiddenHunks?: Map<number, string>;
+  showHidden?: boolean;
+}) {
+  const hunks = useMemo(() => splitPatchHunks(patch), [patch]);
+  return (
+    <div className="diff-view">
+      {hunks.map((hunk, index) => {
+        const reason = hiddenHunks?.get(index);
+        if (reason !== undefined && !showHidden) {
+          return (
+            <div className="diff-hidden-hunk" key={index}>
+              <span>Hunk {index + 1} hidden by AI</span>
+              {reason && <span className="diff-hidden-reason">{reason}</span>}
+            </div>
+          );
+        }
+        return <DiffLines key={index} patch={hunk} />;
+      })}
     </div>
   );
 }
 
 function BasicTab({
   review,
+  basic,
+  basicGenerating,
+  onGenerateBasic,
+  showHidden,
+  onShowHidden,
   hideTests,
   hideGenerated,
   onToggleTests,
   onToggleGenerated,
 }: {
   review: GithubPullRequestReview;
+  basic: GithubReviewBasic | null;
+  basicGenerating: boolean;
+  onGenerateBasic: () => void;
+  showHidden: boolean;
+  onShowHidden: (value: boolean) => void;
   hideTests: boolean;
   hideGenerated: boolean;
   onToggleTests: (value: boolean) => void;
@@ -232,14 +271,54 @@ function BasicTab({
     () => review.files.filter((file) => isGeneratedFile(file.filename)).length,
     [review.files],
   );
+  const hiddenFiles = useMemo(
+    () => new Set(basic?.hidden.files ?? []),
+    [basic],
+  );
+  const hiddenHunks = useMemo(() => {
+    const map = new Map<string, Map<number, string>>();
+    for (const item of basic?.hidden.hunks ?? []) {
+      const fileMap = map.get(item.file) ?? new Map<number, string>();
+      fileMap.set(item.hunk, item.reason);
+      map.set(item.file, fileMap);
+    }
+    return map;
+  }, [basic]);
+  const fullyHidden = useMemo(() => {
+    const paths = new Set<string>();
+    for (const file of review.files) {
+      if (!file.patch) continue;
+      const hidden = hiddenHunks.get(file.filename);
+      if (!hidden || hidden.size === 0) continue;
+      const hunks = splitPatchHunks(file.patch);
+      if (hunks.every((_, index) => hidden.has(index))) paths.add(file.filename);
+    }
+    return paths;
+  }, [review.files, hiddenHunks]);
+  const effectiveHiddenFiles = useMemo(
+    () => new Set([...hiddenFiles, ...fullyHidden]),
+    [hiddenFiles, fullyHidden],
+  );
+  const hiddenFileCount = effectiveHiddenFiles.size;
+  const hiddenHunkCount = basic?.hidden.hunks.length ?? 0;
+  const summary = basic?.summary?.trim() ?? '';
+  const outdated = Boolean(basic?.headSha && basic.headSha !== review.headSha);
+
   const visibleFiles = useMemo(
     () =>
       review.files.filter(
         (file) =>
           (!hideTests || !isTestFile(file.filename)) &&
-          (!hideGenerated || !isGeneratedFile(file.filename)),
+          (!hideGenerated || !isGeneratedFile(file.filename)) &&
+          (showHidden || !effectiveHiddenFiles.has(file.filename)),
       ),
-    [review.files, hideTests, hideGenerated],
+    [
+      review.files,
+      hideTests,
+      hideGenerated,
+      effectiveHiddenFiles,
+      showHidden,
+    ],
   );
   const fileTree = useMemo(() => buildFileTree(visibleFiles), [visibleFiles]);
 
@@ -263,6 +342,52 @@ function BasicTab({
 
   return (
     <>
+      <Card
+        title="AI review"
+        hint={outdated ? <span className="badge badge-warn">outdated</span> : undefined}
+      >
+        {summary ? (
+          <div className="review-ai-summary">
+            <MarkdownPreview content={summary} />
+          </div>
+        ) : (
+          <p className="muted-block">
+            Generate a short bullet summary and let AI hide imports, formatting,
+            dependency churn, and other noise.
+          </p>
+        )}
+        {basicGenerating && (
+          <p className="settings-field-hint">OpenCode is analyzing the diff…</p>
+        )}
+        <div className="review-ai-actions">
+          <button
+            className="btn"
+            type="button"
+            onClick={onGenerateBasic}
+            disabled={basicGenerating}
+          >
+            {basicGenerating
+              ? 'Analyzing…'
+              : basic
+                ? 'Regenerate analysis'
+                : 'Analyze with AI'}
+          </button>
+          {(hiddenFileCount > 0 || hiddenHunkCount > 0) && (
+            <label className="review-toggle">
+              <input
+                type="checkbox"
+                checked={showHidden}
+                onChange={(event) => onShowHidden(event.target.checked)}
+              />
+              Show hidden{' '}
+              <span className="muted">
+                ({hiddenFileCount} files, {hiddenHunkCount} hunks)
+              </span>
+            </label>
+          )}
+        </div>
+      </Card>
+
       <div className="review-toolbar">
         <label className="review-toggle">
           <input
@@ -337,6 +462,9 @@ function BasicTab({
                   {file.previousFilename && (
                     <span className="review-file-renamed">from {file.previousFilename}</span>
                   )}
+                  {effectiveHiddenFiles.has(file.filename) && (
+                    <span className="badge badge-neutral">AI hidden</span>
+                  )}
                   <span className="review-file-stats">
                     <span className="review-file-add">+{file.additions}</span>{' '}
                     <span className="review-file-del">−{file.deletions}</span>
@@ -345,7 +473,11 @@ function BasicTab({
                 </button>
                 {!isCollapsed &&
                   (file.patch ? (
-                    <DiffView patch={file.patch} />
+                    <DiffView
+                      patch={file.patch}
+                      hiddenHunks={hiddenHunks.get(file.filename)}
+                      showHidden={showHidden}
+                    />
                   ) : (
                     <p className="review-file-empty">
                       Binary file, renamed without content changes, or diff too large to
@@ -359,8 +491,23 @@ function BasicTab({
           {visibleFiles.length === 0 && (
             <EmptyState
               icon="github"
-              title="No files to show"
+              title={
+                hiddenFileCount > 0 && !showHidden
+                  ? 'No relevant changes'
+                  : 'No files to show'
+              }
               description="Every changed file is hidden by the current filters."
+              action={
+                hiddenFileCount > 0 && !showHidden ? (
+                  <button
+                    className="btn"
+                    type="button"
+                    onClick={() => onShowHidden(true)}
+                  >
+                    Show hidden
+                  </button>
+                ) : undefined
+              }
             />
           )}
         </div>
@@ -486,6 +633,9 @@ export default function GithubReview({
   const [jobs, setJobs] = useState<
     Record<GithubReviewDocumentKind, GithubReviewJob | null>
   >({ guide: null, ai: null });
+  const [basic, setBasic] = useState<GithubReviewBasic | null>(null);
+  const [basicJob, setBasicJob] = useState<GithubReviewJob | null>(null);
+  const [showHidden, setShowHidden] = useState(false);
   const [comments, setComments] = useState<GithubReviewComment[]>([]);
   const [commentsLoaded, setCommentsLoaded] = useState(false);
   const [draft, setDraft] = useState('');
@@ -509,6 +659,31 @@ export default function GithubReview({
       alive = false;
     };
   }, [pr.repo, pr.number, accountId]);
+
+  const loadBasic = useCallback(async () => {
+    try {
+      const result = await api.github.reviewBasic(pr.repo, pr.number, accountId);
+      setBasic(result.basic);
+      setBasicJob(result.job);
+      if (result.job?.status === 'error' && result.job.error) {
+        setActionError(result.job.error);
+      }
+    } catch (err) {
+      setActionError(errorMessage(err, 'Could not load the AI review.'));
+    }
+  }, [pr.repo, pr.number, accountId]);
+
+  useEffect(() => {
+    void loadBasic();
+  }, [loadBasic]);
+
+  useEffect(() => {
+    if (basicJob?.status !== 'running') return;
+    const timer = window.setInterval(() => {
+      void loadBasic();
+    }, 3_000);
+    return () => window.clearInterval(timer);
+  }, [basicJob, loadBasic]);
 
   const loadDocument = useCallback(
     async (kind: GithubReviewDocumentKind) => {
@@ -592,6 +767,26 @@ export default function GithubReview({
     [pr.repo, pr.number, accountId],
   );
 
+  const generateBasic = useCallback(async () => {
+    setBusy('basic-generate');
+    setActionError(null);
+    try {
+      const result = await api.github.generateReviewBasic(
+        pr.repo,
+        pr.number,
+        accountId,
+      );
+      setBasicJob(result.job);
+      if (result.job.status === 'error' && result.job.error) {
+        setActionError(result.job.error);
+      }
+    } catch (err) {
+      setActionError(errorMessage(err, 'Could not analyze the pull request.'));
+    } finally {
+      setBusy(null);
+    }
+  }, [pr.repo, pr.number, accountId]);
+
   const addComment = useCallback(async () => {
     const body = draft.trim();
     if (!body) return;
@@ -649,6 +844,7 @@ export default function GithubReview({
   const generating = job?.status === 'running';
   const documentLoading = tab !== 'basic' && !documentsLoaded[tab];
   const generatingOrBusy = generating || busy === documentBusy;
+  const basicGenerating = basicJob?.status === 'running' || busy === 'basic-generate';
 
   const toggleTests = (value: boolean) => {
     setHideTests(value);
@@ -721,6 +917,11 @@ export default function GithubReview({
           {tab === 'basic' && (
             <BasicTab
               review={review}
+              basic={basic}
+              basicGenerating={basicGenerating}
+              onGenerateBasic={() => void generateBasic()}
+              showHidden={showHidden}
+              onShowHidden={setShowHidden}
               hideTests={hideTests}
               hideGenerated={hideGenerated}
               onToggleTests={toggleTests}
