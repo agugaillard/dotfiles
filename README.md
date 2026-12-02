@@ -327,6 +327,9 @@ the PR branch lives in another worktree; otherwise it can read the exact commit
 with `git show <headSha>:<path>`. If there is no matching service or it has no
 `localPath`, the review shows a warning and AI answers use only the PR diff.
 
+**Analyze PR** in the review header starts or refreshes all three tabs at once
+(Basic, Guided and AI). The per-tab Generate/Regenerate buttons remain available.
+
 - **Basic**: a file explorer with the changed files next to unified diffs with
   line numbers; clicking a file jumps to its diff. Tests and generated files can
   be hidden with persistent toggles. An **AI review** card generates a short

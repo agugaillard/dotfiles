@@ -1009,6 +1009,56 @@ export default function GithubReview({
     }
   }, [pr.repo, pr.number, accountId]);
 
+  const analyzeAll = useCallback(async () => {
+    setBusy('analyze-all');
+    setActionError(null);
+    const [basicResult, guideResult, aiResult] = await Promise.allSettled([
+      api.github.generateReviewBasic(pr.repo, pr.number, accountId),
+      api.github.generateReviewDocument(pr.repo, pr.number, 'guide', accountId),
+      api.github.generateReviewDocument(pr.repo, pr.number, 'ai', accountId),
+    ]);
+    const errors: string[] = [];
+
+    if (basicResult.status === 'fulfilled') {
+      setBasicJob(basicResult.value.job);
+      if (
+        basicResult.value.job.status === 'error' &&
+        basicResult.value.job.error
+      ) {
+        errors.push(basicResult.value.job.error);
+      }
+    } else {
+      errors.push(
+        basicResult.reason instanceof Error
+          ? basicResult.reason.message
+          : 'Could not analyze the Basic tab.',
+      );
+    }
+
+    const documents = [
+      ['guide', guideResult],
+      ['ai', aiResult],
+    ] as const;
+    for (const [kind, result] of documents) {
+      if (result.status === 'fulfilled') {
+        setJobs((current) => ({ ...current, [kind]: result.value.job }));
+        setDocumentsLoaded((current) => ({ ...current, [kind]: true }));
+        if (result.value.job.status === 'error' && result.value.job.error) {
+          errors.push(result.value.job.error);
+        }
+      } else {
+        errors.push(
+          result.reason instanceof Error
+            ? result.reason.message
+            : `Could not analyze the ${kind === 'guide' ? 'Guided' : 'AI'} tab.`,
+        );
+      }
+    }
+
+    if (errors.length > 0) setActionError(errors.join(' · '));
+    setBusy(null);
+  }, [pr.repo, pr.number, accountId]);
+
   const addComment = useCallback(async () => {
     const body = draft.trim();
     if (!body) return;
@@ -1083,6 +1133,14 @@ export default function GithubReview({
   const documentLoading = tab !== 'basic' && !documentsLoaded[tab];
   const generatingOrBusy = generating || busy === documentBusy;
   const basicGenerating = basicJob?.status === 'running' || busy === 'basic-generate';
+  const analysisRunning =
+    basicJob?.status === 'running' ||
+    jobs.guide?.status === 'running' ||
+    jobs.ai?.status === 'running' ||
+    busy === 'analyze-all' ||
+    busy === 'basic-generate' ||
+    busy === 'guide-generate' ||
+    busy === 'ai-generate';
   const verdict =
     tab === 'ai' && document ? parseVerdict(document.content) : null;
   const documentContent =
@@ -1105,6 +1163,15 @@ export default function GithubReview({
         subtitle={pr.title}
         actions={
           <>
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={() => void analyzeAll()}
+              disabled={analysisRunning}
+              title="Generate or regenerate the Basic, Guided and AI analyses"
+            >
+              {analysisRunning ? 'Analyzing…' : 'Analyze PR'}
+            </button>
             <button className="btn" type="button" onClick={onBack}>
               Back to PRs
             </button>
