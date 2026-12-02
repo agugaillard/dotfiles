@@ -8,7 +8,7 @@ Personal dashboard: a single place for the things I check every day
 - **Server**: Express + TypeScript (`tsx` in development)
 - **Web**: Vite + React + TypeScript + React Router
 - **Terminal**: `@xterm/xterm` + `node-pty` over WebSocket.
-- Minimalist Notion-style interface with Inter, light/dark/system themes, and a
+- Minimalist Notion-style interface with Inter and JetBrains Mono, light/dark/system themes, and a
   dark mode built on neutral grays. The sidebar is collapsible (icons only) with
   `Ctrl+B` (or `Cmd+B`), and the preference is saved in the browser.
 - **Configuration**: local SQLite (`data/xj.sqlite`) with `node:sqlite`. SQL
