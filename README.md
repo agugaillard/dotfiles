@@ -315,8 +315,9 @@ Clicking a PR name opens a three-tab review view:
   file, hunk, or line level, including import/formatting lines inside mixed
   hunks; **Show hidden** reveals it.
 - **Guided**: a compact explanation for a staff engineer: what the PR does, the
-  important changes with before/after diff blocks, and the impact. It avoids
-  basic explanations, review steps, commands, and verification instructions.
+  important changes with before/after diff blocks, and the impact. Each diff
+  names its file in a short heading. It avoids basic explanations, review steps,
+  commands, and verification instructions.
   Fenced diffs and code blocks are syntax-highlighted. It is saved per PR;
   **Regenerate** continues the same OpenCode session. Comments and questions are
   stored per PR; **Ask AI to answer** answers them in the Guided session.

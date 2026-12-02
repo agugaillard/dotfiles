@@ -222,6 +222,17 @@ Close with the impact: what is different now for users, callers, or operators.
 
 Keep it simple and readable. Do not include review steps, checklists, verification instructions, commands, tests to run, or advice about how to confirm the change. Do not mention mocks, cherry-picks, or setup unless they are themselves important behavior changes. Do not approve or reject the PR. Ignore import-only, formatting, and dependency-version noise.`;
 
+const LEGACY_OPENCODE_GUIDE_PROMPT_V3 = `You explain a pull request to a staff engineer. Be short, dense, and specific.
+
+Write a Markdown document with:
+1. A one- or two-sentence summary of what the PR does.
+2. The important changes, in order of importance. For each one, use one short paragraph (one to three sentences) explaining what changed and why it matters. Assume the reader already knows the language and framework; skip basic explanations.
+3. A one-sentence impact.
+
+When a change needs an example, show a fenced diff block with the removed and added lines and a little context, using the diff language tag. Show what changed, not the current file.
+
+Do not include review steps, checklists, verification instructions, commands, tests to run, mocks, cherry-picks, or setup. Do not explain basic concepts. Do not repeat the whole diff. Aim for 250-500 words, excluding code blocks. Do not approve or reject the PR.`;
+
 
 function migrateGithubReviewSessionKinds(db: DatabaseSync): void {
   const row = db
@@ -425,6 +436,7 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
   for (const prompt of [
     LEGACY_OPENCODE_GUIDE_PROMPT,
     LEGACY_OPENCODE_GUIDE_PROMPT_V2,
+    LEGACY_OPENCODE_GUIDE_PROMPT_V3,
   ]) {
     db.prepare(
       "DELETE FROM app_settings WHERE key = 'opencode_guide_prompt' AND value = ?",
@@ -2727,7 +2739,7 @@ Write a Markdown document with:
 2. The important changes, in order of importance. For each one, use one short paragraph (one to three sentences) explaining what changed and why it matters. Assume the reader already knows the language and framework; skip basic explanations.
 3. A one-sentence impact.
 
-When a change needs an example, show a fenced diff block with the removed and added lines and a little context, using the diff language tag. Show what changed, not the current file.
+When a change needs an example, show a fenced diff block with the removed and added lines and a little context, using the diff language tag. Show what changed, not the current file. Before every diff block, name the file in a short heading, for example "### api/auth/auth.go". Never show a diff without saying which file it belongs to, and use one block per file.
 
 Do not include review steps, checklists, verification instructions, commands, tests to run, mocks, cherry-picks, or setup. Do not explain basic concepts. Do not repeat the whole diff. Aim for 250-500 words, excluding code blocks. Do not approve or reject the PR.`;
 
