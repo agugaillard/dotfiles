@@ -113,10 +113,29 @@ export function MarkdownPreview({ content }: { content: string }) {
     if (heading) {
       const level = heading[1].length;
       const text = renderInline(heading[2]);
+      const plainHeading = heading[2].trim().replace(/^`+|`+$/g, '');
+      const isFilePath =
+        level >= 3 &&
+        /^[A-Za-z0-9_./-]+\.[A-Za-z0-9]+$/.test(plainHeading) &&
+        (plainHeading.includes('/') ||
+          /\.(go|ts|tsx|js|jsx|json|ya?ml|md|py|sql|sh|css|html|xml|java|kt|rb|rs|toml|ini)$/i.test(
+            plainHeading,
+          ));
+      const className = isFilePath ? 'md-file-heading' : undefined;
       if (level === 1) blocks.push(<h1 key={key++}>{text}</h1>);
       else if (level === 2) blocks.push(<h2 key={key++}>{text}</h2>);
-      else if (level === 3) blocks.push(<h3 key={key++}>{text}</h3>);
-      else blocks.push(<h4 key={key++}>{text}</h4>);
+      else if (level === 3)
+        blocks.push(
+          <h3 key={key++} className={className}>
+            {text}
+          </h3>,
+        );
+      else
+        blocks.push(
+          <h4 key={key++} className={className}>
+            {text}
+          </h4>,
+        );
       i += 1;
       continue;
     }
