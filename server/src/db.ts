@@ -188,7 +188,7 @@ const TABLE_DEFINITIONS: Record<string, string> = {
     profile_id INTEGER NOT NULL DEFAULT 1,
     repo TEXT NOT NULL COLLATE NOCASE,
     pr_number INTEGER NOT NULL,
-    kind TEXT NOT NULL CHECK (kind IN ('guide', 'ai', 'basic')),
+    kind TEXT NOT NULL CHECK (kind IN ('guide', 'ai', 'basic', 'comments')),
     session_id TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
@@ -276,9 +276,15 @@ function migrateGithubReviewSessionKinds(db: DatabaseSync): void {
       "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'github_review_sessions'",
     )
     .get() as { sql: string } | undefined;
-  if (!row || row.sql.includes("'basic'")) return;
+  if (
+    !row ||
+    (row.sql.includes("'basic'") && row.sql.includes("'comments'"))
+  ) {
+    return;
+  }
 
-  const legacy = 'github_review_sessions_legacy_basic';
+  const legacy = 'github_review_sessions_legacy_kinds';
+  db.exec(`DROP TABLE IF EXISTS ${legacy}`);
   db.exec(`ALTER TABLE github_review_sessions RENAME TO ${legacy}`);
   db.exec(
     TABLE_DEFINITIONS.github_review_sessions.replace(
@@ -3073,7 +3079,10 @@ export function deleteTask(id: number): void {
 // ------------------------------------------------------ GitHub review records
 
 export type GithubReviewDocumentKind = 'guide' | 'ai';
-export type GithubReviewSessionKind = GithubReviewDocumentKind | 'basic';
+export type GithubReviewSessionKind =
+  | GithubReviewDocumentKind
+  | 'basic'
+  | 'comments';
 
 export type GithubReviewDocument = {
   id: number;

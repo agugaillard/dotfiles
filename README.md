@@ -340,14 +340,21 @@ with `git show <headSha>:<path>`. If there is no matching service or it has no
   commands, and verification instructions.
   Fenced diffs and code blocks are syntax-highlighted. It is saved per PR;
   **Regenerate** continues the same OpenCode session. Comments and questions are
-  stored per PR; **Ask AI to answer** answers them in the Guided session.
+  stored per PR; **Ask AI to answer** uses an independent Comments session, not
+  the Basic/Guided/AI analysis sessions, and receives the active tab notes.
 - **AI**: a regression-only risk report with its own OpenCode session per PR. It
   ignores behavior that predates the PR and the PR's intended change, and ends
   with a 1–5 verdict; 4 or 5 means approved.
 
+Regenerating Basic, Guided or AI includes the stored comments, questions and
+answers, so the new analysis can address them. When the repository has a local
+checkout, analysis sessions may also read it read-only (resolved branch or
+worktree) for full context.
+
 Guided and AI documents live in `github_review_documents`, comments in
 `github_review_comments`, and one OpenCode session per PR and mode in
-`github_review_sessions`. Generation runs in the background; the page polls
+`github_review_sessions` (`basic`, `guide`, `ai`, and `comments`). Generation
+runs in the background; the page polls
 until the document is ready. The prompts (Settings → Git) get the PR metadata
 and diff appended automatically. Markdown code blocks in Guided and AI are
 rendered with `highlight.js`. If the PR head changed after Basic, Guided, or

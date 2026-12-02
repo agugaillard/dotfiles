@@ -1113,14 +1113,12 @@ app.post('/api/github/reviews/:owner/:repo/:number/comments/ask', (req, res) =>
       tab === 'basic'
         ? getGithubReviewBasic(repo, number)?.summary ?? ''
         : getGithubReviewDocument(repo, number, tab)?.content ?? '';
-    const sessionId = getGithubReviewSession(repo, number, tab);
+    const sessionId = getGithubReviewSession(repo, number, 'comments');
     const workspace = await resolveServiceWorkspace(
       findServiceForRepo(repo),
       review,
     );
-    const title = `xj · ${repo}#${number} · ${
-      tab === 'guide' ? 'Guided' : tab === 'ai' ? 'AI' : 'Basic'
-    }`;
+    const title = `xj · ${repo}#${number} · Comments`;
     const result = await answerReviewQuestions(review, unanswered, {
       model: settings.opencodeModel || undefined,
       sessionId,
@@ -1129,7 +1127,7 @@ app.post('/api/github/reviews/:owner/:repo/:number/comments/ask', (req, res) =>
       workspace,
     });
     if (result.sessionId) {
-      saveGithubReviewSession(repo, number, tab, result.sessionId);
+      saveGithubReviewSession(repo, number, 'comments', result.sessionId);
     }
     for (const item of result.answers) {
       answerGithubReviewComment(item.id, item.answer);

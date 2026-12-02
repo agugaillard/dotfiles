@@ -3,9 +3,11 @@ import {
   findServiceForRepo,
   getAppSettings,
   getGithubReviewSession,
+  listGithubReviewComments,
   saveGithubReviewBasic,
   saveGithubReviewDocument,
   saveGithubReviewSession,
+  type GithubReviewDocumentKind,
   type GithubReviewSessionKind,
 } from './db.js';
 import { getGithubPullRequestReview } from './github.js';
@@ -64,7 +66,7 @@ export function startGithubReviewGeneration(
   owner: string,
   repoName: string,
   number: number,
-  kind: GithubReviewSessionKind,
+  kind: GithubReviewDocumentKind | 'basic',
   accountId?: number | null,
 ): GithubReviewJob {
   const repo = `${owner}/${repoName}`;
@@ -84,6 +86,7 @@ export function startGithubReviewGeneration(
       const review = await getGithubPullRequestReview(owner, repoName, number, accountId);
       const settings = getAppSettings();
       const sessionId = getGithubReviewSession(repo, number, kind);
+      const comments = listGithubReviewComments(repo, number);
       const workspace = await resolveServiceWorkspace(
         findServiceForRepo(repo),
         review,
@@ -96,6 +99,7 @@ export function startGithubReviewGeneration(
           sessionId,
           title: `xj · ${repo}#${number} · Basic`,
           workspace,
+          comments,
         });
         if (result.sessionId) {
           saveGithubReviewSession(repo, number, kind, result.sessionId);
@@ -118,6 +122,7 @@ export function startGithubReviewGeneration(
           sessionId,
           title: `xj · ${repo}#${number} · ${kind === 'guide' ? 'Guided' : 'AI'}`,
           workspace,
+          comments,
         });
         if (result.sessionId) {
           saveGithubReviewSession(repo, number, kind, result.sessionId);
