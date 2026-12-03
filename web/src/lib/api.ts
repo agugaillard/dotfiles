@@ -961,7 +961,8 @@ export type TaskRunResult =
       rows: Record<string, unknown>[];
       truncated: boolean;
       elapsedMs: number;
-    };
+    }
+  | ({ kind: 'http' } & HttpSendResult);
 
 export type ScratchpadFolder = {
   id: number;

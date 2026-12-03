@@ -234,6 +234,57 @@ function SqlBlockBody({
   );
 }
 
+function HttpBlockBody({
+  block,
+  result,
+  error,
+}: {
+  block: TaskBlock;
+  result?: TaskRunResult;
+  error?: string;
+}) {
+  const httpResult = result?.kind === 'http' ? result : null;
+  const status = httpResult
+    ? `${httpResult.status} ${httpResult.statusText} · ${httpResult.durationMs} ms`
+    : block.status;
+  const body = httpResult?.body ?? block.content ?? '';
+  const url = httpResult?.finalUrl ?? block.url ?? '';
+  const language =
+    httpResult?.contentType.includes('json') ||
+    body.trimStart().startsWith('{')
+      ? 'json'
+      : 'text';
+
+  return (
+    <div className="task-http">
+      <div className="task-http-meta">
+        {status ? (
+          <span
+            className={`badge ${
+              httpResult && httpResult.status >= 400 ? 'badge-bad' : 'badge-ok'
+            }`}
+          >
+            {status}
+          </span>
+        ) : null}
+        {block.method || url ? (
+          <span className="mono dim">
+            {block.method ?? 'GET'} {url}
+          </span>
+        ) : null}
+        {httpResult ? (
+          <span className="muted mono">
+            {httpResult.size} B
+            {httpResult.truncated ? ' · truncated' : ''}
+          </span>
+        ) : null}
+      </div>
+      {error && <div className="alert alert-tight mt">{error}</div>}
+      {body ? <CodeBlock code={body} language={language} /> : null}
+    </div>
+  );
+}
+
 function TaskBlockBody({
   block,
   result,
@@ -252,21 +303,7 @@ function TaskBlockBody({
     ) : null;
   }
   if (block.kind === 'http') {
-    return (
-      <>
-        <div className="task-http-meta">
-          {block.status ? (
-            <span className="badge badge-ok">{block.status}</span>
-          ) : null}
-          {block.method || block.url ? (
-            <span className="mono dim">
-              {block.method ?? 'GET'} {block.url ?? ''}
-            </span>
-          ) : null}
-        </div>
-        {block.content ? <CodeBlock code={block.content} language="json" /> : null}
-      </>
-    );
+    return <HttpBlockBody block={block} result={result} error={error} />;
   }
   if (block.kind === 'snippet') {
     return <SnippetBlockBody block={block} result={result} error={error} />;
@@ -605,7 +642,13 @@ function TaskDashboard({
   };
 
   const executeBlock = async (block: TaskBlock) => {
-    if (block.kind !== 'sql' && block.kind !== 'snippet') return;
+    if (
+      block.kind !== 'sql' &&
+      block.kind !== 'snippet' &&
+      block.kind !== 'http'
+    ) {
+      return;
+    }
     setRunningBlockId(block.id);
     setRunErrors((current) => {
       const next = { ...current };
@@ -625,6 +668,12 @@ function TaskDashboard({
               return value === null || value === undefined ? '' : String(value);
             }),
           ),
+        });
+      } else if (result.kind === 'http') {
+        changeBlock({
+          ...block,
+          status: `${result.status} ${result.statusText} · ${result.durationMs} ms`,
+          content: result.body,
         });
       }
     } catch (err) {
@@ -845,7 +894,9 @@ function TaskDashboard({
                     <h2>{block.title}</h2>
                     {block.subtitle ? <p>{block.subtitle}</p> : null}
                   </div>
-                  {(block.kind === 'sql' || block.kind === 'snippet') && (
+                  {(block.kind === 'sql' ||
+                    block.kind === 'snippet' ||
+                    block.kind === 'http') && (
                     <button
                       className="btn task-run-btn"
                       type="button"
@@ -858,7 +909,9 @@ function TaskDashboard({
                         runningBlockId === block.id ||
                         (block.kind === 'sql'
                           ? !block.query?.trim()
-                          : !block.content?.trim())
+                          : block.kind === 'snippet'
+                            ? !block.content?.trim()
+                            : !block.url?.trim())
                       }
                     >
                       {runningBlockId === block.id ? 'Running…' : 'Run'}

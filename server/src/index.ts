@@ -510,6 +510,18 @@ app.post('/api/tasks/:id/blocks/:blockId/run', (req, res) =>
       return { kind: 'sql', ok: true, ...result };
     }
 
+    if (block.kind === 'http') {
+      const url = block.url?.trim();
+      if (!url) throw new ConfigError('HTTP URL is empty.', 400);
+      return {
+        kind: 'http',
+        ...(await sendHttpRequest({
+          method: block.method ?? 'GET',
+          url,
+        })),
+      };
+    }
+
     throw new ConfigError('Task block cannot be executed.', 400);
   }),
 );
