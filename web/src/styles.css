@@ -6002,6 +6002,12 @@ button.row-link {
   padding: 11px 13px;
   border-bottom: 1px solid var(--border-soft);
   background: var(--bg-raised);
+  cursor: grab;
+  user-select: none;
+}
+
+.task-block-head:active {
+  cursor: grabbing;
 }
 
 .task-block-kind {

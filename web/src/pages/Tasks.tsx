@@ -398,7 +398,15 @@ function TaskDashboard({
                   dropBlock(event, block.id, side);
                 }}
               >
-                <div className="task-block-head">
+                <div
+                  className="task-block-head"
+                  draggable
+                  onDragStart={(event) => beginDrag(event, block.id)}
+                  onDragEnd={() => {
+                    setDragId(null);
+                    setDropTarget(null);
+                  }}
+                >
                   <span className="task-block-kind">
                     <Icon name={meta.icon} width={15} height={15} />
                     {meta.label}
@@ -411,12 +419,6 @@ function TaskDashboard({
                     className="task-drag-handle"
                     role="button"
                     tabIndex={0}
-                    draggable
-                    onDragStart={(event) => beginDrag(event, block.id)}
-                    onDragEnd={() => {
-                      setDragId(null);
-                      setDropTarget(null);
-                    }}
                     title="Arrastrar bloque"
                     aria-label="Arrastrar bloque"
                   >
