@@ -172,9 +172,10 @@ prompt** (Settings → Application) with `opencode run` and expects JSON with
 `state`, `todos` and `reason`.
 
 States: `in_progress`, `implementation_done`, `pr_draft`, `pr_ready` (ready and
-waiting for review) and `merged` (ready to deploy). The ticket group shows the
-state badge and the remaining to-dos; the heuristic next step is used as a
-fallback when the analysis fails. Clicking a ticket key opens the same right-side
+waiting for review) and `merged` (ready to deploy). Each ticket is a card with a
+five-step state stepper, the remaining to-dos as a checklist, and a color accent
+for its current state; the heuristic next step is used as a fallback when the
+analysis fails. Clicking a ticket key opens the same right-side
 Jira panel as the Jira page instead of leaving Home; status changes from that
 panel re-run the analysis for that ticket. The prompt also returns `jiraUpdate`
 when the ticket status does not match the evidence (for example, a workspace is

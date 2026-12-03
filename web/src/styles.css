@@ -567,27 +567,58 @@ code {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .jira-ticket-group {
-  padding: 10px 12px;
   border: 1px solid var(--border-soft);
-  border-radius: 6px;
-  background: var(--bg-subtle);
+  border-left: 3px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.jira-ticket-group.is-in_progress,
+.jira-ticket-group.is-pr_draft {
+  border-left-color: var(--warn-text);
+}
+
+.jira-ticket-group.is-pr_ready {
+  border-left-color: var(--accent);
+}
+
+.jira-ticket-group.is-implementation_done {
+  border-left-color: var(--text-muted);
+}
+
+.jira-ticket-group.is-merged {
+  border-left-color: var(--ok-text);
 }
 
 .jira-ticket-head {
+  padding: 12px 14px 10px;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.jira-ticket-id {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.jira-ticket-titleline {
+  display: flex;
+  align-items: baseline;
   gap: 8px;
+  min-width: 0;
 }
 
 .jira-ticket-key {
   flex: none;
   color: var(--text);
-  font-weight: 600;
+  font-weight: 650;
   text-decoration: none;
 }
 
@@ -600,74 +631,162 @@ button.jira-ticket-key {
 }
 
 .jira-ticket-key:hover {
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  color: var(--accent);
 }
 
 .jira-ticket-summary {
   flex: 1;
-  min-width: 200px;
+  min-width: 0;
   overflow: hidden;
-  font-size: 13.5px;
+  font-size: 14px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.jira-ticket-meta {
+.jira-ticket-tags {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex: none;
-  margin-left: auto;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.jira-ticket-todos {
-  list-style: none;
-  margin: 7px 0 0;
-  padding: 0;
+.jira-state-steps {
   display: flex;
-  flex-direction: column;
   gap: 4px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.jira-state-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  color: var(--text-dim);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+}
+
+.jira-state-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--border);
+  border-radius: 50%;
+}
+
+.jira-state-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jira-state-step.is-done {
+  color: var(--text-muted);
+}
+
+.jira-state-step.is-done .jira-state-dot {
+  background: var(--text-muted);
+  border-color: var(--text-muted);
+}
+
+.jira-state-step.is-active {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.jira-state-step.is-active .jira-state-dot {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+.jira-ticket-body {
+  padding: 11px 14px 13px;
 }
 
 .jira-ticket-warning {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin-top: 7px;
-  padding: 5px 8px;
-  border-radius: 4px;
+  margin-bottom: 10px;
+  padding: 7px 9px;
+  border-radius: 5px;
   background: var(--warn-soft);
   color: var(--warn-text);
   font-size: 12.5px;
   line-height: 1.5;
 }
 
+.jira-ticket-warning-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding-top: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.jira-ticket-todos-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 2px;
+  color: var(--text-dim);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.jira-ticket-todos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .jira-ticket-todo {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 9px;
+  padding: 7px 0;
+  border-top: 1px solid var(--border-soft);
   color: var(--text-muted);
   font-size: 13px;
+  line-height: 1.45;
+}
+
+.jira-ticket-todo:first-child {
+  border-top: 0;
 }
 
 .jira-ticket-todo::before {
   content: '';
   flex: none;
-  width: 10px;
-  height: 10px;
-  margin-top: 3px;
+  width: 12px;
+  height: 12px;
+  margin-top: 2px;
   border: 1.5px solid var(--border);
-  border-radius: 50%;
+  border-radius: 3px;
 }
 
 @media (max-width: 720px) {
   .jira-ticket-summary {
-    min-width: 100%;
+    white-space: normal;
   }
 
-  .jira-ticket-meta {
-    margin-left: 0;
+  .jira-state-steps {
+    flex-wrap: wrap;
+  }
+
+  .jira-state-step {
+    flex: 0 0 calc(50% - 2px);
   }
 }
 

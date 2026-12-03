@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useIntegrationAccounts } from '../accounts';
 import { Card, EmptyState, PageHeader, Skeleton } from '../components';
+import { Icon } from '../icons';
 import {
   api,
   formatAge,
@@ -16,11 +17,27 @@ import { IssueDetailPanel } from './Jira';
 const HIGH_PRIORITIES = new Set(['Highest', 'High', 'Blocker', 'Critical']);
 
 const STATE_META: Record<HomeTicketState, { label: string; tone: string }> = {
-  in_progress: { label: 'In progress', tone: 'warn' },
-  implementation_done: { label: 'Implementation done', tone: 'neutral' },
-  pr_draft: { label: 'PR draft', tone: 'warn' },
-  pr_ready: { label: 'PR ready', tone: 'neutral' },
-  merged: { label: 'Merged · ready to deploy', tone: 'ok' },
+  in_progress: { label: 'En progreso', tone: 'warn' },
+  implementation_done: { label: 'Implementación lista', tone: 'neutral' },
+  pr_draft: { label: 'PR en draft', tone: 'warn' },
+  pr_ready: { label: 'PR listo', tone: 'neutral' },
+  merged: { label: 'Mergeado', tone: 'ok' },
+};
+
+const STATE_STEPS: HomeTicketState[] = [
+  'in_progress',
+  'implementation_done',
+  'pr_draft',
+  'pr_ready',
+  'merged',
+];
+
+const STEP_LABELS: Record<HomeTicketState, string> = {
+  in_progress: 'En progreso',
+  implementation_done: 'Implementado',
+  pr_draft: 'PR draft',
+  pr_ready: 'PR ready',
+  merged: 'Merged',
 };
 
 function statusTone(issue: JiraIssue): string {
@@ -241,64 +258,107 @@ export default function Overview() {
               const stateMeta = ticketAnalysis
                 ? STATE_META[ticketAnalysis.state]
                 : null;
+              const currentStep = ticketAnalysis
+                ? STATE_STEPS.indexOf(ticketAnalysis.state)
+                : -1;
               const todos =
                 ticketAnalysis && ticketAnalysis.todos.length > 0
                   ? ticketAnalysis.todos
                   : [nextStep(issue)];
               return (
-                <li key={issue.key} className="jira-ticket-group">
+                <li
+                  key={issue.key}
+                  className={`jira-ticket-group is-${
+                    ticketAnalysis?.state ?? 'pending'
+                  }`}
+                >
                   <div className="jira-ticket-head">
-                    <span className={`badge badge-${statusTone(issue)}`}>
-                      {issue.status}
-                    </span>
-                    {stateMeta && (
-                      <span
-                        className={`badge badge-${stateMeta.tone}`}
-                        title={ticketAnalysis?.reason || undefined}
-                      >
-                        {stateMeta.label}
-                      </span>
-                    )}
-                    <button
-                      className="jira-ticket-key mono"
-                      type="button"
-                      onClick={() => setJiraIssueKey(issue.key)}
-                      title={`Abrir ${issue.key} en Jira`}
-                    >
-                      {issue.key}
-                    </button>
-                    <span className="jira-ticket-summary">{issue.summary}</span>
-                    <span className="jira-ticket-meta">
-                      <span className={`badge badge-${priorityTone(issue.priority)}`}>
-                        {issue.priority}
-                      </span>
-                      <span
-                        className="muted mono"
-                        title={`Actualizado ${issue.updated}`}
-                      >
-                        {formatAge(
-                          Math.max(
-                            0,
-                            (Date.now() - new Date(issue.updated).getTime()) /
-                              1000,
-                          ),
+                    <div className="jira-ticket-id">
+                      <div className="jira-ticket-titleline">
+                        <button
+                          className="jira-ticket-key mono"
+                          type="button"
+                          onClick={() => setJiraIssueKey(issue.key)}
+                          title={`Abrir ${issue.key} en Jira`}
+                        >
+                          {issue.key}
+                        </button>
+                        <span className="jira-ticket-summary">{issue.summary}</span>
+                      </div>
+                      <div className="jira-ticket-tags">
+                        <span className={`badge badge-${statusTone(issue)}`}>
+                          {issue.status}
+                        </span>
+                        {stateMeta && (
+                          <span
+                            className={`badge badge-${stateMeta.tone}`}
+                            title={ticketAnalysis?.reason || undefined}
+                          >
+                            {stateMeta.label}
+                          </span>
                         )}
-                      </span>
-                    </span>
+                        <span
+                          className={`badge badge-${priorityTone(issue.priority)}`}
+                        >
+                          {issue.priority}
+                        </span>
+                        <span
+                          className="muted mono"
+                          title={`Actualizado ${issue.updated}`}
+                        >
+                          {formatAge(
+                            Math.max(
+                              0,
+                              (Date.now() - new Date(issue.updated).getTime()) /
+                                1000,
+                            ),
+                          )}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  {ticketAnalysis?.jiraUpdate && (
-                    <div className="jira-ticket-warning">
-                      <span className="badge badge-warn">Jira</span>
-                      <span>{ticketAnalysis.jiraUpdate}</span>
+                  {ticketAnalysis && (
+                    <div className="jira-state-steps">
+                      {STATE_STEPS.map((step, index) => (
+                        <div
+                          key={step}
+                          className={`jira-state-step${
+                            index <= currentStep ? ' is-done' : ''
+                          }${index === currentStep ? ' is-active' : ''}`}
+                        >
+                          <span className="jira-state-dot" />
+                          <span className="jira-state-label">
+                            {STEP_LABELS[step]}
+                          </span>
+                        </div>
+                      ))}
                     </div>
                   )}
-                  <ul className="jira-ticket-todos">
-                    {todos.map((todo, index) => (
-                      <li key={`${issue.key}-${index}`} className="jira-ticket-todo">
-                        {todo}
-                      </li>
-                    ))}
-                  </ul>
+                  <div className="jira-ticket-body">
+                    {ticketAnalysis?.jiraUpdate && (
+                      <div className="jira-ticket-warning">
+                        <span className="jira-ticket-warning-label">
+                          <Icon name="jira" width={12} height={12} />
+                          Jira
+                        </span>
+                        <span>{ticketAnalysis.jiraUpdate}</span>
+                      </div>
+                    )}
+                    <div className="jira-ticket-todos-head">
+                      <span>Pendientes</span>
+                      <span>{todos.length}</span>
+                    </div>
+                    <ul className="jira-ticket-todos">
+                      {todos.map((todo, index) => (
+                        <li
+                          key={`${issue.key}-${index}`}
+                          className="jira-ticket-todo"
+                        >
+                          {todo}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 </li>
               );
             })}
