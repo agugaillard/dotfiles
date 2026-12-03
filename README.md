@@ -525,12 +525,11 @@ The database seeds one example task once (`tasks_example_version`):
 **Ejemplo: investigar checkout v2**, with a real query against the local SQLite
 config (`app_settings`) and a real `https://httpbin.org/get` request. Tasks store
 `description` and `blocks` as
-JSON in the `tasks` table, isolated by profile. Drag the block header to reorder
-blocks (drop on the left or right half of a card) or drop it on empty grid space
-to pin it to that column and keep the gap in between. A ghost placeholder shows
-the exact slot before dropping. Use the bottom-right handle
-to resize a block; heights snap to 40 px and order, column, width and height are
-saved automatically.
+JSON in the `tasks` table, isolated by profile. Blocks live on a **12-column grid
+with fixed 44 px rows**. Each block stores `col`, `row`, `width` and `rowsSpan`.
+Drag the block header to any cell; a ghost placeholder shows the target and
+overlaps are avoided by moving to the nearest free cell. Resize from the
+bottom-right handle in whole cells. Layout is saved automatically.
 
 - `GET/POST /api/tasks`
 - `PATCH/DELETE /api/tasks/:id`

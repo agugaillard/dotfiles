@@ -16,7 +16,7 @@ export const databasePath = process.env.XJ_DB_PATH
   ? path.resolve(projectRoot, expandHome(process.env.XJ_DB_PATH))
   : path.join(projectRoot, 'data', 'xj.sqlite');
 
-const EXAMPLE_TASK_VERSION = 6;
+const EXAMPLE_TASK_VERSION = 8;
 const EXAMPLE_TASK = {
   title: 'Ejemplo: investigar checkout v2',
   description:
@@ -3126,6 +3126,8 @@ export type TaskBlock = {
   width?: number;
   height?: number;
   col?: number;
+  row?: number;
+  rowsSpan?: number;
   connectionId?: number;
 };
 
@@ -3218,6 +3220,14 @@ function normalizeTaskBlocks(raw: unknown): TaskBlock[] {
             Math.max(1, Math.round(source.col)),
           )
         : undefined;
+    const row =
+      typeof source.row === 'number' && Number.isFinite(source.row)
+        ? Math.min(10_000, Math.max(1, Math.round(source.row)))
+        : undefined;
+    const rowsSpan =
+      typeof source.rowsSpan === 'number' && Number.isFinite(source.rowsSpan)
+        ? Math.min(40, Math.max(1, Math.round(source.rowsSpan)))
+        : undefined;
     const connectionId =
       typeof source.connectionId === 'number' && Number.isInteger(source.connectionId)
         ? source.connectionId
@@ -3229,6 +3239,8 @@ function normalizeTaskBlocks(raw: unknown): TaskBlock[] {
       ...(width !== undefined ? { width } : {}),
       ...(height !== undefined ? { height } : {}),
       ...(col !== undefined ? { col } : {}),
+      ...(row !== undefined ? { row } : {}),
+      ...(rowsSpan !== undefined ? { rowsSpan } : {}),
       ...(connectionId !== undefined ? { connectionId } : {}),
       ...(taskText(source.subtitle, 300)
         ? { subtitle: taskText(source.subtitle, 300) }

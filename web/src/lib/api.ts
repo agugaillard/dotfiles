@@ -925,6 +925,8 @@ export type TaskBlock = {
   width?: number;
   height?: number;
   col?: number;
+  row?: number;
+  rowsSpan?: number;
   connectionId?: number;
 };
 

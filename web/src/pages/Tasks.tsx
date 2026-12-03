@@ -1,5 +1,4 @@
 import {
-  Fragment,
   useCallback,
   useEffect,
   useRef,
@@ -92,8 +91,6 @@ function createBlock(kind: TaskBlockKind): TaskBlock {
   };
 }
 
-const HEIGHT_STEP = 40;
-type DropSide = 'before' | 'after';
 
 function sortTasks(tasks: Task[]): Task[] {
   return [...tasks].sort(
@@ -349,21 +346,118 @@ function TaskBlockBody({
   return <MarkdownPreview content={block.content ?? ''} />;
 }
 
-function DropPreview({
-  width,
-  height,
-  col,
-}: {
+const CELL_COLS = 12;
+const DEFAULT_WIDTH = 4;
+
+type Cell = { col: number; row: number };
+type LayoutBlock = TaskBlock & {
+  col: number;
+  row: number;
   width: number;
-  height?: number;
-  col?: number;
+  rowsSpan: number;
+};
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function blockWidth(block: TaskBlock): number {
+  return clamp(Math.round(block.width ?? DEFAULT_WIDTH), 1, CELL_COLS);
+}
+
+function defaultRows(kind: TaskBlockKind): number {
+  if (kind === 'sql' || kind === 'http') return 8;
+  if (kind === 'aws' || kind === 'snippet' || kind === 'markdown') return 6;
+  return 4;
+}
+
+function blockRows(block: TaskBlock): number {
+  if (block.rowsSpan) return clamp(Math.round(block.rowsSpan), 1, 40);
+  if (block.height) return clamp(Math.ceil(block.height / 60), 1, 40);
+  return defaultRows(block.kind);
+}
+
+function overlaps(
+  a: { col: number; row: number; width: number; rowsSpan: number },
+  b: { col: number; row: number; width: number; rowsSpan: number },
+): boolean {
+  return (
+    a.col < b.col + b.width &&
+    a.col + a.width > b.col &&
+    a.row < b.row + b.rowsSpan &&
+    a.row + a.rowsSpan > b.row
+  );
+}
+
+function findFreeCell(
+  placed: LayoutBlock[],
+  blockId: string,
+  width: number,
+  rowsSpan: number,
+  startCol: number,
+  startRow: number,
+): Cell {
+  const firstCol = clamp(startCol, 1, CELL_COLS - width + 1);
+  const firstRow = Math.max(1, startRow);
+  for (let row = firstRow; row < firstRow + 400; row += 1) {
+    const from = row === firstRow ? firstCol : 1;
+    for (let col = from; col <= CELL_COLS - width + 1; col += 1) {
+      const candidate = { col, row, width, rowsSpan };
+      if (
+        !placed.some(
+          (block) => block.id !== blockId && overlaps(candidate, block),
+        )
+      ) {
+        return { col, row };
+      }
+    }
+  }
+  const bottom = placed.reduce(
+    (max, block) => Math.max(max, block.row + block.rowsSpan),
+    1,
+  );
+  return { col: 1, row: bottom };
+}
+
+function layoutBlocks(blocks: TaskBlock[]): LayoutBlock[] {
+  const placed: LayoutBlock[] = [];
+  for (const block of blocks) {
+    const width = blockWidth(block);
+    const rowsSpan = blockRows(block);
+    const hasPosition =
+      typeof block.col === 'number' && typeof block.row === 'number';
+    const startCol = hasPosition ? clamp(block.col ?? 1, 1, CELL_COLS) : 1;
+    const startRow = hasPosition ? Math.max(1, block.row ?? 1) : 1;
+    const cell = findFreeCell(
+      placed,
+      block.id,
+      width,
+      rowsSpan,
+      startCol,
+      startRow,
+    );
+    placed.push({ ...block, col: cell.col, row: cell.row, width, rowsSpan });
+  }
+  return placed;
+}
+
+function DropPreview({
+  col,
+  row,
+  width,
+  rowsSpan,
+}: {
+  col: number;
+  row: number;
+  width: number;
+  rowsSpan: number;
 }) {
   return (
     <div
       className="task-drop-preview"
       style={{
-        gridColumn: col ? `${col} / span ${width}` : `span ${width}`,
-        ...(height ? { minHeight: `${height}px` } : {}),
+        gridColumn: `${col} / span ${width}`,
+        gridRow: `${row} / span ${rowsSpan}`,
       }}
     >
       Soltar acá
@@ -383,44 +477,47 @@ function TaskDashboard({
   onChange: (task: Task) => void;
 }) {
   const ui = useUI();
-  const [blocks, setBlocks] = useState<TaskBlock[]>(task.blocks);
+  const [blocks, setBlocks] = useState<LayoutBlock[]>(() =>
+    layoutBlocks(task.blocks),
+  );
   const [dragId, setDragId] = useState<string | null>(null);
-  const [dropTarget, setDropTarget] = useState<{
-    id: string;
-    side: DropSide;
-  } | null>(null);
-  const [freeDrop, setFreeDrop] = useState<{
+  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+  const [dragPreview, setDragPreview] = useState<{
     col: number;
+    row: number;
     width: number;
+    rowsSpan: number;
   } | null>(null);
   const [resize, setResize] = useState<{
     id: string;
     startX: number;
     startY: number;
     startWidth: number;
-    startHeight: number;
-    columnWidth: number;
+    startRows: number;
+    colStep: number;
+    rowStep: number;
+    maxWidth: number;
+    maxRows: number;
     width: number;
-    height: number;
+    rowsSpan: number;
   } | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const gridRef = useRef<HTMLDivElement | null>(null);
-  const blockRefs = useRef<Record<string, HTMLElement | null>>({});
 
   useEffect(() => {
-    setBlocks(task.blocks);
+    setBlocks(layoutBlocks(task.blocks));
     setDragId(null);
-    setDropTarget(null);
-    setFreeDrop(null);
+    setDragPreview(null);
     setResize(null);
     setAddOpen(false);
   }, [task.id]);
 
   const persist = useCallback(
     async (next: TaskBlock[]) => {
-      setBlocks(next);
+      const laidOut = layoutBlocks(next);
+      setBlocks(laidOut);
       try {
-        const updated = await api.tasks.update(task.id, { blocks: next });
+        const updated = await api.tasks.update(task.id, { blocks: laidOut });
         onChange(updated);
       } catch (err) {
         ui.toast(
@@ -432,95 +529,137 @@ function TaskDashboard({
     [task.id, onChange, ui],
   );
 
-  const beginDrag = (event: DragEvent<HTMLElement>, id: string) => {
-    event.dataTransfer.setData('text/plain', id);
-    event.dataTransfer.effectAllowed = 'move';
-    setDragId(id);
-    setDropTarget(null);
-    setFreeDrop(null);
-  };
-
-  const columnAt = (clientX: number): number => {
+  const gridMetrics = () => {
     const grid = gridRef.current;
-    if (!grid) return 1;
+    if (!grid) return null;
     const style = getComputedStyle(grid);
     const gap = Number.parseFloat(style.columnGap) || 0;
+    const rowGap = Number.parseFloat(style.rowGap) || 0;
     const widths = style.gridTemplateColumns
       .split(/\s+/)
       .map((value) => Number.parseFloat(value))
       .filter((value) => Number.isFinite(value));
-    if (widths.length === 0) return 1;
+    const rowHeight = Number.parseFloat(style.gridAutoRows) || 44;
+    if (widths.length === 0) return null;
     const starts: number[] = [];
     let x = 0;
     for (const width of widths) {
       starts.push(x);
       x += width + gap;
     }
-    const relative = clientX - grid.getBoundingClientRect().left;
+    return {
+      grid,
+      widths,
+      starts,
+      gap,
+      rowGap,
+      rowHeight,
+      rect: grid.getBoundingClientRect(),
+    };
+  };
+
+  const columnAt = (clientX: number): number => {
+    const metrics = gridMetrics();
+    if (!metrics) return 1;
+    const relative = clientX - metrics.rect.left;
     let column = 1;
-    for (let i = 0; i < starts.length; i += 1) {
-      if (relative >= starts[i] - 2) column = i + 1;
+    for (let i = 0; i < metrics.starts.length; i += 1) {
+      if (relative >= metrics.starts[i] - 2) column = i + 1;
     }
-    return Math.min(12, Math.max(1, column));
+    return clamp(column, 1, CELL_COLS);
   };
 
-  const measureColumns = (): Map<string, number> => {
-    const map = new Map<string, number>();
-    for (const block of blocks) {
-      const element = blockRefs.current[block.id];
-      if (!element) continue;
-      map.set(block.id, columnAt(element.getBoundingClientRect().left + 2));
+  const rowAt = (clientY: number): number => {
+    const metrics = gridMetrics();
+    if (!metrics) return 1;
+    const step = metrics.rowHeight + metrics.rowGap;
+    return Math.max(
+      1,
+      Math.floor((clientY - metrics.rect.top) / step) + 1,
+    );
+  };
+
+  const beginDrag = (event: DragEvent<HTMLElement>, block: LayoutBlock) => {
+    const card = event.currentTarget.closest('.task-block') as HTMLElement | null;
+    if (card) {
+      const rect = card.getBoundingClientRect();
+      setDragOffset({
+        x: event.clientX - rect.left,
+        y: event.clientY - rect.top,
+      });
     }
-    return map;
+    event.dataTransfer.setData('text/plain', block.id);
+    event.dataTransfer.effectAllowed = 'move';
+    setDragId(block.id);
+    setDragPreview(null);
   };
 
-  const dropBlock = (
-    event: DragEvent<HTMLElement>,
-    targetId: string,
-    side: DropSide,
-  ) => {
-    event.preventDefault();
-    event.stopPropagation();
-    const sourceId = dragId ?? event.dataTransfer.getData('text/plain');
-    setDragId(null);
-    setDropTarget(null);
-    setFreeDrop(null);
-    if (!sourceId || sourceId === targetId) return;
-    const from = blocks.findIndex((block) => block.id === sourceId);
-    const to = blocks.findIndex((block) => block.id === targetId);
-    if (from < 0 || to < 0) return;
-    const next = [...blocks];
-    const [moved] = next.splice(from, 1);
-    let insertAt = to + (side === 'after' ? 1 : 0);
-    if (from < insertAt) insertAt -= 1;
-    next.splice(insertAt, 0, moved);
-    void persist(next.map((block) => ({ ...block, col: undefined })));
-  };
-
-  const dropFree = (event: DragEvent<HTMLDivElement>) => {
+  const dragOver = (event: DragEvent<HTMLDivElement>) => {
     const sourceId = dragId ?? event.dataTransfer.getData('text/plain');
     if (!sourceId) return;
-    if ((event.target as HTMLElement).closest('.task-block')) return;
     event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
     const source = blocks.find((block) => block.id === sourceId);
     if (!source) return;
-    const width = source.width ?? 4;
-    const col = Math.min(13 - width, Math.max(1, columnAt(event.clientX)));
-    const measured = measureColumns();
+    const col = columnAt(event.clientX - dragOffset.x);
+    const row = rowAt(event.clientY - dragOffset.y);
+    const cell = findFreeCell(
+      blocks.filter((block) => block.id !== sourceId),
+      sourceId,
+      source.width,
+      source.rowsSpan,
+      col,
+      row,
+    );
+    setDragPreview({
+      ...cell,
+      width: source.width,
+      rowsSpan: source.rowsSpan,
+    });
+  };
+
+  const dropCard = (event: DragEvent<HTMLDivElement>) => {
+    const sourceId = dragId ?? event.dataTransfer.getData('text/plain');
+    if (!sourceId) return;
+    const source = blocks.find((block) => block.id === sourceId);
+    if (!source) return;
+    event.preventDefault();
+    const target =
+      dragPreview ??
+      (() => {
+        const col = columnAt(event.clientX - dragOffset.x);
+        const row = rowAt(event.clientY - dragOffset.y);
+        const cell = findFreeCell(
+          blocks.filter((block) => block.id !== sourceId),
+          sourceId,
+          source.width,
+          source.rowsSpan,
+          col,
+          row,
+        );
+        return {
+          ...cell,
+          width: source.width,
+          rowsSpan: source.rowsSpan,
+        };
+      })();
     const next = blocks.map((block) =>
-      block.id === source.id
-        ? { ...block, col }
-        : { ...block, col: measured.get(block.id) ?? block.col },
+      block.id === sourceId
+        ? {
+            ...block,
+            col: target.col,
+            row: target.row,
+          }
+        : block,
     );
     setDragId(null);
-    setDropTarget(null);
-    setFreeDrop(null);
+    setDragPreview(null);
     void persist(next);
   };
 
   const addBlock = (kind: TaskBlockKind) => {
     setAddOpen(false);
-    void persist([...blocks, createBlock(kind)]);
+    void persist(layoutBlocks([...blocks, createBlock(kind)]));
   };
 
   const changeBlock = (next: TaskBlock) => {
@@ -542,27 +681,56 @@ function TaskDashboard({
 
   const beginResize = (
     event: ReactPointerEvent<HTMLSpanElement>,
-    block: TaskBlock,
+    block: LayoutBlock,
   ) => {
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
-    const grid = gridRef.current;
-    const card = event.currentTarget.closest('.task-block') as HTMLElement | null;
-    if (!grid || !card) return;
-    const gridRect = grid.getBoundingClientRect();
-    const columnWidth = Math.max(1, gridRect.width / 12);
-    const startWidth = block.width ?? 4;
-    const startHeight = block.height ?? card.getBoundingClientRect().height;
+    const metrics = gridMetrics();
+    if (!metrics) return;
+    const colStep = metrics.widths[0] + metrics.gap;
+    const rowStep = metrics.rowHeight + metrics.rowGap;
+    const startCol = block.col;
+    const startRow = block.row;
+    const startWidth = block.width;
+    const startRows = block.rowsSpan;
+
+    let maxWidth = CELL_COLS - startCol + 1;
+    for (const other of blocks) {
+      if (other.id === block.id) continue;
+      const verticalOverlap =
+        other.row < startRow + startRows &&
+        other.row + other.rowsSpan > startRow;
+      if (verticalOverlap && other.col > startCol) {
+        maxWidth = Math.min(maxWidth, other.col - startCol);
+      }
+    }
+    maxWidth = Math.max(1, maxWidth);
+
+    let maxRows = 40;
+    for (const other of blocks) {
+      if (other.id === block.id) continue;
+      const horizontalOverlap =
+        other.col < startCol + startWidth &&
+        other.col + other.width > startCol;
+      if (horizontalOverlap && other.row > startRow) {
+        maxRows = Math.min(maxRows, other.row - startRow);
+      }
+    }
+    maxRows = Math.max(1, maxRows);
+
     setResize({
       id: block.id,
       startX: event.clientX,
       startY: event.clientY,
       startWidth,
-      startHeight,
-      columnWidth,
+      startRows,
+      colStep,
+      rowStep,
+      maxWidth,
+      maxRows,
       width: startWidth,
-      height: startHeight,
+      rowsSpan: startRows,
     });
     event.currentTarget.setPointerCapture(event.pointerId);
   };
@@ -571,25 +739,19 @@ function TaskDashboard({
     if (event.buttons !== 1) return;
     setResize((current) => {
       if (!current) return current;
-      const width = Math.min(
-        12,
-        Math.max(
-          3,
-          current.startWidth +
-            Math.round((event.clientX - current.startX) / current.columnWidth),
-        ),
+      const width = clamp(
+        current.startWidth +
+          Math.round((event.clientX - current.startX) / current.colStep),
+        1,
+        current.maxWidth,
       );
-      const height = Math.min(
-        1_200,
-        Math.max(
-          120,
-          Math.round(
-            (current.startHeight + (event.clientY - current.startY)) /
-              HEIGHT_STEP,
-          ) * HEIGHT_STEP,
-        ),
+      const rowsSpan = clamp(
+        current.startRows +
+          Math.round((event.clientY - current.startY) / current.rowStep),
+        1,
+        current.maxRows,
       );
-      return { ...current, width, height };
+      return { ...current, width, rowsSpan };
     });
   };
 
@@ -598,11 +760,11 @@ function TaskDashboard({
     try {
       event.currentTarget.releasePointerCapture(event.pointerId);
     } catch {
-      // meh
+      // ignore
     }
     const next = blocks.map((block) =>
       block.id === resize.id
-        ? { ...block, width: resize.width, height: resize.height }
+        ? { ...block, width: resize.width, rowsSpan: resize.rowsSpan }
         : block,
     );
     setResize(null);
@@ -610,28 +772,6 @@ function TaskDashboard({
   };
 
   const kinds = [...new Set(blocks.map((block) => block.kind))];
-  const draggedBlock = dragId
-    ? blocks.find((block) => block.id === dragId) ?? null
-    : null;
-  const draggedIndex = draggedBlock
-    ? blocks.findIndex((block) => block.id === draggedBlock.id)
-    : -1;
-  let previewIndex: number | null = null;
-  if (draggedBlock) {
-    if (dropTarget) {
-      const targetIndex = blocks.findIndex(
-        (block) => block.id === dropTarget.id,
-      );
-      if (targetIndex >= 0) {
-        const insertAt = targetIndex + (dropTarget.side === 'after' ? 1 : 0);
-        if (draggedIndex !== insertAt && draggedIndex !== insertAt - 1) {
-          previewIndex = insertAt;
-        }
-      }
-    } else if (freeDrop) {
-      previewIndex = blocks.length;
-    }
-  }
   return (
     <div className="task-dashboard">
       <div className="task-dashboard-head">
@@ -695,93 +835,36 @@ function TaskDashboard({
         <div
           className="task-blocks"
           ref={gridRef}
-          onDragOver={(event) => {
-            const sourceId = dragId ?? event.dataTransfer.getData('text/plain');
-            if (!sourceId) return;
-            if ((event.target as HTMLElement).closest('.task-block')) {
-              setFreeDrop(null);
-              return;
-            }
-            event.preventDefault();
-            event.dataTransfer.dropEffect = 'move';
-            const source = blocks.find((block) => block.id === sourceId);
-            if (!source) return;
-            const width = source.width ?? 4;
-            const col = Math.min(13 - width, Math.max(1, columnAt(event.clientX)));
-            setDropTarget(null);
-            setFreeDrop({ col, width });
-          }}
+          onDragOver={dragOver}
           onDragLeave={(event) => {
             if (event.currentTarget.contains(event.relatedTarget as Node)) return;
-            setFreeDrop(null);
+            setDragPreview(null);
           }}
-          onDrop={(event) => dropFree(event)}
+          onDrop={dropCard}
         >
-          {blocks.map((block, index) => {
+          {blocks.map((block) => {
             const meta = BLOCK_META[block.kind];
             const live = resize?.id === block.id ? resize : null;
-            const width = live?.width ?? block.width ?? 4;
-            const height = live?.height ?? block.height;
+            const width = live?.width ?? block.width;
+            const rowsSpan = live?.rowsSpan ?? block.rowsSpan;
             return (
-              <Fragment key={block.id}>
-                {previewIndex === index && draggedBlock && (
-                  <DropPreview
-                    width={draggedBlock.width ?? 4}
-                    height={draggedBlock.height}
-                    col={freeDrop?.col}
-                  />
-                )}
-                <section
+              <section
                 key={block.id}
-                ref={(element) => {
-                  blockRefs.current[block.id] = element;
-                }}
                 className={`task-block task-block-${block.kind}${
                   dragId === block.id ? ' is-dragging' : ''
-                }${
-                  dropTarget?.id === block.id
-                    ? ` is-drop-${dropTarget.side}`
-                    : ''
                 }`}
                 style={{
-                  gridColumn: block.col
-                    ? `${block.col} / span ${width}`
-                    : `span ${width}`,
-                  ...(height ? { minHeight: `${height}px` } : {}),
-                }}
-                onDragOver={(event) => {
-                  if (!dragId || dragId === block.id) return;
-                  event.preventDefault();
-                  event.dataTransfer.dropEffect = 'move';
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  const side: DropSide =
-                    event.clientX < rect.left + rect.width / 2
-                      ? 'before'
-                      : 'after';
-                  setDropTarget({ id: block.id, side });
-                }}
-                onDragLeave={() =>
-                  setDropTarget((current) =>
-                    current?.id === block.id ? null : current,
-                  )
-                }
-                onDrop={(event) => {
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  const side: DropSide =
-                    event.clientX < rect.left + rect.width / 2
-                      ? 'before'
-                      : 'after';
-                  dropBlock(event, block.id, side);
+                  gridColumn: `${block.col} / span ${width}`,
+                  gridRow: `${block.row} / span ${rowsSpan}`,
                 }}
               >
                 <div
                   className="task-block-head"
                   draggable
-                  onDragStart={(event) => beginDrag(event, block.id)}
+                  onDragStart={(event) => beginDrag(event, block)}
                   onDragEnd={() => {
                     setDragId(null);
-                    setDropTarget(null);
-                    setFreeDrop(null);
+                    setDragPreview(null);
                   }}
                 >
                   <span className="task-block-kind">
@@ -833,16 +916,9 @@ function TaskDashboard({
                   aria-label="Estirar bloque"
                 />
               </section>
-              </Fragment>
             );
           })}
-          {previewIndex === blocks.length && draggedBlock && (
-            <DropPreview
-              width={draggedBlock.width ?? 4}
-              height={draggedBlock.height}
-              col={freeDrop?.col}
-            />
-          )}
+          {dragPreview && <DropPreview {...dragPreview} />}
         </div>
       )}
     </div>
