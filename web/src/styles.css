@@ -6168,6 +6168,45 @@ button.row-link {
   padding: 12px 13px;
 }
 
+/* Markdown documents should read as content, not as cards. */
+.task-block-markdown {
+  border-color: transparent;
+  background: transparent;
+}
+
+.task-block-markdown .task-block-head {
+  padding: 2px 2px 4px;
+  border-bottom: 0;
+  background: transparent;
+}
+
+.task-block-markdown .task-block-kind {
+  display: none;
+}
+
+.task-block-markdown .task-block-title h2 {
+  font-size: 15px;
+}
+
+.task-block-markdown .task-block-body {
+  padding: 0 2px 10px;
+}
+
+.task-block-markdown .task-drag-handle,
+.task-block-markdown .task-block-delete,
+.task-block-markdown .task-resize-handle {
+  opacity: 0;
+}
+
+.task-block-markdown:hover .task-drag-handle,
+.task-block-markdown:hover .task-block-delete,
+.task-block-markdown:hover .task-resize-handle,
+.task-block-markdown:focus-within .task-drag-handle,
+.task-block-markdown:focus-within .task-block-delete,
+.task-block-markdown:focus-within .task-resize-handle {
+  opacity: 1;
+}
+
 .task-code {
   margin: 0 0 10px;
   padding: 10px 12px;

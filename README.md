@@ -515,7 +515,8 @@ small prompt to create a task; clicking a task opens its dashboard and
 - `aws`: resource table.
 - `http`: method, URL, status and response body.
 - `snippet`: executable shell command with Run and captured output.
-- `markdown`: Markdown document with links and inline formatting.
+- `markdown`: Markdown document with links and inline formatting. Markdown blocks
+  render without card chrome, but still support drag, resize and delete.
 
 Use **+ Card** to add a block and the **×** in each block header to delete it.
 
