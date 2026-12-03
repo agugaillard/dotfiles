@@ -561,12 +561,8 @@ code {
 
 /* Home · Jira path to zero -------------------------------------------- */
 
-.home-card {
+.home-board {
   max-width: 1100px;
-}
-
-.home-card-prs {
-  margin-top: 16px;
 }
 
 .jira-ticket-groups {

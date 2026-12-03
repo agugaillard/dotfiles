@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useIntegrationAccounts } from '../accounts';
-import { Card, EmptyState, PageHeader, Skeleton } from '../components';
+import { EmptyState, PageHeader, Skeleton } from '../components';
 import { Icon } from '../icons';
 import {
   api,
@@ -85,7 +85,6 @@ export default function Overview() {
   const [loading, setLoading] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   const load = useCallback(
     async (force = false) => {
@@ -114,7 +113,6 @@ export default function Overview() {
         // keep the heuristic fallback when the analysis fails
       } finally {
         setAnalyzing(false);
-        setLastUpdated(new Date());
       }
     },
     [accountId],
@@ -233,28 +231,14 @@ export default function Overview() {
         </div>
       )}
 
-      <Card
-        className="home-card"
-        title="Para cerrar todo"
-        hint={
-          issues.length > 0
-            ? `${issues.length} pendientes${
-                analyzing
-                  ? ' · analizando…'
-                  : lastUpdated
-                    ? ` · actualizado ${lastUpdated.toLocaleTimeString('en-US')}`
-                    : ''
-              }`
-            : undefined
-        }
-      >
+      <div className="home-board">
         {loading && !overview ? (
           <Skeleton lines={6} />
-        ) : issues.length === 0 ? (
+        ) : issues.length === 0 && prAnalyses.length === 0 ? (
           <EmptyState
             icon="check"
-            title="No tenés tickets abiertos"
-            description="Todo lo asignado está cerrado. Buen trabajo."
+            title="No hay nada pendiente"
+            description="No tenés tickets abiertos ni PRs pendientes."
           />
         ) : (
           <ul className="jira-ticket-groups">
@@ -330,17 +314,6 @@ export default function Overview() {
                 </li>
               );
             })}
-          </ul>
-        )}
-      </Card>
-
-      {prAnalyses.length > 0 && (
-        <Card
-          className="home-card home-card-prs"
-          title="PRs sin ticket"
-          hint={`${prAnalyses.length} abiertos`}
-        >
-          <ul className="jira-ticket-groups">
             {prAnalyses.map((pr) => {
               const stateMeta = STATE_META[pr.state];
               return (
@@ -397,8 +370,8 @@ export default function Overview() {
               );
             })}
           </ul>
-        </Card>
-      )}
+        )}
+      </div>
 
       {jiraIssueKey && (
         <IssueDetailPanel
