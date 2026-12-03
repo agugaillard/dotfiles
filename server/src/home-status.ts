@@ -194,6 +194,9 @@ function buildContext(
   }
 
   lines.push('', '## GitHub pull requests');
+  lines.push(
+    'Pull requests may exist without an associated Jira ticket. Use them as evidence when they come from the ticket workspaces or tasks, even if their title does not mention the Jira key.',
+  );
   if (prs.length === 0) {
     lines.push('No linked pull requests found.');
   } else {

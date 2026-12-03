@@ -169,7 +169,9 @@ issue, the Orca workspaces/worktrees that match its key (`orca worktree list
 --json`), the GitHub PRs linked from those workspaces or from dashboard tasks,
 and the related dashboard tasks. It then runs the configurable **Home analysis
 prompt** (Settings → Application) with `opencode run` and expects JSON with
-`state`, `todos` and `reason`.
+`state`, `todos` and `reason`. Open PRs may not have a Jira link; they are still
+used as evidence when they come from the ticket's workspaces or tasks, and the
+prompt adds a to-do to link them when needed.
 
 States: `in_progress`, `implementation_done`, `pr_draft`, `pr_ready` (ready and
 waiting for review) and `merged` (ready to deploy). Each ticket is a card with a
