@@ -492,7 +492,9 @@ app.post('/api/tasks/:id/blocks/:blockId/run', (req, res) =>
   settingsRoute(res, async () => {
     const task = getTask(taskId(req));
     const blockId = String(req.params.blockId ?? '');
-    const block = task.blocks.find((item) => item.id === blockId);
+    const block = task.dashboards
+      .flatMap((dashboard) => dashboard.blocks)
+      .find((item) => item.id === blockId);
     if (!block) throw new ConfigError('Task block does not exist.', 404);
 
     if (block.kind === 'snippet') {

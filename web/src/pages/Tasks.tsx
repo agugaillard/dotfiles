@@ -12,6 +12,7 @@ import {
   type Task,
   type TaskBlock,
   type TaskBlockKind,
+  type TaskDashboard,
   type TaskRunResult,
 } from '../lib/api';
 import { highlightedCode } from '../lib/highlight';
@@ -604,8 +605,17 @@ function TaskDashboard({
   onChange: (task: Task) => void;
 }) {
   const ui = useUI();
+  const [dashboards, setDashboards] = useState<TaskDashboard[]>(() =>
+    task.dashboards.map((dashboard) => ({
+      ...dashboard,
+      blocks: layoutBlocks(dashboard.blocks),
+    })),
+  );
+  const [activeDashboardId, setActiveDashboardId] = useState<string>(
+    () => task.dashboards[0]?.id ?? 'dashboard-1',
+  );
   const [blocks, setBlocks] = useState<LayoutBlock[]>(() =>
-    layoutBlocks(task.blocks),
+    layoutBlocks(task.dashboards[0]?.blocks ?? []),
   );
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
@@ -645,7 +655,14 @@ function TaskDashboard({
   const gridRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    setBlocks(layoutBlocks(task.blocks));
+    setDashboards(
+      task.dashboards.map((dashboard) => ({
+        ...dashboard,
+        blocks: layoutBlocks(dashboard.blocks),
+      })),
+    );
+    setActiveDashboardId(task.dashboards[0]?.id ?? 'dashboard-1');
+    setBlocks(layoutBlocks(task.dashboards[0]?.blocks ?? []));
     setDragId(null);
     setDragPreview(null);
     setResize(null);
@@ -661,9 +678,17 @@ function TaskDashboard({
   const persist = useCallback(
     async (next: TaskBlock[]) => {
       const laidOut = layoutBlocks(next);
+      const nextDashboards = dashboards.map((dashboard) =>
+        dashboard.id === activeDashboardId
+          ? { ...dashboard, blocks: laidOut }
+          : dashboard,
+      );
       setBlocks(laidOut);
+      setDashboards(nextDashboards);
       try {
-        const updated = await api.tasks.update(task.id, { blocks: laidOut });
+        const updated = await api.tasks.update(task.id, {
+          dashboards: nextDashboards,
+        });
         onChange(updated);
       } catch (err) {
         ui.toast(
@@ -672,8 +697,65 @@ function TaskDashboard({
         );
       }
     },
-    [task.id, onChange, ui],
+    [task.id, dashboards, activeDashboardId, onChange, ui],
   );
+
+  const switchDashboard = (id: string) => {
+    if (id === activeDashboardId) return;
+    const currentBlocks = layoutBlocks(blocks);
+    const nextDashboards = dashboards.map((dashboard) =>
+      dashboard.id === activeDashboardId
+        ? { ...dashboard, blocks: currentBlocks }
+        : dashboard,
+    );
+    setDashboards(nextDashboards);
+    setActiveDashboardId(id);
+    const target = nextDashboards.find((dashboard) => dashboard.id === id);
+    setBlocks(layoutBlocks(target?.blocks ?? []));
+  };
+
+  const duplicateDashboard = async () => {
+    const current = dashboards.find(
+      (dashboard) => dashboard.id === activeDashboardId,
+    );
+    if (!current) return;
+    const currentBlocks = layoutBlocks(blocks);
+    const copyBlocks = layoutBlocks(
+      currentBlocks.map((block) => ({
+        ...block,
+        id: newBlockId(),
+        col: undefined,
+        row: undefined,
+      })),
+    );
+    const copy: TaskDashboard = {
+      id: newBlockId(),
+      name: `${current.name} (copia)`,
+      blocks: copyBlocks,
+    };
+    const nextDashboards = [
+      ...dashboards.map((dashboard) =>
+        dashboard.id === current.id
+          ? { ...dashboard, blocks: currentBlocks }
+          : dashboard,
+      ),
+      copy,
+    ];
+    setDashboards(nextDashboards);
+    setActiveDashboardId(copy.id);
+    setBlocks(copyBlocks);
+    try {
+      const updated = await api.tasks.update(task.id, {
+        dashboards: nextDashboards,
+      });
+      onChange(updated);
+    } catch (err) {
+      ui.toast(
+        err instanceof Error ? err.message : 'No se pudo duplicar el dashboard',
+        'danger',
+      );
+    }
+  };
 
   const gridMetrics = () => {
     const grid = gridRef.current;
@@ -1135,6 +1217,31 @@ function TaskDashboard({
             </div>
           )}
         </div>
+      </div>
+
+      <div className="task-dashboard-tabs">
+        <div className="tabs">
+          {dashboards.map((dashboard) => (
+            <button
+              key={dashboard.id}
+              className={`tab${
+                dashboard.id === activeDashboardId ? ' is-active' : ''
+              }`}
+              type="button"
+              onClick={() => switchDashboard(dashboard.id)}
+            >
+              {dashboard.name}
+            </button>
+          ))}
+        </div>
+        <button
+          className="btn"
+          type="button"
+          onClick={() => void duplicateDashboard()}
+          title="Duplicar el dashboard actual"
+        >
+          Duplicar dashboard
+        </button>
       </div>
 
       {blocks.length === 0 ? (

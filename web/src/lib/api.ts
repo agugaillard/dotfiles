@@ -930,11 +930,17 @@ export type TaskBlock = {
   requestBody?: string;
 };
 
+export type TaskDashboard = {
+  id: string;
+  name: string;
+  blocks: TaskBlock[];
+};
+
 export type Task = {
   id: number;
   title: string;
   description: string;
-  blocks: TaskBlock[];
+  dashboards: TaskDashboard[];
   jiraTickets: string[];
   prs: string[];
   createdAt: string;
@@ -945,6 +951,7 @@ export type TaskInput = {
   title?: string;
   description?: string;
   blocks?: TaskBlock[];
+  dashboards?: TaskDashboard[];
   jiraTickets?: string[];
   prs?: string[];
 };

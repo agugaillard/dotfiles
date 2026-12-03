@@ -5901,6 +5901,24 @@ button.row-link {
   margin-bottom: 18px;
 }
 
+.task-dashboard-tabs {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.task-dashboard-tabs .tabs {
+  flex: 1;
+  margin: 0;
+}
+
+.task-dashboard-tabs .btn {
+  flex: none;
+  margin-bottom: 1px;
+}
+
 .task-dashboard-heading h1 {
   margin: 0;
   font-size: 22px;
@@ -6388,6 +6406,15 @@ button.task-assoc-chip {
   .task-dashboard-top {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .task-dashboard-tabs {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .task-dashboard-tabs .btn {
+    align-self: flex-start;
   }
 
   .task-dashboard-info {

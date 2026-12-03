@@ -516,7 +516,9 @@ panel as the Jira page, including workflow status changes, and PRs open in GitHu
 `owner/repo#123`. They live in the `jira_tickets` and `prs` JSON columns. The open task is remembered in
 `sessionStorage`, so
 leaving and returning to Tareas restores it; **← Tareas** clears it and goes back
-to the list. A task can contain typed blocks:
+to the list. The card grid is a **dashboard**: a task can have several dashboards
+(tabs above the grid), and **Duplicar dashboard** copies the current one into a
+new tab with fresh card ids. A dashboard can contain typed blocks:
 
 - `sql`: executable query against the local config SQLite or a saved connection,
   plus the returned result table. **Run** sits in the card header and the query
