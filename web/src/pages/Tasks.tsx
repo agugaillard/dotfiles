@@ -1587,7 +1587,6 @@ export default function Tasks() {
       ) : (
         <ul className="tasks-list">
           {tasks.map((task) => {
-            const kinds = [...new Set(task.blocks.map((block) => block.kind))];
             return (
               <li key={task.id} className="task-row">
                 <button
@@ -1602,22 +1601,6 @@ export default function Tasks() {
                   <span className="task-desc">
                     {task.description || 'Sin descripción'}
                   </span>
-                  {kinds.length > 0 && (
-                    <span className="task-meta">
-                      <span className="task-kind-list">
-                        {kinds.map((kind) => (
-                          <span key={kind} className="task-kind">
-                            <Icon
-                              name={BLOCK_META[kind].icon}
-                              width={13}
-                              height={13}
-                            />
-                            {BLOCK_META[kind].label}
-                          </span>
-                        ))}
-                      </span>
-                    </span>
-                  )}
                 </button>
                 <button
                   className="link-btn task-delete"

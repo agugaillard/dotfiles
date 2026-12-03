@@ -73,6 +73,55 @@ const EXAMPLE_TASK = {
   ],
 };
 
+const EXAMPLE_TASK_2 = {
+  title: 'Ejemplo: revisar latencia de pagos',
+  description:
+    'Segunda tarea de ejemplo: inspecciona el esquema de tasks, ejecuta un request con latencia y deja un snippet de diagnóstico.',
+  blocks: [
+    {
+      id: 'sql-task-columns',
+      kind: 'sql',
+      title: 'Columnas de tasks',
+      query: "SELECT name, type\nFROM pragma_table_info('tasks');",
+      columns: ['name', 'type'],
+      rows: [
+        ['id', 'INTEGER'],
+        ['profile_id', 'INTEGER'],
+        ['title', 'TEXT'],
+        ['description', 'TEXT'],
+        ['blocks', 'TEXT'],
+        ['done', 'INTEGER'],
+        ['created_at', 'TEXT'],
+        ['updated_at', 'TEXT'],
+      ],
+    },
+    {
+      id: 'http-delay-example',
+      kind: 'http',
+      title: 'Request con latencia',
+      method: 'GET',
+      url: 'https://httpbin.org/delay/1',
+      status: '200 OK · ~1s',
+      content:
+        '{\n  "args": {},\n  "headers": {\n    "Accept": "*/*",\n    "Host": "httpbin.org"\n  },\n  "method": "GET",\n  "url": "https://httpbin.org/delay/1"\n}',
+    },
+    {
+      id: 'snippet-host-date',
+      kind: 'snippet',
+      title: 'Fecha del host',
+      language: 'bash',
+      content: 'date +"%Y-%m-%d %H:%M:%S"',
+    },
+    {
+      id: 'markdown-second-example',
+      kind: 'markdown',
+      title: 'Cómo usar este ejemplo',
+      content:
+        '## Segundo ejemplo\n\n- Ejecutá la query para ver el esquema real de `tasks`.\n- Corré el request HTTP y compará el tiempo de respuesta.\n- Ejecutá el snippet para obtener la fecha del host.',
+    },
+  ],
+};
+
 // Every table that belongs to a profile carries profile_id; the profile list itself is global.
 const TABLE_DEFINITIONS: Record<string, string> = {
   app_settings: `CREATE TABLE IF NOT EXISTS app_settings (
@@ -654,6 +703,27 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
     db.prepare(
       "INSERT OR REPLACE INTO app_settings (profile_id, key, value) VALUES (1, 'tasks_example_version', ?)",
     ).run(String(EXAMPLE_TASK_VERSION));
+  }
+
+  const secondExampleSeeded = db
+    .prepare("SELECT 1 FROM app_settings WHERE key = 'tasks_example_2_seeded'")
+    .get();
+  if (!secondExampleSeeded) {
+    const existingSecond = db
+      .prepare('SELECT id FROM tasks WHERE title = ? LIMIT 1')
+      .get(EXAMPLE_TASK_2.title) as { id: number } | undefined;
+    if (!existingSecond) {
+      db.prepare(
+        'INSERT INTO tasks (title, description, blocks) VALUES (?, ?, ?)',
+      ).run(
+        EXAMPLE_TASK_2.title,
+        EXAMPLE_TASK_2.description,
+        JSON.stringify(EXAMPLE_TASK_2.blocks),
+      );
+    }
+    db.prepare(
+      "INSERT OR IGNORE INTO app_settings (profile_id, key, value) VALUES (1, 'tasks_example_2_seeded', '1')",
+    ).run();
   }
 
   // The file contains connection passwords: only the owner should read it.

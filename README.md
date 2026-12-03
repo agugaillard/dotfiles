@@ -531,10 +531,12 @@ actions; the editor exposes the title plus the fields for its type (SQL query,
 HTTP method/URL/body, snippet language/command, Markdown content, or AWS
 columns/rows). Duplicating places the copy in the next free cell.
 
-The database seeds one example task once (`tasks_example_version`):
-**Ejemplo: investigar checkout v2**, with a real query against the local SQLite
-config (`app_settings`) and a real `https://httpbin.org/get` request. Tasks store
-`description` and `blocks` as
+The database seeds two example tasks: **Ejemplo: investigar checkout v2**
+(`tasks_example_version`) with a real query against the local SQLite config
+(`app_settings`) and a real `https://httpbin.org/get` request, and
+**Ejemplo: revisar latencia de pagos** (`tasks_example_2_seeded`) with the
+`tasks` schema query, a delayed HTTP request, a date snippet and a Markdown
+guide. Tasks store `description` and `blocks` as
 JSON in the `tasks` table, isolated by profile. Blocks live on a **12-column grid
 with fixed 44 px rows**. Each block stores `col`, `row`, `width` and `rowsSpan`.
 Drag the block header to any cell; a ghost placeholder shows the target and
