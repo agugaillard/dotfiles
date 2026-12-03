@@ -5,7 +5,6 @@ import { Card, EmptyState, PageHeader, Skeleton } from '../components';
 import { Icon } from '../icons';
 import {
   api,
-  formatAge,
   type HomeAnalysis,
   type HomeTicketState,
   type JiraIssue,
@@ -13,8 +12,6 @@ import {
   type JiraOverview,
 } from '../lib/api';
 import { IssueDetailPanel } from './Jira';
-
-const HIGH_PRIORITIES = new Set(['Highest', 'High', 'Blocker', 'Critical']);
 
 const STATE_META: Record<HomeTicketState, { label: string; tone: string }> = {
   in_progress: { label: 'En progreso', tone: 'warn' },
@@ -43,12 +40,6 @@ const STEP_LABELS: Record<HomeTicketState, string> = {
 function statusTone(issue: JiraIssue): string {
   if (issue.statusCategory === 'done') return 'ok';
   if (issue.statusCategory === 'indeterminate') return 'warn';
-  return 'neutral';
-}
-
-function priorityTone(priority: string): string {
-  if (HIGH_PRIORITIES.has(priority)) return 'bad';
-  if (priority === 'Medium') return 'warn';
   return 'neutral';
 }
 
@@ -297,23 +288,6 @@ export default function Overview() {
                             {stateMeta.label}
                           </span>
                         )}
-                        <span
-                          className={`badge badge-${priorityTone(issue.priority)}`}
-                        >
-                          {issue.priority}
-                        </span>
-                        <span
-                          className="muted mono"
-                          title={`Actualizado ${issue.updated}`}
-                        >
-                          {formatAge(
-                            Math.max(
-                              0,
-                              (Date.now() - new Date(issue.updated).getTime()) /
-                                1000,
-                            ),
-                          )}
-                        </span>
                       </div>
                     </div>
                   </div>
