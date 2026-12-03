@@ -1068,9 +1068,12 @@ function TaskDashboard({
                     setDragPreview(null);
                   }}
                 >
-                  <span className="task-block-kind">
+                  <span
+                    className="task-block-kind"
+                    title={meta.label}
+                    aria-label={meta.label}
+                  >
                     <Icon name={meta.icon} width={15} height={15} />
-                    {meta.label}
                   </span>
                   <div className="task-block-title">
                     <h2>{block.title}</h2>
