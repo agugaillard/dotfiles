@@ -559,6 +559,95 @@ code {
   color: var(--text-dim);
 }
 
+/* Overview · Jira path to zero ---------------------------------------- */
+
+.jira-todo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.jira-todo-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 11px 2px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.jira-todo-row:last-child {
+  border-bottom: 0;
+}
+
+.jira-todo-status {
+  flex: none;
+  min-width: 104px;
+  justify-content: center;
+}
+
+.jira-todo-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.jira-todo-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.jira-todo-key {
+  flex: none;
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.jira-todo-key:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.jira-todo-summary {
+  overflow: hidden;
+  font-size: 13.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jira-todo-next {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.jira-todo-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+@media (max-width: 720px) {
+  .jira-todo-row {
+    flex-wrap: wrap;
+  }
+
+  .jira-todo-status {
+    min-width: 0;
+  }
+
+  .jira-todo-side {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
 .roadmap {
   list-style: none;
   margin: 18px 0 0;

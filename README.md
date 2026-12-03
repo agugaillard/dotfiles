@@ -161,6 +161,14 @@ contexts. If names are repeated, the first one wins.
 Each request carries the selected account and context, so there is no global
 state: two tabs can look at different clusters at the same time.
 
+## Overview
+
+`/` is a proof-of-concept "path to zero": `GET /api/jira/overview` returns the
+open issues assigned to the profile, and the page derives a next step from each
+status (`nextStep`), sorts by closeness to done and priority, and summarizes the
+open issues as **Por empezar**, **En curso** and **En review / deploy**. It
+refreshes every 60 s and has a manual **Actualizar** button.
+
 ## Kubernetes
 
 The integration uses `@kubernetes/client-node`: you do not need `kubectl`
