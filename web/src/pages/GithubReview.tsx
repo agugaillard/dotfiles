@@ -1263,10 +1263,8 @@ export default function GithubReview({
             />
           )}
 
-          {tab !== 'basic' && (documentLoading || generating) && !document && (
-            <p className="connection-empty">
-              {generating ? 'Generating with OpenCode…' : 'Loading document…'}
-            </p>
+          {tab !== 'basic' && documentLoading && !document && (
+            <p className="connection-empty">Loading document…</p>
           )}
 
           {tab !== 'basic' && !documentLoading && !generating && !document && (
@@ -1309,11 +1307,9 @@ export default function GithubReview({
               )}
               <div className="review-doc-toolbar">
                 <span className="muted mono">
-                  {generating
-                    ? 'Generating with OpenCode…'
-                    : document.content
-                      ? `updated ${formatWhen(document.updatedAt)}`
-                      : 'empty document'}
+                  {document.content
+                    ? `updated ${formatWhen(document.updatedAt)}`
+                    : 'empty document'}
                   {!generating &&
                     document.headSha &&
                     review.headSha &&
