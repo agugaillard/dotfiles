@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react';
-import { AccountSelect, useIntegrationAccounts } from '../accounts';
+import { useIntegrationAccounts } from '../accounts';
 import { PageHeader } from '../components';
 import { MarkdownPreview } from '../lib/markdown';
 import { readQueryCache, writeQueryCache } from '../lib/queryCache';
@@ -724,7 +724,7 @@ function SetupHelp({ error }: { error?: string }) {
 }
 
 export default function Jira() {
-  const { accounts, accountId, setAccountId } = useIntegrationAccounts('jira', 'xj-jira-account');
+  const { accountId } = useIntegrationAccounts('jira', 'xj-jira-account');
   const initialStatus = readQueryCache<JiraStatus>(
     jiraCacheKey('status', accountId),
   );
@@ -891,7 +891,6 @@ export default function Jira() {
           subtitle="Your assigned and reported issues."
           actions={
             <>
-              <AccountSelect accounts={accounts} value={accountId} onChange={setAccountId} />
               <span className="pill pill-bad">no credentials</span>
             </>
           }
@@ -913,7 +912,6 @@ export default function Jira() {
         }
         actions={
           <>
-            <AccountSelect accounts={accounts} value={accountId} onChange={setAccountId} />
             {moveNotice && <span className="scratchpad-status">{moveNotice}</span>}
             {lastUpdated && (
               <span className="meta-info muted mono">

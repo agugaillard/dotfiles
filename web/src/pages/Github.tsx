@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AccountSelect, useIntegrationAccounts } from '../accounts';
+import { useIntegrationAccounts } from '../accounts';
 import { Card, CopyLinkButton, PageHeader } from '../components';
 import {
   api,
@@ -211,7 +211,7 @@ function clearStoredReview(): void {
 
 export default function Github() {
   const ui = useUI();
-  const { accounts, accountId, setAccountId } = useIntegrationAccounts(
+  const { accountId } = useIntegrationAccounts(
     'github',
     'xj-github-account',
   );
@@ -447,7 +447,6 @@ export default function Github() {
           subtitle="Open PRs and GitHub Actions without leaving the dashboard."
           actions={
             <>
-              <AccountSelect accounts={accounts} value={accountId} onChange={setAccountId} />
               <span className="pill pill-bad">no token</span>
             </>
           }
@@ -475,7 +474,6 @@ export default function Github() {
         }
         actions={
           <>
-            <AccountSelect accounts={accounts} value={accountId} onChange={setAccountId} />
             {rate && (
               <span className="meta-info muted mono" title="API rate limit">
                 API {rate.remaining}/{rate.limit}

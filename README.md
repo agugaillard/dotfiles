@@ -286,8 +286,8 @@ and never reaches the browser.
 - `GET /api/github/status` — user, scopes, configured repos, and rate limit.
 - `GET /api/github/overview` — open PRs and Actions runs.
 
-The page has an account selector when multiple GitHub accounts are configured.
-PRs it shows:
+Accounts belong to the active settings profile, so the page uses the profile's
+GitHub account. It shows:
 
 - Where you were asked to review (`review-requested:@me`).
 - Opened by you (`author:@me`).
@@ -551,8 +551,8 @@ bottom-right handle in whole cells. Layout is saved automatically.
 
 ## Jira
 
-`/jira` shows your open **assigned** and **reported** issues. Use the account
-selector to switch between Jira instances:
+`/jira` shows your open **assigned** and **reported** issues. Accounts belong to
+the active settings profile, so the page uses the profile's Jira account:
 
 - Jira account, site, and connection status.
 - Tables with key, summary, type, status, priority, project, assignee, and a
