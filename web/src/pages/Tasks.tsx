@@ -16,6 +16,7 @@ import {
 } from '../lib/api';
 import { highlightedCode } from '../lib/highlight';
 import { MarkdownPreview } from '../lib/markdown';
+import { profileStorageKey } from '../lib/profile';
 import { useUI } from '../ui';
 
 const BLOCK_META: Record<
@@ -96,6 +97,35 @@ function sortTasks(tasks: Task[]): Task[] {
     (a, b) =>
       b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id,
   );
+}
+
+const SELECTED_TASK_KEY = profileStorageKey('xj-tasks-selected');
+
+function readSelectedTask(): number | null {
+  try {
+    const raw = sessionStorage.getItem(SELECTED_TASK_KEY);
+    if (!raw) return null;
+    const id = Number(raw);
+    return Number.isInteger(id) && id > 0 ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeSelectedTask(id: number): void {
+  try {
+    sessionStorage.setItem(SELECTED_TASK_KEY, String(id));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+function clearSelectedTask(): void {
+  try {
+    sessionStorage.removeItem(SELECTED_TASK_KEY);
+  } catch {
+    // ignore storage failures
+  }
 }
 
 function CodeBlock({
@@ -1347,11 +1377,19 @@ export default function Tasks() {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(() =>
+    readSelectedTask(),
+  );
 
   const load = useCallback(async () => {
     try {
-      setTasks(sortTasks(await api.tasks.list()));
+      const list = sortTasks(await api.tasks.list());
+      setTasks(list);
+      setSelectedId((current) => {
+        if (current && list.some((task) => task.id === current)) return current;
+        if (current) clearSelectedTask();
+        return null;
+      });
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudieron cargar las tareas');
@@ -1385,6 +1423,7 @@ export default function Tasks() {
     try {
       const created = await api.tasks.create({ title: title.trim() });
       setTasks((current) => sortTasks([created, ...current]));
+      storeSelectedTask(created.id);
       setSelectedId(created.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo crear la tarea');
@@ -1406,7 +1445,10 @@ export default function Tasks() {
     try {
       await api.tasks.delete(task.id);
       setTasks((current) => current.filter((item) => item.id !== task.id));
-      if (selectedId === task.id) setSelectedId(null);
+      if (selectedId === task.id) {
+        clearSelectedTask();
+        setSelectedId(null);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo borrar la tarea');
     } finally {
@@ -1418,7 +1460,10 @@ export default function Tasks() {
     return (
       <TaskDashboard
         task={selected}
-        onBack={() => setSelectedId(null)}
+        onBack={() => {
+          clearSelectedTask();
+          setSelectedId(null);
+        }}
         onDelete={() => void removeTask(selected)}
         onChange={replaceTask}
       />
@@ -1455,7 +1500,10 @@ export default function Tasks() {
                 <button
                   className="task-open"
                   type="button"
-                  onClick={() => setSelectedId(task.id)}
+                  onClick={() => {
+                    storeSelectedTask(task.id);
+                    setSelectedId(task.id);
+                  }}
                 >
                   <span className="task-title">{task.title}</span>
                   <span className="task-desc">

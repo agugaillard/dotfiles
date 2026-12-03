@@ -509,7 +509,9 @@ The previous `scratchpad` table is migrated automatically to `scratchpad_notes`.
 
 `/tasks` is a task dashboard index with no page title. The **+** button opens a
 small prompt to create a task; clicking a task opens its dashboard and
-**Eliminar** removes it. A task can contain typed blocks:
+**Eliminar** removes it. The open task is remembered in `sessionStorage`, so
+leaving and returning to Tareas restores it; **← Tareas** clears it and goes back
+to the list. A task can contain typed blocks:
 
 - `sql`: executable query against the local config SQLite or a saved connection,
   plus the returned result table. **Run** sits in the card header and the query
