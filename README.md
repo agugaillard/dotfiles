@@ -495,8 +495,8 @@ title. **Editar tarea** opens a modal for the title, service, Jira tickets and
 pull requests. ``Ctrl+` `` opens an embedded tmux terminal in the
 service checkout, or in the git worktree that matches one of the task's PRs when
 `GET /api/tasks/:id/terminal` can resolve it, falling back to the service local
-path. Tickets and PRs show as chips right below the title (with the Jira and git
-icons instead of text labels), each with its current state: Jira tickets load their
+path. Tickets and PRs show as chips right below the title (with the service
+catalog, Jira and git icons instead of text labels), each with its current state: Jira tickets load their
 workflow status (green for done, amber for in progress), and PRs load their
 GitHub state (`Open`, `Merged`, `Closed`, `Draft`, `Approved`,
 `Changes requested`, `Review required`, or failing checks) through

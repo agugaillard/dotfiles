@@ -1493,7 +1493,9 @@ export function TaskDashboard({
         <h1>{task.title}</h1>
         <div className="task-associations">
           <div className="task-assoc-group">
-            <span className="task-assoc-label">Service</span>
+            <span className="task-assoc-label task-assoc-icon" title="Service">
+              <Icon name="catalog" width={14} height={14} />
+            </span>
             {taskService ? (
               <span
                 className="task-assoc-chip"
