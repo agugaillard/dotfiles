@@ -102,19 +102,11 @@ export default function Overview() {
     () => [...(overview?.assigned ?? [])].sort(compareIssues),
     [overview],
   );
-  const toStart = issues.filter(
-    (issue) => !isReviewStatus(issue) && issue.statusCategory === 'new',
-  ).length;
-  const inProgress = issues.filter(
-    (issue) => !isReviewStatus(issue) && issue.statusCategory === 'indeterminate',
-  ).length;
-  const inReview = issues.filter(isReviewStatus).length;
-
   return (
     <>
       <PageHeader
         icon="home"
-        title="Overview"
+        title="Home"
         subtitle="Camino a cero: lo que falta para cerrar tus tickets de Jira."
         actions={
           <>
@@ -142,88 +134,67 @@ export default function Overview() {
         </div>
       )}
 
-      <div className="grid grid-4">
-        <Card title="Abiertos" hint="asignados a vos">
-          <span className="big-number">{issues.length}</span>
-          <span className="muted">tickets para cerrar</span>
-        </Card>
-        <Card title="Por empezar">
-          <span className="big-number">{toStart}</span>
-          <span className="muted">todavía en To Do</span>
-        </Card>
-        <Card title="En curso">
-          <span className="big-number">{inProgress}</span>
-          <span className="muted">sin review todavía</span>
-        </Card>
-        <Card title="En review / deploy">
-          <span className="big-number">{inReview}</span>
-          <span className="muted">cerca de cerrar</span>
-        </Card>
-      </div>
-
-      <div className="mt">
-        <Card
-          title="Para cerrar todo"
-          hint={
-            issues.length > 0
-              ? `${issues.length} pendientes${
-                  lastUpdated
-                    ? ` · actualizado ${lastUpdated.toLocaleTimeString('en-US')}`
-                    : ''
-                }`
-              : undefined
-          }
-        >
-          {loading && !overview ? (
-            <Skeleton lines={6} />
-          ) : issues.length === 0 ? (
-            <EmptyState
-              icon="check"
-              title="No tenés tickets abiertos"
-              description="Todo lo asignado está cerrado. Buen trabajo."
-            />
-          ) : (
-            <ul className="jira-todo-list">
-              {issues.map((issue) => (
-                <li key={issue.key} className="jira-todo-row">
-                  <span
-                    className={`badge badge-${statusTone(issue)} jira-todo-status`}
-                  >
-                    {issue.status}
+      <Card
+        title="Para cerrar todo"
+        hint={
+          issues.length > 0
+            ? `${issues.length} pendientes${
+                lastUpdated
+                  ? ` · actualizado ${lastUpdated.toLocaleTimeString('en-US')}`
+                  : ''
+              }`
+            : undefined
+        }
+      >
+        {loading && !overview ? (
+          <Skeleton lines={6} />
+        ) : issues.length === 0 ? (
+          <EmptyState
+            icon="check"
+            title="No tenés tickets abiertos"
+            description="Todo lo asignado está cerrado. Buen trabajo."
+          />
+        ) : (
+          <ul className="jira-todo-list">
+            {issues.map((issue) => (
+              <li key={issue.key} className="jira-todo-row">
+                <span
+                  className={`badge badge-${statusTone(issue)} jira-todo-status`}
+                >
+                  {issue.status}
+                </span>
+                <div className="jira-todo-main">
+                  <div className="jira-todo-title">
+                    <a
+                      className="jira-todo-key mono"
+                      href={issue.url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {issue.key}
+                    </a>
+                    <span className="jira-todo-summary">{issue.summary}</span>
+                  </div>
+                  <span className="jira-todo-next">{nextStep(issue)}</span>
+                </div>
+                <div className="jira-todo-side">
+                  <span className={`badge badge-${priorityTone(issue.priority)}`}>
+                    {issue.priority}
                   </span>
-                  <div className="jira-todo-main">
-                    <div className="jira-todo-title">
-                      <a
-                        className="jira-todo-key mono"
-                        href={issue.url}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {issue.key}
-                      </a>
-                      <span className="jira-todo-summary">{issue.summary}</span>
-                    </div>
-                    <span className="jira-todo-next">{nextStep(issue)}</span>
-                  </div>
-                  <div className="jira-todo-side">
-                    <span className={`badge badge-${priorityTone(issue.priority)}`}>
-                      {issue.priority}
-                    </span>
-                    <span className="muted mono" title={`Actualizado ${issue.updated}`}>
-                      {formatAge(
-                        Math.max(
-                          0,
-                          (Date.now() - new Date(issue.updated).getTime()) / 1000,
-                        ),
-                      )}
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </div>
+                  <span className="muted mono" title={`Actualizado ${issue.updated}`}>
+                    {formatAge(
+                      Math.max(
+                        0,
+                        (Date.now() - new Date(issue.updated).getTime()) / 1000,
+                      ),
+                    )}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+    </Card>
     </>
   );
 }

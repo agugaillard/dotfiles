@@ -28,7 +28,7 @@ xj/
 ├── data/            # local SQLite file (git-ignored)
 ├── web/             # Vite SPA
 │   └── src/
-│       ├── pages/   # Overview, Terminal, Docker, GitHub, Jira, Kubernetes, AWS, SQL, Redis, HTTP, Services, Tasks, Settings
+│       ├── pages/   # Home, Terminal, Docker, Git, Jira, Kubernetes, AWS, SQL, Redis, HTTP, Services, Tasks, Settings
 │       ├── lib/     # API client and helpers
 │       └── components.tsx
 └── package.json     # workspaces + root scripts
@@ -161,12 +161,11 @@ contexts. If names are repeated, the first one wins.
 Each request carries the selected account and context, so there is no global
 state: two tabs can look at different clusters at the same time.
 
-## Overview
+## Home
 
 `/` is a proof-of-concept "path to zero": `GET /api/jira/overview` returns the
 open issues assigned to the profile, and the page derives a next step from each
-status (`nextStep`), sorts by closeness to done and priority, and summarizes the
-open issues as **Por empezar**, **En curso** and **En review / deploy**. It
+status (`nextStep`) and sorts them by closeness to done and priority. It
 refreshes every 60 s and has a manual **Actualizar** button.
 
 ## Kubernetes

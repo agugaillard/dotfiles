@@ -60,7 +60,7 @@ export default function CommandPalette({
     });
 
     return [
-      go('/', 'Go to Overview', 'home'),
+      go('/', 'Go to Home', 'home'),
       go('/terminal', 'Go to Terminal', 'terminal'),
       go('/docker', 'Go to Docker', 'docker'),
       go('/github', 'Go to Git', 'git'),

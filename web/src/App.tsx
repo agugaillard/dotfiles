@@ -36,7 +36,7 @@ type NavItem = {
 };
 
 const navItems: NavItem[] = [
-  { to: '/', label: 'Overview', icon: 'home', end: true },
+  { to: '/', label: 'Home', icon: 'home', end: true },
   { to: '/tasks', label: 'Tasks', icon: 'check' },
   { to: '/docker', label: 'Docker', icon: 'docker' },
   { to: '/github', label: 'Git', icon: 'git' },
