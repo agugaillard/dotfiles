@@ -490,8 +490,8 @@ POST                /api/http/send
 `/tasks` is a task dashboard index with no page title. The **+** button opens a
 small prompt to create a task; clicking a task opens its dashboard and
 **Eliminar** removes it. **Editar tarea** opens a modal for the task title,
-description, Jira tickets and pull requests. Tickets and PRs show as chips
-under the description, each with its current state: Jira tickets load their
+Jira tickets and pull requests. Tickets and PRs show as chips right below the
+title, each with its current state: Jira tickets load their
 workflow status (green for done, amber for in progress), and PRs load their
 GitHub state (`Open`, `Merged`, `Closed`, `Draft`, `Approved`,
 `Changes requested`, `Review required`, or failing checks) through
@@ -530,7 +530,7 @@ The database seeds two example tasks: **Ejemplo: investigar checkout v2**
 (`app_settings`) and a real `https://httpbin.org/get` request, and
 **Ejemplo: revisar latencia de pagos** (`tasks_example_2_seeded`) with the
 `tasks` schema query, a delayed HTTP request, a date snippet and a Markdown
-guide. Tasks store `description` and `blocks` as
+guide. Tasks store `blocks` and `dashboards` as
 JSON in the `tasks` table, isolated by profile. Blocks live on a **12-column grid
 with fixed 44 px rows**. Each block stores `col`, `row`, `width` and `rowsSpan`.
 Drag the block header to any cell; a ghost placeholder shows the target and

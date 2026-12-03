@@ -5861,15 +5861,6 @@ button.row-link {
   font-weight: 600;
 }
 
-.task-desc {
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--text-muted);
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .task-delete {
   flex: none;
   color: var(--danger-text);
@@ -5928,31 +5919,6 @@ button.row-link {
   font-weight: 650;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
-}
-
-.task-dashboard-heading p {
-  max-width: 760px;
-  margin: 6px 0 0;
-  color: var(--text-muted);
-  font-size: 13.5px;
-  line-height: 1.55;
-}
-
-.task-dashboard-info {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
-}
-
-.task-dashboard-description {
-  flex: 1;
-  min-width: 0;
-}
-
-.task-dashboard-info .task-associations {
-  margin-top: 6px;
-  align-items: flex-end;
 }
 
 .task-associations {
@@ -6435,16 +6401,6 @@ button.task-assoc-chip {
   .task-dashboard-tab-actions {
     align-self: flex-start;
     flex-wrap: wrap;
-  }
-
-  .task-dashboard-info {
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .task-dashboard-info .task-associations {
-    align-items: flex-start;
-    margin-top: 0;
   }
 }
 

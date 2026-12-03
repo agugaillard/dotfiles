@@ -702,7 +702,6 @@ export function TaskDashboard({
   const [editing, setEditing] = useState<TaskEditForm | null>(null);
   const [editingTask, setEditingTask] = useState<{
     title: string;
-    description: string;
     jiraTickets: string;
     prs: string;
   } | null>(null);
@@ -1196,7 +1195,6 @@ export function TaskDashboard({
       ];
       const updated = await api.tasks.update(task.id, {
         title,
-        description: editingTask.description.trim(),
         jiraTickets,
         prs,
       });
@@ -1342,7 +1340,6 @@ export function TaskDashboard({
               onClick={() =>
                 setEditingTask({
                   title: task.title,
-                  description: task.description,
                   jiraTickets: task.jiraTickets.join('\n'),
                   prs: task.prs.join('\n'),
                 })
@@ -1388,77 +1385,72 @@ export function TaskDashboard({
 
       <div className="task-dashboard-heading">
         <h1>{task.title}</h1>
-        <div className="task-dashboard-info">
-          <div className="task-dashboard-description">
-            {task.description ? <p>{task.description}</p> : null}
+        {(task.jiraTickets.length > 0 || task.prs.length > 0) && (
+          <div className="task-associations">
+            {task.jiraTickets.length > 0 && (
+              <div className="task-assoc-group">
+                <span className="task-assoc-label">Jira</span>
+                {task.jiraTickets.map((key) => {
+                  const issue = jiraIssues[key];
+                  const error = jiraStatusErrors[key];
+                  return (
+                    <button
+                      key={key}
+                      className="task-assoc-chip"
+                      type="button"
+                      title={error ?? issue?.summary ?? key}
+                      onClick={() => setJiraIssueKey(key)}
+                    >
+                      {key}
+                      {issue ? (
+                        <span
+                          className={`badge badge-${jiraTone(issue)} task-assoc-badge`}
+                        >
+                          {issue.status}
+                        </span>
+                      ) : error ? (
+                        <span className="task-assoc-badge task-assoc-badge-error">
+                          sin estado
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {task.prs.length > 0 && (
+              <div className="task-assoc-group">
+                <span className="task-assoc-label">PRs</span>
+                {task.prs.map((url) => {
+                  const status = prStatuses[url];
+                  const error = prStatusErrors[url];
+                  return (
+                    <button
+                      key={url}
+                      className="task-assoc-chip"
+                      type="button"
+                      title={error ?? status?.title ?? url}
+                      onClick={() => openPrReview(url)}
+                    >
+                      {prLabel(url)}
+                      {status ? (
+                        <span
+                          className={`badge badge-${prTone(status)} task-assoc-badge`}
+                        >
+                          {prStatusLabel(status)}
+                        </span>
+                      ) : error ? (
+                        <span className="task-assoc-badge task-assoc-badge-error">
+                          sin estado
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
-          {(task.jiraTickets.length > 0 || task.prs.length > 0) && (
-            <div className="task-associations">
-              {task.jiraTickets.length > 0 && (
-                <div className="task-assoc-group">
-                  <span className="task-assoc-label">Jira</span>
-                  {task.jiraTickets.map((key) => {
-                    const issue = jiraIssues[key];
-                    const error = jiraStatusErrors[key];
-                    return (
-                      <button
-                        key={key}
-                        className="task-assoc-chip"
-                        type="button"
-                        title={error ?? issue?.summary ?? key}
-                        onClick={() => setJiraIssueKey(key)}
-                      >
-                        {key}
-                        {issue ? (
-                          <span
-                            className={`badge badge-${jiraTone(issue)} task-assoc-badge`}
-                          >
-                            {issue.status}
-                          </span>
-                        ) : error ? (
-                          <span className="task-assoc-badge task-assoc-badge-error">
-                            sin estado
-                          </span>
-                        ) : null}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-              {task.prs.length > 0 && (
-                <div className="task-assoc-group">
-                  <span className="task-assoc-label">PRs</span>
-                  {task.prs.map((url) => {
-                    const status = prStatuses[url];
-                    const error = prStatusErrors[url];
-                    return (
-                      <button
-                        key={url}
-                        className="task-assoc-chip"
-                        type="button"
-                        title={error ?? status?.title ?? url}
-                        onClick={() => openPrReview(url)}
-                      >
-                        {prLabel(url)}
-                        {status ? (
-                          <span
-                            className={`badge badge-${prTone(status)} task-assoc-badge`}
-                          >
-                            {prStatusLabel(status)}
-                          </span>
-                        ) : error ? (
-                          <span className="task-assoc-badge task-assoc-badge-error">
-                            sin estado
-                          </span>
-                        ) : null}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+        )}
       </div>
 
       <div className="task-dashboard-tabs">
@@ -1869,19 +1861,6 @@ export function TaskDashboard({
               />
             </label>
             <label>
-              Descripción
-              <textarea
-                rows={5}
-                value={editingTask.description}
-                onChange={(event) =>
-                  setEditingTask({
-                    ...editingTask,
-                    description: event.target.value,
-                  })
-                }
-              />
-            </label>
-            <label>
               Tickets Jira (uno por línea o separados por coma)
               <textarea
                 rows={3}
@@ -2081,9 +2060,6 @@ export default function Tasks() {
                   }}
                 >
                   <span className="task-title">{task.title}</span>
-                  <span className="task-desc">
-                    {task.description || 'Sin descripción'}
-                  </span>
                 </button>
                 <button
                   className="link-btn task-delete"
