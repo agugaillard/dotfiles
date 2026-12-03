@@ -1717,9 +1717,11 @@ export function TaskDashboard({
                   >
                     <Icon name={meta.icon} width={15} height={15} />
                   </span>
-                  <div className="task-block-title">
-                    <h2>{block.title}</h2>
-                  </div>
+                  {block.kind !== 'markdown' && (
+                    <div className="task-block-title">
+                      <h2>{block.title}</h2>
+                    </div>
+                  )}
                   <div className="task-block-actions">
                     {(block.kind === 'sql' ||
                       block.kind === 'snippet' ||

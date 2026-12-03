@@ -6304,10 +6304,6 @@ button.task-assoc-chip {
   display: none;
 }
 
-.task-block-markdown .task-block-title h2 {
-  font-size: 15px;
-}
-
 .task-block-markdown .task-block-body {
   padding: 0 2px 10px;
 }
