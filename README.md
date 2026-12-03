@@ -489,7 +489,9 @@ POST                /api/http/send
 
 `/tasks` is a task dashboard index with no page title. The **+** button opens a
 modal that requires a **title** and a **service** from the catalog; clicking a
-task opens its dashboard and **Eliminar** removes it. Every task belongs to a
+task opens its dashboard and **Eliminar** removes it. Each list row shows its
+associated PRs with their GitHub state (clicking one opens the review). Every
+task belongs to a
 service (`tasks.service_id`); the dashboard shows it as the first chip below the
 title. **Editar tarea** opens a modal for the title, service, Jira tickets and
 pull requests. ``Ctrl+` `` opens an embedded tmux terminal in the

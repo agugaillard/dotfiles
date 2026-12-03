@@ -198,6 +198,128 @@ function prStatusLabel(pr: GithubPullRequest): string {
   return 'Open';
 }
 
+function storeReviewFromUrl(url: string): boolean {
+  const parts = prParts(url);
+  if (!parts) return false;
+  storeReview({
+    id: `${parts.repo}#${parts.number}`,
+    number: parts.number,
+    title: `${parts.repo}#${parts.number}`,
+    url,
+    repo: parts.repo,
+    author: '—',
+    isDraft: false,
+    reviewDecision: null,
+    approvedBy: [],
+    checks: null,
+    state: 'OPEN',
+    merged: false,
+    updatedAt: new Date().toISOString(),
+  });
+  return true;
+}
+
+function usePrStatuses(prs: string[], accountId: number | null) {
+  const [statuses, setStatuses] = useState<Record<string, GithubPullRequest>>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const linkKey = prs.join('|');
+
+  useEffect(() => {
+    let alive = true;
+    const entries = prs
+      .map((url) => ({ url, parts: prParts(url) }))
+      .filter(
+        (
+          entry,
+        ): entry is { url: string; parts: { repo: string; number: number } } =>
+          entry.parts !== null,
+      );
+    if (entries.length === 0) {
+      setStatuses({});
+      setErrors({});
+      return;
+    }
+    void Promise.allSettled(
+      entries.map((entry) =>
+        api.github.pullStatus(
+          entry.parts.repo,
+          entry.parts.number,
+          accountId ?? undefined,
+        ),
+      ),
+    ).then((results) => {
+      if (!alive) return;
+      const nextStatuses: Record<string, GithubPullRequest> = {};
+      const nextErrors: Record<string, string> = {};
+      results.forEach((result, index) => {
+        const url = entries[index].url;
+        if (result.status === 'fulfilled') {
+          nextStatuses[url] = result.value;
+        } else {
+          nextErrors[url] =
+            result.reason instanceof Error
+              ? result.reason.message
+              : 'No se pudo cargar el PR';
+        }
+      });
+      setStatuses(nextStatuses);
+      setErrors(nextErrors);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [linkKey, accountId]);
+
+  return { statuses, errors };
+}
+
+function TaskPullRequests({
+  prs,
+  accountId,
+  onOpen,
+}: {
+  prs: string[];
+  accountId: number | null;
+  onOpen: (url: string) => void;
+}) {
+  const { statuses, errors } = usePrStatuses(prs, accountId);
+  if (prs.length === 0) return null;
+  return (
+    <div className="task-row-prs">
+      {prs.map((url) => {
+        const status = statuses[url];
+        const error = errors[url];
+        return (
+          <button
+            key={url}
+            className="task-assoc-chip task-row-pr"
+            type="button"
+            title={error ?? status?.title ?? url}
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpen(url);
+            }}
+          >
+            <Icon name="git" width={12} height={12} />
+            {prLabel(url)}
+            {status ? (
+              <span
+                className={`badge badge-${prTone(status)} task-assoc-badge`}
+              >
+                {prStatusLabel(status)}
+              </span>
+            ) : error ? (
+              <span className="task-assoc-badge task-assoc-badge-error">
+                sin estado
+              </span>
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function CodeBlock({
   code,
   language,
@@ -728,11 +850,9 @@ export function TaskDashboard({
   const [jiraStatusErrors, setJiraStatusErrors] = useState<Record<string, string>>(
     {},
   );
-  const [prStatuses, setPrStatuses] = useState<Record<string, GithubPullRequest>>(
-    {},
-  );
-  const [prStatusErrors, setPrStatusErrors] = useState<Record<string, string>>(
-    {},
+  const { statuses: prStatuses, errors: prStatusErrors } = usePrStatuses(
+    task.prs,
+    githubAccount.accountId,
   );
   const gridRef = useRef<HTMLDivElement | null>(null);
 
@@ -757,8 +877,6 @@ export function TaskDashboard({
     setRunErrors({});
     setJiraIssues({});
     setJiraStatusErrors({});
-    setPrStatuses({});
-    setPrStatusErrors({});
     setTerminalOpen(false);
     setTerminalInfo(null);
     setTerminalError(null);
@@ -815,51 +933,6 @@ export function TaskDashboard({
       alive = false;
     };
   }, [jiraTicketList, jiraAccount.accountId]);
-
-  const prLinkList = task.prs.join('|');
-  useEffect(() => {
-    let alive = true;
-    const entries = (prLinkList ? prLinkList.split('|') : [])
-      .map((url) => ({ url, parts: prParts(url) }))
-      .filter(
-        (entry): entry is { url: string; parts: { repo: string; number: number } } =>
-          entry.parts !== null,
-      );
-    if (entries.length === 0) {
-      setPrStatuses({});
-      setPrStatusErrors({});
-      return;
-    }
-    void Promise.allSettled(
-      entries.map((entry) =>
-        api.github.pullStatus(
-          entry.parts.repo,
-          entry.parts.number,
-          githubAccount.accountId ?? undefined,
-        ),
-      ),
-    ).then((results) => {
-      if (!alive) return;
-      const statuses: Record<string, GithubPullRequest> = {};
-      const errors: Record<string, string> = {};
-      results.forEach((result, index) => {
-        const url = entries[index].url;
-        if (result.status === 'fulfilled') {
-          statuses[url] = result.value;
-        } else {
-          errors[url] =
-            result.reason instanceof Error
-              ? result.reason.message
-              : 'No se pudo cargar el PR';
-        }
-      });
-      setPrStatuses(statuses);
-      setPrStatusErrors(errors);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [prLinkList, githubAccount.accountId]);
 
   const taskService =
     services.find((service) => service.id === task.serviceId) ?? null;
@@ -1394,28 +1467,10 @@ export function TaskDashboard({
   };
 
   const openPrReview = (url: string) => {
-    const match = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/i.exec(url);
-    if (!match) {
+    if (!storeReviewFromUrl(url)) {
       window.open(url, '_blank', 'noopener,noreferrer');
       return;
     }
-    const repo = `${match[1]}/${match[2]}`;
-    const number = Number(match[3]);
-    storeReview({
-      id: `${repo}#${number}`,
-      number,
-      title: `${repo}#${number}`,
-      url,
-      repo,
-      author: '—',
-      isDraft: false,
-      reviewDecision: null,
-      approvedBy: [],
-      checks: null,
-      state: 'OPEN',
-      merged: false,
-      updatedAt: new Date().toISOString(),
-    });
     navigate('/github');
   };
 
@@ -2109,6 +2164,8 @@ export function TaskDashboard({
 
 export default function Tasks() {
   const ui = useUI();
+  const navigate = useNavigate();
+  const githubAccount = useIntegrationAccounts('github', 'xj-github-account');
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -2165,6 +2222,14 @@ export default function Tasks() {
     setTasks((current) =>
       sortTasks(current.map((task) => (task.id === updated.id ? updated : task))),
     );
+  };
+
+  const openPr = (url: string) => {
+    if (!storeReviewFromUrl(url)) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    navigate('/github');
   };
 
   const createTask = () => {
@@ -2272,16 +2337,23 @@ export default function Tasks() {
           {tasks.map((task) => {
             return (
               <li key={task.id} className="task-row">
-                <button
-                  className="task-open"
-                  type="button"
-                  onClick={() => {
-                    storeSelectedTask(task.id);
-                    setSelectedId(task.id);
-                  }}
-                >
-                  <span className="task-title">{task.title}</span>
-                </button>
+                <div className="task-row-body">
+                  <button
+                    className="task-open"
+                    type="button"
+                    onClick={() => {
+                      storeSelectedTask(task.id);
+                      setSelectedId(task.id);
+                    }}
+                  >
+                    <span className="task-title">{task.title}</span>
+                  </button>
+                  <TaskPullRequests
+                    prs={task.prs}
+                    accountId={githubAccount.accountId}
+                    onOpen={openPr}
+                  />
+                </div>
                 <button
                   className="link-btn task-delete"
                   type="button"

@@ -5834,6 +5834,13 @@ button.row-link {
   border-bottom: 0;
 }
 
+.task-row-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
 .task-open {
   flex: 1;
   min-width: 0;
@@ -5841,7 +5848,7 @@ button.row-link {
   flex-direction: column;
   align-items: flex-start;
   gap: 3px;
-  padding: 12px 4px;
+  padding: 10px 4px 2px;
   border: 0;
   background: none;
   color: inherit;
@@ -5859,6 +5866,18 @@ button.row-link {
   overflow-wrap: anywhere;
   font-size: 14.5px;
   font-weight: 600;
+}
+
+.task-row-prs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 9px;
+}
+
+.task-row-pr svg {
+  margin-right: 4px;
 }
 
 .task-delete {
