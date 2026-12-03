@@ -200,7 +200,7 @@ async function githubFetch<T>(
 async function githubGraphql<T>(
   config: GithubConfig,
   query: string,
-  variables: Record<string, string>,
+  variables: Record<string, unknown>,
 ): Promise<{ data: T; headers: Headers }> {
   const headers = new Headers();
   headers.set('Authorization', `Bearer ${config.token}`);
@@ -696,6 +696,44 @@ async function fetchPullRequestFiles(
   }
 
   return { files, truncated };
+}
+
+const PULL_REQUEST_STATUS_QUERY = `
+  query PullRequestStatus($owner: String!, $name: String!, $number: Int!) {
+    repository(owner: $owner, name: $name) {
+      pullRequest(number: $number) { ...PrFields }
+    }
+  }
+  ${PR_FRAGMENT}
+`;
+
+export async function getGithubPullRequestStatus(
+  owner: string,
+  repo: string,
+  number: number,
+  accountId?: number | null,
+): Promise<GithubPullRequest> {
+  const cleanOwner = reviewRepoPart(owner, 'repository owner');
+  const cleanRepo = reviewRepoPart(repo, 'repository name');
+  if (!Number.isInteger(number) || number <= 0) {
+    throw new GithubError('Invalid pull request number.', 400);
+  }
+
+  const config = resolveGithubConfig(accountId);
+  if (!config.token) {
+    throw new GithubError('GitHub token is missing.', 401);
+  }
+
+  const { data } = await githubGraphql<{
+    repository: { pullRequest: GqlPullRequest | null } | null;
+  }>(config, PULL_REQUEST_STATUS_QUERY, {
+    owner: cleanOwner,
+    name: cleanRepo,
+    number,
+  });
+  const pr = data.repository?.pullRequest;
+  if (!pr) throw new GithubError('Pull request does not exist.', 404);
+  return toPullRequest(pr);
 }
 
 export async function getGithubPullRequestReview(

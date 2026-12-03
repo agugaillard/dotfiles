@@ -491,8 +491,13 @@ POST                /api/http/send
 small prompt to create a task; clicking a task opens its dashboard and
 **Eliminar** removes it. **Editar tarea** opens a modal for the task title,
 description, Jira tickets and pull requests. Tickets and PRs show as chips
-under the description; clicking a Jira ticket opens the same right-side issue
-panel as the Jira page, including workflow status changes. Clicking a PR stores it
+under the description, each with its current state: Jira tickets load their
+workflow status (green for done, amber for in progress), and PRs load their
+GitHub state (`Open`, `Merged`, `Closed`, `Draft`, `Approved`,
+`Changes requested`, `Review required`, or failing checks) through
+`GET /api/github/pulls/:owner/:repo/:number/status`. Clicking a Jira ticket
+opens the same right-side issue panel as the Jira page, including workflow
+status changes; the badge updates in place. Clicking a PR stores it
 as the active GitHub review target and navigates to the GitHub section, opening
 the review view. PRs accept a full URL or
 `owner/repo#123`. They live in the `jira_tickets` and `prs` JSON columns. The open task is remembered in

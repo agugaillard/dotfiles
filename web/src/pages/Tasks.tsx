@@ -7,9 +7,12 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useIntegrationAccounts } from '../accounts';
 import { Icon, type IconName } from '../icons';
 import {
   api,
+  type GithubPullRequest,
+  type JiraIssue,
   type Task,
   type TaskBlock,
   type TaskBlockKind,
@@ -148,9 +151,47 @@ function normalizePrLink(value: string): string {
   return text;
 }
 
-function prLabel(value: string): string {
+function prParts(value: string): { repo: string; number: number } | null {
   const match = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/i.exec(value);
-  return match ? `${match[1]}/${match[2]}#${match[3]}` : value;
+  if (!match) return null;
+  return { repo: `${match[1]}/${match[2]}`, number: Number(match[3]) };
+}
+
+function prLabel(value: string): string {
+  const parts = prParts(value);
+  return parts ? `${parts.repo}#${parts.number}` : value;
+}
+
+function jiraTone(issue: JiraIssue): string {
+  if (issue.statusCategory === 'done') return 'ok';
+  if (issue.statusCategory === 'indeterminate') return 'warn';
+  return 'neutral';
+}
+
+function prTone(pr: GithubPullRequest): string {
+  if (pr.state === 'MERGED') return 'ok';
+  if (pr.state === 'CLOSED') return 'bad';
+  if (pr.isDraft) return 'warn';
+  if (pr.reviewDecision === 'APPROVED') return 'ok';
+  if (pr.reviewDecision === 'CHANGES_REQUESTED' || pr.checks === 'FAILURE') {
+    return 'bad';
+  }
+  if (pr.reviewDecision === 'REVIEW_REQUIRED' || pr.checks === 'PENDING') {
+    return 'warn';
+  }
+  return 'neutral';
+}
+
+function prStatusLabel(pr: GithubPullRequest): string {
+  if (pr.state === 'MERGED') return 'Merged';
+  if (pr.state === 'CLOSED') return 'Closed';
+  if (pr.isDraft) return 'Draft';
+  if (pr.reviewDecision === 'APPROVED') return 'Approved';
+  if (pr.reviewDecision === 'CHANGES_REQUESTED') return 'Changes requested';
+  if (pr.checks === 'FAILURE') return 'Checks failed';
+  if (pr.checks === 'PENDING') return 'Checks running';
+  if (pr.reviewDecision === 'REVIEW_REQUIRED') return 'Review required';
+  return 'Open';
 }
 
 function CodeBlock({
@@ -671,6 +712,18 @@ export function TaskDashboard({
   >({});
   const [runErrors, setRunErrors] = useState<Record<string, string>>({});
   const [jiraIssueKey, setJiraIssueKey] = useState<string | null>(null);
+  const jiraAccount = useIntegrationAccounts('jira', 'xj-jira-account');
+  const githubAccount = useIntegrationAccounts('github', 'xj-github-account');
+  const [jiraIssues, setJiraIssues] = useState<Record<string, JiraIssue>>({});
+  const [jiraStatusErrors, setJiraStatusErrors] = useState<Record<string, string>>(
+    {},
+  );
+  const [prStatuses, setPrStatuses] = useState<Record<string, GithubPullRequest>>(
+    {},
+  );
+  const [prStatusErrors, setPrStatusErrors] = useState<Record<string, string>>(
+    {},
+  );
   const gridRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -692,7 +745,92 @@ export function TaskDashboard({
     setRunningBlockId(null);
     setRunResults({});
     setRunErrors({});
+    setJiraIssues({});
+    setJiraStatusErrors({});
+    setPrStatuses({});
+    setPrStatusErrors({});
   }, [task.id]);
+
+  const jiraTicketList = task.jiraTickets.join('|');
+  useEffect(() => {
+    let alive = true;
+    const keys = jiraTicketList ? jiraTicketList.split('|') : [];
+    if (keys.length === 0) {
+      setJiraIssues({});
+      setJiraStatusErrors({});
+      return;
+    }
+    void Promise.allSettled(
+      keys.map((key) =>
+        api.jira.detail(key, jiraAccount.accountId ?? undefined),
+      ),
+    ).then((results) => {
+      if (!alive) return;
+      const issues: Record<string, JiraIssue> = {};
+      const errors: Record<string, string> = {};
+      results.forEach((result, index) => {
+        const key = keys[index];
+        if (result.status === 'fulfilled') {
+          issues[key] = result.value;
+        } else {
+          errors[key] =
+            result.reason instanceof Error
+              ? result.reason.message
+              : 'No se pudo cargar el ticket';
+        }
+      });
+      setJiraIssues(issues);
+      setJiraStatusErrors(errors);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [jiraTicketList, jiraAccount.accountId]);
+
+  const prLinkList = task.prs.join('|');
+  useEffect(() => {
+    let alive = true;
+    const entries = (prLinkList ? prLinkList.split('|') : [])
+      .map((url) => ({ url, parts: prParts(url) }))
+      .filter(
+        (entry): entry is { url: string; parts: { repo: string; number: number } } =>
+          entry.parts !== null,
+      );
+    if (entries.length === 0) {
+      setPrStatuses({});
+      setPrStatusErrors({});
+      return;
+    }
+    void Promise.allSettled(
+      entries.map((entry) =>
+        api.github.pullStatus(
+          entry.parts.repo,
+          entry.parts.number,
+          githubAccount.accountId ?? undefined,
+        ),
+      ),
+    ).then((results) => {
+      if (!alive) return;
+      const statuses: Record<string, GithubPullRequest> = {};
+      const errors: Record<string, string> = {};
+      results.forEach((result, index) => {
+        const url = entries[index].url;
+        if (result.status === 'fulfilled') {
+          statuses[url] = result.value;
+        } else {
+          errors[url] =
+            result.reason instanceof Error
+              ? result.reason.message
+              : 'No se pudo cargar el PR';
+        }
+      });
+      setPrStatuses(statuses);
+      setPrStatusErrors(errors);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [prLinkList, githubAccount.accountId]);
 
   const saveDashboards = useCallback(
     async (nextDashboards: TaskDashboard[]) => {
@@ -1259,32 +1397,63 @@ export function TaskDashboard({
               {task.jiraTickets.length > 0 && (
                 <div className="task-assoc-group">
                   <span className="task-assoc-label">Jira</span>
-                  {task.jiraTickets.map((key) => (
-                    <button
-                      key={key}
-                      className="task-assoc-chip"
-                      type="button"
-                      onClick={() => setJiraIssueKey(key)}
-                    >
-                      {key}
-                    </button>
-                  ))}
+                  {task.jiraTickets.map((key) => {
+                    const issue = jiraIssues[key];
+                    const error = jiraStatusErrors[key];
+                    return (
+                      <button
+                        key={key}
+                        className="task-assoc-chip"
+                        type="button"
+                        title={error ?? issue?.summary ?? key}
+                        onClick={() => setJiraIssueKey(key)}
+                      >
+                        {key}
+                        {issue ? (
+                          <span
+                            className={`badge badge-${jiraTone(issue)} task-assoc-badge`}
+                          >
+                            {issue.status}
+                          </span>
+                        ) : error ? (
+                          <span className="task-assoc-badge task-assoc-badge-error">
+                            sin estado
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
               {task.prs.length > 0 && (
                 <div className="task-assoc-group">
                   <span className="task-assoc-label">PRs</span>
-                  {task.prs.map((url) => (
-                    <button
-                      key={url}
-                      className="task-assoc-chip"
-                      type="button"
-                      title={url}
-                      onClick={() => openPrReview(url)}
-                    >
-                      {prLabel(url)}
-                    </button>
-                  ))}
+                  {task.prs.map((url) => {
+                    const status = prStatuses[url];
+                    const error = prStatusErrors[url];
+                    return (
+                      <button
+                        key={url}
+                        className="task-assoc-chip"
+                        type="button"
+                        title={error ?? status?.title ?? url}
+                        onClick={() => openPrReview(url)}
+                      >
+                        {prLabel(url)}
+                        {status ? (
+                          <span
+                            className={`badge badge-${prTone(status)} task-assoc-badge`}
+                          >
+                            {prStatusLabel(status)}
+                          </span>
+                        ) : error ? (
+                          <span className="task-assoc-badge task-assoc-badge-error">
+                            sin estado
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1760,10 +1929,16 @@ export function TaskDashboard({
         <IssueDetailPanel
           key={jiraIssueKey}
           issueKey={jiraIssueKey}
-          accountId={null}
+          accountId={jiraAccount.accountId}
           onClose={() => setJiraIssueKey(null)}
-          onUpdated={() => {
-            // The task only stores the ticket key; no refresh needed.
+          onUpdated={(detail) => {
+            setJiraIssues((current) => ({ ...current, [detail.key]: detail }));
+            setJiraStatusErrors((current) => {
+              if (!(detail.key in current)) return current;
+              const next = { ...current };
+              delete next[detail.key];
+              return next;
+            });
           }}
         />
       )}

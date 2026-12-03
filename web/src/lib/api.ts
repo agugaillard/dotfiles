@@ -1165,6 +1165,10 @@ export const api = {
       getJson<GithubPullRequestReview>(
         `${reviewPath(repo, number)}${query({ account })}`,
       ),
+    pullStatus: (repo: string, number: number, account?: number) =>
+      getJson<GithubPullRequest>(
+        `/api/github/pulls/${repoPath(repo)}/${number}/status${query({ account })}`,
+      ),
     deleteReview: (repo: string, number: number, account?: number) =>
       requestJson<{ ok: true }>(
         `${reviewPath(repo, number)}${query({ account })}`,

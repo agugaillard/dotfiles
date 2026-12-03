@@ -5999,6 +5999,22 @@ button.task-assoc-chip {
   cursor: pointer;
 }
 
+.task-assoc-chip .badge {
+  margin-left: 6px;
+  padding: 0 5px;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.5;
+  text-transform: none;
+}
+
+.task-assoc-chip .task-assoc-badge-error {
+  color: var(--text-dim);
+  background: transparent;
+}
+
 .task-dashboard-delete {
   flex: none;
 }

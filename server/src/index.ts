@@ -25,6 +25,7 @@ import { getAwsResources, getAwsStatus } from './aws.js';
 import {
   getGithubOverview,
   getGithubPullRequestReview,
+  getGithubPullRequestStatus,
   getGithubStatus,
   GithubError,
   type GithubPullRequestReview,
@@ -1081,6 +1082,14 @@ app.delete('/api/github/reviews/:owner/:repo/:number', (req, res) =>
     deleteGithubReviewData(repo, number);
     clearGithubReviewJobs(repo, number);
     return { ok: true };
+  }),
+);
+
+app.get('/api/github/pulls/:owner/:repo/:number/status', (req, res) =>
+  githubReviewRoute(res, () => {
+    const { repo, number } = reviewKey(req.params);
+    const [owner, name] = repo.split('/');
+    return getGithubPullRequestStatus(owner, name, number, accountId(req));
   }),
 );
 
