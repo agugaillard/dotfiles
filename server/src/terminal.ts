@@ -51,6 +51,16 @@ function tmuxRun(args: string[]): void {
   });
 }
 
+// tmux sends DA/DECRPM queries to the terminal. Replaying them from the history
+// buffer makes xterm reply again, and those late replies can be forwarded to the
+// shell as typed text. Strip the queries from the replay only.
+const TERMINAL_QUERY_PATTERN =
+  /\x1b\[[?>]?[0-9;]*c|\x1b\[\?[0-9;]+\$p/g;
+
+function stripTerminalQueries(data: string): string {
+  return data.replace(TERMINAL_QUERY_PATTERN, '');
+}
+
 export function sanitizeTmuxWindow(value: string | null): string | null {
   if (!value) return null;
   const cleaned = value
@@ -435,7 +445,7 @@ export function attachTerminal(server: Server): void {
     session.lastUsed = Date.now();
     touchSession(session);
 
-    if (session.buffer) ws.send(session.buffer);
+    if (session.buffer) ws.send(stripTerminalQueries(session.buffer));
 
     ws.on('message', (raw) => {
       if (!session) return;

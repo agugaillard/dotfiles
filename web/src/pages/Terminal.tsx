@@ -12,6 +12,16 @@ const TERMINAL_FONT =
 
 const SESSION_STORAGE_KEY = 'xj-terminal-session';
 
+// xterm.js replies to tmux terminal queries (DA1, DA2, DECRPM). If those replies
+// are replayed or arrive after tmux stopped waiting for them, tmux sends them to
+// the shell as typed input. Drop them before forwarding input to the PTY.
+const TERMINAL_REPLY_PATTERN =
+  /\x1b\[[?>]?[0-9;]*c|\x1b\[\?[0-9;]+\$y/g;
+
+function stripTerminalReplies(data: string): string {
+  return data.replace(TERMINAL_REPLY_PATTERN, '');
+}
+
 function terminalSessionId(storageKey: string): string {
   try {
     const existing = sessionStorage.getItem(storageKey);
@@ -175,8 +185,10 @@ export function TerminalSession({
     };
 
     const dataSubscription = term.onData((data) => {
-      if (socket.readyState === WebSocket.OPEN) {
-        socket.send(JSON.stringify({ type: 'input', data }));
+      const payload =
+        !container && !samlAccount ? stripTerminalReplies(data) : data;
+      if (payload && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'input', data: payload }));
       }
     });
 
