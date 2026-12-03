@@ -826,9 +826,6 @@ export default function Jira() {
     [issues, project, term],
   );
 
-  const highPriority = allIssues.filter((issue) => HIGH_PRIORITIES.has(issue.priority)).length;
-  const overdue = allIssues.filter(isOverdue).length;
-
   const openDetail = (event: MouseEvent<HTMLAnchorElement>, issue: JiraIssue) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
@@ -907,37 +904,6 @@ export default function Jira() {
       )}
 
       {error && <div className="alert">{error}</div>}
-
-      <div className="grid grid-4">
-        <section className="card">
-          <div className="card-head">
-            <h2>Assigned</h2>
-          </div>
-          <span className="big-number">{overview?.errors.assigned ? '—' : (overview?.assigned.length ?? 0)}</span>
-          <span className="muted">open issues for you</span>
-        </section>
-        <section className="card">
-          <div className="card-head">
-            <h2>Reported</h2>
-          </div>
-          <span className="big-number">{overview?.errors.reported ? '—' : (overview?.reported.length ?? 0)}</span>
-          <span className="muted">opened by you</span>
-        </section>
-        <section className="card">
-          <div className="card-head">
-            <h2>High priority</h2>
-          </div>
-          <span className="big-number">{highPriority}</span>
-          <span className="muted">High / Highest / Blocker</span>
-        </section>
-        <section className="card">
-          <div className="card-head">
-            <h2>Overdue</h2>
-          </div>
-          <span className="big-number">{overdue}</span>
-          <span className="muted">past due date</span>
-        </section>
-      </div>
 
       <div className="toolbar">
         <div className="toolbar-group">
