@@ -128,6 +128,19 @@ function clearSelectedTask(): void {
   }
 }
 
+function normalizePrLink(value: string): string {
+  const text = value.trim();
+  if (!text) return '';
+  const slug = /^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)#(\d+)$/.exec(text);
+  if (slug) return `https://github.com/${slug[1]}/pull/${slug[2]}`;
+  return text;
+}
+
+function prLabel(value: string): string {
+  const match = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/i.exec(value);
+  return match ? `${match[1]}/${match[2]}#${match[3]}` : value;
+}
+
 function CodeBlock({
   code,
   language,
@@ -619,13 +632,31 @@ function TaskDashboard({
   const [editingTask, setEditingTask] = useState<{
     title: string;
     description: string;
+    jiraTickets: string;
+    prs: string;
   } | null>(null);
   const [runningBlockId, setRunningBlockId] = useState<string | null>(null);
   const [runResults, setRunResults] = useState<
     Record<string, TaskRunResult>
   >({});
   const [runErrors, setRunErrors] = useState<Record<string, string>>({});
+  const [jiraBaseUrl, setJiraBaseUrl] = useState<string | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    api.jira
+      .status()
+      .then((status) => {
+        if (alive) setJiraBaseUrl(status.baseUrl);
+      })
+      .catch(() => {
+        // Jira is optional; show ticket keys without links.
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     setBlocks(layoutBlocks(task.blocks));
@@ -896,9 +927,27 @@ function TaskDashboard({
       return;
     }
     try {
+      const jiraTickets = [
+        ...new Set(
+          editingTask.jiraTickets
+            .split(/[\n,]+/)
+            .map((key) => key.trim().toUpperCase())
+            .filter(Boolean),
+        ),
+      ];
+      const prs = [
+        ...new Set(
+          editingTask.prs
+            .split('\n')
+            .map(normalizePrLink)
+            .filter(Boolean),
+        ),
+      ];
       const updated = await api.tasks.update(task.id, {
         title,
         description: editingTask.description.trim(),
+        jiraTickets,
+        prs,
       });
       onChange(updated);
       setEditingTask(null);
@@ -1016,6 +1065,8 @@ function TaskDashboard({
               setEditingTask({
                 title: task.title,
                 description: task.description,
+                jiraTickets: task.jiraTickets.join('\n'),
+                prs: task.prs.join('\n'),
               })
             }
           >
@@ -1057,6 +1108,49 @@ function TaskDashboard({
       <div className="task-dashboard-heading">
         <h1>{task.title}</h1>
         {task.description ? <p>{task.description}</p> : null}
+        {(task.jiraTickets.length > 0 || task.prs.length > 0) && (
+          <div className="task-associations">
+            {task.jiraTickets.length > 0 && (
+              <div className="task-assoc-group">
+                <span className="task-assoc-label">Jira</span>
+                {task.jiraTickets.map((key) =>
+                  jiraBaseUrl ? (
+                    <a
+                      key={key}
+                      className="task-assoc-chip"
+                      href={`${jiraBaseUrl.replace(/\/$/, '')}/browse/${encodeURIComponent(key)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {key}
+                    </a>
+                  ) : (
+                    <span key={key} className="task-assoc-chip">
+                      {key}
+                    </span>
+                  ),
+                )}
+              </div>
+            )}
+            {task.prs.length > 0 && (
+              <div className="task-assoc-group">
+                <span className="task-assoc-label">PRs</span>
+                {task.prs.map((url) => (
+                  <a
+                    key={url}
+                    className="task-assoc-chip"
+                    href={url}
+                    target="_blank"
+                    rel="noreferrer"
+                    title={url}
+                  >
+                    {prLabel(url)}
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {blocks.length === 0 ? (
@@ -1442,6 +1536,34 @@ function TaskDashboard({
                     description: event.target.value,
                   })
                 }
+              />
+            </label>
+            <label>
+              Tickets Jira (uno por línea o separados por coma)
+              <textarea
+                rows={3}
+                value={editingTask.jiraTickets}
+                onChange={(event) =>
+                  setEditingTask({
+                    ...editingTask,
+                    jiraTickets: event.target.value,
+                  })
+                }
+                placeholder="CSC-123"
+              />
+            </label>
+            <label>
+              Pull requests (una URL por línea; también `owner/repo#123`)
+              <textarea
+                rows={3}
+                value={editingTask.prs}
+                onChange={(event) =>
+                  setEditingTask({
+                    ...editingTask,
+                    prs: event.target.value,
+                  })
+                }
+                placeholder="https://github.com/org/repo/pull/123"
               />
             </label>
             <div className="task-editor-actions">

@@ -509,8 +509,11 @@ The previous `scratchpad` table is migrated automatically to `scratchpad_notes`.
 
 `/tasks` is a task dashboard index with no page title. The **+** button opens a
 small prompt to create a task; clicking a task opens its dashboard and
-**Eliminar** removes it. **Editar tarea** opens a modal for the task title and
-description. The open task is remembered in `sessionStorage`, so
+**Eliminar** removes it. **Editar tarea** opens a modal for the task title,
+description, Jira tickets and pull requests. Tickets and PRs show as link chips
+under the description; PRs accept a full URL or `owner/repo#123`. They live in
+the `jira_tickets` and `prs` JSON columns. The open task is remembered in
+`sessionStorage`, so
 leaving and returning to Tareas restores it; **← Tareas** clears it and goes back
 to the list. A task can contain typed blocks:
 

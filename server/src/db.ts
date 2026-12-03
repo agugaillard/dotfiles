@@ -21,6 +21,8 @@ const EXAMPLE_TASK = {
   title: 'Ejemplo: investigar checkout v2',
   description:
     'Dashboard de ejemplo con una query real a la configuración SQLite, estado de AWS, un request HTTP real, un snippet ejecutable y un bloque Markdown.',
+  jiraTickets: ['CSC-8866'],
+  prs: ['https://github.com/inv-cloud-platform/ia-api/pull/205'],
   blocks: [
     {
       id: 'sql-checkout-errors',
@@ -77,6 +79,8 @@ const EXAMPLE_TASK_2 = {
   title: 'Ejemplo: revisar latencia de pagos',
   description:
     'Segunda tarea de ejemplo: inspecciona el esquema de tasks, ejecuta un request con latencia y deja un snippet de diagnóstico.',
+  jiraTickets: ['CSC-9672'],
+  prs: ['https://github.com/inv-cloud-platform/ia-api/pull/200'],
   blocks: [
     {
       id: 'sql-task-columns',
@@ -265,6 +269,8 @@ const TABLE_DEFINITIONS: Record<string, string> = {
     title TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     blocks TEXT NOT NULL DEFAULT '[]',
+    jira_tickets TEXT NOT NULL DEFAULT '[]',
+    prs TEXT NOT NULL DEFAULT '[]',
     done INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
@@ -668,6 +674,12 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
   if (!taskColumns.some((column) => column.name === 'blocks')) {
     db.exec("ALTER TABLE tasks ADD COLUMN blocks TEXT NOT NULL DEFAULT '[]'");
   }
+  if (!taskColumns.some((column) => column.name === 'jira_tickets')) {
+    db.exec("ALTER TABLE tasks ADD COLUMN jira_tickets TEXT NOT NULL DEFAULT '[]'");
+  }
+  if (!taskColumns.some((column) => column.name === 'prs')) {
+    db.exec("ALTER TABLE tasks ADD COLUMN prs TEXT NOT NULL DEFAULT '[]'");
+  }
 
   const exampleVersion = db
     .prepare("SELECT value FROM app_settings WHERE key = 'tasks_example_version'")
@@ -679,11 +691,13 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
     if (existing) {
       db.prepare(
         `UPDATE tasks
-         SET description = ?, blocks = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         SET description = ?, blocks = ?, jira_tickets = ?, prs = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
          WHERE id = ?`,
       ).run(
         EXAMPLE_TASK.description,
         JSON.stringify(EXAMPLE_TASK.blocks),
+        JSON.stringify(EXAMPLE_TASK.jiraTickets),
+        JSON.stringify(EXAMPLE_TASK.prs),
         existing.id,
       );
     } else {
@@ -692,11 +706,13 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
         | undefined;
       if (Number(taskCount?.total ?? 0) === 0) {
         db.prepare(
-          'INSERT INTO tasks (title, description, blocks) VALUES (?, ?, ?)',
+          'INSERT INTO tasks (title, description, blocks, jira_tickets, prs) VALUES (?, ?, ?, ?, ?)',
         ).run(
           EXAMPLE_TASK.title,
           EXAMPLE_TASK.description,
           JSON.stringify(EXAMPLE_TASK.blocks),
+          JSON.stringify(EXAMPLE_TASK.jiraTickets),
+          JSON.stringify(EXAMPLE_TASK.prs),
         );
       }
     }
@@ -714,15 +730,37 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
       .get(EXAMPLE_TASK_2.title) as { id: number } | undefined;
     if (!existingSecond) {
       db.prepare(
-        'INSERT INTO tasks (title, description, blocks) VALUES (?, ?, ?)',
+        'INSERT INTO tasks (title, description, blocks, jira_tickets, prs) VALUES (?, ?, ?, ?, ?)',
       ).run(
         EXAMPLE_TASK_2.title,
         EXAMPLE_TASK_2.description,
         JSON.stringify(EXAMPLE_TASK_2.blocks),
+        JSON.stringify(EXAMPLE_TASK_2.jiraTickets),
+        JSON.stringify(EXAMPLE_TASK_2.prs),
       );
     }
     db.prepare(
       "INSERT OR IGNORE INTO app_settings (profile_id, key, value) VALUES (1, 'tasks_example_2_seeded', '1')",
+    ).run();
+  }
+
+  const exampleAssociationsSeeded = db
+    .prepare(
+      "SELECT 1 FROM app_settings WHERE key = 'tasks_example_associations_seeded'",
+    )
+    .get();
+  if (!exampleAssociationsSeeded) {
+    for (const example of [EXAMPLE_TASK, EXAMPLE_TASK_2]) {
+      db.prepare(
+        'UPDATE tasks SET jira_tickets = ?, prs = ? WHERE title = ?',
+      ).run(
+        JSON.stringify(example.jiraTickets),
+        JSON.stringify(example.prs),
+        example.title,
+      );
+    }
+    db.prepare(
+      "INSERT OR IGNORE INTO app_settings (profile_id, key, value) VALUES (1, 'tasks_example_associations_seeded', '1')",
     ).run();
   }
 
@@ -3202,6 +3240,8 @@ export type Task = {
   title: string;
   description: string;
   blocks: TaskBlock[];
+  jiraTickets: string[];
+  prs: string[];
   createdAt: string;
   updatedAt: string;
 };
@@ -3211,6 +3251,8 @@ type TaskRow = {
   title: string;
   description: string;
   blocks: string;
+  jira_tickets: string;
+  prs: string;
   created_at: string;
   updated_at: string;
 };
@@ -3244,6 +3286,22 @@ function taskStringList(value: unknown, maxItems: number): string[] | undefined 
     .filter((item): item is string => typeof item === 'string')
     .map((item) => item.slice(0, 2_000))
     .slice(0, maxItems);
+}
+
+function taskJiraTickets(value: unknown): string[] | undefined {
+  const list = taskStringList(value, 20);
+  if (!list) return undefined;
+  return [
+    ...new Set(
+      list.map((item) => item.trim().toUpperCase()).filter(Boolean),
+    ),
+  ];
+}
+
+function taskPrs(value: unknown): string[] | undefined {
+  const list = taskStringList(value, 20);
+  if (!list) return undefined;
+  return [...new Set(list.map((item) => item.trim()).filter(Boolean))];
 }
 
 function normalizeTaskBlocks(raw: unknown): TaskBlock[] {
@@ -3352,12 +3410,15 @@ function toTask(row: TaskRow): Task {
     title: row.title,
     description: row.description,
     blocks: normalizeTaskBlocks(row.blocks),
+    jiraTickets: parseStringArray(row.jira_tickets),
+    prs: parseStringArray(row.prs),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
 
-const taskSelect = 'id, title, description, blocks, created_at, updated_at';
+const taskSelect =
+  'id, title, description, blocks, jira_tickets, prs, created_at, updated_at';
 
 export function listTasks(): Task[] {
   const rows = db
@@ -3382,11 +3443,15 @@ export function createTask(input: unknown): Task {
       ? (input as Record<string, unknown>)
       : { title: input };
   const result = db
-    .prepare('INSERT INTO tasks (title, description, blocks) VALUES (?, ?, ?)')
+    .prepare(
+      'INSERT INTO tasks (title, description, blocks, jira_tickets, prs) VALUES (?, ?, ?, ?, ?)',
+    )
     .run(
       taskTitle(raw.title),
       taskText(raw.description, 4_000)?.trim() ?? '',
       JSON.stringify(normalizeTaskBlocks(raw.blocks)),
+      JSON.stringify(taskJiraTickets(raw.jiraTickets) ?? []),
+      JSON.stringify(taskPrs(raw.prs) ?? []),
     );
   return getTask(Number(result.lastInsertRowid));
 }
@@ -3402,9 +3467,22 @@ export function updateTask(id: number, raw: Record<string, unknown>): Task {
     raw.blocks === undefined
       ? current.blocks
       : normalizeTaskBlocks(raw.blocks);
+  const jiraTickets =
+    raw.jiraTickets === undefined
+      ? current.jiraTickets
+      : taskJiraTickets(raw.jiraTickets) ?? [];
+  const prs =
+    raw.prs === undefined ? current.prs : taskPrs(raw.prs) ?? [];
   db.prepare(
-    `UPDATE tasks SET title = ?, description = ?, blocks = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`,
-  ).run(title, description, JSON.stringify(blocks), id);
+    `UPDATE tasks SET title = ?, description = ?, blocks = ?, jira_tickets = ?, prs = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`,
+  ).run(
+    title,
+    description,
+    JSON.stringify(blocks),
+    JSON.stringify(jiraTickets),
+    JSON.stringify(prs),
+    id,
+  );
   return getTask(id);
 }
 
