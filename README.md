@@ -499,7 +499,8 @@ the review view. PRs accept a full URL or
 `sessionStorage`, so
 leaving and returning to Tareas restores it; **← Tareas** clears it and goes back
 to the list. The card grid is a **dashboard**: a task can have several dashboards
-(tabs above the grid), and **Duplicar dashboard** copies the current one into a
+(tabs above the grid). The first one is called **Dashboard**; **Nuevo dashboard**
+creates an empty one, and **Duplicar dashboard** copies the current one into a
 new tab with fresh card ids. A dashboard can contain typed blocks:
 
 - `sql`: executable query against the local config SQLite or a saved connection,

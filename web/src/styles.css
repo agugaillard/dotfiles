@@ -5914,7 +5914,10 @@ button.row-link {
   margin: 0;
 }
 
-.task-dashboard-tabs .btn {
+.task-dashboard-tab-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex: none;
   margin-bottom: 1px;
 }
@@ -6413,8 +6416,9 @@ button.task-assoc-chip {
     align-items: stretch;
   }
 
-  .task-dashboard-tabs .btn {
+  .task-dashboard-tab-actions {
     align-self: flex-start;
+    flex-wrap: wrap;
   }
 
   .task-dashboard-info {

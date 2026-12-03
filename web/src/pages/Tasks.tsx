@@ -48,6 +48,14 @@ function newBlockId(): string {
     : `block-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function nextDashboardName(dashboards: TaskDashboard[]): string {
+  const names = new Set(dashboards.map((dashboard) => dashboard.name));
+  if (!names.has('Dashboard')) return 'Dashboard';
+  let index = 2;
+  while (names.has(`Dashboard ${index}`)) index += 1;
+  return `Dashboard ${index}`;
+}
+
 function createBlock(kind: TaskBlockKind): TaskBlock {
   const id = newBlockId();
   if (kind === 'sql') {
@@ -717,6 +725,37 @@ function TaskDashboard({
     setBlocks(layoutBlocks(target?.blocks ?? []));
   };
 
+  const createDashboard = async () => {
+    const currentBlocks = layoutBlocks(blocks);
+    const dashboard: TaskDashboard = {
+      id: newBlockId(),
+      name: nextDashboardName(dashboards),
+      blocks: [],
+    };
+    const nextDashboards = [
+      ...dashboards.map((item) =>
+        item.id === activeDashboardId
+          ? { ...item, blocks: currentBlocks }
+          : item,
+      ),
+      dashboard,
+    ];
+    setDashboards(nextDashboards);
+    setActiveDashboardId(dashboard.id);
+    setBlocks([]);
+    try {
+      const updated = await api.tasks.update(task.id, {
+        dashboards: nextDashboards,
+      });
+      onChange(updated);
+    } catch (err) {
+      ui.toast(
+        err instanceof Error ? err.message : 'No se pudo crear el dashboard',
+        'danger',
+      );
+    }
+  };
+
   const duplicateDashboard = async () => {
     const current = dashboards.find(
       (dashboard) => dashboard.id === activeDashboardId,
@@ -1262,14 +1301,24 @@ function TaskDashboard({
             </button>
           ))}
         </div>
-        <button
-          className="btn"
-          type="button"
-          onClick={() => void duplicateDashboard()}
-          title="Duplicar el dashboard actual"
-        >
-          Duplicar dashboard
-        </button>
+        <div className="task-dashboard-tab-actions">
+          <button
+            className="btn"
+            type="button"
+            onClick={() => void createDashboard()}
+            title="Crear un dashboard vacío"
+          >
+            Nuevo dashboard
+          </button>
+          <button
+            className="btn"
+            type="button"
+            onClick={() => void duplicateDashboard()}
+            title="Duplicar el dashboard actual"
+          >
+            Duplicar dashboard
+          </button>
+        </div>
       </div>
 
       {blocks.length === 0 ? (

@@ -710,12 +710,43 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
       JSON.stringify([
         {
           id: 'dashboard-1',
-          name: 'Dashboard 1',
+          name: 'Dashboard',
           blocks: Array.isArray(blocks) ? blocks : [],
         },
       ]),
       row.id,
     );
+  }
+
+  const dashboardNameRows = db
+    .prepare('SELECT id, dashboards FROM tasks')
+    .all() as unknown as { id: number; dashboards: string }[];
+  for (const row of dashboardNameRows) {
+    let dashboards: unknown = null;
+    try {
+      dashboards = JSON.parse(row.dashboards) as unknown;
+    } catch {
+      dashboards = null;
+    }
+    if (!Array.isArray(dashboards)) continue;
+    let changed = false;
+    const next = dashboards.map((dashboard) => {
+      if (
+        dashboard &&
+        typeof dashboard === 'object' &&
+        (dashboard as { name?: unknown }).name === 'Dashboard 1'
+      ) {
+        changed = true;
+        return { ...(dashboard as object), name: 'Dashboard' };
+      }
+      return dashboard;
+    });
+    if (changed) {
+      db.prepare('UPDATE tasks SET dashboards = ? WHERE id = ?').run(
+        JSON.stringify(next),
+        row.id,
+      );
+    }
   }
 
   const exampleVersion = db
@@ -734,7 +765,7 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
         EXAMPLE_TASK.description,
         JSON.stringify(EXAMPLE_TASK.blocks),
         JSON.stringify([
-          { id: 'dashboard-1', name: 'Dashboard 1', blocks: EXAMPLE_TASK.blocks },
+          { id: 'dashboard-1', name: 'Dashboard', blocks: EXAMPLE_TASK.blocks },
         ]),
         JSON.stringify(EXAMPLE_TASK.jiraTickets),
         JSON.stringify(EXAMPLE_TASK.prs),
@@ -752,7 +783,7 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
           EXAMPLE_TASK.description,
           JSON.stringify(EXAMPLE_TASK.blocks),
           JSON.stringify([
-            { id: 'dashboard-1', name: 'Dashboard 1', blocks: EXAMPLE_TASK.blocks },
+            { id: 'dashboard-1', name: 'Dashboard', blocks: EXAMPLE_TASK.blocks },
           ]),
           JSON.stringify(EXAMPLE_TASK.jiraTickets),
           JSON.stringify(EXAMPLE_TASK.prs),
@@ -779,7 +810,7 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
         EXAMPLE_TASK_2.description,
         JSON.stringify(EXAMPLE_TASK_2.blocks),
         JSON.stringify([
-          { id: 'dashboard-1', name: 'Dashboard 1', blocks: EXAMPLE_TASK_2.blocks },
+          { id: 'dashboard-1', name: 'Dashboard', blocks: EXAMPLE_TASK_2.blocks },
         ]),
         JSON.stringify(EXAMPLE_TASK_2.jiraTickets),
         JSON.stringify(EXAMPLE_TASK_2.prs),
@@ -3473,7 +3504,7 @@ function normalizeTaskDashboards(
     return [
       {
         id: 'dashboard-1',
-        name: 'Dashboard 1',
+        name: 'Dashboard',
         blocks: legacyBlocks ?? [],
       },
     ];
