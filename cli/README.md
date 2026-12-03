@@ -79,3 +79,41 @@ xj profiles import invenco.json --use
 # Delete a profile (main profile cannot be deleted)
 xj profiles delete "Side Projects"
 ```
+
+## Tasks, Dashboards & Cards
+
+Create and update tasks, their dashboards, and cards (`sql`, `aws`, `http`, `snippet`, `markdown`):
+
+```bash
+# List & inspect tasks
+xj tasks list [--service <id-or-name>] --json
+xj tasks get <id-or-title> --json
+
+# Create a task (service ID or name is required; supports full JSON via -f/--file)
+xj tasks create "Investigate checkout latency" \
+  --service checkout-api \
+  --description "p99 spike after deploy" \
+  --jira PAY-123 \
+  --pr https://github.com/org/repo/pull/42 \
+  --dashboard "Overview"
+
+# Update task metadata / Jira tickets / PRs / JSON patch
+xj tasks update 1 --title "Checkout v2 latency" --add-jira PAY-124 --remove-jira PAY-123
+xj tasks delete 1
+
+# Manage dashboards inside a task
+xj tasks dashboard list 1
+xj tasks dashboard add 1 "Metrics" [--id metrics]
+xj tasks dashboard update 1 "Metrics" --name "Deep Dive"
+xj tasks dashboard delete 1 "Deep Dive"
+
+# Manage cards (blocks) inside task dashboards
+xj tasks card list 1 [--dashboard "Overview"]
+xj tasks card get 1 block-1
+xj tasks card add 1 --dashboard "Overview" --kind sql --title "Errors" \
+  --query "SELECT * FROM app_settings" --col 1 --row 1 --width 6 --rows-span 5
+xj tasks card add 1 --kind markdown --title "Notes" --content-file notes.md
+xj tasks card update 1 block-1 --width 12 --move-to "Metrics"
+xj tasks card run 1 block-1
+xj tasks card delete 1 block-1
+```
