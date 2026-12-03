@@ -5803,7 +5803,7 @@ button.row-link {
 /* ------------------------------------------------------------------- Tasks */
 
 .tasks-page {
-  max-width: 980px;
+  width: 100%;
 }
 
 .tasks-toolbar {
@@ -5912,7 +5912,7 @@ button.row-link {
 /* ------------------------------------------------------ Task dashboard */
 
 .task-dashboard {
-  max-width: 1280px;
+  width: 100%;
 }
 
 .task-dashboard-head {
