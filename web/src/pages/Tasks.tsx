@@ -978,21 +978,10 @@ function TaskDashboard({
   const kinds = [...new Set(blocks.map((block) => block.kind))];
   return (
     <div className="task-dashboard">
-      <div className="task-dashboard-head">
-        <div className="task-dashboard-heading">
-          <button className="btn" type="button" onClick={onBack}>
-            ← Tareas
-          </button>
-          <div>
-            <h1>{task.title}</h1>
-            {task.description ? <p>{task.description}</p> : null}
-            {kinds.length > 0 && (
-              <span className="task-dashboard-meta mono">
-                {kinds.map((kind) => BLOCK_META[kind].label).join(' · ')}
-              </span>
-            )}
-          </div>
-        </div>
+      <div className="task-dashboard-top">
+        <button className="btn" type="button" onClick={onBack}>
+          ← Tareas
+        </button>
         <div className="task-actions">
           <div className="task-add-wrap">
             <button
@@ -1025,6 +1014,16 @@ function TaskDashboard({
             Eliminar tarea
           </button>
         </div>
+      </div>
+
+      <div className="task-dashboard-heading">
+        <h1>{task.title}</h1>
+        {task.description ? <p>{task.description}</p> : null}
+        {kinds.length > 0 && (
+          <span className="task-dashboard-meta mono">
+            {kinds.map((kind) => BLOCK_META[kind].label).join(' · ')}
+          </span>
+        )}
       </div>
 
       {blocks.length === 0 ? (
