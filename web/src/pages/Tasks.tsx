@@ -26,7 +26,7 @@ const BLOCK_META: Record<
   aws: { label: 'AWS', icon: 'aws' },
   http: { label: 'HTTP', icon: 'http' },
   snippet: { label: 'Snippet', icon: 'code' },
-  markdown: { label: 'Note', icon: 'note' },
+  markdown: { label: 'Markdown', icon: 'note' },
 };
 
 const HEIGHT_STEP = 40;

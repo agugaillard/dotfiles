@@ -516,10 +516,12 @@ small prompt to create a task; clicking a task opens its dashboard and
 - `aws`: resource table.
 - `http`: method, URL, status and response body.
 - `snippet`: syntax-highlighted command/code.
-- `markdown`: notes with links and inline formatting.
+- `markdown`: Markdown document with links and inline formatting.
 
-The database seeds one example task once (`tasks_example_seeded`):
-**Ejemplo: investigar checkout v2**. Tasks store `description` and `blocks` as
+The database seeds one example task once (`tasks_example_version`):
+**Ejemplo: investigar checkout v2**, with a real query against the local SQLite
+config (`app_settings`) and a real `https://httpbin.org/get` request. Tasks store
+`description` and `blocks` as
 JSON in the `tasks` table, isolated by profile. Drag the block header to reorder
 blocks (drop on the left or right half of a card) or drop it on empty grid space
 to pin it to that column and keep the gap in between. Use the bottom-right handle

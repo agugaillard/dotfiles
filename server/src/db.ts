@@ -16,24 +16,24 @@ export const databasePath = process.env.XJ_DB_PATH
   ? path.resolve(projectRoot, expandHome(process.env.XJ_DB_PATH))
   : path.join(projectRoot, 'data', 'xj.sqlite');
 
+const EXAMPLE_TASK_VERSION = 3;
 const EXAMPLE_TASK = {
   title: 'Ejemplo: investigar checkout v2',
   description:
-    'Dashboard de ejemplo para investigar el rollout de ia-api v2: consultas, logs, estado de AWS, health check y comandos de rollback.',
+    'Dashboard de ejemplo con una query real a la configuración SQLite, logs de K8s, estado de AWS, un request HTTP real, un snippet de rollback y un bloque Markdown.',
   blocks: [
     {
       id: 'sql-checkout-errors',
       kind: 'sql',
-      title: 'Errores de checkout por hora',
-      subtitle: 'Postgres · payments-prod',
+      title: 'Configuración de OpenCode',
+      subtitle: 'SQLite local · data/xj.sqlite',
       query:
-        "SELECT date_trunc('hour', created_at) AS hour,\n       count(*) FILTER (WHERE status = 'declined') AS declined,\n       count(*) AS total\nFROM payments\nWHERE created_at > now() - interval '6 hours'\nGROUP BY 1\nORDER BY 1 DESC;",
-      columns: ['hour', 'declined', 'total', 'rate'],
+        "SELECT key, value\nFROM app_settings\nWHERE key IN ('schema_version', 'opencode_port', 'opencode_model')\nORDER BY key;",
+      columns: ['key', 'value'],
       rows: [
-        ['18:00', '42', '1,284', '3.3%'],
-        ['17:00', '31', '1,190', '2.6%'],
-        ['16:00', '12', '1,043', '1.1%'],
-        ['15:00', '9', '987', '0.9%'],
+        ['opencode_model', 'opencode-go/deepseek-v4.1-flash'],
+        ['opencode_port', '49374'],
+        ['schema_version', '1'],
       ],
     },
     {
@@ -59,13 +59,13 @@ const EXAMPLE_TASK = {
     {
       id: 'http-health-check',
       kind: 'http',
-      title: 'Health check',
-      subtitle: 'GET https://ia-api.example.com/health',
+      title: 'Request HTTP real',
+      subtitle: 'GET https://httpbin.org/get?from=xj-dashboard',
       method: 'GET',
-      url: 'https://ia-api.example.com/health',
-      status: '200 OK · 84 ms',
+      url: 'https://httpbin.org/get?from=xj-dashboard',
+      status: '200 OK · 540 ms',
       content:
-        '{\n  "status": "ok",\n  "version": "v5.3.1",\n  "auth": "hub-com-auth-go/v2",\n  "dependencies": {\n    "postgres": "ok",\n    "redis": "ok"\n  }\n}',
+        '{\n  "args": {\n    "from": "xj-dashboard"\n  },\n  "headers": {\n    "Accept": "*/*",\n    "Host": "httpbin.org",\n    "User-Agent": "curl/8.7.1"\n  },\n  "method": "GET",\n  "url": "https://httpbin.org/get?from=xj-dashboard"\n}',
     },
     {
       id: 'snippet-rollback',
@@ -633,25 +633,40 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
     db.exec("ALTER TABLE tasks ADD COLUMN blocks TEXT NOT NULL DEFAULT '[]'");
   }
 
-  const exampleSeeded = db
-    .prepare("SELECT 1 FROM app_settings WHERE key = 'tasks_example_seeded'")
-    .get();
-  if (!exampleSeeded) {
-    const taskCount = db.prepare('SELECT COUNT(*) AS total FROM tasks').get() as
-      | { total: number | bigint }
-      | undefined;
-    if (Number(taskCount?.total ?? 0) === 0) {
+  const exampleVersion = db
+    .prepare("SELECT value FROM app_settings WHERE key = 'tasks_example_version'")
+    .get() as { value: string } | undefined;
+  if (!exampleVersion || Number(exampleVersion.value) < EXAMPLE_TASK_VERSION) {
+    const existing = db
+      .prepare('SELECT id FROM tasks WHERE title = ? LIMIT 1')
+      .get(EXAMPLE_TASK.title) as { id: number } | undefined;
+    if (existing) {
       db.prepare(
-        'INSERT INTO tasks (title, description, blocks) VALUES (?, ?, ?)',
+        `UPDATE tasks
+         SET description = ?, blocks = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE id = ?`,
       ).run(
-        EXAMPLE_TASK.title,
         EXAMPLE_TASK.description,
         JSON.stringify(EXAMPLE_TASK.blocks),
+        existing.id,
       );
+    } else {
+      const taskCount = db.prepare('SELECT COUNT(*) AS total FROM tasks').get() as
+        | { total: number | bigint }
+        | undefined;
+      if (Number(taskCount?.total ?? 0) === 0) {
+        db.prepare(
+          'INSERT INTO tasks (title, description, blocks) VALUES (?, ?, ?)',
+        ).run(
+          EXAMPLE_TASK.title,
+          EXAMPLE_TASK.description,
+          JSON.stringify(EXAMPLE_TASK.blocks),
+        );
+      }
     }
     db.prepare(
-      "INSERT OR IGNORE INTO app_settings (profile_id, key, value) VALUES (1, 'tasks_example_seeded', '1')",
-    ).run();
+      "INSERT OR REPLACE INTO app_settings (profile_id, key, value) VALUES (1, 'tasks_example_version', ?)",
+    ).run(String(EXAMPLE_TASK_VERSION));
   }
 
   // The file contains connection passwords: only the owner should read it.
