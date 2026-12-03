@@ -6041,7 +6041,7 @@ button.row-link {
 
 .task-block-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
   padding: 11px 13px;
   border-bottom: 1px solid var(--border-soft);
@@ -6069,7 +6069,10 @@ button.row-link {
 }
 
 .task-block-title {
+  display: flex;
+  align-items: center;
   min-width: 0;
+  min-height: 24px;
 }
 
 .task-block-title h2 {
