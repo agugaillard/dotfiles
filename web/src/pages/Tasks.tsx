@@ -616,6 +616,10 @@ function TaskDashboard({
   } | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<TaskEditForm | null>(null);
+  const [editingTask, setEditingTask] = useState<{
+    title: string;
+    description: string;
+  } | null>(null);
   const [runningBlockId, setRunningBlockId] = useState<string | null>(null);
   const [runResults, setRunResults] = useState<
     Record<string, TaskRunResult>
@@ -630,6 +634,7 @@ function TaskDashboard({
     setResize(null);
     setAddOpen(false);
     setEditing(null);
+    setEditingTask(null);
     setRunningBlockId(null);
     setRunResults({});
     setRunErrors({});
@@ -883,6 +888,28 @@ function TaskDashboard({
     }
   };
 
+  const saveTaskEdit = async () => {
+    if (!editingTask) return;
+    const title = editingTask.title.trim();
+    if (!title) {
+      ui.toast('El título es obligatorio', 'danger');
+      return;
+    }
+    try {
+      const updated = await api.tasks.update(task.id, {
+        title,
+        description: editingTask.description.trim(),
+      });
+      onChange(updated);
+      setEditingTask(null);
+    } catch (err) {
+      ui.toast(
+        err instanceof Error ? err.message : 'No se pudo guardar la tarea',
+        'danger',
+      );
+    }
+  };
+
   const beginResize = (
     event: ReactPointerEvent<HTMLSpanElement>,
     block: LayoutBlock,
@@ -983,6 +1010,18 @@ function TaskDashboard({
           ← Tareas
         </button>
         <div className="task-actions">
+          <button
+            className="btn"
+            type="button"
+            onClick={() =>
+              setEditingTask({
+                title: task.title,
+                description: task.description,
+              })
+            }
+          >
+            Editar tarea
+          </button>
           <div className="task-add-wrap">
             <button
               className="btn"
@@ -1358,6 +1397,64 @@ function TaskDashboard({
                 className="btn"
                 type="button"
                 onClick={() => setEditing(null)}
+              >
+                Cancelar
+              </button>
+              <button className="btn btn-primary" type="submit">
+                Guardar
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {editingTask && (
+        <div
+          className="task-editor-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setEditingTask(null);
+          }}
+        >
+          <form
+            className="task-editor"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveTaskEdit();
+            }}
+          >
+            <div className="task-editor-head">
+              <h2>Editar tarea</h2>
+            </div>
+            <label>
+              Título
+              <input
+                value={editingTask.title}
+                onChange={(event) =>
+                  setEditingTask({
+                    ...editingTask,
+                    title: event.target.value,
+                  })
+                }
+              />
+            </label>
+            <label>
+              Descripción
+              <textarea
+                rows={5}
+                value={editingTask.description}
+                onChange={(event) =>
+                  setEditingTask({
+                    ...editingTask,
+                    description: event.target.value,
+                  })
+                }
+              />
+            </label>
+            <div className="task-editor-actions">
+              <button
+                className="btn"
+                type="button"
+                onClick={() => setEditingTask(null)}
               >
                 Cancelar
               </button>
