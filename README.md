@@ -521,9 +521,10 @@ small prompt to create a task; clicking a task opens its dashboard and
 The database seeds one example task once (`tasks_example_seeded`):
 **Ejemplo: investigar checkout v2**. Tasks store `description` and `blocks` as
 JSON in the `tasks` table, isolated by profile. Drag the block header to reorder
-blocks (drop on the left or right half of a card) and use the bottom-right handle
-to resize a block; heights snap to 40 px and order, width and height are saved
-automatically.
+blocks (drop on the left or right half of a card) or drop it on empty grid space
+to pin it to that column and keep the gap in between. Use the bottom-right handle
+to resize a block; heights snap to 40 px and order, column, width and height are
+saved automatically.
 
 - `GET/POST /api/tasks`
 - `PATCH/DELETE /api/tasks/:id`

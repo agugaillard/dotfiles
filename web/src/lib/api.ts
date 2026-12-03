@@ -925,6 +925,7 @@ export type TaskBlock = {
   rows?: string[][];
   width?: number;
   height?: number;
+  col?: number;
 };
 
 export type Task = {

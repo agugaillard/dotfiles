@@ -3120,6 +3120,7 @@ export type TaskBlock = {
   rows?: string[][];
   width?: number;
   height?: number;
+  col?: number;
 };
 
 export type Task = {
@@ -3205,12 +3206,20 @@ function normalizeTaskBlocks(raw: unknown): TaskBlock[] {
             ),
           )
         : undefined;
+    const col =
+      typeof source.col === 'number' && Number.isFinite(source.col)
+        ? Math.min(
+            width ? 13 - width : 12,
+            Math.max(1, Math.round(source.col)),
+          )
+        : undefined;
     blocks.push({
       id: taskText(source.id, 100)?.trim() || `block-${index + 1}`,
       kind: kind as TaskBlockKind,
       title: taskText(source.title, 200)?.trim() || 'Untitled block',
       ...(width !== undefined ? { width } : {}),
       ...(height !== undefined ? { height } : {}),
+      ...(col !== undefined ? { col } : {}),
       ...(taskText(source.subtitle, 300)
         ? { subtitle: taskText(source.subtitle, 300) }
         : {}),

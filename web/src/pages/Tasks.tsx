@@ -185,6 +185,10 @@ function TaskDashboard({
     id: string;
     side: DropSide;
   } | null>(null);
+  const [freeDrop, setFreeDrop] = useState<{
+    col: number;
+    width: number;
+  } | null>(null);
   const [resize, setResize] = useState<{
     id: string;
     startX: number;
@@ -196,11 +200,13 @@ function TaskDashboard({
     height: number;
   } | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
+  const blockRefs = useRef<Record<string, HTMLElement | null>>({});
 
   useEffect(() => {
     setBlocks(task.blocks);
     setDragId(null);
     setDropTarget(null);
+    setFreeDrop(null);
     setResize(null);
   }, [task.id]);
 
@@ -225,6 +231,41 @@ function TaskDashboard({
     event.dataTransfer.effectAllowed = 'move';
     setDragId(id);
     setDropTarget(null);
+    setFreeDrop(null);
+  };
+
+  const columnAt = (clientX: number): number => {
+    const grid = gridRef.current;
+    if (!grid) return 1;
+    const style = getComputedStyle(grid);
+    const gap = Number.parseFloat(style.columnGap) || 0;
+    const widths = style.gridTemplateColumns
+      .split(/\s+/)
+      .map((value) => Number.parseFloat(value))
+      .filter((value) => Number.isFinite(value));
+    if (widths.length === 0) return 1;
+    const starts: number[] = [];
+    let x = 0;
+    for (const width of widths) {
+      starts.push(x);
+      x += width + gap;
+    }
+    const relative = clientX - grid.getBoundingClientRect().left;
+    let column = 1;
+    for (let i = 0; i < starts.length; i += 1) {
+      if (relative >= starts[i] - 2) column = i + 1;
+    }
+    return Math.min(12, Math.max(1, column));
+  };
+
+  const measureColumns = (): Map<string, number> => {
+    const map = new Map<string, number>();
+    for (const block of blocks) {
+      const element = blockRefs.current[block.id];
+      if (!element) continue;
+      map.set(block.id, columnAt(element.getBoundingClientRect().left + 2));
+    }
+    return map;
   };
 
   const dropBlock = (
@@ -233,9 +274,11 @@ function TaskDashboard({
     side: DropSide,
   ) => {
     event.preventDefault();
+    event.stopPropagation();
     const sourceId = dragId ?? event.dataTransfer.getData('text/plain');
     setDragId(null);
     setDropTarget(null);
+    setFreeDrop(null);
     if (!sourceId || sourceId === targetId) return;
     const from = blocks.findIndex((block) => block.id === sourceId);
     const to = blocks.findIndex((block) => block.id === targetId);
@@ -245,6 +288,27 @@ function TaskDashboard({
     let insertAt = to + (side === 'after' ? 1 : 0);
     if (from < insertAt) insertAt -= 1;
     next.splice(insertAt, 0, moved);
+    void persist(next.map((block) => ({ ...block, col: undefined })));
+  };
+
+  const dropFree = (event: DragEvent<HTMLDivElement>) => {
+    const sourceId = dragId ?? event.dataTransfer.getData('text/plain');
+    if (!sourceId) return;
+    if ((event.target as HTMLElement).closest('.task-block')) return;
+    event.preventDefault();
+    const source = blocks.find((block) => block.id === sourceId);
+    if (!source) return;
+    const width = source.width ?? 4;
+    const col = Math.min(13 - width, Math.max(1, columnAt(event.clientX)));
+    const measured = measureColumns();
+    const next = blocks.map((block) =>
+      block.id === source.id
+        ? { ...block, col }
+        : { ...block, col: measured.get(block.id) ?? block.col },
+    );
+    setDragId(null);
+    setDropTarget(null);
+    setFreeDrop(null);
     void persist(next);
   };
 
@@ -353,7 +417,31 @@ function TaskDashboard({
           consultas SQL, logs, recursos de AWS, requests HTTP y snippets.
         </p>
       ) : (
-        <div className="task-blocks" ref={gridRef}>
+        <div
+          className="task-blocks"
+          ref={gridRef}
+          onDragOver={(event) => {
+            const sourceId = dragId ?? event.dataTransfer.getData('text/plain');
+            if (!sourceId) return;
+            if ((event.target as HTMLElement).closest('.task-block')) {
+              setFreeDrop(null);
+              return;
+            }
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'move';
+            const source = blocks.find((block) => block.id === sourceId);
+            if (!source) return;
+            const width = source.width ?? 4;
+            const col = Math.min(13 - width, Math.max(1, columnAt(event.clientX)));
+            setDropTarget(null);
+            setFreeDrop({ col, width });
+          }}
+          onDragLeave={(event) => {
+            if (event.currentTarget.contains(event.relatedTarget as Node)) return;
+            setFreeDrop(null);
+          }}
+          onDrop={(event) => dropFree(event)}
+        >
           {blocks.map((block) => {
             const meta = BLOCK_META[block.kind];
             const live = resize?.id === block.id ? resize : null;
@@ -362,6 +450,9 @@ function TaskDashboard({
             return (
               <section
                 key={block.id}
+                ref={(element) => {
+                  blockRefs.current[block.id] = element;
+                }}
                 className={`task-block task-block-${block.kind}${
                   dragId === block.id ? ' is-dragging' : ''
                 }${
@@ -370,7 +461,9 @@ function TaskDashboard({
                     : ''
                 }`}
                 style={{
-                  gridColumn: `span ${width}`,
+                  gridColumn: block.col
+                    ? `${block.col} / span ${width}`
+                    : `span ${width}`,
                   ...(height ? { minHeight: `${height}px` } : {}),
                 }}
                 onDragOver={(event) => {
@@ -405,6 +498,7 @@ function TaskDashboard({
                   onDragEnd={() => {
                     setDragId(null);
                     setDropTarget(null);
+                    setFreeDrop(null);
                   }}
                 >
                   <span className="task-block-kind">
@@ -442,6 +536,14 @@ function TaskDashboard({
               </section>
             );
           })}
+          {freeDrop && (
+            <div
+              className="task-drop-placeholder"
+              style={{
+                gridColumn: `${freeDrop.col} / span ${freeDrop.width}`,
+              }}
+            />
+          )}
         </div>
       )}
     </div>

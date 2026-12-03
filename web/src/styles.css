@@ -5995,6 +5995,14 @@ button.row-link {
     inset -2px 0 0 var(--text);
 }
 
+.task-drop-placeholder {
+  min-height: 120px;
+  border: 2px dashed var(--text-dim);
+  border-radius: var(--radius);
+  background: var(--bg-subtle);
+  opacity: 0.55;
+}
+
 .task-block-head {
   display: flex;
   align-items: flex-start;
