@@ -448,8 +448,22 @@ export type HomeTicketAnalysis = {
   error?: string;
 };
 
+export type HomePullRequestAnalysis = {
+  repo: string;
+  number: number;
+  title: string;
+  url: string;
+  state: HomeTicketState;
+  todos: string[];
+  reason: string;
+  jiraUpdate: string | null;
+  analyzedAt: string;
+  error?: string;
+};
+
 export type HomeAnalysis = {
   tickets: HomeTicketAnalysis[];
+  pullRequests: HomePullRequestAnalysis[];
   orcaError?: string;
   jiraError?: string;
 };

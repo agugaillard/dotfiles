@@ -4,7 +4,7 @@ import {
   listTasks,
   type Task,
 } from './db.js';
-import { getGithubPullRequestStatus, type GithubPullRequest } from './github.js';
+import { getGithubOverview, getGithubPullRequestHead, getGithubPullRequestStatus, type GithubPullRequest } from './github.js';
 import { getJiraOverview, type JiraIssue } from './jira.js';
 import { listOrcaWorkspaces, workspacesForTicket, type OrcaWorkspace } from './orca-workspaces.js';
 import { runOpenCode } from './opencode.js';
@@ -29,8 +29,22 @@ export type HomeTicketAnalysis = {
   error?: string;
 };
 
+export type HomePullRequestAnalysis = {
+  repo: string;
+  number: number;
+  title: string;
+  url: string;
+  state: HomeTicketState;
+  todos: string[];
+  reason: string;
+  jiraUpdate: string | null;
+  analyzedAt: string;
+  error?: string;
+};
+
 export type HomeAnalysis = {
   tickets: HomeTicketAnalysis[];
+  pullRequests: HomePullRequestAnalysis[];
   orcaError?: string;
   jiraError?: string;
 };
@@ -281,6 +295,187 @@ async function analyzeTicket(
   };
 }
 
+const prCache = new Map<string, { at: number; data: HomePullRequestAnalysis }>();
+const JIRA_KEY_PATTERN = /\b[A-Z][A-Z0-9]+-\d+\b/;
+
+function normalizeUrl(url: string): string {
+  return url.trim().toLowerCase().replace(/\/+$/, '');
+}
+
+function prFallbackState(pr: GithubPullRequest): HomeTicketState {
+  if (pr.merged || pr.state === 'MERGED') return 'merged';
+  if (pr.isDraft) return 'pr_draft';
+  return 'pr_ready';
+}
+
+function prFallbackTodos(state: HomeTicketState): string[] {
+  const link = 'Asociar este PR a un ticket de Jira';
+  if (state === 'merged') {
+    return [link, 'Verificar el deploy del cambio'];
+  }
+  if (state === 'pr_draft') {
+    return [link, 'Marcar el PR como ready y pedir review'];
+  }
+  return [link, 'Conseguir la review y mergear el PR'];
+}
+
+function buildPrContext(
+  pr: GithubPullRequest,
+  headRef: string | null,
+  workspaces: OrcaWorkspace[],
+): string {
+  const lines: string[] = [
+    '## Jira ticket',
+    'No Jira ticket is associated with this pull request.',
+    '',
+    '## Pull request',
+    `Repository: ${pr.repo}`,
+    `Number: ${pr.number}`,
+    `Title: ${pr.title}`,
+    `URL: ${pr.url}`,
+    `Branch: ${headRef ?? 'unknown'}`,
+    `State: ${pr.state}; draft: ${pr.isDraft}; merged: ${pr.merged}; review: ${
+      pr.reviewDecision ?? 'none'
+    }; checks: ${pr.checks ?? 'none'}; updated: ${pr.updatedAt}`,
+    '',
+    '## Orca workspaces',
+  ];
+  if (workspaces.length === 0) {
+    lines.push('No Orca workspace links this pull request.');
+  } else {
+    for (const workspace of workspaces.slice(0, MAX_WORKSPACES)) {
+      lines.push(`- ${workspace.displayName || workspace.path}`);
+      lines.push(`  Path: ${workspace.path}`);
+      lines.push(`  Branch: ${workspace.branch || '(detached)'}`);
+      lines.push(`  Workspace status: ${workspace.workspaceStatus || 'unknown'}`);
+      if (workspace.comment) lines.push(`  Comment: ${workspace.comment}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+async function analyzePullRequest(
+  pr: GithubPullRequest,
+  workspaces: OrcaWorkspace[],
+  accountId: number | null | undefined,
+  prompt: string,
+  model: string,
+): Promise<HomePullRequestAnalysis> {
+  const [owner, name] = pr.repo.split('/');
+  let headRef: string | null = null;
+  try {
+    const head = await getGithubPullRequestHead(owner, name, pr.number, accountId);
+    headRef = head.headRef;
+  } catch {
+    // the PR state is enough to fall back
+  }
+  const fallback = prFallbackState(pr);
+  const linkedWorkspaces = workspaces.filter((workspace) =>
+    workspace.linkedPrs.some(
+      (linked) => normalizeUrl(linked.url) === normalizeUrl(pr.url),
+    ),
+  );
+  const context = buildPrContext(pr, headRef, linkedWorkspaces);
+  const run = await runOpenCode({
+    prompt: `${prompt}\n\n# Context\n${context}`,
+    ...(model ? { model } : {}),
+    title: `xj · Home PR · ${pr.repo}#${pr.number}`,
+    timeoutMs: ANALYSIS_TIMEOUT_MS,
+  });
+  const parsed = run.error ? null : parseAnalysis(run.text);
+  const state = parsed?.state ?? fallback;
+  return {
+    repo: pr.repo,
+    number: pr.number,
+    title: pr.title,
+    url: pr.url,
+    state,
+    todos:
+      parsed?.todos ?? prFallbackTodos(state),
+    reason:
+      parsed?.reason ??
+      (run.error
+        ? 'No se pudo analizar con OpenCode; se usó el estado del PR.'
+        : ''),
+    jiraUpdate:
+      parsed?.jiraUpdate ?? 'Asociar este PR a un ticket de Jira.',
+    analyzedAt: new Date().toISOString(),
+    ...(run.error ? { error: run.error } : {}),
+  };
+}
+
+async function analyzeUnlinkedPullRequests(options: {
+  prs: GithubPullRequest[];
+  workspaces: OrcaWorkspace[];
+  tasks: Task[];
+  issues: JiraIssue[];
+  accountId: number | null | undefined;
+  prompt: string;
+  model: string;
+  force: boolean;
+  profile: number;
+}): Promise<HomePullRequestAnalysis[]> {
+  const linked = new Set<string>();
+  for (const task of options.tasks) {
+    if (task.jiraTickets.length === 0) continue;
+    for (const url of task.prs) linked.add(normalizeUrl(url));
+  }
+  for (const issue of options.issues) {
+    for (const workspace of workspacesForTicket(options.workspaces, issue.key)) {
+      for (const pr of workspace.linkedPrs) linked.add(normalizeUrl(pr.url));
+    }
+  }
+  for (const workspace of options.workspaces) {
+    if (
+      JIRA_KEY_PATTERN.test(
+        `${workspace.displayName} ${workspace.branch} ${workspace.path} ${workspace.comment}`,
+      )
+    ) {
+      for (const pr of workspace.linkedPrs) linked.add(normalizeUrl(pr.url));
+    }
+  }
+
+  const candidates = options.prs
+    .filter((pr) => pr.state === 'OPEN')
+    .filter((pr) => !linked.has(normalizeUrl(pr.url)))
+    .filter((pr) => !JIRA_KEY_PATTERN.test(pr.title))
+    .slice(0, MAX_PRS);
+
+  const byUrl = new Map<string, HomePullRequestAnalysis>();
+  let next = 0;
+  const worker = async () => {
+    while (true) {
+      const index = next;
+      next += 1;
+      if (index >= candidates.length) return;
+      const pr = candidates[index];
+      const cacheKey = `${options.profile}:${
+        options.accountId ?? 'default'
+      }:pr:${pr.repo.toLowerCase()}#${pr.number}`;
+      const cached = prCache.get(cacheKey);
+      if (!options.force && cached && Date.now() - cached.at < CACHE_TTL_MS) {
+        byUrl.set(normalizeUrl(pr.url), cached.data);
+        continue;
+      }
+      const data = await analyzePullRequest(
+        pr,
+        options.workspaces,
+        options.accountId,
+        options.prompt,
+        options.model,
+      );
+      prCache.set(cacheKey, { at: Date.now(), data });
+      byUrl.set(normalizeUrl(pr.url), data);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(MAX_CONCURRENCY, candidates.length) }, worker),
+  );
+  return candidates
+    .map((pr) => byUrl.get(normalizeUrl(pr.url)))
+    .filter((pr): pr is HomePullRequestAnalysis => pr !== undefined);
+}
+
 /**
  * Computes the "what is left" analysis for the open assigned Jira tickets.
  * Uses the configurable Home prompt plus the Orca worktrees and GitHub PRs
@@ -297,17 +492,14 @@ export async function analyzeHome(options: {
     ? overview.assigned.filter((issue) => issue.key === options.ticket)
     : overview.assigned;
 
-  if (issues.length === 0) {
-    return { tickets: [], ...(jiraError ? { jiraError } : {}) };
-  }
-
   const settings = getAppSettings();
   const prompt = settings.opencodeHomePrompt;
   const model = settings.opencodeModel;
   const profile = currentSettingsProfileId();
-  const [orca, tasks] = await Promise.all([
+  const [orca, tasks, github] = await Promise.all([
     listOrcaWorkspaces(),
     Promise.resolve(listTasks()),
+    getGithubOverview(options.accountId).catch(() => null),
   ]);
 
   const byKey = new Map<string, HomeTicketAnalysis>();
@@ -338,14 +530,29 @@ export async function analyzeHome(options: {
     }
   };
 
-  await Promise.all(
-    Array.from({ length: Math.min(MAX_CONCURRENCY, issues.length) }, worker),
-  );
+  if (issues.length > 0) {
+    await Promise.all(
+      Array.from({ length: Math.min(MAX_CONCURRENCY, issues.length) }, worker),
+    );
+  }
+
+  const pullRequests = await analyzeUnlinkedPullRequests({
+    prs: github?.pullRequests ?? [],
+    workspaces: orca.workspaces,
+    tasks,
+    issues: overview.assigned,
+    accountId: options.accountId,
+    prompt,
+    model,
+    force: options.force === true,
+    profile,
+  });
 
   return {
     tickets: issues
       .map((issue) => byKey.get(issue.key))
       .filter((ticket): ticket is HomeTicketAnalysis => ticket !== undefined),
+    pullRequests,
     ...(orca.error ? { orcaError: orca.error } : {}),
     ...(jiraError ? { jiraError } : {}),
   };

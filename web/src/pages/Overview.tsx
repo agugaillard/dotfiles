@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useIntegrationAccounts } from '../accounts';
 import { Card, EmptyState, PageHeader, Skeleton } from '../components';
 import { Icon } from '../icons';
@@ -11,6 +11,7 @@ import {
   type JiraIssueDetail,
   type JiraOverview,
 } from '../lib/api';
+import { storeReview } from './Github';
 import { IssueDetailPanel } from './Jira';
 
 const STATE_META: Record<HomeTicketState, { label: string; tone: string }> = {
@@ -77,6 +78,7 @@ function compareIssues(a: JiraIssue, b: JiraIssue): number {
 
 export default function Overview() {
   const { accountId } = useIntegrationAccounts('jira', 'xj-jira-account');
+  const navigate = useNavigate();
   const [overview, setOverview] = useState<JiraOverview | null>(null);
   const [analysis, setAnalysis] = useState<HomeAnalysis | null>(null);
   const [jiraIssueKey, setJiraIssueKey] = useState<string | null>(null);
@@ -135,6 +137,33 @@ export default function Overview() {
       ),
     [analysis],
   );
+  const prAnalyses = analysis?.pullRequests ?? [];
+
+  const openPr = (url: string) => {
+    const match = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/i.exec(url);
+    if (!match) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    const repo = `${match[1]}/${match[2]}`;
+    const number = Number(match[3]);
+    storeReview({
+      id: `${repo}#${number}`,
+      number,
+      title: `${repo}#${number}`,
+      url,
+      repo,
+      author: '—',
+      isDraft: false,
+      reviewDecision: null,
+      approvedBy: [],
+      checks: null,
+      state: 'OPEN',
+      merged: false,
+      updatedAt: new Date().toISOString(),
+    });
+    navigate('/github');
+  };
 
   const handleIssueUpdated = (detail: JiraIssueDetail) => {
     setOverview((current) =>
@@ -304,6 +333,72 @@ export default function Overview() {
           </ul>
         )}
       </Card>
+
+      {prAnalyses.length > 0 && (
+        <Card
+          className="home-card home-card-prs"
+          title="PRs sin ticket"
+          hint={`${prAnalyses.length} abiertos`}
+        >
+          <ul className="jira-ticket-groups">
+            {prAnalyses.map((pr) => {
+              const stateMeta = STATE_META[pr.state];
+              return (
+                <li
+                  key={pr.url}
+                  className={`jira-ticket-group is-${pr.state}`}
+                >
+                  <div className="jira-ticket-head">
+                    <div className="jira-ticket-id">
+                      <div className="jira-ticket-titleline">
+                        <button
+                          className="jira-ticket-key mono"
+                          type="button"
+                          onClick={() => openPr(pr.url)}
+                          title={`Abrir ${pr.repo}#${pr.number} en la review`}
+                        >
+                          {pr.repo}#{pr.number}
+                        </button>
+                        <span className="jira-ticket-summary">{pr.title}</span>
+                      </div>
+                      <div className="jira-ticket-tags">
+                        <span className={`badge badge-${stateMeta.tone}`}>
+                          {stateMeta.label}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="jira-ticket-body">
+                    {pr.jiraUpdate && (
+                      <div className="jira-ticket-warning">
+                        <span className="jira-ticket-warning-label">
+                          <Icon name="jira" width={12} height={12} />
+                          Jira
+                        </span>
+                        <span>{pr.jiraUpdate}</span>
+                      </div>
+                    )}
+                    <div className="jira-ticket-todos-head">
+                      <span>Pendientes</span>
+                      <span>{pr.todos.length}</span>
+                    </div>
+                    <ul className="jira-ticket-todos">
+                      {pr.todos.map((todo, index) => (
+                        <li
+                          key={`${pr.url}-${index}`}
+                          className="jira-ticket-todo"
+                        >
+                          {todo}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
 
       {jiraIssueKey && (
         <IssueDetailPanel
