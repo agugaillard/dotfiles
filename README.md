@@ -172,7 +172,8 @@ prompt** (Settings → Application) with `opencode run` and expects JSON with
 `state`, `todos` and `reason`. Open PRs may not have a Jira link; they are still
 used as evidence when they come from the ticket's workspaces or tasks, and open
 PRs with no Jira association are listed in the same Home list, analyzed with the
-same prompt and a to-do to link them to the right ticket.
+same prompt and a to-do to link them to the right ticket. PRs that reference a
+different Jira ticket are ignored when deciding this ticket's state.
 
 States: `in_progress`, `implementation_done`, `pr_draft`, `pr_ready` (ready and
 waiting for review) and `merged` (ready to deploy). Each ticket is a card with a

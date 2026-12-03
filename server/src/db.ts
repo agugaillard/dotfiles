@@ -462,6 +462,37 @@ Return null when the Jira status already matches the evidence. Do not suggest a 
 
 Write 1 to 4 concrete todos, most important first, in Spanish. Do not repeat the ticket title. If nothing is left to do, return an empty todos array. Do not write prose outside the JSON.`;
 
+const LEGACY_OPENCODE_HOME_PROMPT_V4 = `You decide what is left to do to close a Jira ticket. The context includes the ticket, the Orca workspaces or worktrees associated with it, and the GitHub pull requests linked from those workspaces or from dashboard tasks.
+
+Return only this JSON shape:
+{
+  "state": "in_progress" | "implementation_done" | "pr_draft" | "pr_ready" | "merged",
+  "todos": ["short imperative task in Spanish"],
+  "reason": "one short sentence in Spanish",
+  "jiraUpdate": "short Spanish sentence with the Jira status change that is needed, or null"
+}
+
+State rules:
+- in_progress: a workspace exists and the implementation is still underway, or there is no workspace/PR and the ticket has not been implemented.
+- implementation_done: the implementation is finished (workspace completed, branch pushed, or code ready) but there is no pull request yet.
+- pr_draft: the associated pull request is a draft.
+- pr_ready: the pull request is open and ready (not a draft), including waiting for review or with changes requested.
+- merged: the pull request is merged; only deployment remains.
+
+Use Orca evidence first: workspaceStatus, worktree comment, branch and linked PRs. Then the GitHub PR state, draft flag, reviewDecision and checks. Then the Jira status.
+
+A workspace or pull request may exist without an associated Jira ticket. Treat a PR that comes from one of the ticket's workspaces or dashboard tasks as evidence even when its title or branch does not mention the Jira key; do not require a Jira link. If an open PR belongs to this ticket's work but has no Jira reference, add a todo to link it to the correct ticket.
+
+If the context has no Jira ticket (an open pull request without one), decide the state from the PR alone (pr_draft, pr_ready or merged) and use jiraUpdate to suggest associating the PR with the right ticket. Do not invent a ticket key. Add a todo to link the PR to its Jira ticket.
+
+Also compare the Jira status with the work evidence and fill jiraUpdate when they disagree, for example:
+- a workspace is already working the ticket but Jira is still To Do/Open: suggest In Progress;
+- an implementation is finished or a PR exists but Jira is not in review: suggest the review status;
+- a PR is merged but Jira is not in deploy/done: suggest Ready to Deploy or Done.
+Return null when the Jira status already matches the evidence. Do not suggest a change the evidence does not support.
+
+Write 1 to 4 concrete todos, most important first, in Spanish. Do not repeat the ticket title. If nothing is left to do, return an empty todos array. Do not write prose outside the JSON.`;
+
 function migrateGithubReviewSessionKinds(db: DatabaseSync): void {
   const row = db
     .prepare(
@@ -686,6 +717,7 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
     LEGACY_OPENCODE_HOME_PROMPT,
     LEGACY_OPENCODE_HOME_PROMPT_V2,
     LEGACY_OPENCODE_HOME_PROMPT_V3,
+    LEGACY_OPENCODE_HOME_PROMPT_V4,
   ]) {
     db.prepare(
       "DELETE FROM app_settings WHERE key = 'opencode_home_prompt' AND value = ?",
@@ -3322,6 +3354,8 @@ Use Orca evidence first: workspaceStatus, worktree comment, branch and linked PR
 A workspace or pull request may exist without an associated Jira ticket. Treat a PR that comes from one of the ticket's workspaces or dashboard tasks as evidence even when its title or branch does not mention the Jira key; do not require a Jira link. If an open PR belongs to this ticket's work but has no Jira reference, add a todo to link it to the correct ticket.
 
 If the context has no Jira ticket (an open pull request without one), decide the state from the PR alone (pr_draft, pr_ready or merged) and use jiraUpdate to suggest associating the PR with the right ticket. Do not invent a ticket key. Add a todo to link the PR to its Jira ticket.
+
+A workspace may link pull requests for other tickets. Only use a PR as this ticket's PR when its title or branch references this ticket key. Never mark this ticket as merged because a different ticket's PR is merged; ignore those PRs when deciding the state and jiraUpdate.
 
 Also compare the Jira status with the work evidence and fill jiraUpdate when they disagree, for example:
 - a workspace is already working the ticket but Jira is still To Do/Open: suggest In Progress;

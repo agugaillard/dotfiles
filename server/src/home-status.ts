@@ -161,12 +161,25 @@ function fallbackJiraUpdate(
   return null;
 }
 
-function describePr(pr: GithubPullRequest): string[] {
+const JIRA_KEY_PATTERN_G = /\b[A-Z][A-Z0-9]+-\d+\b/g;
+
+function jiraKeysIn(text: string): string[] {
+  return [...text.matchAll(JIRA_KEY_PATTERN_G)].map((match) => match[0]);
+}
+
+function describePr(pr: GithubPullRequest, ticketKey: string): string[] {
+  const keys = jiraKeysIn(pr.title);
+  const relation = keys.includes(ticketKey)
+    ? `this ticket (${ticketKey})`
+    : keys.length > 0
+      ? `other ticket (${keys.join(', ')})`
+      : 'none';
   return [
     `- ${pr.repo}#${pr.number}: ${pr.title}`,
     `  State: ${pr.state}; draft: ${pr.isDraft}; merged: ${pr.merged}; review: ${
       pr.reviewDecision ?? 'none'
     }; checks: ${pr.checks ?? 'none'}; updated: ${pr.updatedAt}`,
+    `  Jira reference: ${relation}`,
   ];
 }
 
@@ -210,11 +223,12 @@ function buildContext(
   lines.push('', '## GitHub pull requests');
   lines.push(
     'Pull requests may exist without an associated Jira ticket. Use them as evidence when they come from the ticket workspaces or tasks, even if their title does not mention the Jira key.',
+    'Only a PR whose Jira reference is this ticket counts as the ticket PR. Ignore PRs for other tickets when deciding the state and jiraUpdate, even if a workspace links them.',
   );
   if (prs.length === 0) {
     lines.push('No linked pull requests found.');
   } else {
-    for (const pr of prs.slice(0, MAX_PRS)) lines.push(...describePr(pr));
+    for (const pr of prs.slice(0, MAX_PRS)) lines.push(...describePr(pr, issue.key));
   }
 
   lines.push('', '## Dashboard tasks');
@@ -267,7 +281,15 @@ async function analyzeTicket(
     )
     .map((result) => result.value);
 
-  const fallback = fallbackState(issue, workspaces, prs);
+  const relevantPrs = prs.filter((pr) => {
+    const keys = jiraKeysIn(pr.title);
+    return keys.length === 0 || keys.includes(issue.key);
+  });
+  const ticketPrs = relevantPrs.filter((pr) =>
+    jiraKeysIn(pr.title).includes(issue.key),
+  );
+  const statePrs = ticketPrs.length > 0 ? ticketPrs : relevantPrs;
+  const fallback = fallbackState(issue, workspaces, statePrs);
   const context = buildContext(issue, workspaces, prs, tasks, orcaError);
   const run = await runOpenCode({
     prompt: `${prompt}\n\n# Context\n${context}`,
