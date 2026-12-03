@@ -923,6 +923,8 @@ export type TaskBlock = {
   status?: string;
   columns?: string[];
   rows?: string[][];
+  width?: number;
+  height?: number;
 };
 
 export type Task = {

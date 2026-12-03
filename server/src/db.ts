@@ -3118,6 +3118,8 @@ export type TaskBlock = {
   status?: string;
   columns?: string[];
   rows?: string[][];
+  width?: number;
+  height?: number;
 };
 
 export type Task = {
@@ -3188,10 +3190,20 @@ function normalizeTaskBlocks(raw: unknown): TaskBlock[] {
     if (typeof kind !== 'string' || !TASK_BLOCK_KINDS.has(kind as TaskBlockKind)) {
       return;
     }
+    const width =
+      typeof source.width === 'number' && Number.isFinite(source.width)
+        ? Math.min(12, Math.max(1, Math.round(source.width)))
+        : undefined;
+    const height =
+      typeof source.height === 'number' && Number.isFinite(source.height)
+        ? Math.min(1_200, Math.max(120, Math.round(source.height)))
+        : undefined;
     blocks.push({
       id: taskText(source.id, 100)?.trim() || `block-${index + 1}`,
       kind: kind as TaskBlockKind,
       title: taskText(source.title, 200)?.trim() || 'Untitled block',
+      ...(width !== undefined ? { width } : {}),
+      ...(height !== undefined ? { height } : {}),
       ...(taskText(source.subtitle, 300)
         ? { subtitle: taskText(source.subtitle, 300) }
         : {}),

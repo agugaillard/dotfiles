@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { Icon, type IconName } from '../icons';
 import {
   api,
@@ -110,12 +117,9 @@ function LogBlock({ content }: { content: string }) {
   );
 }
 
-function TaskBlockView({ block }: { block: TaskBlock }) {
-  const meta = BLOCK_META[block.kind];
-  let body: ReactNode = null;
-
+function TaskBlockBody({ block }: { block: TaskBlock }) {
   if (block.kind === 'sql') {
-    body = (
+    return (
       <>
         {block.query ? <CodeBlock code={block.query} language="sql" /> : null}
         {block.columns && block.rows ? (
@@ -123,15 +127,17 @@ function TaskBlockView({ block }: { block: TaskBlock }) {
         ) : null}
       </>
     );
-  } else if (block.kind === 'k8s') {
-    body = <LogBlock content={block.content ?? ''} />;
-  } else if (block.kind === 'aws') {
-    body =
-      block.columns && block.rows ? (
-        <DataTable columns={block.columns} rows={block.rows} />
-      ) : null;
-  } else if (block.kind === 'http') {
-    body = (
+  }
+  if (block.kind === 'k8s') {
+    return <LogBlock content={block.content ?? ''} />;
+  }
+  if (block.kind === 'aws') {
+    return block.columns && block.rows ? (
+      <DataTable columns={block.columns} rows={block.rows} />
+    ) : null;
+  }
+  if (block.kind === 'http') {
+    return (
       <>
         <div className="task-http-meta">
           {block.status ? (
@@ -146,44 +152,154 @@ function TaskBlockView({ block }: { block: TaskBlock }) {
         {block.content ? <CodeBlock code={block.content} language="json" /> : null}
       </>
     );
-  } else if (block.kind === 'snippet') {
-    body = (
+  }
+  if (block.kind === 'snippet') {
+    return (
       <CodeBlock
         code={block.content ?? ''}
         language={block.language || 'text'}
       />
     );
-  } else {
-    body = <MarkdownPreview content={block.content ?? ''} />;
   }
-
-  return (
-    <section className={`task-block task-block-${block.kind}`}>
-      <div className="task-block-head">
-        <span className="task-block-kind">
-          <Icon name={meta.icon} width={15} height={15} />
-          {meta.label}
-        </span>
-        <div className="task-block-title">
-          <h2>{block.title}</h2>
-          {block.subtitle ? <p>{block.subtitle}</p> : null}
-        </div>
-      </div>
-      <div className="task-block-body">{body}</div>
-    </section>
-  );
+  return <MarkdownPreview content={block.content ?? ''} />;
 }
 
 function TaskDashboard({
   task,
   onBack,
   onDelete,
+  onChange,
 }: {
   task: Task;
   onBack: () => void;
   onDelete: () => void;
+  onChange: (task: Task) => void;
 }) {
-  const kinds = [...new Set(task.blocks.map((block) => block.kind))];
+  const ui = useUI();
+  const [blocks, setBlocks] = useState<TaskBlock[]>(task.blocks);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
+  const [resize, setResize] = useState<{
+    id: string;
+    startX: number;
+    startY: number;
+    startWidth: number;
+    startHeight: number;
+    columnWidth: number;
+    width: number;
+    height: number;
+  } | null>(null);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setBlocks(task.blocks);
+    setDragId(null);
+    setOverId(null);
+    setResize(null);
+  }, [task.id]);
+
+  const persist = useCallback(
+    async (next: TaskBlock[]) => {
+      setBlocks(next);
+      try {
+        const updated = await api.tasks.update(task.id, { blocks: next });
+        onChange(updated);
+      } catch (err) {
+        ui.toast(
+          err instanceof Error ? err.message : 'No se pudo guardar el layout',
+          'danger',
+        );
+      }
+    },
+    [task.id, onChange, ui],
+  );
+
+  const beginDrag = (event: DragEvent<HTMLElement>, id: string) => {
+    event.dataTransfer.setData('text/plain', id);
+    event.dataTransfer.effectAllowed = 'move';
+    setDragId(id);
+    setOverId(null);
+  };
+
+  const dropBlock = (event: DragEvent<HTMLElement>, targetId: string) => {
+    event.preventDefault();
+    const sourceId = dragId ?? event.dataTransfer.getData('text/plain');
+    setDragId(null);
+    setOverId(null);
+    if (!sourceId || sourceId === targetId) return;
+    const from = blocks.findIndex((block) => block.id === sourceId);
+    const to = blocks.findIndex((block) => block.id === targetId);
+    if (from < 0 || to < 0) return;
+    const next = [...blocks];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    void persist(next);
+  };
+
+  const beginResize = (
+    event: ReactPointerEvent<HTMLSpanElement>,
+    block: TaskBlock,
+  ) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const grid = gridRef.current;
+    const card = event.currentTarget.closest('.task-block') as HTMLElement | null;
+    if (!grid || !card) return;
+    const gridRect = grid.getBoundingClientRect();
+    const columnWidth = Math.max(1, gridRect.width / 12);
+    const startWidth = block.width ?? 4;
+    const startHeight = block.height ?? card.getBoundingClientRect().height;
+    setResize({
+      id: block.id,
+      startX: event.clientX,
+      startY: event.clientY,
+      startWidth,
+      startHeight,
+      columnWidth,
+      width: startWidth,
+      height: startHeight,
+    });
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const moveResize = (event: ReactPointerEvent<HTMLSpanElement>) => {
+    if (event.buttons !== 1) return;
+    setResize((current) => {
+      if (!current) return current;
+      const width = Math.min(
+        12,
+        Math.max(
+          3,
+          current.startWidth +
+            Math.round((event.clientX - current.startX) / current.columnWidth),
+        ),
+      );
+      const height = Math.min(
+        1_200,
+        Math.max(120, current.startHeight + Math.round(event.clientY - current.startY)),
+      );
+      return { ...current, width, height };
+    });
+  };
+
+  const endResize = (event: ReactPointerEvent<HTMLSpanElement>) => {
+    if (!resize) return;
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      // meh
+    }
+    const next = blocks.map((block) =>
+      block.id === resize.id
+        ? { ...block, width: resize.width, height: resize.height }
+        : block,
+    );
+    setResize(null);
+    void persist(next);
+  };
+
+  const kinds = [...new Set(blocks.map((block) => block.kind))];
   return (
     <div className="task-dashboard">
       <div className="task-dashboard-head">
@@ -195,8 +311,7 @@ function TaskDashboard({
             <h1>{task.title}</h1>
             {task.description ? <p>{task.description}</p> : null}
             <span className="task-dashboard-meta mono">
-              {task.blocks.length}{' '}
-              {task.blocks.length === 1 ? 'bloque' : 'bloques'}
+              {blocks.length} {blocks.length === 1 ? 'bloque' : 'bloques'}
               {kinds.length > 0
                 ? ` · ${kinds
                     .map((kind) => BLOCK_META[kind].label)
@@ -214,16 +329,81 @@ function TaskDashboard({
         </button>
       </div>
 
-      {task.blocks.length === 0 ? (
+      {blocks.length === 0 ? (
         <p className="connection-empty">
           Esta tarea todavía no tiene bloques. La idea es que puedas sumar
           consultas SQL, logs, recursos de AWS, requests HTTP y snippets.
         </p>
       ) : (
-        <div className="task-blocks">
-          {task.blocks.map((block) => (
-            <TaskBlockView key={block.id} block={block} />
-          ))}
+        <div className="task-blocks" ref={gridRef}>
+          {blocks.map((block) => {
+            const meta = BLOCK_META[block.kind];
+            const live = resize?.id === block.id ? resize : null;
+            const width = live?.width ?? block.width ?? 4;
+            const height = live?.height ?? block.height;
+            return (
+              <section
+                key={block.id}
+                className={`task-block task-block-${block.kind}${
+                  dragId === block.id ? ' is-dragging' : ''
+                }${overId === block.id ? ' is-drop-target' : ''}`}
+                style={{
+                  gridColumn: `span ${width}`,
+                  ...(height ? { minHeight: `${height}px` } : {}),
+                }}
+                onDragOver={(event) => {
+                  if (!dragId || dragId === block.id) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = 'move';
+                  setOverId(block.id);
+                }}
+                onDragLeave={() =>
+                  setOverId((current) => (current === block.id ? null : current))
+                }
+                onDrop={(event) => dropBlock(event, block.id)}
+              >
+                <div className="task-block-head">
+                  <span className="task-block-kind">
+                    <Icon name={meta.icon} width={15} height={15} />
+                    {meta.label}
+                  </span>
+                  <div className="task-block-title">
+                    <h2>{block.title}</h2>
+                    {block.subtitle ? <p>{block.subtitle}</p> : null}
+                  </div>
+                  <span
+                    className="task-drag-handle"
+                    role="button"
+                    tabIndex={0}
+                    draggable
+                    onDragStart={(event) => beginDrag(event, block.id)}
+                    onDragEnd={() => {
+                      setDragId(null);
+                      setOverId(null);
+                    }}
+                    title="Arrastrar bloque"
+                    aria-label="Arrastrar bloque"
+                  >
+                    ⠿
+                  </span>
+                </div>
+                <div className="task-block-body">
+                  <TaskBlockBody block={block} />
+                </div>
+                <span
+                  className="task-resize-handle"
+                  role="button"
+                  tabIndex={-1}
+                  onPointerDown={(event) => beginResize(event, block)}
+                  onPointerMove={moveResize}
+                  onPointerUp={endResize}
+                  onPointerCancel={endResize}
+                  title="Estirar bloque"
+                  aria-label="Estirar bloque"
+                />
+              </section>
+            );
+          })}
         </div>
       )}
     </div>
@@ -255,6 +435,12 @@ export default function Tasks() {
   }, [load]);
 
   const selected = tasks.find((task) => task.id === selectedId) ?? null;
+
+  const replaceTask = (updated: Task) => {
+    setTasks((current) =>
+      sortTasks(current.map((task) => (task.id === updated.id ? updated : task))),
+    );
+  };
 
   const createTask = async () => {
     const title = await ui.prompt({
@@ -304,6 +490,7 @@ export default function Tasks() {
         task={selected}
         onBack={() => setSelectedId(null)}
         onDelete={() => void removeTask(selected)}
+        onChange={replaceTask}
       />
     );
   }
