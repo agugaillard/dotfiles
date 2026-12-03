@@ -512,11 +512,12 @@ small prompt to create a task; clicking a task opens its dashboard and
 **Eliminar** removes it. A task can contain typed blocks:
 
 - `sql`: query plus result table.
-- `k8s`: recent log lines.
 - `aws`: resource table.
 - `http`: method, URL, status and response body.
-- `snippet`: syntax-highlighted command/code.
+- `snippet`: executable shell command with Run and captured output.
 - `markdown`: Markdown document with links and inline formatting.
+
+Use **+ Card** to add a block and the **×** in each block header to delete it.
 
 The database seeds one example task once (`tasks_example_version`):
 **Ejemplo: investigar checkout v2**, with a real query against the local SQLite

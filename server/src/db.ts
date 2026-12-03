@@ -16,11 +16,11 @@ export const databasePath = process.env.XJ_DB_PATH
   ? path.resolve(projectRoot, expandHome(process.env.XJ_DB_PATH))
   : path.join(projectRoot, 'data', 'xj.sqlite');
 
-const EXAMPLE_TASK_VERSION = 3;
+const EXAMPLE_TASK_VERSION = 6;
 const EXAMPLE_TASK = {
   title: 'Ejemplo: investigar checkout v2',
   description:
-    'Dashboard de ejemplo con una query real a la configuración SQLite, logs de K8s, estado de AWS, un request HTTP real, un snippet de rollback y un bloque Markdown.',
+    'Dashboard de ejemplo con una query real a la configuración SQLite, estado de AWS, un request HTTP real, un snippet ejecutable y un bloque Markdown.',
   blocks: [
     {
       id: 'sql-checkout-errors',
@@ -35,14 +35,6 @@ const EXAMPLE_TASK = {
         ['opencode_port', '49374'],
         ['schema_version', '1'],
       ],
-    },
-    {
-      id: 'k8s-ia-api-errors',
-      kind: 'k8s',
-      title: 'Errores recientes · ia-api',
-      subtitle: 'kube-dev-ia · prod · ia-api-7d9c4f6b9',
-      content:
-        '18:03:12 WARN  token refresh took 2.4s\n18:03:14 ERROR checkout request failed: context deadline exceeded\nuuid=9f2c path=/v5/checkout\n18:03:15 WARN  retrying token refresh (attempt 2/3)\n18:03:18 INFO  health check ok',
     },
     {
       id: 'aws-checkout-resources',
@@ -70,11 +62,10 @@ const EXAMPLE_TASK = {
     {
       id: 'snippet-rollback',
       kind: 'snippet',
-      title: 'Rollback rápido',
-      subtitle: 'kubectl · prod',
+      title: 'Echo de ejemplo',
+      subtitle: 'bash',
       language: 'bash',
-      content:
-        'kubectl rollout undo deployment/ia-api -n prod\nkubectl rollout status deployment/ia-api -n prod --timeout=120s',
+      content: 'echo "hola desde xj-dashboard"',
     },
     {
       id: 'markdown-context',
@@ -3114,7 +3105,6 @@ export function updateAppSettings(raw: Record<string, unknown>): AppSettings {
 
 export type TaskBlockKind =
   | 'sql'
-  | 'k8s'
   | 'aws'
   | 'http'
   | 'snippet'
@@ -3158,7 +3148,6 @@ type TaskRow = {
 
 const TASK_BLOCK_KINDS = new Set<TaskBlockKind>([
   'sql',
-  'k8s',
   'aws',
   'http',
   'snippet',

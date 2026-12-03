@@ -126,6 +126,7 @@ import {
   deleteGithubReviewData,
   deleteTask,
   findServiceForRepo,
+  getTask,
   listTasks,
   updateTask,
 } from './db.js';
@@ -143,6 +144,7 @@ import {
 } from './sql.js';
 import { sendHttpRequest } from './http.js';
 import { resolveServiceWorkspace } from './service-workspace.js';
+import { runTaskSnippet } from './task-runner.js';
 import { getRedisInfo, getRedisKeyValue, runRedisCommand, scanRedisKeys } from './redis.js';
 import { getAppStatus, invalidateAppStatusCache } from './status.js';
 import { listOpenCodeModels } from './opencode.js';
@@ -484,6 +486,20 @@ app.patch('/api/tasks/:id', (req, res) =>
   settingsRoute(res, () =>
     updateTask(taskId(req), (req.body ?? {}) as Record<string, unknown>),
   ),
+);
+
+app.post('/api/tasks/:id/blocks/:blockId/run', (req, res) =>
+  settingsRoute(res, async () => {
+    const task = getTask(taskId(req));
+    const blockId = String(req.params.blockId ?? '');
+    const block = task.blocks.find((item) => item.id === blockId);
+    if (!block || block.kind !== 'snippet') {
+      throw new ConfigError('Task block is not a snippet.', 400);
+    }
+    const command = block.content?.trim();
+    if (!command) throw new ConfigError('Snippet is empty.', 400);
+    return runTaskSnippet(command);
+  }),
 );
 
 app.delete('/api/tasks/:id', (req, res) =>

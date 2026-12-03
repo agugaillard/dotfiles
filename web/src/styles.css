@@ -5958,6 +5958,50 @@ button.row-link {
   margin-top: 6px;
 }
 
+.task-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+
+.task-add-wrap {
+  position: relative;
+}
+
+.task-add-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 170px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+}
+
+.task-add-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.task-add-menu button:hover {
+  background: var(--bg-hover);
+}
+
 .task-blocks {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -6077,6 +6121,26 @@ button.row-link {
   cursor: grabbing;
 }
 
+.task-block-delete {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--danger-text);
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  opacity: 0.65;
+}
+
+.task-block-delete:hover {
+  background: var(--danger-soft);
+  opacity: 1;
+}
+
 .task-resize-handle {
   position: absolute;
   right: 2px;
@@ -6178,6 +6242,45 @@ button.row-link {
   gap: 8px;
   margin-bottom: 10px;
   font-size: 12px;
+}
+
+.task-snippet-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.task-run-status {
+  font-size: 12px;
+}
+
+.task-run-status.is-ok {
+  color: var(--ok-text);
+}
+
+.task-run-status.is-error {
+  color: var(--danger-text);
+}
+
+.task-snippet-output {
+  max-height: 220px;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: 5px;
+  background: var(--bg-subtle);
+  overflow: auto;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.task-snippet-output.is-error {
+  border-color: var(--danger-border);
+  color: var(--danger-text);
 }
 
 .task-block-markdown .md-preview {

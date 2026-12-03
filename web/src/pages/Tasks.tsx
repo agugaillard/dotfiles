@@ -12,6 +12,7 @@ import {
   type Task,
   type TaskBlock,
   type TaskBlockKind,
+  type TaskRunResult,
 } from '../lib/api';
 import { highlightedCode } from '../lib/highlight';
 import { MarkdownPreview } from '../lib/markdown';
@@ -22,12 +23,73 @@ const BLOCK_META: Record<
   { label: string; icon: IconName }
 > = {
   sql: { label: 'SQL', icon: 'database' },
-  k8s: { label: 'K8s logs', icon: 'kubernetes' },
   aws: { label: 'AWS', icon: 'aws' },
   http: { label: 'HTTP', icon: 'http' },
   snippet: { label: 'Snippet', icon: 'code' },
   markdown: { label: 'Markdown', icon: 'note' },
 };
+
+const BLOCK_ORDER: TaskBlockKind[] = [
+  'sql',
+  'aws',
+  'http',
+  'snippet',
+  'markdown',
+];
+
+function createBlock(kind: TaskBlockKind): TaskBlock {
+  const id =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `block-${Date.now()}`;
+  if (kind === 'sql') {
+    return {
+      id,
+      kind,
+      title: 'Nueva consulta SQL',
+      subtitle: 'SQLite local · data/xj.sqlite',
+      query: 'SELECT 1 AS ok;',
+      columns: ['ok'],
+      rows: [['1']],
+    };
+  }
+  if (kind === 'aws') {
+    return {
+      id,
+      kind,
+      title: 'Recursos AWS',
+      subtitle: 'us-east-1',
+      columns: ['Resource', 'Type', 'State'],
+      rows: [],
+    };
+  }
+  if (kind === 'http') {
+    return {
+      id,
+      kind,
+      title: 'Nuevo request HTTP',
+      subtitle: 'GET https://httpbin.org/get',
+      method: 'GET',
+      url: 'https://httpbin.org/get',
+    };
+  }
+  if (kind === 'snippet') {
+    return {
+      id,
+      kind,
+      title: 'Nuevo snippet',
+      subtitle: 'bash',
+      language: 'bash',
+      content: 'echo "hola desde xj-dashboard"',
+    };
+  }
+  return {
+    id,
+    kind,
+    title: 'Nuevo Markdown',
+    content: '## Título\n\nEscribí el contenido acá.',
+  };
+}
 
 const HEIGHT_STEP = 40;
 type DropSide = 'before' | 'after';
@@ -99,28 +161,74 @@ function DataTable({
   );
 }
 
-function LogBlock({ content }: { content: string }) {
+function SnippetBlockBody({
+  taskId,
+  block,
+}: {
+  taskId: number;
+  block: TaskBlock;
+}) {
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<TaskRunResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async () => {
+    setRunning(true);
+    setError(null);
+    try {
+      setResult(await api.tasks.runBlock(taskId, block.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo ejecutar el snippet');
+    } finally {
+      setRunning(false);
+    }
+  };
+
   return (
-    <pre className="task-logs">
-      {content.split('\n').map((line, index) => {
-        const tone = line.includes('ERROR')
-          ? ' is-error'
-          : line.includes('WARN')
-            ? ' is-warn'
-            : line.includes('INFO')
-              ? ' is-info'
-              : '';
-        return (
-          <span key={index} className={`task-log-line${tone}`}>
-            {line || ' '}
+    <div className="task-snippet">
+      <div className="task-snippet-actions">
+        <button
+          className="btn"
+          type="button"
+          onClick={() => void run()}
+          disabled={running || !block.content?.trim()}
+        >
+          {running ? 'Running…' : 'Run'}
+        </button>
+        {result && (
+          <span
+            className={`task-run-status mono ${
+              result.ok ? 'is-ok' : 'is-error'
+            }`}
+          >
+            exit {result.code ?? '—'}
+            {result.timedOut ? ' · timeout' : ''}
           </span>
-        );
-      })}
-    </pre>
+        )}
+      </div>
+      <CodeBlock code={block.content ?? ''} language={block.language || 'bash'} />
+      {error && <div className="alert alert-tight mt">{error}</div>}
+      {result && (result.stdout || result.stderr) && (
+        <pre
+          className={`task-snippet-output ${
+            result.ok ? 'is-ok' : 'is-error'
+          }`}
+        >
+          {result.stdout}
+          {result.stderr ? `${result.stdout ? '\n' : ''}${result.stderr}` : ''}
+        </pre>
+      )}
+    </div>
   );
 }
 
-function TaskBlockBody({ block }: { block: TaskBlock }) {
+function TaskBlockBody({
+  block,
+  taskId,
+}: {
+  block: TaskBlock;
+  taskId: number;
+}) {
   if (block.kind === 'sql') {
     return (
       <>
@@ -130,9 +238,6 @@ function TaskBlockBody({ block }: { block: TaskBlock }) {
         ) : null}
       </>
     );
-  }
-  if (block.kind === 'k8s') {
-    return <LogBlock content={block.content ?? ''} />;
   }
   if (block.kind === 'aws') {
     return block.columns && block.rows ? (
@@ -157,12 +262,7 @@ function TaskBlockBody({ block }: { block: TaskBlock }) {
     );
   }
   if (block.kind === 'snippet') {
-    return (
-      <CodeBlock
-        code={block.content ?? ''}
-        language={block.language || 'text'}
-      />
-    );
+    return <SnippetBlockBody taskId={taskId} block={block} />;
   }
   return <MarkdownPreview content={block.content ?? ''} />;
 }
@@ -199,6 +299,7 @@ function TaskDashboard({
     width: number;
     height: number;
   } | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
   const gridRef = useRef<HTMLDivElement | null>(null);
   const blockRefs = useRef<Record<string, HTMLElement | null>>({});
 
@@ -208,6 +309,7 @@ function TaskDashboard({
     setDropTarget(null);
     setFreeDrop(null);
     setResize(null);
+    setAddOpen(false);
   }, [task.id]);
 
   const persist = useCallback(
@@ -312,6 +414,22 @@ function TaskDashboard({
     void persist(next);
   };
 
+  const addBlock = (kind: TaskBlockKind) => {
+    setAddOpen(false);
+    void persist([...blocks, createBlock(kind)]);
+  };
+
+  const removeBlock = async (block: TaskBlock) => {
+    const ok = await ui.confirm({
+      title: 'Eliminar card',
+      message: `¿Eliminar "${block.title}"?`,
+      confirmLabel: 'Eliminar',
+      danger: true,
+    });
+    if (!ok) return;
+    void persist(blocks.filter((item) => item.id !== block.id));
+  };
+
   const beginResize = (
     event: ReactPointerEvent<HTMLSpanElement>,
     block: TaskBlock,
@@ -402,13 +520,38 @@ function TaskDashboard({
             </span>
           </div>
         </div>
-        <button
-          className="link-btn link-btn-danger task-dashboard-delete"
-          type="button"
-          onClick={onDelete}
-        >
-          Eliminar tarea
-        </button>
+        <div className="task-actions">
+          <div className="task-add-wrap">
+            <button
+              className="btn"
+              type="button"
+              onClick={() => setAddOpen((open) => !open)}
+            >
+              + Card
+            </button>
+            {addOpen && (
+              <div className="task-add-menu">
+                {BLOCK_ORDER.map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    onClick={() => addBlock(kind)}
+                  >
+                    <Icon name={BLOCK_META[kind].icon} width={14} height={14} />
+                    {BLOCK_META[kind].label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <button
+            className="link-btn link-btn-danger task-dashboard-delete"
+            type="button"
+            onClick={onDelete}
+          >
+            Eliminar tarea
+          </button>
+        </div>
       </div>
 
       {blocks.length === 0 ? (
@@ -518,9 +661,21 @@ function TaskDashboard({
                   >
                     ⠿
                   </span>
+                  <button
+                    className="task-block-delete"
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void removeBlock(block);
+                    }}
+                    title="Eliminar card"
+                    aria-label={`Eliminar ${block.title}`}
+                  >
+                    ×
+                  </button>
                 </div>
                 <div className="task-block-body">
-                  <TaskBlockBody block={block} />
+                  <TaskBlockBody block={block} taskId={task.id} />
                 </div>
                 <span
                   className="task-resize-handle"

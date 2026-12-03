@@ -904,7 +904,6 @@ export type SavedSqlQuery = SavedSqlQuerySummary & {
 
 export type TaskBlockKind =
   | 'sql'
-  | 'k8s'
   | 'aws'
   | 'http'
   | 'snippet'
@@ -941,6 +940,14 @@ export type TaskInput = {
   title?: string;
   description?: string;
   blocks?: TaskBlock[];
+};
+
+export type TaskRunResult = {
+  ok: boolean;
+  code: number | null;
+  stdout: string;
+  stderr: string;
+  timedOut?: boolean;
 };
 
 export type ScratchpadFolder = {
@@ -1503,6 +1510,12 @@ export const api = {
     create: (input: TaskInput) => sendJson<Task>('/api/tasks', 'POST', input),
     update: (id: number, input: TaskInput) =>
       sendJson<Task>(`/api/tasks/${id}`, 'PATCH', input),
+    runBlock: (taskId: number, blockId: string) =>
+      sendJson<TaskRunResult>(
+        `/api/tasks/${taskId}/blocks/${encodeURIComponent(blockId)}/run`,
+        'POST',
+        {},
+      ),
     delete: (id: number) =>
       requestJson<{ ok: boolean }>(`/api/tasks/${id}`, { method: 'DELETE' }),
   },
