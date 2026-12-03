@@ -277,7 +277,7 @@ For LocalStack or tests, the AWS SDK still honors `AWS_ENDPOINT_URL` from the
 process environment. Multiple profiles come from `~/.aws/config` and are
 available in the AWS page profile selector.
 
-## GitHub
+## Git
 
 It does not use the `gh` CLI: it talks to the REST and GraphQL APIs using a
 read-only token from the selected GitHub account. The token stays in the backend
@@ -505,7 +505,7 @@ GitHub state (`Open`, `Merged`, `Closed`, `Draft`, `Approved`,
 `GET /api/github/pulls/:owner/:repo/:number/status`. Clicking a Jira ticket
 opens the same right-side issue panel as the Jira page, including workflow
 status changes; the badge updates in place. Clicking a PR stores it
-as the active GitHub review target and navigates to the GitHub section, opening
+as the active GitHub review target and navigates to the Git section, opening
 the review view. PRs accept a full URL or
 `owner/repo#123`. They live in the `jira_tickets` and `prs` JSON columns. The open task is remembered in
 `sessionStorage`, so

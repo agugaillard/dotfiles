@@ -443,7 +443,7 @@ export default function Github() {
       <>
         <PageHeader
           icon="git"
-          title="GitHub"
+          title="Git"
           subtitle="Open PRs and GitHub Actions without leaving the dashboard."
           actions={
             <>
@@ -463,7 +463,7 @@ export default function Github() {
     <>
       <PageHeader
         icon="git"
-        title="GitHub"
+        title="Git"
         subtitle={
           status?.reachable
             ? `@${status.login ?? '—'} · ${repos.length} repos · ${openPullRequests.length} open PRs${
