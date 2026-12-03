@@ -577,27 +577,9 @@ code {
 
 .jira-ticket-group {
   border: 1px solid var(--border-soft);
-  border-left: 3px solid var(--border);
   border-radius: 8px;
   background: var(--bg-panel);
   overflow: hidden;
-}
-
-.jira-ticket-group.is-in_progress,
-.jira-ticket-group.is-pr_draft {
-  border-left-color: var(--warn-text);
-}
-
-.jira-ticket-group.is-pr_ready {
-  border-left-color: var(--accent);
-}
-
-.jira-ticket-group.is-implementation_done {
-  border-left-color: var(--text-muted);
-}
-
-.jira-ticket-group.is-merged {
-  border-left-color: var(--ok-text);
 }
 
 .jira-ticket-head {
