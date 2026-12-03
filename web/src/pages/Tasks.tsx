@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useRef,
@@ -267,6 +268,28 @@ function TaskBlockBody({
   return <MarkdownPreview content={block.content ?? ''} />;
 }
 
+function DropPreview({
+  width,
+  height,
+  col,
+}: {
+  width: number;
+  height?: number;
+  col?: number;
+}) {
+  return (
+    <div
+      className="task-drop-preview"
+      style={{
+        gridColumn: col ? `${col} / span ${width}` : `span ${width}`,
+        ...(height ? { minHeight: `${height}px` } : {}),
+      }}
+    >
+      Soltar acá
+    </div>
+  );
+}
+
 function TaskDashboard({
   task,
   onBack,
@@ -500,6 +523,28 @@ function TaskDashboard({
   };
 
   const kinds = [...new Set(blocks.map((block) => block.kind))];
+  const draggedBlock = dragId
+    ? blocks.find((block) => block.id === dragId) ?? null
+    : null;
+  const draggedIndex = draggedBlock
+    ? blocks.findIndex((block) => block.id === draggedBlock.id)
+    : -1;
+  let previewIndex: number | null = null;
+  if (draggedBlock) {
+    if (dropTarget) {
+      const targetIndex = blocks.findIndex(
+        (block) => block.id === dropTarget.id,
+      );
+      if (targetIndex >= 0) {
+        const insertAt = targetIndex + (dropTarget.side === 'after' ? 1 : 0);
+        if (draggedIndex !== insertAt && draggedIndex !== insertAt - 1) {
+          previewIndex = insertAt;
+        }
+      }
+    } else if (freeDrop) {
+      previewIndex = blocks.length;
+    }
+  }
   return (
     <div className="task-dashboard">
       <div className="task-dashboard-head">
@@ -585,13 +630,21 @@ function TaskDashboard({
           }}
           onDrop={(event) => dropFree(event)}
         >
-          {blocks.map((block) => {
+          {blocks.map((block, index) => {
             const meta = BLOCK_META[block.kind];
             const live = resize?.id === block.id ? resize : null;
             const width = live?.width ?? block.width ?? 4;
             const height = live?.height ?? block.height;
             return (
-              <section
+              <Fragment key={block.id}>
+                {previewIndex === index && draggedBlock && (
+                  <DropPreview
+                    width={draggedBlock.width ?? 4}
+                    height={draggedBlock.height}
+                    col={freeDrop?.col}
+                  />
+                )}
+                <section
                 key={block.id}
                 ref={(element) => {
                   blockRefs.current[block.id] = element;
@@ -689,14 +742,14 @@ function TaskDashboard({
                   aria-label="Estirar bloque"
                 />
               </section>
+              </Fragment>
             );
           })}
-          {freeDrop && (
-            <div
-              className="task-drop-placeholder"
-              style={{
-                gridColumn: `${freeDrop.col} / span ${freeDrop.width}`,
-              }}
+          {previewIndex === blocks.length && draggedBlock && (
+            <DropPreview
+              width={draggedBlock.width ?? 4}
+              height={draggedBlock.height}
+              col={freeDrop?.col}
             />
           )}
         </div>

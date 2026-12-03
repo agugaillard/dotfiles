@@ -525,7 +525,8 @@ config (`app_settings`) and a real `https://httpbin.org/get` request. Tasks stor
 `description` and `blocks` as
 JSON in the `tasks` table, isolated by profile. Drag the block header to reorder
 blocks (drop on the left or right half of a card) or drop it on empty grid space
-to pin it to that column and keep the gap in between. Use the bottom-right handle
+to pin it to that column and keep the gap in between. A ghost placeholder shows
+the exact slot before dropping. Use the bottom-right handle
 to resize a block; heights snap to 40 px and order, column, width and height are
 saved automatically.
 

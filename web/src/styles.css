@@ -6016,9 +6016,7 @@ button.row-link {
   border-radius: var(--radius);
   background: var(--bg-panel);
   overflow: hidden;
-  transition:
-    margin 120ms ease,
-    box-shadow 120ms ease;
+  transition: box-shadow 120ms ease;
 }
 
 .task-block.is-dragging {
@@ -6026,25 +6024,28 @@ button.row-link {
 }
 
 .task-block.is-drop-before {
-  margin-left: 12px;
   box-shadow:
     inset 10px 0 0 var(--accent-soft),
     inset 2px 0 0 var(--text);
 }
 
 .task-block.is-drop-after {
-  margin-right: 12px;
   box-shadow:
     inset -10px 0 0 var(--accent-soft),
     inset -2px 0 0 var(--text);
 }
 
-.task-drop-placeholder {
+.task-drop-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-height: 120px;
   border: 2px dashed var(--text-dim);
   border-radius: var(--radius);
-  background: var(--bg-subtle);
-  opacity: 0.55;
+  background: var(--accent-soft);
+  color: var(--text-muted);
+  font-size: 12px;
+  pointer-events: none;
 }
 
 .task-block-head {
