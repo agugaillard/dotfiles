@@ -1607,8 +1607,9 @@ export function TaskDashboard({
             type="button"
             onClick={() => void createDashboard()}
             title="Crear un dashboard vacío"
+            aria-label="Nuevo dashboard"
           >
-            Nuevo dashboard
+            +
           </button>
           <button
             className="btn"
@@ -1616,7 +1617,7 @@ export function TaskDashboard({
             onClick={() => void duplicateDashboard()}
             title="Duplicar el dashboard actual"
           >
-            Duplicar dashboard
+            Duplicar
           </button>
         </div>
       </div>
