@@ -5972,15 +5972,27 @@ button.row-link {
   border-radius: var(--radius);
   background: var(--bg-panel);
   overflow: hidden;
+  transition:
+    margin 120ms ease,
+    box-shadow 120ms ease;
 }
 
 .task-block.is-dragging {
   opacity: 0.45;
 }
 
-.task-block.is-drop-target {
-  outline: 2px dashed var(--text-dim);
-  outline-offset: 2px;
+.task-block.is-drop-before {
+  margin-left: 12px;
+  box-shadow:
+    inset 10px 0 0 var(--accent-soft),
+    inset 2px 0 0 var(--text);
+}
+
+.task-block.is-drop-after {
+  margin-right: 12px;
+  box-shadow:
+    inset -10px 0 0 var(--accent-soft),
+    inset -2px 0 0 var(--text);
 }
 
 .task-block-head {

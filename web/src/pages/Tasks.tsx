@@ -29,6 +29,9 @@ const BLOCK_META: Record<
   markdown: { label: 'Note', icon: 'note' },
 };
 
+const HEIGHT_STEP = 40;
+type DropSide = 'before' | 'after';
+
 function sortTasks(tasks: Task[]): Task[] {
   return [...tasks].sort(
     (a, b) =>
@@ -178,7 +181,10 @@ function TaskDashboard({
   const ui = useUI();
   const [blocks, setBlocks] = useState<TaskBlock[]>(task.blocks);
   const [dragId, setDragId] = useState<string | null>(null);
-  const [overId, setOverId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{
+    id: string;
+    side: DropSide;
+  } | null>(null);
   const [resize, setResize] = useState<{
     id: string;
     startX: number;
@@ -194,7 +200,7 @@ function TaskDashboard({
   useEffect(() => {
     setBlocks(task.blocks);
     setDragId(null);
-    setOverId(null);
+    setDropTarget(null);
     setResize(null);
   }, [task.id]);
 
@@ -218,21 +224,27 @@ function TaskDashboard({
     event.dataTransfer.setData('text/plain', id);
     event.dataTransfer.effectAllowed = 'move';
     setDragId(id);
-    setOverId(null);
+    setDropTarget(null);
   };
 
-  const dropBlock = (event: DragEvent<HTMLElement>, targetId: string) => {
+  const dropBlock = (
+    event: DragEvent<HTMLElement>,
+    targetId: string,
+    side: DropSide,
+  ) => {
     event.preventDefault();
     const sourceId = dragId ?? event.dataTransfer.getData('text/plain');
     setDragId(null);
-    setOverId(null);
+    setDropTarget(null);
     if (!sourceId || sourceId === targetId) return;
     const from = blocks.findIndex((block) => block.id === sourceId);
     const to = blocks.findIndex((block) => block.id === targetId);
     if (from < 0 || to < 0) return;
     const next = [...blocks];
     const [moved] = next.splice(from, 1);
-    next.splice(to, 0, moved);
+    let insertAt = to + (side === 'after' ? 1 : 0);
+    if (from < insertAt) insertAt -= 1;
+    next.splice(insertAt, 0, moved);
     void persist(next);
   };
 
@@ -277,7 +289,13 @@ function TaskDashboard({
       );
       const height = Math.min(
         1_200,
-        Math.max(120, current.startHeight + Math.round(event.clientY - current.startY)),
+        Math.max(
+          120,
+          Math.round(
+            (current.startHeight + (event.clientY - current.startY)) /
+              HEIGHT_STEP,
+          ) * HEIGHT_STEP,
+        ),
       );
       return { ...current, width, height };
     });
@@ -346,7 +364,11 @@ function TaskDashboard({
                 key={block.id}
                 className={`task-block task-block-${block.kind}${
                   dragId === block.id ? ' is-dragging' : ''
-                }${overId === block.id ? ' is-drop-target' : ''}`}
+                }${
+                  dropTarget?.id === block.id
+                    ? ` is-drop-${dropTarget.side}`
+                    : ''
+                }`}
                 style={{
                   gridColumn: `span ${width}`,
                   ...(height ? { minHeight: `${height}px` } : {}),
@@ -355,12 +377,26 @@ function TaskDashboard({
                   if (!dragId || dragId === block.id) return;
                   event.preventDefault();
                   event.dataTransfer.dropEffect = 'move';
-                  setOverId(block.id);
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  const side: DropSide =
+                    event.clientX < rect.left + rect.width / 2
+                      ? 'before'
+                      : 'after';
+                  setDropTarget({ id: block.id, side });
                 }}
                 onDragLeave={() =>
-                  setOverId((current) => (current === block.id ? null : current))
+                  setDropTarget((current) =>
+                    current?.id === block.id ? null : current,
+                  )
                 }
-                onDrop={(event) => dropBlock(event, block.id)}
+                onDrop={(event) => {
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  const side: DropSide =
+                    event.clientX < rect.left + rect.width / 2
+                      ? 'before'
+                      : 'after';
+                  dropBlock(event, block.id, side);
+                }}
               >
                 <div className="task-block-head">
                   <span className="task-block-kind">
@@ -379,7 +415,7 @@ function TaskDashboard({
                     onDragStart={(event) => beginDrag(event, block.id)}
                     onDragEnd={() => {
                       setDragId(null);
-                      setOverId(null);
+                      setDropTarget(null);
                     }}
                     title="Arrastrar bloque"
                     aria-label="Arrastrar bloque"

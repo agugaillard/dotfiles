@@ -3148,6 +3148,7 @@ const TASK_BLOCK_KINDS = new Set<TaskBlockKind>([
   'snippet',
   'markdown',
 ]);
+const TASK_HEIGHT_STEP = 40;
 
 function taskTitle(value: unknown): string {
   if (typeof value !== 'string') throw new ConfigError('Task title is required.');
@@ -3196,7 +3197,13 @@ function normalizeTaskBlocks(raw: unknown): TaskBlock[] {
         : undefined;
     const height =
       typeof source.height === 'number' && Number.isFinite(source.height)
-        ? Math.min(1_200, Math.max(120, Math.round(source.height)))
+        ? Math.min(
+            1_200,
+            Math.max(
+              120,
+              Math.round(source.height / TASK_HEIGHT_STEP) * TASK_HEIGHT_STEP,
+            ),
+          )
         : undefined;
     blocks.push({
       id: taskText(source.id, 100)?.trim() || `block-${index + 1}`,
