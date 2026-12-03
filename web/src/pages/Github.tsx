@@ -4,6 +4,7 @@ import { Card, CopyLinkButton, PageHeader } from '../components';
 import {
   api,
   formatAge,
+  pullRequestLabel,
   type GithubOverview,
   type GithubPullRequest,
   type GithubRun,
@@ -105,11 +106,11 @@ function PullRequestRow({
                   : 'Open the review for this pull request'
               }
             >
-              {pr.repo}#{pr.number}
+              {pullRequestLabel(pr.repo, pr.number)}
             </button>
             <CopyLinkButton
               url={pr.url}
-              label={`Copy link to ${pr.repo}#${pr.number}`}
+              label={`Copy link to ${pullRequestLabel(pr.repo, pr.number)}`}
             />
             {pr.isDraft && <span className="badge badge-neutral draft-badge">draft</span>}
             {inactive && (
@@ -153,8 +154,8 @@ function PullRequestRow({
               type="button"
               onClick={onDelete}
               disabled={deleting}
-              title={`Delete the saved Basic, Guided and AI data for ${pr.repo}#${pr.number}`}
-              aria-label={`Delete saved review for ${pr.repo}#${pr.number}`}
+              title={`Delete the saved Basic, Guided and AI data for ${pullRequestLabel(pr.repo, pr.number)}`}
+              aria-label={`Delete saved review for ${pullRequestLabel(pr.repo, pr.number)}`}
             >
               ×
             </button>
@@ -396,7 +397,7 @@ export default function Github() {
   const deleteReview = async (pr: GithubPullRequest) => {
     const ok = await ui.confirm({
       title: 'Delete saved review',
-      message: `Delete all Basic, Guided and AI data for ${pr.repo}#${pr.number}? This also removes its comments and saved OpenCode sessions.`,
+      message: `Delete all Basic, Guided and AI data for ${pullRequestLabel(pr.repo, pr.number)}? This also removes its comments and saved OpenCode sessions.`,
       confirmLabel: 'Delete',
       danger: true,
     });
@@ -413,7 +414,7 @@ export default function Github() {
         writeQueryCache(githubCacheKey('overview', accountId), next);
         return next;
       });
-      ui.toast(`Deleted saved review for ${pr.repo}#${pr.number}`, 'ok');
+      ui.toast(`Deleted saved review for ${pullRequestLabel(pr.repo, pr.number)}`, 'ok');
     } catch (err) {
       ui.toast(
         err instanceof Error ? err.message : 'Could not delete the saved review',

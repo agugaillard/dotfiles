@@ -11,6 +11,7 @@ import { useIntegrationAccounts } from '../accounts';
 import { Icon, type IconName } from '../icons';
 import {
   api,
+  pullRequestLabel,
   type GithubPullRequest,
   type JiraIssue,
   type ServiceCatalogItem,
@@ -163,7 +164,7 @@ function prParts(value: string): { repo: string; number: number } | null {
 
 function prLabel(value: string): string {
   const parts = prParts(value);
-  return parts ? `${parts.repo}#${parts.number}` : value;
+  return parts ? pullRequestLabel(parts.repo, parts.number) : value;
 }
 
 function jiraTone(issue: JiraIssue): string {
@@ -204,7 +205,7 @@ function storeReviewFromUrl(url: string): boolean {
   storeReview({
     id: `${parts.repo}#${parts.number}`,
     number: parts.number,
-    title: `${parts.repo}#${parts.number}`,
+    title: pullRequestLabel(parts.repo, parts.number),
     url,
     repo: parts.repo,
     author: '—',

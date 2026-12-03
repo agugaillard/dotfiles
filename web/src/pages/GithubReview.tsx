@@ -11,6 +11,7 @@ import { Card, CopyLinkButton, EmptyState, PageHeader } from '../components';
 import { Icon } from '../icons';
 import {
   api,
+  pullRequestLabel,
   type GithubPullRequest,
   type GithubPullRequestFile,
   type GithubPullRequestReview,
@@ -1144,12 +1145,12 @@ export default function GithubReview({
     <>
       <PageHeader
         icon="git"
-        title={`${pr.repo}#${pr.number}`}
+        title={pullRequestLabel(pr.repo, pr.number)}
         subtitle={review?.title ?? pr.title}
         titleAction={
           <CopyLinkButton
             url={pr.url}
-            label={`Copy link to ${pr.repo}#${pr.number}`}
+            label={`Copy link to ${pullRequestLabel(pr.repo, pr.number)}`}
           />
         }
         actions={

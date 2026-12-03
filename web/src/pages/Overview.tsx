@@ -4,6 +4,7 @@ import { useIntegrationAccounts } from '../accounts';
 import { EmptyState, PageHeader, Skeleton } from '../components';
 import {
   api,
+  pullRequestLabel,
   type HomeAnalysis,
   type HomeTicketState,
   type JiraIssue,
@@ -147,7 +148,7 @@ export default function Overview() {
     storeReview({
       id: `${repo}#${number}`,
       number,
-      title: `${repo}#${number}`,
+      title: pullRequestLabel(repo, number),
       url,
       repo,
       author: '—',
@@ -314,9 +315,9 @@ export default function Overview() {
                       className="jira-ticket-key mono"
                       type="button"
                       onClick={() => openPr(pr.url)}
-                      title={`Abrir ${pr.repo}#${pr.number} en la review`}
+                      title={`Abrir ${pullRequestLabel(pr.repo, pr.number)} en la review`}
                     >
-                      {pr.repo}#{pr.number}
+                      {pullRequestLabel(pr.repo, pr.number)}
                     </button>
                     <span className="jira-ticket-summary" title={pr.title}>{pr.title}</span>
                     <div className="jira-ticket-tags">

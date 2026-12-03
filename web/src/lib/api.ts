@@ -71,6 +71,11 @@ function reviewPath(repo: string, number: number): string {
   return `/api/github/reviews/${repoPath(repo)}/${number}`;
 }
 
+/** PR label without the organization, e.g. "ia-api#205". */
+export function pullRequestLabel(repo: string, number: number): string {
+  return `${repo.split('/').pop() ?? repo}#${number}`;
+}
+
 export type KubeContext = { name: string; cluster: string; namespace?: string };
 
 export type KubeStatus = {
