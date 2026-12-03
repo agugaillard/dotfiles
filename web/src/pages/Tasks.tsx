@@ -895,14 +895,11 @@ function TaskDashboard({
           <div>
             <h1>{task.title}</h1>
             {task.description ? <p>{task.description}</p> : null}
-            <span className="task-dashboard-meta mono">
-              {blocks.length} {blocks.length === 1 ? 'bloque' : 'bloques'}
-              {kinds.length > 0
-                ? ` · ${kinds
-                    .map((kind) => BLOCK_META[kind].label)
-                    .join(' · ')}`
-                : ''}
-            </span>
+            {kinds.length > 0 && (
+              <span className="task-dashboard-meta mono">
+                {kinds.map((kind) => BLOCK_META[kind].label).join(' · ')}
+              </span>
+            )}
           </div>
         </div>
         <div className="task-actions">
@@ -1380,12 +1377,8 @@ export default function Tasks() {
                   <span className="task-desc">
                     {task.description || 'Sin descripción'}
                   </span>
-                  <span className="task-meta">
-                    <span className="mono">
-                      {task.blocks.length}{' '}
-                      {task.blocks.length === 1 ? 'bloque' : 'bloques'}
-                    </span>
-                    {kinds.length > 0 && (
+                  {kinds.length > 0 && (
+                    <span className="task-meta">
                       <span className="task-kind-list">
                         {kinds.map((kind) => (
                           <span key={kind} className="task-kind">
@@ -1398,8 +1391,8 @@ export default function Tasks() {
                           </span>
                         ))}
                       </span>
-                    )}
-                  </span>
+                    </span>
+                  )}
                 </button>
                 <button
                   className="link-btn task-delete"
