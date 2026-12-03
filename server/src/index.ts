@@ -144,7 +144,7 @@ import {
 } from './sql.js';
 import { sendHttpRequest } from './http.js';
 import { resolveServiceWorkspace } from './service-workspace.js';
-import { runTaskSnippet } from './task-runner.js';
+import { runDashboardBlock } from './dashboard-block.js';
 import { getRedisInfo, getRedisKeyValue, runRedisCommand, scanRedisKeys } from './redis.js';
 import { getAppStatus, invalidateAppStatusCache } from './status.js';
 import { listOpenCodeModels } from './opencode.js';
@@ -496,36 +496,7 @@ app.post('/api/tasks/:id/blocks/:blockId/run', (req, res) =>
       .flatMap((dashboard) => dashboard.blocks)
       .find((item) => item.id === blockId);
     if (!block) throw new ConfigError('Task block does not exist.', 404);
-
-    if (block.kind === 'snippet') {
-      const command = block.content?.trim();
-      if (!command) throw new ConfigError('Snippet is empty.', 400);
-      return { kind: 'snippet', ...(await runTaskSnippet(command)) };
-    }
-
-    if (block.kind === 'sql') {
-      const query = block.query?.trim();
-      if (!query) throw new ConfigError('SQL query is empty.', 400);
-      const result = block.connectionId
-        ? await runConnectionQuery(block.connectionId, query, 200)
-        : runConfigQuery(query, 200);
-      return { kind: 'sql', ok: true, ...result };
-    }
-
-    if (block.kind === 'http') {
-      const url = block.url?.trim();
-      if (!url) throw new ConfigError('HTTP URL is empty.', 400);
-      return {
-        kind: 'http',
-        ...(await sendHttpRequest({
-          method: block.method ?? 'GET',
-          url,
-          body: block.requestBody ?? '',
-        })),
-      };
-    }
-
-    throw new ConfigError('Task block cannot be executed.', 400);
+    return runDashboardBlock(block);
   }),
 );
 
@@ -773,6 +744,18 @@ app.put('/api/services/:id', (req, res) =>
   settingsRoute(res, () =>
     updateService(connectionId(req), (req.body ?? {}) as Record<string, unknown>),
   ),
+);
+
+app.post('/api/services/:id/blocks/:blockId/run', (req, res) =>
+  settingsRoute(res, async () => {
+    const service = getService(connectionId(req));
+    const blockId = String(req.params.blockId ?? '');
+    const block = service.dashboards
+      .flatMap((dashboard) => dashboard.blocks)
+      .find((item) => item.id === blockId);
+    if (!block) throw new ConfigError('Service block does not exist.', 404);
+    return runDashboardBlock(block);
+  }),
 );
 
 app.delete('/api/services/:id', (req, res) =>

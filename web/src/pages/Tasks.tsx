@@ -603,16 +603,24 @@ function CodeEditor({
   );
 }
 
-function TaskDashboard({
+export function TaskDashboard({
   task,
   onBack,
   onDelete,
   onChange,
+  onPersistDashboards,
+  onRunBlock,
+  backLabel = '← Tareas',
+  showTaskActions = true,
 }: {
   task: Task;
   onBack: () => void;
-  onDelete: () => void;
-  onChange: (task: Task) => void;
+  onDelete?: () => void;
+  onChange?: (task: Task) => void;
+  onPersistDashboards?: (dashboards: TaskDashboard[]) => Promise<void>;
+  onRunBlock?: (blockId: string) => Promise<TaskRunResult>;
+  backLabel?: string;
+  showTaskActions?: boolean;
 }) {
   const ui = useUI();
   const navigate = useNavigate();
@@ -686,6 +694,29 @@ function TaskDashboard({
     setRunErrors({});
   }, [task.id]);
 
+  const saveDashboards = useCallback(
+    async (nextDashboards: TaskDashboard[]) => {
+      setDashboards(nextDashboards);
+      try {
+        if (onPersistDashboards) {
+          await onPersistDashboards(nextDashboards);
+        } else {
+          const updated = await api.tasks.update(task.id, {
+            dashboards: nextDashboards,
+          });
+          onChange?.(updated);
+        }
+      } catch (err) {
+        ui.toast(
+          err instanceof Error ? err.message : 'No se pudo guardar el dashboard',
+          'danger',
+        );
+        throw err;
+      }
+    },
+    [onPersistDashboards, task.id, onChange, ui],
+  );
+
   const persist = useCallback(
     async (next: TaskBlock[]) => {
       const laidOut = layoutBlocks(next);
@@ -695,20 +726,9 @@ function TaskDashboard({
           : dashboard,
       );
       setBlocks(laidOut);
-      setDashboards(nextDashboards);
-      try {
-        const updated = await api.tasks.update(task.id, {
-          dashboards: nextDashboards,
-        });
-        onChange(updated);
-      } catch (err) {
-        ui.toast(
-          err instanceof Error ? err.message : 'No se pudo guardar el layout',
-          'danger',
-        );
-      }
+      await saveDashboards(nextDashboards);
     },
-    [task.id, dashboards, activeDashboardId, onChange, ui],
+    [dashboards, activeDashboardId, saveDashboards],
   );
 
   const switchDashboard = (id: string) => {
@@ -743,17 +763,7 @@ function TaskDashboard({
     setDashboards(nextDashboards);
     setActiveDashboardId(dashboard.id);
     setBlocks([]);
-    try {
-      const updated = await api.tasks.update(task.id, {
-        dashboards: nextDashboards,
-      });
-      onChange(updated);
-    } catch (err) {
-      ui.toast(
-        err instanceof Error ? err.message : 'No se pudo crear el dashboard',
-        'danger',
-      );
-    }
+    await saveDashboards(nextDashboards);
   };
 
   const duplicateDashboard = async () => {
@@ -786,17 +796,7 @@ function TaskDashboard({
     setDashboards(nextDashboards);
     setActiveDashboardId(copy.id);
     setBlocks(copyBlocks);
-    try {
-      const updated = await api.tasks.update(task.id, {
-        dashboards: nextDashboards,
-      });
-      onChange(updated);
-    } catch (err) {
-      ui.toast(
-        err instanceof Error ? err.message : 'No se pudo duplicar el dashboard',
-        'danger',
-      );
-    }
+    await saveDashboards(nextDashboards);
   };
 
   const gridMetrics = () => {
@@ -953,7 +953,9 @@ function TaskDashboard({
       return next;
     });
     try {
-      const result = await api.tasks.runBlock(task.id, block.id);
+      const result = onRunBlock
+        ? await onRunBlock(block.id)
+        : await api.tasks.runBlock(task.id, block.id);
       setRunResults((current) => ({ ...current, [block.id]: result }));
       if (result.kind === 'sql') {
         changeBlock({
@@ -1060,7 +1062,7 @@ function TaskDashboard({
         jiraTickets,
         prs,
       });
-      onChange(updated);
+      onChange?.(updated);
       setEditingTask(null);
     } catch (err) {
       ui.toast(
@@ -1192,23 +1194,25 @@ function TaskDashboard({
     <div className="task-dashboard">
       <div className="task-dashboard-top">
         <button className="btn" type="button" onClick={onBack}>
-          ← Tareas
+          {backLabel}
         </button>
         <div className="task-actions">
-          <button
-            className="btn"
-            type="button"
-            onClick={() =>
-              setEditingTask({
-                title: task.title,
-                description: task.description,
-                jiraTickets: task.jiraTickets.join('\n'),
-                prs: task.prs.join('\n'),
-              })
-            }
-          >
-            Editar tarea
-          </button>
+          {showTaskActions && (
+            <button
+              className="btn"
+              type="button"
+              onClick={() =>
+                setEditingTask({
+                  title: task.title,
+                  description: task.description,
+                  jiraTickets: task.jiraTickets.join('\n'),
+                  prs: task.prs.join('\n'),
+                })
+              }
+            >
+              Editar tarea
+            </button>
+          )}
           <div className="task-add-wrap">
             <button
               className="btn"
@@ -1232,13 +1236,15 @@ function TaskDashboard({
               </div>
             )}
           </div>
-          <button
-            className="link-btn link-btn-danger task-dashboard-delete"
-            type="button"
-            onClick={onDelete}
-          >
-            Eliminar tarea
-          </button>
+          {showTaskActions && onDelete && (
+            <button
+              className="link-btn link-btn-danger task-dashboard-delete"
+              type="button"
+              onClick={onDelete}
+            >
+              Eliminar tarea
+            </button>
+          )}
         </div>
       </div>
 

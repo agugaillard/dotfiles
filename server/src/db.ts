@@ -249,6 +249,7 @@ const TABLE_DEFINITIONS: Record<string, string> = {
     commands TEXT NOT NULL DEFAULT '[]',
     tags TEXT NOT NULL DEFAULT '[]',
     notes TEXT NOT NULL DEFAULT '',
+    dashboards TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     UNIQUE (profile_id, name)
@@ -747,6 +748,33 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
         row.id,
       );
     }
+  }
+
+  const serviceColumns = db
+    .prepare('PRAGMA table_info(service_catalog)')
+    .all() as unknown as { name: string }[];
+  if (!serviceColumns.some((column) => column.name === 'dashboards')) {
+    db.exec(
+      "ALTER TABLE service_catalog ADD COLUMN dashboards TEXT NOT NULL DEFAULT '[]'",
+    );
+  }
+  const serviceRows = db
+    .prepare('SELECT id, dashboards FROM service_catalog')
+    .all() as unknown as { id: number; dashboards: string }[];
+  for (const row of serviceRows) {
+    let dashboards: unknown = null;
+    try {
+      dashboards = JSON.parse(row.dashboards) as unknown;
+    } catch {
+      dashboards = null;
+    }
+    if (Array.isArray(dashboards) && dashboards.length > 0) continue;
+    db.prepare('UPDATE service_catalog SET dashboards = ? WHERE id = ?').run(
+      JSON.stringify([
+        { id: 'dashboard-1', name: 'Dashboard', blocks: [] },
+      ]),
+      row.id,
+    );
   }
 
   const exampleVersion = db
@@ -2623,6 +2651,7 @@ export type ServiceCatalogItem = {
   commands: ServiceCommand[];
   tags: string[];
   notes: string;
+  dashboards: TaskDashboard[];
   createdAt: string;
   updatedAt: string;
 };
@@ -2644,6 +2673,7 @@ type ServiceCatalogRow = {
   commands: string;
   tags: string;
   notes: string;
+  dashboards: string;
   created_at: string;
   updated_at: string;
 };
@@ -2758,6 +2788,7 @@ function toServiceItem(row: ServiceCatalogRow): ServiceCatalogItem {
     commands: parseServiceCommands(row.commands),
     tags: parseStringArray(row.tags),
     notes: row.notes,
+    dashboards: normalizeTaskDashboards(row.dashboards),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -2766,7 +2797,7 @@ function toServiceItem(row: ServiceCatalogRow): ServiceCatalogItem {
 const serviceSelect = `
   id, name, description, environment, owner, repo_url, local_path,
   prod_url, staging_url, docs_url, logs_url, metrics_url, alerts_url,
-  commands, tags, notes, created_at, updated_at
+  commands, tags, notes, dashboards, created_at, updated_at
 `;
 
 export function listServices(): ServiceCatalogItem[] {
@@ -2829,8 +2860,8 @@ export function createService(raw: Record<string, unknown>): ServiceCatalogItem 
         `INSERT INTO service_catalog (
            name, description, environment, owner, repo_url, local_path,
            prod_url, staging_url, docs_url, logs_url, metrics_url, alerts_url,
-           commands, tags, notes
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           commands, tags, notes, dashboards
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         input.name,
@@ -2848,6 +2879,7 @@ export function createService(raw: Record<string, unknown>): ServiceCatalogItem 
         JSON.stringify(input.commands),
         JSON.stringify(input.tags),
         input.notes,
+        JSON.stringify(normalizeTaskDashboards(raw.dashboards)),
       );
     return getService(Number(result.lastInsertRowid));
   } catch (err) {
@@ -2859,14 +2891,14 @@ export function createService(raw: Record<string, unknown>): ServiceCatalogItem 
 }
 
 export function updateService(id: number, raw: Record<string, unknown>): ServiceCatalogItem {
-  getService(id);
+  const current = getService(id);
   const input = normalizeService(raw);
   try {
     db.prepare(
       `UPDATE service_catalog SET
          name = ?, description = ?, environment = ?, owner = ?, repo_url = ?, local_path = ?,
          prod_url = ?, staging_url = ?, docs_url = ?, logs_url = ?, metrics_url = ?, alerts_url = ?,
-         commands = ?, tags = ?, notes = ?,
+         commands = ?, tags = ?, notes = ?, dashboards = ?,
          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
        WHERE id = ?`,
     ).run(
@@ -2885,6 +2917,11 @@ export function updateService(id: number, raw: Record<string, unknown>): Service
       JSON.stringify(input.commands),
       JSON.stringify(input.tags),
       input.notes,
+      JSON.stringify(
+        raw.dashboards === undefined
+          ? current.dashboards
+          : normalizeTaskDashboards(raw.dashboards),
+      ),
       id,
     );
     return getService(id);

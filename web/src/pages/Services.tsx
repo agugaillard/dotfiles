@@ -8,7 +8,9 @@ import {
   type ServiceCatalogInput,
   type ServiceCatalogItem,
   type ServiceCommand,
+  type Task,
 } from '../lib/api';
+import { TaskDashboard as DashboardView } from './Tasks';
 
 type ServiceFormState = {
   id: number | null;
@@ -88,6 +90,30 @@ function serviceLinks(service: ServiceCatalogItem): { label: string; url: string
   return list;
 }
 
+function toServiceInput(
+  service: ServiceCatalogItem,
+  dashboards = service.dashboards,
+): ServiceCatalogInput {
+  return {
+    name: service.name,
+    description: service.description,
+    environment: service.environment,
+    owner: service.owner,
+    repoUrl: service.repoUrl,
+    localPath: service.localPath,
+    prodUrl: service.prodUrl,
+    stagingUrl: service.stagingUrl,
+    docsUrl: service.docsUrl,
+    logsUrl: service.logsUrl,
+    metricsUrl: service.metricsUrl,
+    alertsUrl: service.alertsUrl,
+    commands: service.commands,
+    tags: service.tags,
+    notes: service.notes,
+    dashboards,
+  };
+}
+
 export default function Services() {
   const ui = useUI();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -98,6 +124,9 @@ export default function Services() {
   const [activeTag, setActiveTag] = useState('');
 
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [dashboardService, setDashboardService] = useState<ServiceCatalogItem | null>(
+    null,
+  );
   const [form, setForm] = useState<ServiceFormState | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -167,6 +196,12 @@ export default function Services() {
     } catch {
       ui.toast('Could not copy to clipboard', 'danger');
     }
+  };
+
+  const openDashboard = (service: ServiceCatalogItem) => {
+    setSelectedId(null);
+    setSearchParams({}, { replace: true });
+    setDashboardService(service);
   };
 
   const openCreate = () => {
@@ -253,6 +288,41 @@ export default function Services() {
       return { ...current, commands: next };
     });
   };
+
+  if (dashboardService) {
+    const serviceTask: Task = {
+      id: dashboardService.id,
+      title: dashboardService.name,
+      description: dashboardService.description,
+      dashboards: dashboardService.dashboards,
+      jiraTickets: [],
+      prs: [],
+      createdAt: dashboardService.createdAt,
+      updatedAt: dashboardService.updatedAt,
+    };
+    return (
+      <DashboardView
+        key={dashboardService.id}
+        task={serviceTask}
+        onBack={() => setDashboardService(null)}
+        backLabel="← Services"
+        showTaskActions={false}
+        onPersistDashboards={async (dashboards) => {
+          const updated = await api.services.update(
+            dashboardService.id,
+            toServiceInput(dashboardService, dashboards),
+          );
+          setServices((current) =>
+            current.map((item) => (item.id === updated.id ? updated : item)),
+          );
+          setDashboardService(updated);
+        }}
+        onRunBlock={(blockId) =>
+          api.services.runBlock(dashboardService.id, blockId)
+        }
+      />
+    );
+  }
 
   return (
     <div className="services-page">
@@ -367,6 +437,13 @@ export default function Services() {
                     {item.owner && <span className="muted"> · {item.owner}</span>}
                   </div>
                   <div className="service-card-actions">
+                    <button
+                      className="btn btn-sm"
+                      type="button"
+                      onClick={() => openDashboard(item)}
+                    >
+                      Dashboard
+                    </button>
                     <button className="btn btn-sm" type="button" onClick={() => openEdit(item)}>
                       Edit
                     </button>
@@ -482,6 +559,13 @@ export default function Services() {
                 {selected.description && <span className="muted">{selected.description}</span>}
               </div>
               <div className="service-card-actions">
+                <button
+                  className="btn btn-sm"
+                  type="button"
+                  onClick={() => openDashboard(selected)}
+                >
+                  Dashboard
+                </button>
                 <button className="btn btn-sm" type="button" onClick={() => openEdit(selected)}>
                   Edit
                 </button>

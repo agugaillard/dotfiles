@@ -600,6 +600,7 @@ export type ServiceCatalogItem = {
   commands: ServiceCommand[];
   tags: string[];
   notes: string;
+  dashboards: TaskDashboard[];
   createdAt: string;
   updatedAt: string;
 };
@@ -620,6 +621,7 @@ export type ServiceCatalogInput = {
   commands?: ServiceCommand[];
   tags?: string[];
   notes?: string;
+  dashboards?: TaskDashboard[];
 };
 
 export type GlobalSearchIndex = {
@@ -1417,6 +1419,12 @@ export const api = {
       sendJson<ServiceCatalogItem>('/api/services', 'POST', input),
     update: (id: number, input: ServiceCatalogInput) =>
       sendJson<ServiceCatalogItem>(`/api/services/${id}`, 'PUT', input),
+    runBlock: (id: number, blockId: string) =>
+      sendJson<TaskRunResult>(
+        `/api/services/${id}/blocks/${encodeURIComponent(blockId)}/run`,
+        'POST',
+        {},
+      ),
     remove: (id: number) =>
       requestJson<{ ok: boolean }>(`/api/services/${id}`, { method: 'DELETE' }),
   },

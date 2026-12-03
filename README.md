@@ -622,6 +622,9 @@ Dark mode uses neutral grays; it has no blue tones.
 - Links for Prod, Staging, Repo, Docs/Swagger, Logs/Sentry, Metrics/Grafana, and Alerts.
 - Local path with 1-click **Open in VS Code** (`vscode://file/...`) and path copy.
 - Frequent commands with 1-click copy, tags filter, search, and runbook notes.
+- **Dashboard** opens the same dashboard board used by Tareas: multiple tabs,
+  create/duplicate dashboards, draggable/resizable cards, and executable SQL,
+  HTTP and snippet cards. Service dashboards live in `service_catalog.dashboards`.
 
 ## Next steps
 
