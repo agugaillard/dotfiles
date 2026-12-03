@@ -1265,7 +1265,6 @@ app.post('/api/home/analyze', (req, res) =>
   settingsRoute(res, () => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     return analyzeHome({
-      force: body.force === true,
       ticket:
         typeof body.ticket === 'string' && body.ticket.trim()
           ? body.ticket.trim().toUpperCase()

@@ -1,9 +1,5 @@
-import {
-  currentSettingsProfileId,
-  getAppSettings,
-  listTasks,
-  type Task,
-} from './db.js';
+import { getAppSettings, getHomeAnalysis, listTasks, saveHomeAnalysis, type Task } from './db.js';
+import { createHash } from 'node:crypto';
 import { getGithubOverview, getGithubPullRequestHead, getGithubPullRequestStatus, type GithubPullRequest } from './github.js';
 import { getJiraOverview, type JiraIssue } from './jira.js';
 import { listOrcaWorkspaces, workspacesForTicket, type OrcaWorkspace } from './orca-workspaces.js';
@@ -49,16 +45,21 @@ export type HomeAnalysis = {
   jiraError?: string;
 };
 
-const CACHE_TTL_MS = 10 * 60 * 1000;
 const ANALYSIS_TIMEOUT_MS = 120_000;
 const MAX_CONCURRENCY = 3;
 const MAX_PRS = 8;
 const MAX_WORKSPACES = 6;
 const MAX_TASKS = 5;
 
-const cache = new Map<string, { at: number; data: HomeTicketAnalysis }>();
 
 const STATE_SET = new Set<string>(HOME_STATES);
+const ANALYSIS_VERSION = '1';
+
+function fingerprintOf(prompt: string, model: string, context: string): string {
+  return createHash('sha256')
+    .update(`${ANALYSIS_VERSION}\n${prompt}\n${model}\n${context}`)
+    .digest('hex');
+}
 
 function parsePrUrl(url: string): { repo: string; number: number } | null {
   const match = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/i.exec(url);
@@ -203,10 +204,18 @@ function buildContext(
   if (issue.due) lines.push(`Due: ${issue.due}`);
   lines.push(`URL: ${issue.url}`, '', '## Orca workspaces');
 
-  if (workspaces.length === 0) {
+  const orderedWorkspaces = [...workspaces].sort(
+    (a, b) => a.path.localeCompare(b.path) || a.displayName.localeCompare(b.displayName),
+  );
+  const orderedPrs = [...prs].sort((a, b) => a.url.localeCompare(b.url));
+  const orderedTasks = [...tasks].sort(
+    (a, b) => a.title.localeCompare(b.title) || a.id - b.id,
+  );
+
+  if (orderedWorkspaces.length === 0) {
     lines.push('No Orca workspace or worktree matched this ticket.');
   } else {
-    for (const workspace of workspaces.slice(0, MAX_WORKSPACES)) {
+    for (const workspace of orderedWorkspaces.slice(0, MAX_WORKSPACES)) {
       lines.push(`- ${workspace.displayName || workspace.path}`);
       lines.push(`  Path: ${workspace.path}`);
       lines.push(`  Branch: ${workspace.branch || '(detached)'}`);
@@ -214,7 +223,10 @@ function buildContext(
       if (workspace.comment) lines.push(`  Comment: ${workspace.comment}`);
       if (workspace.linkedPrs.length > 0) {
         lines.push(
-          `  Linked PRs: ${workspace.linkedPrs.map((pr) => pr.url).join(', ')}`,
+          `  Linked PRs: ${[...workspace.linkedPrs]
+            .sort((a, b) => a.url.localeCompare(b.url))
+            .map((pr) => pr.url)
+            .join(', ')}`,
         );
       }
     }
@@ -225,17 +237,19 @@ function buildContext(
     'Pull requests may exist without an associated Jira ticket. Use them as evidence when they come from the ticket workspaces or tasks, even if their title does not mention the Jira key.',
     'Only a PR whose Jira reference is this ticket counts as the ticket PR. Ignore PRs for other tickets when deciding the state and jiraUpdate, even if a workspace links them.',
   );
-  if (prs.length === 0) {
+  if (orderedPrs.length === 0) {
     lines.push('No linked pull requests found.');
   } else {
-    for (const pr of prs.slice(0, MAX_PRS)) lines.push(...describePr(pr, issue.key));
+    for (const pr of orderedPrs.slice(0, MAX_PRS)) {
+      lines.push(...describePr(pr, issue.key));
+    }
   }
 
   lines.push('', '## Dashboard tasks');
-  if (tasks.length === 0) {
+  if (orderedTasks.length === 0) {
     lines.push('No dashboard tasks reference this ticket.');
   } else {
-    for (const task of tasks.slice(0, MAX_TASKS)) {
+    for (const task of orderedTasks.slice(0, MAX_TASKS)) {
       const prsText = task.prs.length > 0 ? ` · PRs: ${task.prs.join(', ')}` : '';
       lines.push(`- ${task.title}${prsText}`);
     }
@@ -267,6 +281,7 @@ async function analyzeTicket(
   const parsedPrs = [...prUrls]
     .map(parsePrUrl)
     .filter((pr): pr is { repo: string; number: number } => pr !== null)
+    .sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number)
     .slice(0, MAX_PRS);
   const prResults = await Promise.allSettled(
     parsedPrs.map((pr) => {
@@ -291,6 +306,19 @@ async function analyzeTicket(
   const statePrs = ticketPrs.length > 0 ? ticketPrs : relevantPrs;
   const fallback = fallbackState(issue, workspaces, statePrs);
   const context = buildContext(issue, workspaces, prs, tasks, orcaError);
+  const fingerprint = fingerprintOf(prompt, model, context);
+  const stored = getHomeAnalysis('ticket', issue.key, fingerprint);
+  if (stored && STATE_SET.has(stored.state)) {
+    return {
+      key: issue.key,
+      state: stored.state as HomeTicketState,
+      todos: stored.todos,
+      reason: stored.reason,
+      jiraUpdate: stored.jiraUpdate,
+      analyzedAt: stored.analyzedAt,
+    };
+  }
+
   const run = await runOpenCode({
     prompt: `${prompt}\n\n# Context\n${context}`,
     ...(model ? { model } : {}),
@@ -298,8 +326,7 @@ async function analyzeTicket(
     timeoutMs: ANALYSIS_TIMEOUT_MS,
   });
   const parsed = run.error ? null : parseAnalysis(run.text);
-
-  return {
+  const analysis: HomeTicketAnalysis = {
     key: issue.key,
     state: parsed?.state ?? fallback,
     todos: parsed?.todos ?? fallbackTodos(fallback),
@@ -315,9 +342,21 @@ async function analyzeTicket(
     analyzedAt: new Date().toISOString(),
     ...(run.error ? { error: run.error } : {}),
   };
+  if (!run.error) {
+    saveHomeAnalysis({
+      kind: 'ticket',
+      key: issue.key,
+      fingerprint,
+      state: analysis.state,
+      todos: analysis.todos,
+      reason: analysis.reason,
+      jiraUpdate: analysis.jiraUpdate,
+      analyzedAt: analysis.analyzedAt,
+    });
+  }
+  return analysis;
 }
 
-const prCache = new Map<string, { at: number; data: HomePullRequestAnalysis }>();
 const JIRA_KEY_PATTERN = /\b[A-Z][A-Z0-9]+-\d+\b/;
 
 function normalizeUrl(url: string): string {
@@ -362,10 +401,13 @@ function buildPrContext(
     '',
     '## Orca workspaces',
   ];
-  if (workspaces.length === 0) {
+  const orderedWorkspaces = [...workspaces].sort(
+    (a, b) => a.path.localeCompare(b.path) || a.displayName.localeCompare(b.displayName),
+  );
+  if (orderedWorkspaces.length === 0) {
     lines.push('No Orca workspace links this pull request.');
   } else {
-    for (const workspace of workspaces.slice(0, MAX_WORKSPACES)) {
+    for (const workspace of orderedWorkspaces.slice(0, MAX_WORKSPACES)) {
       lines.push(`- ${workspace.displayName || workspace.path}`);
       lines.push(`  Path: ${workspace.path}`);
       lines.push(`  Branch: ${workspace.branch || '(detached)'}`);
@@ -398,6 +440,23 @@ async function analyzePullRequest(
     ),
   );
   const context = buildPrContext(pr, headRef, linkedWorkspaces);
+  const key = `${pr.repo}#${pr.number}`;
+  const fingerprint = fingerprintOf(prompt, model, context);
+  const stored = getHomeAnalysis('pr', key, fingerprint);
+  if (stored && STATE_SET.has(stored.state)) {
+    return {
+      repo: pr.repo,
+      number: pr.number,
+      title: pr.title,
+      url: pr.url,
+      state: stored.state as HomeTicketState,
+      todos: stored.todos,
+      reason: stored.reason,
+      jiraUpdate: stored.jiraUpdate,
+      analyzedAt: stored.analyzedAt,
+    };
+  }
+
   const run = await runOpenCode({
     prompt: `${prompt}\n\n# Context\n${context}`,
     ...(model ? { model } : {}),
@@ -406,14 +465,13 @@ async function analyzePullRequest(
   });
   const parsed = run.error ? null : parseAnalysis(run.text);
   const state = parsed?.state ?? fallback;
-  return {
+  const analysis: HomePullRequestAnalysis = {
     repo: pr.repo,
     number: pr.number,
     title: pr.title,
     url: pr.url,
     state,
-    todos:
-      parsed?.todos ?? prFallbackTodos(state),
+    todos: parsed?.todos ?? prFallbackTodos(state),
     reason:
       parsed?.reason ??
       (run.error
@@ -424,6 +482,19 @@ async function analyzePullRequest(
     analyzedAt: new Date().toISOString(),
     ...(run.error ? { error: run.error } : {}),
   };
+  if (!run.error) {
+    saveHomeAnalysis({
+      kind: 'pr',
+      key,
+      fingerprint,
+      state: analysis.state,
+      todos: analysis.todos,
+      reason: analysis.reason,
+      jiraUpdate: analysis.jiraUpdate,
+      analyzedAt: analysis.analyzedAt,
+    });
+  }
+  return analysis;
 }
 
 async function analyzeUnlinkedPullRequests(options: {
@@ -434,8 +505,6 @@ async function analyzeUnlinkedPullRequests(options: {
   accountId: number | null | undefined;
   prompt: string;
   model: string;
-  force: boolean;
-  profile: number;
 }): Promise<HomePullRequestAnalysis[]> {
   const linked = new Set<string>();
   for (const task of options.tasks) {
@@ -461,6 +530,7 @@ async function analyzeUnlinkedPullRequests(options: {
     .filter((pr) => pr.state === 'OPEN')
     .filter((pr) => !linked.has(normalizeUrl(pr.url)))
     .filter((pr) => !JIRA_KEY_PATTERN.test(pr.title))
+    .sort((a, b) => a.url.localeCompare(b.url))
     .slice(0, MAX_PRS);
 
   const byUrl = new Map<string, HomePullRequestAnalysis>();
@@ -471,14 +541,6 @@ async function analyzeUnlinkedPullRequests(options: {
       next += 1;
       if (index >= candidates.length) return;
       const pr = candidates[index];
-      const cacheKey = `${options.profile}:${
-        options.accountId ?? 'default'
-      }:pr:${pr.repo.toLowerCase()}#${pr.number}`;
-      const cached = prCache.get(cacheKey);
-      if (!options.force && cached && Date.now() - cached.at < CACHE_TTL_MS) {
-        byUrl.set(normalizeUrl(pr.url), cached.data);
-        continue;
-      }
       const data = await analyzePullRequest(
         pr,
         options.workspaces,
@@ -486,7 +548,6 @@ async function analyzeUnlinkedPullRequests(options: {
         options.prompt,
         options.model,
       );
-      prCache.set(cacheKey, { at: Date.now(), data });
       byUrl.set(normalizeUrl(pr.url), data);
     }
   };
@@ -501,10 +562,10 @@ async function analyzeUnlinkedPullRequests(options: {
 /**
  * Computes the "what is left" analysis for the open assigned Jira tickets.
  * Uses the configurable Home prompt plus the Orca worktrees and GitHub PRs
- * linked to each ticket. Results are cached for 10 minutes unless forced.
+ * linked to each ticket. Results are persisted per evidence fingerprint, so
+ * the same inputs always render the same analysis.
  */
 export async function analyzeHome(options: {
-  force?: boolean;
   ticket?: string;
   accountId?: number | null;
 }): Promise<HomeAnalysis> {
@@ -517,7 +578,6 @@ export async function analyzeHome(options: {
   const settings = getAppSettings();
   const prompt = settings.opencodeHomePrompt;
   const model = settings.opencodeModel;
-  const profile = currentSettingsProfileId();
   const [orca, tasks, github] = await Promise.all([
     listOrcaWorkspaces(),
     Promise.resolve(listTasks()),
@@ -532,12 +592,6 @@ export async function analyzeHome(options: {
       next += 1;
       if (index >= issues.length) return;
       const issue = issues[index];
-      const cacheKey = `${profile}:${options.accountId ?? 'default'}:${issue.key}`;
-      const cached = cache.get(cacheKey);
-      if (!options.force && cached && Date.now() - cached.at < CACHE_TTL_MS) {
-        byKey.set(issue.key, cached.data);
-        continue;
-      }
       const data = await analyzeTicket(
         issue,
         orca.workspaces,
@@ -547,7 +601,6 @@ export async function analyzeHome(options: {
         prompt,
         model,
       );
-      cache.set(cacheKey, { at: Date.now(), data });
       byKey.set(issue.key, data);
     }
   };
@@ -566,8 +619,6 @@ export async function analyzeHome(options: {
     accountId: options.accountId,
     prompt,
     model,
-    force: options.force === true,
-    profile,
   });
 
   return {

@@ -1289,10 +1289,7 @@ export const api = {
       ),
   },
   home: {
-    analyze: (
-      input: { force?: boolean; ticket?: string } = {},
-      account?: number,
-    ) =>
+    analyze: (input: { ticket?: string } = {}, account?: number) =>
       sendJson<HomeAnalysis>(
         `/api/home/analyze${query({ account })}`,
         'POST',

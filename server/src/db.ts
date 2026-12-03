@@ -278,6 +278,19 @@ const TABLE_DEFINITIONS: Record<string, string> = {
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   )`,
+  home_analyses: `CREATE TABLE IF NOT EXISTS home_analyses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL DEFAULT 1,
+    kind TEXT NOT NULL CHECK (kind IN ('ticket', 'pr')),
+    key TEXT NOT NULL COLLATE NOCASE,
+    fingerprint TEXT NOT NULL,
+    state TEXT NOT NULL,
+    todos TEXT NOT NULL DEFAULT '[]',
+    reason TEXT NOT NULL DEFAULT '',
+    jira_update TEXT,
+    analyzed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (profile_id, kind, key)
+  )`,
   github_review_documents: `CREATE TABLE IF NOT EXISTS github_review_documents (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     profile_id INTEGER NOT NULL DEFAULT 1,
@@ -3864,6 +3877,93 @@ export function deleteTask(id: number): void {
   if (Number(result.changes) === 0) {
     throw new ConfigError('Task does not exist.', 404);
   }
+}
+
+// ------------------------------------------------------ Home analysis records
+
+export type HomeAnalysisKind = 'ticket' | 'pr';
+
+export type HomeAnalysisRecord = {
+  kind: HomeAnalysisKind;
+  key: string;
+  fingerprint: string;
+  state: string;
+  todos: string[];
+  reason: string;
+  jiraUpdate: string | null;
+  analyzedAt: string;
+};
+
+type HomeAnalysisRow = {
+  kind: HomeAnalysisKind;
+  key: string;
+  fingerprint: string;
+  state: string;
+  todos: string;
+  reason: string;
+  jira_update: string | null;
+  analyzed_at: string;
+};
+
+export function getHomeAnalysis(
+  kind: HomeAnalysisKind,
+  key: string,
+  fingerprint: string,
+): HomeAnalysisRecord | null {
+  const row = db
+    .prepare(
+      `SELECT kind, key, fingerprint, state, todos, reason, jira_update, analyzed_at
+       FROM home_analyses
+       WHERE kind = ? AND key = ? AND fingerprint = ?`,
+    )
+    .get(kind, key, fingerprint) as HomeAnalysisRow | undefined;
+  if (!row) return null;
+  let todos: string[] = [];
+  try {
+    const parsed = JSON.parse(row.todos) as unknown;
+    if (Array.isArray(parsed)) {
+      todos = parsed
+        .filter((item): item is string => typeof item === 'string')
+        .map((item) => item.trim())
+        .filter(Boolean);
+    }
+  } catch {
+    todos = [];
+  }
+  return {
+    kind: row.kind,
+    key: row.key,
+    fingerprint: row.fingerprint,
+    state: row.state,
+    todos,
+    reason: row.reason,
+    jiraUpdate: row.jira_update,
+    analyzedAt: row.analyzed_at,
+  };
+}
+
+export function saveHomeAnalysis(record: HomeAnalysisRecord): void {
+  db.prepare(
+    `INSERT INTO home_analyses
+       (kind, key, fingerprint, state, todos, reason, jira_update, analyzed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(kind, key) DO UPDATE SET
+       fingerprint = excluded.fingerprint,
+       state = excluded.state,
+       todos = excluded.todos,
+       reason = excluded.reason,
+       jira_update = excluded.jira_update,
+       analyzed_at = excluded.analyzed_at`,
+  ).run(
+    record.kind,
+    record.key,
+    record.fingerprint,
+    record.state,
+    JSON.stringify(record.todos),
+    record.reason,
+    record.jiraUpdate,
+    record.analyzedAt,
+  );
 }
 
 // ------------------------------------------------------ GitHub review records

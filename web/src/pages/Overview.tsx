@@ -87,13 +87,13 @@ export default function Overview() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(
-    async (force = false) => {
+    async () => {
       // Fetch Jira and the analysis together so cards and checklist items are
       // applied in one pass instead of appearing in two phases.
       setAnalyzing(true);
       const [jiraResult, analysisResult] = await Promise.allSettled([
         api.jira.overview(accountId ?? undefined),
-        api.home.analyze({ force }, accountId ?? undefined),
+        api.home.analyze({}, accountId ?? undefined),
       ]);
       if (jiraResult.status === 'fulfilled') {
         setOverview(jiraResult.value);
@@ -188,7 +188,7 @@ export default function Overview() {
         : current,
     );
     void api.home
-      .analyze({ force: true, ticket: detail.key }, accountId ?? undefined)
+      .analyze({ ticket: detail.key }, accountId ?? undefined)
       .then((result) => {
         const ticket = result.tickets.find((item) => item.key === detail.key);
         if (!ticket) return;
@@ -217,7 +217,7 @@ export default function Overview() {
           <button
             className="btn"
             type="button"
-            onClick={() => void load(true)}
+            onClick={() => void load()}
             disabled={analyzing}
           >
             {analyzing ? 'Analizando…' : 'Actualizar'}
