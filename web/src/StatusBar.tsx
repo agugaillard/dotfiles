@@ -172,7 +172,7 @@ export default function StatusBar() {
             title="GitHub accounts"
           >
             <span className={`status-dot status-dot-${ghTone}`} />
-            <Icon name="github" width={12} height={12} />
+            <Icon name="git" width={12} height={12} />
             <span className="status-item-value">{summarizeList(ghLabels, 'GitHub: none')}</span>
           </button>
 

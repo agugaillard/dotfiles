@@ -438,7 +438,7 @@ export default function Github() {
     return (
       <>
         <PageHeader
-          icon="github"
+          icon="git"
           title="GitHub"
           subtitle="Open PRs and GitHub Actions without leaving the dashboard."
           actions={
@@ -458,7 +458,7 @@ export default function Github() {
   return (
     <>
       <PageHeader
-        icon="github"
+        icon="git"
         title="GitHub"
         subtitle={
           status?.reachable

@@ -674,7 +674,7 @@ function BasicTab({
 
           {visibleFiles.length === 0 && (
             <EmptyState
-              icon="github"
+              icon="git"
               title={
                 hiddenFileCount > 0 && !showHidden
                   ? 'No relevant changes'
@@ -1143,7 +1143,7 @@ export default function GithubReview({
   return (
     <>
       <PageHeader
-        icon="github"
+        icon="git"
         title={`${pr.repo}#${pr.number}`}
         subtitle={review?.title ?? pr.title}
         actions={
