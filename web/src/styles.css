@@ -326,6 +326,20 @@ code {
   line-height: 1.2;
 }
 
+.page-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.copy-link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
 .page-subtitle {
   margin: 2px 0 0;
   color: var(--text-muted);
@@ -942,6 +956,18 @@ code {
   flex-direction: column;
   gap: 1px;
   min-width: 0;
+}
+
+.pr-id-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.pr-id-line .badge {
+  margin-left: 0;
 }
 
 .cell-stack .sub {

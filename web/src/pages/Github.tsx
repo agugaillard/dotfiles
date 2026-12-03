@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AccountSelect, useIntegrationAccounts } from '../accounts';
-import { Card, PageHeader } from '../components';
+import { Card, CopyLinkButton, PageHeader } from '../components';
 import {
   api,
   formatAge,
@@ -93,7 +93,7 @@ function PullRequestRow({
     <tr className={inactive ? 'is-inactive' : undefined}>
       <td>
         <div className="cell-stack">
-          <span>
+          <span className="pr-id-line">
             <button
               className="row-link mono strong"
               type="button"
@@ -107,6 +107,10 @@ function PullRequestRow({
             >
               {pr.repo}#{pr.number}
             </button>
+            <CopyLinkButton
+              url={pr.url}
+              label={`Copy link to ${pr.repo}#${pr.number}`}
+            />
             {pr.isDraft && <span className="badge badge-neutral draft-badge">draft</span>}
             {inactive && (
               <span className="badge badge-neutral archived-badge">

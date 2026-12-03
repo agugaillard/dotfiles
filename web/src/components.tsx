@@ -1,16 +1,50 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Icon, type IconName } from './icons';
+
+export function CopyLinkButton({
+  url,
+  label = 'Copy link',
+}: {
+  url: string;
+  label?: string;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // clipboard access can be denied by the browser
+    }
+  };
+
+  return (
+    <button
+      className="icon-link copy-link-btn"
+      type="button"
+      onClick={() => void copy()}
+      title={copied ? 'Copied' : label}
+      aria-label={copied ? 'Copied' : label}
+    >
+      <Icon name={copied ? 'check' : 'copy'} width={14} height={14} />
+    </button>
+  );
+}
 
 export function PageHeader({
   title,
   subtitle,
   actions,
   icon,
+  titleAction,
 }: {
   title: string;
   subtitle?: string;
   actions?: ReactNode;
   icon?: IconName;
+  titleAction?: ReactNode;
 }) {
   return (
     <header className="page-header">
@@ -21,7 +55,10 @@ export function PageHeader({
           </span>
         )}
         <div>
-          <h1>{title}</h1>
+          <div className="page-title-row">
+            <h1>{title}</h1>
+            {titleAction}
+          </div>
           {subtitle && <p className="page-subtitle">{subtitle}</p>}
         </div>
       </div>

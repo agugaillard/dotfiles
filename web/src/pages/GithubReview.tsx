@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Link } from 'react-router-dom';
-import { Card, EmptyState, PageHeader } from '../components';
+import { Card, CopyLinkButton, EmptyState, PageHeader } from '../components';
 import { Icon } from '../icons';
 import {
   api,
@@ -1146,6 +1146,12 @@ export default function GithubReview({
         icon="git"
         title={`${pr.repo}#${pr.number}`}
         subtitle={review?.title ?? pr.title}
+        titleAction={
+          <CopyLinkButton
+            url={pr.url}
+            label={`Copy link to ${pr.repo}#${pr.number}`}
+          />
+        }
         actions={
           <>
             <button
