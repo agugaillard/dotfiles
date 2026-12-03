@@ -71,7 +71,6 @@ export default function CommandPalette({
       go('/redis', 'Go to Redis', 'redis'),
       go('/http', 'Go to HTTP', 'http'),
       go('/services', 'Go to Service Catalog', 'catalog'),
-      go('/scratchpad', 'Go to Scratchpad', 'note'),
       go('/tasks', 'Go to Tareas', 'check'),
       go('/settings', 'Go to Settings', 'settings'),
       {
@@ -201,22 +200,6 @@ export default function CommandPalette({
         icon: 'redis',
         run: () => {
           navigate(`/redis?connection=${conn.id}`);
-          onClose();
-        },
-      });
-    }
-
-    for (const note of index.notes) {
-      const title = note.title.trim() || 'Untitled note';
-      list.push({
-        id: `note-${note.id}`,
-        label: title,
-        subtitle: note.preview || note.language,
-        hint: 'Scratchpad',
-        searchText: `${title} ${note.preview} ${note.language} scratchpad note`.toLowerCase(),
-        icon: 'note',
-        run: () => {
-          navigate(`/scratchpad?note=${note.id}`);
           onClose();
         },
       });

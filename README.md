@@ -28,7 +28,7 @@ xj/
 ├── data/            # local SQLite file (git-ignored)
 ├── web/             # Vite SPA
 │   └── src/
-│       ├── pages/   # Overview, Terminal, Docker, GitHub, Jira, Kubernetes, AWS, SQL, Redis, HTTP, Services, Scratchpad, Tareas, Settings
+│       ├── pages/   # Overview, Terminal, Docker, GitHub, Jira, Kubernetes, AWS, SQL, Redis, HTTP, Services, Tareas, Settings
 │       ├── lib/     # API client and helpers
 │       └── components.tsx
 └── package.json     # workspaces + root scripts
@@ -416,7 +416,7 @@ Security:
 
 `Ctrl+Shift+P` (or `Cmd+Shift+P`) and `Ctrl+K` (or `Cmd+K` outside the terminal) open a global command palette to navigate, switch themes, and jump directly to saved items:
 
-- Search across sections, Service Catalog entries, Scratchpad notes, saved HTTP requests, saved SQL queries, SQL connections, and Redis connections.
+- Search across sections, Service Catalog entries, saved HTTP requests, saved SQL queries, SQL connections, and Redis connections.
 - `↑`/`↓` to move, `Enter` to run, `Esc` to close.
 - `Ctrl+B` (or `Cmd+B`) collapses or expands the sidebar.
 
@@ -484,26 +484,6 @@ GET/POST            /api/http/requests
 GET/PUT/DELETE      /api/http/requests/:id
 POST                /api/http/send
 ```
-
-## Scratchpad
-
-`/scratchpad` is a list of notes stored in SQLite:
-
-- Create, open, and delete notes from the side list.
-- Nested folders: create, rename, delete (with their notes), and assign each note
-  to a folder.
-- Collapsible notes panel.
-- Editable title and free-form content.
-- Per-note language selector: Markdown, text, JavaScript, TypeScript, Python,
-  SQL, JSON, HTML, CSS, YAML, or Bash, with CodeMirror highlighting.
-- Autosave with a 700 ms debounce; it also saves on blur or when switching notes.
-- "Saving… / Saved HH:MM" indicator.
-- Word and character counters.
-- 1 MB limit per note.
-- `GET/POST /api/scratchpad/notes` and
-  `GET/PUT/DELETE /api/scratchpad/notes/:id` endpoints.
-
-The previous `scratchpad` table is migrated automatically to `scratchpad_notes`.
 
 ## Tareas
 

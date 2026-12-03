@@ -25,7 +25,6 @@ const Sql = lazy(() => import('./pages/Sql'));
 const RedisPage = lazy(() => import('./pages/Redis'));
 const Http = lazy(() => import('./pages/Http'));
 const ServicesPage = lazy(() => import('./pages/Services'));
-const Scratchpad = lazy(() => import('./pages/Scratchpad'));
 const TasksPage = lazy(() => import('./pages/Tasks'));
 const SIDEBAR_KEY = profileStorageKey('xj-sidebar-collapsed');
 
@@ -48,7 +47,6 @@ const navItems: NavItem[] = [
   { to: '/redis', label: 'Redis', icon: 'redis' },
   { to: '/http', label: 'HTTP', icon: 'http' },
   { to: '/services', label: 'Services', icon: 'catalog' },
-  { to: '/scratchpad', label: 'Scratchpad', icon: 'note' },
 ];
 
 function Shell({
@@ -191,7 +189,6 @@ export default function App() {
             <Route path="/redis" element={<RedisPage />} />
             <Route path="/http" element={<Http />} />
             <Route path="/services" element={<ServicesPage />} />
-            <Route path="/scratchpad" element={<Scratchpad />} />
             <Route path="/tasks" element={<TasksPage />} />
             <Route path="/terminal" element={<TerminalPage />} />
             <Route path="/docker" element={<DockerPage />} />
