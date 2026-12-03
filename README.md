@@ -332,7 +332,8 @@ with `git show <headSha>:<path>`. If there is no matching service or it has no
 `localPath`, the review shows a warning and AI answers use only the PR diff.
 
 **Analyze PR** in the review header starts or refreshes all three tabs at once
-(Basic, Guided and AI). The per-tab Generate/Regenerate buttons remain available.
+(Basic, Guided and AI). It is the only generate action; there are no per-tab
+Regenerate buttons.
 
 - **Basic**: a file explorer with the changed files next to unified diffs with
   line numbers; clicking a file jumps to its diff. Tests and generated files can
@@ -346,7 +347,7 @@ with `git show <headSha>:<path>`. If there is no matching service or it has no
   names its file in a short heading. It avoids basic explanations, review steps,
   commands, and verification instructions.
   Fenced diffs and code blocks are syntax-highlighted. It is saved per PR;
-  **Regenerate** continues the same OpenCode session. Comments and questions are
+  **Analyze PR** continues the same OpenCode session. Comments and questions are
   stored per PR; **Ask AI to answer** uses an independent Comments session, not
   the Basic/Guided/AI analysis sessions, and receives the active tab notes.
 - **AI**: a regression-only risk report with its own OpenCode session per PR. It

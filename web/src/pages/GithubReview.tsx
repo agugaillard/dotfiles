@@ -412,7 +412,6 @@ function BasicTab({
   review,
   basic,
   basicGenerating,
-  onGenerateBasic,
   showHidden,
   onShowHidden,
   hideTests,
@@ -423,7 +422,6 @@ function BasicTab({
   review: GithubPullRequestReview;
   basic: GithubReviewBasic | null;
   basicGenerating: boolean;
-  onGenerateBasic: () => void;
   showHidden: boolean;
   onShowHidden: (value: boolean) => void;
   hideTests: boolean;
@@ -532,7 +530,7 @@ function BasicTab({
           <code>{shortSha(basic?.headSha)}</code>, but the PR is now at{' '}
           <code>{shortSha(review.headSha)}</code>.
           <span className="alert-hint">
-            Regenerate the analysis to include the latest changes.
+            Run Analyze PR to include the latest changes.
           </span>
         </div>
       )}
@@ -554,18 +552,6 @@ function BasicTab({
           <p className="settings-field-hint">OpenCode is analyzing the diff…</p>
         )}
         <div className="review-ai-actions">
-          <button
-            className="btn"
-            type="button"
-            onClick={onGenerateBasic}
-            disabled={basicGenerating}
-          >
-            {basicGenerating
-              ? 'Analyzing…'
-              : basic
-                ? 'Regenerate analysis'
-                : 'Analyze with AI'}
-          </button>
           {(hiddenFileCount > 0 ||
             hiddenHunkCount > 0 ||
             lineNoiseCount > 0) && (
@@ -1013,51 +999,6 @@ export default function GithubReview({
     };
   }, [commentsLoaded, pr.repo, pr.number, accountId]);
 
-  const generate = useCallback(
-    async (kind: GithubReviewDocumentKind) => {
-      setBusy(`${kind}-generate`);
-      setActionError(null);
-      try {
-        const result = await api.github.generateReviewDocument(
-          pr.repo,
-          pr.number,
-          kind,
-          accountId,
-        );
-        setJobs((current) => ({ ...current, [kind]: result.job }));
-        setDocumentsLoaded((current) => ({ ...current, [kind]: true }));
-        if (result.job.status === 'error' && result.job.error) {
-          setActionError(result.job.error);
-        }
-      } catch (err) {
-        setActionError(errorMessage(err, 'Could not generate the review document.'));
-      } finally {
-        setBusy(null);
-      }
-    },
-    [pr.repo, pr.number, accountId],
-  );
-
-  const generateBasic = useCallback(async () => {
-    setBusy('basic-generate');
-    setActionError(null);
-    try {
-      const result = await api.github.generateReviewBasic(
-        pr.repo,
-        pr.number,
-        accountId,
-      );
-      setBasicJob(result.job);
-      if (result.job.status === 'error' && result.job.error) {
-        setActionError(result.job.error);
-      }
-    } catch (err) {
-      setActionError(errorMessage(err, 'Could not analyze the pull request.'));
-    } finally {
-      setBusy(null);
-    }
-  }, [pr.repo, pr.number, accountId]);
-
   const analyzeAll = useCallback(async () => {
     setBusy('analyze-all');
     setActionError(null);
@@ -1176,20 +1117,15 @@ export default function GithubReview({
   );
 
   const document = tab === 'basic' ? null : documents[tab];
-  const documentBusy = tab === 'basic' ? null : `${tab}-generate`;
   const job = tab === 'basic' ? null : jobs[tab];
   const generating = job?.status === 'running';
   const documentLoading = tab !== 'basic' && !documentsLoaded[tab];
-  const generatingOrBusy = generating || busy === documentBusy;
-  const basicGenerating = basicJob?.status === 'running' || busy === 'basic-generate';
+  const basicGenerating = basicJob?.status === 'running';
   const analysisRunning =
     basicJob?.status === 'running' ||
     jobs.guide?.status === 'running' ||
     jobs.ai?.status === 'running' ||
-    busy === 'analyze-all' ||
-    busy === 'basic-generate' ||
-    busy === 'guide-generate' ||
-    busy === 'ai-generate';
+    busy === 'analyze-all';
   const verdict =
     tab === 'ai' && document ? parseVerdict(document.content) : null;
   const documentContent =
@@ -1318,7 +1254,6 @@ export default function GithubReview({
               review={review}
               basic={basic}
               basicGenerating={basicGenerating}
-              onGenerateBasic={() => void generateBasic()}
               showHidden={showHidden}
               onShowHidden={setShowHidden}
               hideTests={hideTests}
@@ -1340,18 +1275,8 @@ export default function GithubReview({
               title={tab === 'guide' ? 'No guided review yet' : 'No AI notes yet'}
               description={
                 tab === 'guide'
-                  ? 'A compact explanation of what this PR does and the important changes, with before/after diffs.'
-                  : "I'll review what this PR changes and flag only new risks. At the end I'll score it from 1 to 5; a 4 or 5 means approved."
-              }
-              action={
-                <button
-                  className="btn"
-                  type="button"
-                  onClick={() => void generate(tab)}
-                  disabled={generatingOrBusy}
-                >
-                  {generatingOrBusy ? 'Generating…' : 'Generate'}
-                </button>
+                  ? 'Run Analyze PR to generate a compact explanation of what this PR does and the important changes, with before/after diffs.'
+                  : "Run Analyze PR to review what this PR changes and flag only new risks, with a score from 1 to 5."
               }
             />
           )}
@@ -1366,7 +1291,7 @@ export default function GithubReview({
                     generated for commit <code>{shortSha(document.headSha)}</code>,
                     but the PR is now at <code>{shortSha(review.headSha)}</code>.
                     <span className="alert-hint">
-                      Regenerate it to include the latest changes.
+                      Run Analyze PR to include the latest changes.
                     </span>
                   </div>
                 )}
@@ -1396,14 +1321,6 @@ export default function GithubReview({
                       <span className="badge badge-warn doc-stale-badge">outdated</span>
                     )}
                 </span>
-                <button
-                  className="btn"
-                  type="button"
-                  onClick={() => void generate(tab)}
-                  disabled={generatingOrBusy}
-                >
-                  {generatingOrBusy ? 'Generating…' : 'Regenerate'}
-                </button>
               </div>
               <article className="review-document">
                 <MarkdownPreview content={documentContent} />
