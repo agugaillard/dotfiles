@@ -507,14 +507,23 @@ The previous `scratchpad` table is migrated automatically to `scratchpad_notes`.
 
 ## Tareas
 
-`/tasks` is a flat task list with no page title and no cards. The **+** button
-opens a small prompt to create a task; checkboxes mark tasks done and
-**Eliminar** deletes them. Undone tasks stay first.
+`/tasks` is a task dashboard index with no page title. The **+** button opens a
+small prompt to create a task; clicking a task opens its dashboard and
+**Eliminar** removes it. A task can contain typed blocks:
+
+- `sql`: query plus result table.
+- `k8s`: recent log lines.
+- `aws`: resource table.
+- `http`: method, URL, status and response body.
+- `snippet`: syntax-highlighted command/code.
+- `markdown`: notes with links and inline formatting.
+
+The database seeds one example task once (`tasks_example_seeded`):
+**Ejemplo: investigar checkout v2**. Tasks store `description` and `blocks` as
+JSON in the `tasks` table, isolated by profile.
 
 - `GET/POST /api/tasks`
 - `PATCH/DELETE /api/tasks/:id`
-
-Tasks live in the `tasks` table, isolated by profile.
 
 ## Jira
 
@@ -522,7 +531,6 @@ Tasks live in the `tasks` table, isolated by profile.
 selector to switch between Jira instances:
 
 - Jira account, site, and connection status.
-- Counters for assigned, reported, high priority, and overdue.
 - Tables with key, summary, type, status, priority, project, assignee, and a
   direct link to Jira.
 - Project filter and search.

@@ -902,12 +902,42 @@ export type SavedSqlQuery = SavedSqlQuerySummary & {
   createdAt: string;
 };
 
+export type TaskBlockKind =
+  | 'sql'
+  | 'k8s'
+  | 'aws'
+  | 'http'
+  | 'snippet'
+  | 'markdown';
+
+export type TaskBlock = {
+  id: string;
+  kind: TaskBlockKind;
+  title: string;
+  subtitle?: string;
+  language?: string;
+  query?: string;
+  content?: string;
+  method?: string;
+  url?: string;
+  status?: string;
+  columns?: string[];
+  rows?: string[][];
+};
+
 export type Task = {
   id: number;
   title: string;
-  done: boolean;
+  description: string;
+  blocks: TaskBlock[];
   createdAt: string;
   updatedAt: string;
+};
+
+export type TaskInput = {
+  title?: string;
+  description?: string;
+  blocks?: TaskBlock[];
 };
 
 export type ScratchpadFolder = {
@@ -1467,9 +1497,8 @@ export const api = {
   },
   tasks: {
     list: () => getJson<Task[]>('/api/tasks'),
-    create: (title: string) =>
-      sendJson<Task>('/api/tasks', 'POST', { title }),
-    update: (id: number, input: { title?: string; done?: boolean }) =>
+    create: (input: TaskInput) => sendJson<Task>('/api/tasks', 'POST', input),
+    update: (id: number, input: TaskInput) =>
       sendJson<Task>(`/api/tasks/${id}`, 'PATCH', input),
     delete: (id: number) =>
       requestJson<{ ok: boolean }>(`/api/tasks/${id}`, { method: 'DELETE' }),

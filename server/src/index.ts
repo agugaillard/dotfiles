@@ -477,9 +477,7 @@ function taskId(req: Request): number {
 app.get('/api/tasks', (_req, res) => settingsRoute(res, () => listTasks()));
 
 app.post('/api/tasks', (req, res) =>
-  settingsRoute(res, () =>
-    createTask((req.body as { title?: unknown } | undefined)?.title),
-  ),
+  settingsRoute(res, () => createTask(req.body ?? {})),
 );
 
 app.patch('/api/tasks/:id', (req, res) =>

@@ -16,6 +16,76 @@ export const databasePath = process.env.XJ_DB_PATH
   ? path.resolve(projectRoot, expandHome(process.env.XJ_DB_PATH))
   : path.join(projectRoot, 'data', 'xj.sqlite');
 
+const EXAMPLE_TASK = {
+  title: 'Ejemplo: investigar checkout v2',
+  description:
+    'Dashboard de ejemplo para investigar el rollout de ia-api v2: consultas, logs, estado de AWS, health check y comandos de rollback.',
+  blocks: [
+    {
+      id: 'sql-checkout-errors',
+      kind: 'sql',
+      title: 'Errores de checkout por hora',
+      subtitle: 'Postgres · payments-prod',
+      query:
+        "SELECT date_trunc('hour', created_at) AS hour,\n       count(*) FILTER (WHERE status = 'declined') AS declined,\n       count(*) AS total\nFROM payments\nWHERE created_at > now() - interval '6 hours'\nGROUP BY 1\nORDER BY 1 DESC;",
+      columns: ['hour', 'declined', 'total', 'rate'],
+      rows: [
+        ['18:00', '42', '1,284', '3.3%'],
+        ['17:00', '31', '1,190', '2.6%'],
+        ['16:00', '12', '1,043', '1.1%'],
+        ['15:00', '9', '987', '0.9%'],
+      ],
+    },
+    {
+      id: 'k8s-ia-api-errors',
+      kind: 'k8s',
+      title: 'Errores recientes · ia-api',
+      subtitle: 'kube-dev-ia · prod · ia-api-7d9c4f6b9',
+      content:
+        '18:03:12 WARN  token refresh took 2.4s\n18:03:14 ERROR checkout request failed: context deadline exceeded\nuuid=9f2c path=/v5/checkout\n18:03:15 WARN  retrying token refresh (attempt 2/3)\n18:03:18 INFO  health check ok',
+    },
+    {
+      id: 'aws-checkout-resources',
+      kind: 'aws',
+      title: 'Recursos del checkout',
+      subtitle: 'us-east-1 · production',
+      columns: ['Resource', 'Type', 'State'],
+      rows: [
+        ['ia-api-prod', 'ECS service', 'ACTIVE'],
+        ['ia-api-prod-tg', 'Target group', 'healthy 3/3'],
+        ['payments-dlq', 'SQS queue', '42 messages'],
+      ],
+    },
+    {
+      id: 'http-health-check',
+      kind: 'http',
+      title: 'Health check',
+      subtitle: 'GET https://ia-api.example.com/health',
+      method: 'GET',
+      url: 'https://ia-api.example.com/health',
+      status: '200 OK · 84 ms',
+      content:
+        '{\n  "status": "ok",\n  "version": "v5.3.1",\n  "auth": "hub-com-auth-go/v2",\n  "dependencies": {\n    "postgres": "ok",\n    "redis": "ok"\n  }\n}',
+    },
+    {
+      id: 'snippet-rollback',
+      kind: 'snippet',
+      title: 'Rollback rápido',
+      subtitle: 'kubectl · prod',
+      language: 'bash',
+      content:
+        'kubectl rollout undo deployment/ia-api -n prod\nkubectl rollout status deployment/ia-api -n prod --timeout=120s',
+    },
+    {
+      id: 'markdown-context',
+      kind: 'markdown',
+      title: 'Contexto',
+      content:
+        'El rollout de **v2** cambió el flujo de tokens a `hubtoken` y client credentials.\n\n- Revisar primero `api/main.go` y `api/config/config.go`.\n- Comparar los errores de checkout contra el deploy anterior.\n- Si el health check falla, ejecutar el snippet de rollback.',
+    },
+  ],
+};
+
 // Every table that belongs to a profile carries profile_id; the profile list itself is global.
 const TABLE_DEFINITIONS: Record<string, string> = {
   app_settings: `CREATE TABLE IF NOT EXISTS app_settings (
@@ -157,6 +227,8 @@ const TABLE_DEFINITIONS: Record<string, string> = {
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     profile_id INTEGER NOT NULL DEFAULT 1,
     title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    blocks TEXT NOT NULL DEFAULT '[]',
     done INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
@@ -548,6 +620,38 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
   }[];
   if (!redisColumns.some((column) => column.name === 'read_only')) {
     db.exec('ALTER TABLE redis_connections ADD COLUMN read_only INTEGER NOT NULL DEFAULT 0');
+  }
+
+  // Migration for existing databases: task dashboards.
+  const taskColumns = db.prepare('PRAGMA table_info(tasks)').all() as unknown as {
+    name: string;
+  }[];
+  if (!taskColumns.some((column) => column.name === 'description')) {
+    db.exec("ALTER TABLE tasks ADD COLUMN description TEXT NOT NULL DEFAULT ''");
+  }
+  if (!taskColumns.some((column) => column.name === 'blocks')) {
+    db.exec("ALTER TABLE tasks ADD COLUMN blocks TEXT NOT NULL DEFAULT '[]'");
+  }
+
+  const exampleSeeded = db
+    .prepare("SELECT 1 FROM app_settings WHERE key = 'tasks_example_seeded'")
+    .get();
+  if (!exampleSeeded) {
+    const taskCount = db.prepare('SELECT COUNT(*) AS total FROM tasks').get() as
+      | { total: number | bigint }
+      | undefined;
+    if (Number(taskCount?.total ?? 0) === 0) {
+      db.prepare(
+        'INSERT INTO tasks (title, description, blocks) VALUES (?, ?, ?)',
+      ).run(
+        EXAMPLE_TASK.title,
+        EXAMPLE_TASK.description,
+        JSON.stringify(EXAMPLE_TASK.blocks),
+      );
+    }
+    db.prepare(
+      "INSERT OR IGNORE INTO app_settings (profile_id, key, value) VALUES (1, 'tasks_example_seeded', '1')",
+    ).run();
   }
 
   // The file contains connection passwords: only the owner should read it.
@@ -2993,10 +3097,34 @@ export function updateAppSettings(raw: Record<string, unknown>): AppSettings {
 
 // ------------------------------------------------------------------- Tasks
 
+export type TaskBlockKind =
+  | 'sql'
+  | 'k8s'
+  | 'aws'
+  | 'http'
+  | 'snippet'
+  | 'markdown';
+
+export type TaskBlock = {
+  id: string;
+  kind: TaskBlockKind;
+  title: string;
+  subtitle?: string;
+  language?: string;
+  query?: string;
+  content?: string;
+  method?: string;
+  url?: string;
+  status?: string;
+  columns?: string[];
+  rows?: string[][];
+};
+
 export type Task = {
   id: number;
   title: string;
-  done: boolean;
+  description: string;
+  blocks: TaskBlock[];
   createdAt: string;
   updatedAt: string;
 };
@@ -3004,10 +3132,20 @@ export type Task = {
 type TaskRow = {
   id: number;
   title: string;
-  done: number;
+  description: string;
+  blocks: string;
   created_at: string;
   updated_at: string;
 };
+
+const TASK_BLOCK_KINDS = new Set<TaskBlockKind>([
+  'sql',
+  'k8s',
+  'aws',
+  'http',
+  'snippet',
+  'markdown',
+]);
 
 function taskTitle(value: unknown): string {
   if (typeof value !== 'string') throw new ConfigError('Task title is required.');
@@ -3017,22 +3155,99 @@ function taskTitle(value: unknown): string {
   return title;
 }
 
+function taskText(value: unknown, max: number): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const text = value.slice(0, max);
+  return text.trim() ? text : undefined;
+}
+
+function taskStringList(value: unknown, maxItems: number): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.slice(0, 2_000))
+    .slice(0, maxItems);
+}
+
+function normalizeTaskBlocks(raw: unknown): TaskBlock[] {
+  let value: unknown = raw;
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value) as unknown;
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(value)) return [];
+
+  const blocks: TaskBlock[] = [];
+  value.slice(0, 50).forEach((item, index) => {
+    if (!item || typeof item !== 'object') return;
+    const source = item as Record<string, unknown>;
+    const kind = source.kind;
+    if (typeof kind !== 'string' || !TASK_BLOCK_KINDS.has(kind as TaskBlockKind)) {
+      return;
+    }
+    blocks.push({
+      id: taskText(source.id, 100)?.trim() || `block-${index + 1}`,
+      kind: kind as TaskBlockKind,
+      title: taskText(source.title, 200)?.trim() || 'Untitled block',
+      ...(taskText(source.subtitle, 300)
+        ? { subtitle: taskText(source.subtitle, 300) }
+        : {}),
+      ...(taskText(source.language, 40)
+        ? { language: taskText(source.language, 40) }
+        : {}),
+      ...(taskText(source.query, 100_000)
+        ? { query: taskText(source.query, 100_000) }
+        : {}),
+      ...(taskText(source.content, 200_000)
+        ? { content: taskText(source.content, 200_000) }
+        : {}),
+      ...(taskText(source.method, 20)
+        ? { method: taskText(source.method, 20)?.toUpperCase() }
+        : {}),
+      ...(taskText(source.url, 2_000) ? { url: taskText(source.url, 2_000) } : {}),
+      ...(taskText(source.status, 200)
+        ? { status: taskText(source.status, 200) }
+        : {}),
+      ...(taskStringList(source.columns, 20)
+        ? { columns: taskStringList(source.columns, 20) }
+        : {}),
+      ...(Array.isArray(source.rows)
+        ? {
+            rows: source.rows
+              .slice(0, 200)
+              .filter((row): row is unknown[] => Array.isArray(row))
+              .map((row) =>
+                row
+                  .slice(0, 50)
+                  .map((cell) => (cell === null || cell === undefined ? '' : String(cell).slice(0, 2_000))),
+              ),
+          }
+        : {}),
+    });
+  });
+  return blocks;
+}
+
 function toTask(row: TaskRow): Task {
   return {
     id: row.id,
     title: row.title,
-    done: row.done === 1,
+    description: row.description,
+    blocks: normalizeTaskBlocks(row.blocks),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
 
-const taskSelect = 'id, title, done, created_at, updated_at';
+const taskSelect = 'id, title, description, blocks, created_at, updated_at';
 
 export function listTasks(): Task[] {
   const rows = db
     .prepare(
-      `SELECT ${taskSelect} FROM tasks ORDER BY done ASC, created_at DESC, id DESC`,
+      `SELECT ${taskSelect} FROM tasks ORDER BY updated_at DESC, id DESC`,
     )
     .all() as unknown as TaskRow[];
   return rows.map(toTask);
@@ -3046,26 +3261,35 @@ export function getTask(id: number): Task {
   return toTask(row);
 }
 
-export function createTask(title: unknown): Task {
+export function createTask(input: unknown): Task {
+  const raw =
+    input && typeof input === 'object'
+      ? (input as Record<string, unknown>)
+      : { title: input };
   const result = db
-    .prepare('INSERT INTO tasks (title) VALUES (?)')
-    .run(taskTitle(title));
+    .prepare('INSERT INTO tasks (title, description, blocks) VALUES (?, ?, ?)')
+    .run(
+      taskTitle(raw.title),
+      taskText(raw.description, 4_000)?.trim() ?? '',
+      JSON.stringify(normalizeTaskBlocks(raw.blocks)),
+    );
   return getTask(Number(result.lastInsertRowid));
 }
 
 export function updateTask(id: number, raw: Record<string, unknown>): Task {
   const current = getTask(id);
   const title = raw.title === undefined ? current.title : taskTitle(raw.title);
-  let done = current.done;
-  if (raw.done !== undefined) {
-    if (typeof raw.done !== 'boolean') {
-      throw new ConfigError('Task done must be a boolean.');
-    }
-    done = raw.done;
-  }
+  const description =
+    raw.description === undefined
+      ? current.description
+      : taskText(raw.description, 4_000)?.trim() ?? '';
+  const blocks =
+    raw.blocks === undefined
+      ? current.blocks
+      : normalizeTaskBlocks(raw.blocks);
   db.prepare(
-    `UPDATE tasks SET title = ?, done = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`,
-  ).run(title, done ? 1 : 0, id);
+    `UPDATE tasks SET title = ?, description = ?, blocks = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`,
+  ).run(title, description, JSON.stringify(blocks), id);
   return getTask(id);
 }
 
