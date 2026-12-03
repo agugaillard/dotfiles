@@ -221,6 +221,7 @@ export default function Overview() {
       )}
 
       <Card
+        className="home-card"
         title="Para cerrar todo"
         hint={
           issues.length > 0
