@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useIntegrationAccounts } from '../accounts';
 import { EmptyState, PageHeader, Skeleton } from '../components';
-import { Icon } from '../icons';
 import {
   api,
   type HomeAnalysis,
@@ -247,10 +246,13 @@ export default function Overview() {
               const stateMeta = ticketAnalysis
                 ? STATE_META[ticketAnalysis.state]
                 : null;
-              const todos =
+              const baseTodos =
                 ticketAnalysis && ticketAnalysis.todos.length > 0
                   ? ticketAnalysis.todos
                   : [nextStep(issue)];
+              const todos = ticketAnalysis?.jiraUpdate
+                ? [ticketAnalysis.jiraUpdate, ...baseTodos]
+                : baseTodos;
               return (
                 <li
                   key={issue.key}
@@ -283,19 +285,6 @@ export default function Overview() {
                     </div>
                   </div>
                   <div className="jira-ticket-body">
-                    {ticketAnalysis?.jiraUpdate && (
-                      <div className="jira-ticket-warning">
-                        <span className="jira-ticket-warning-label">
-                          <Icon name="jira" width={12} height={12} />
-                          Jira
-                        </span>
-                        <span>{ticketAnalysis.jiraUpdate}</span>
-                      </div>
-                    )}
-                    <div className="jira-ticket-todos-head">
-                      <span>Pendientes</span>
-                      <span>{todos.length}</span>
-                    </div>
                     <ul className="jira-ticket-todos">
                       {todos.map((todo, index) => (
                         <li
@@ -312,6 +301,9 @@ export default function Overview() {
             })}
             {prAnalyses.map((pr) => {
               const stateMeta = STATE_META[pr.state];
+              const todos = pr.jiraUpdate
+                ? [pr.jiraUpdate, ...pr.todos]
+                : pr.todos;
               return (
                 <li
                   key={pr.url}
@@ -334,21 +326,8 @@ export default function Overview() {
                     </div>
                   </div>
                   <div className="jira-ticket-body">
-                    {pr.jiraUpdate && (
-                      <div className="jira-ticket-warning">
-                        <span className="jira-ticket-warning-label">
-                          <Icon name="jira" width={12} height={12} />
-                          Jira
-                        </span>
-                        <span>{pr.jiraUpdate}</span>
-                      </div>
-                    )}
-                    <div className="jira-ticket-todos-head">
-                      <span>Pendientes</span>
-                      <span>{pr.todos.length}</span>
-                    </div>
                     <ul className="jira-ticket-todos">
-                      {pr.todos.map((todo, index) => (
+                      {todos.map((todo, index) => (
                         <li
                           key={`${pr.url}-${index}`}
                           className="jira-ticket-todo"

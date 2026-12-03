@@ -183,8 +183,8 @@ fails. Clicking a ticket key opens the same right-side
 Jira panel as the Jira page instead of leaving Home; status changes from that
 panel re-run the analysis for that ticket. The prompt also returns `jiraUpdate`
 when the ticket status does not match the evidence (for example, a workspace is
-already working while Jira is still Open), and Home shows it as an amber Jira
-warning.
+already working while Jira is still Open), and Home shows it as the first
+checklist item.
 Results are cached for 10 minutes and **Actualizar** forces a fresh analysis;
 Orca is optional, so the prompt still works from Jira and GitHub data when the
 CLI is unavailable.

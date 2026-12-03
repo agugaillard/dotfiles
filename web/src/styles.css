@@ -631,43 +631,6 @@ button.jira-ticket-key {
   padding: 13px 14px 15px;
 }
 
-.jira-ticket-warning {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-bottom: 10px;
-  padding: 7px 9px;
-  border-radius: 5px;
-  background: var(--warn-soft);
-  color: var(--warn-text);
-  font-size: 12.5px;
-  line-height: 1.5;
-}
-
-.jira-ticket-warning-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-  padding-top: 2px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.jira-ticket-todos-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 2px;
-  color: var(--text-dim);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-}
-
 .jira-ticket-todos {
   list-style: none;
   margin: 0;
