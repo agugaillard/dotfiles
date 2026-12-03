@@ -6109,6 +6109,17 @@ button.row-link {
   opacity: 1;
 }
 
+.task-run-btn {
+  flex: none;
+  margin-left: auto;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.task-run-btn + .task-drag-handle {
+  margin-left: 4px;
+}
+
 .task-drag-handle:active {
   cursor: grabbing;
 }
@@ -6286,6 +6297,8 @@ button.row-link {
 }
 
 .task-run-status {
+  display: block;
+  margin: 8px 0;
   font-size: 12px;
 }
 

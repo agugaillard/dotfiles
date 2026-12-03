@@ -512,10 +512,11 @@ small prompt to create a task; clicking a task opens its dashboard and
 **Eliminar** removes it. A task can contain typed blocks:
 
 - `sql`: executable query against the local config SQLite or a saved connection,
-  plus the returned result table.
+  plus the returned result table. **Run** sits in the card header.
 - `aws`: resource table.
 - `http`: method, URL, status and response body.
-- `snippet`: executable shell command with Run and captured output.
+- `snippet`: executable shell command with **Run** in the card header and
+  captured output.
 - `markdown`: Markdown document with links and inline formatting. Markdown blocks
   render without card chrome, but still support drag, resize and delete.
 
