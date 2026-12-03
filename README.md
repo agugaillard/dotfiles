@@ -512,7 +512,9 @@ small prompt to create a task; clicking a task opens its dashboard and
 **Eliminar** removes it. **Editar tarea** opens a modal for the task title,
 description, Jira tickets and pull requests. Tickets and PRs show as chips
 under the description; clicking a Jira ticket opens the same right-side issue
-panel as the Jira page, including workflow status changes, and PRs open in GitHub. PRs accept a full URL or
+panel as the Jira page, including workflow status changes. Clicking a PR stores it
+as the active GitHub review target and navigates to the GitHub section, opening
+the review view. PRs accept a full URL or
 `owner/repo#123`. They live in the `jira_tickets` and `prs` JSON columns. The open task is remembered in
 `sessionStorage`, so
 leaving and returning to Tareas restores it; **← Tareas** clears it and goes back

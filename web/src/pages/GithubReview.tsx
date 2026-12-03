@@ -1145,7 +1145,7 @@ export default function GithubReview({
       <PageHeader
         icon="github"
         title={`${pr.repo}#${pr.number}`}
-        subtitle={pr.title}
+        subtitle={review?.title ?? pr.title}
         actions={
           <>
             <button

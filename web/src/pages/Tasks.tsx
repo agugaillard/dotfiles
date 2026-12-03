@@ -6,6 +6,7 @@ import {
   type DragEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Icon, type IconName } from '../icons';
 import {
   api,
@@ -19,6 +20,7 @@ import { highlightedCode } from '../lib/highlight';
 import { MarkdownPreview } from '../lib/markdown';
 import { profileStorageKey } from '../lib/profile';
 import { useUI } from '../ui';
+import { storeReview } from './Github';
 import { IssueDetailPanel } from './Jira';
 
 const BLOCK_META: Record<
@@ -605,6 +607,7 @@ function TaskDashboard({
   onChange: (task: Task) => void;
 }) {
   const ui = useUI();
+  const navigate = useNavigate();
   const [dashboards, setDashboards] = useState<TaskDashboard[]>(() =>
     task.dashboards.map((dashboard) => ({
       ...dashboard,
@@ -1120,6 +1123,32 @@ function TaskDashboard({
     void persist(next);
   };
 
+  const openPrReview = (url: string) => {
+    const match = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/i.exec(url);
+    if (!match) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    const repo = `${match[1]}/${match[2]}`;
+    const number = Number(match[3]);
+    storeReview({
+      id: `${repo}#${number}`,
+      number,
+      title: `${repo}#${number}`,
+      url,
+      repo,
+      author: '—',
+      isDraft: false,
+      reviewDecision: null,
+      approvedBy: [],
+      checks: null,
+      state: 'OPEN',
+      merged: false,
+      updatedAt: new Date().toISOString(),
+    });
+    navigate('/github');
+  };
+
   return (
     <div className="task-dashboard">
       <div className="task-dashboard-top">
@@ -1201,16 +1230,15 @@ function TaskDashboard({
                 <div className="task-assoc-group">
                   <span className="task-assoc-label">PRs</span>
                   {task.prs.map((url) => (
-                    <a
+                    <button
                       key={url}
                       className="task-assoc-chip"
-                      href={url}
-                      target="_blank"
-                      rel="noreferrer"
+                      type="button"
                       title={url}
+                      onClick={() => openPrReview(url)}
                     >
                       {prLabel(url)}
-                    </a>
+                    </button>
                   ))}
                 </div>
               )}

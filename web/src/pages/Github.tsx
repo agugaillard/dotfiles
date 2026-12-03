@@ -189,7 +189,7 @@ function readStoredReview(): GithubPullRequest | null {
   }
 }
 
-function storeReview(pr: GithubPullRequest): void {
+export function storeReview(pr: GithubPullRequest): void {
   try {
     sessionStorage.setItem(REVIEW_STORAGE_KEY, JSON.stringify(pr));
   } catch {
