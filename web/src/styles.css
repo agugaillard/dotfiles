@@ -44,6 +44,11 @@
   --syntax-del: #82071e;
   --syntax-del-bg: #ffebe9;
 
+  --diff-add-bg: #e6ffec;
+  --diff-add-sign: #1a7f37;
+  --diff-del-bg: #ffebe9;
+  --diff-del-sign: #cf222e;
+
   --table-head: #fbfbfa;
   --row-hover: #f7f7f5;
   --shadow-drawer: -8px 0 30px rgba(15, 15, 15, 0.12);
@@ -94,6 +99,11 @@
   --syntax-add-bg: #033a16;
   --syntax-del: #ffdcd7;
   --syntax-del-bg: #67060c;
+
+  --diff-add-bg: rgba(46, 160, 67, 0.16);
+  --diff-add-sign: #7ee787;
+  --diff-del-bg: rgba(248, 81, 73, 0.16);
+  --diff-del-sign: #ffa198;
 
   --table-head: #1f1f1f;
   --row-hover: #252525;
@@ -3968,13 +3978,13 @@ button.row-link {
 }
 
 .md-code-block .hljs-addition {
-  color: var(--syntax-add);
-  background: var(--syntax-add-bg);
+  color: var(--text);
+  background: var(--diff-add-bg);
 }
 
 .md-code-block .hljs-deletion {
-  color: var(--syntax-del);
-  background: var(--syntax-del-bg);
+  color: var(--text);
+  background: var(--diff-del-bg);
 }
 
 .md-code-block .hljs-emphasis {
@@ -5279,21 +5289,27 @@ button.row-link {
 }
 
 .diff-add {
-  background: var(--ok-soft);
+  background: var(--diff-add-bg);
 }
 
-.diff-add .diff-code,
+.diff-add .diff-code {
+  color: var(--text);
+}
+
 .diff-add .diff-sign {
-  color: var(--ok-text);
+  color: var(--diff-add-sign);
 }
 
 .diff-del {
-  background: var(--danger-soft);
+  background: var(--diff-del-bg);
 }
 
-.diff-del .diff-code,
+.diff-del .diff-code {
+  color: var(--text);
+}
+
 .diff-del .diff-sign {
-  color: var(--danger-text);
+  color: var(--diff-del-sign);
 }
 
 .diff-hunk {
