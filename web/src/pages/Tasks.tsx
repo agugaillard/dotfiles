@@ -1002,7 +1002,6 @@ function TaskDashboard({
     void persist(next);
   };
 
-  const kinds = [...new Set(blocks.map((block) => block.kind))];
   return (
     <div className="task-dashboard">
       <div className="task-dashboard-top">
@@ -1058,11 +1057,6 @@ function TaskDashboard({
       <div className="task-dashboard-heading">
         <h1>{task.title}</h1>
         {task.description ? <p>{task.description}</p> : null}
-        {kinds.length > 0 && (
-          <span className="task-dashboard-meta mono">
-            {kinds.map((kind) => BLOCK_META[kind].label).join(' · ')}
-          </span>
-        )}
       </div>
 
       {blocks.length === 0 ? (

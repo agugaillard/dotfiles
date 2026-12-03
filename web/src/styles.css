@@ -5945,13 +5945,6 @@ button.row-link {
   line-height: 1.55;
 }
 
-.task-dashboard-meta {
-  display: block;
-  margin-top: 8px;
-  color: var(--text-dim);
-  font-size: 12px;
-}
-
 .task-dashboard-delete {
   flex: none;
 }
