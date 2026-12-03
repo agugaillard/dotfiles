@@ -511,7 +511,8 @@ The previous `scratchpad` table is migrated automatically to `scratchpad_notes`.
 small prompt to create a task; clicking a task opens its dashboard and
 **Eliminar** removes it. A task can contain typed blocks:
 
-- `sql`: query plus result table.
+- `sql`: executable query against the local config SQLite or a saved connection,
+  plus the returned result table.
 - `aws`: resource table.
 - `http`: method, URL, status and response body.
 - `snippet`: executable shell command with Run and captured output.

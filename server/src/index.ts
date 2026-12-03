@@ -493,12 +493,24 @@ app.post('/api/tasks/:id/blocks/:blockId/run', (req, res) =>
     const task = getTask(taskId(req));
     const blockId = String(req.params.blockId ?? '');
     const block = task.blocks.find((item) => item.id === blockId);
-    if (!block || block.kind !== 'snippet') {
-      throw new ConfigError('Task block is not a snippet.', 400);
+    if (!block) throw new ConfigError('Task block does not exist.', 404);
+
+    if (block.kind === 'snippet') {
+      const command = block.content?.trim();
+      if (!command) throw new ConfigError('Snippet is empty.', 400);
+      return { kind: 'snippet', ...(await runTaskSnippet(command)) };
     }
-    const command = block.content?.trim();
-    if (!command) throw new ConfigError('Snippet is empty.', 400);
-    return runTaskSnippet(command);
+
+    if (block.kind === 'sql') {
+      const query = block.query?.trim();
+      if (!query) throw new ConfigError('SQL query is empty.', 400);
+      const result = block.connectionId
+        ? await runConnectionQuery(block.connectionId, query, 200)
+        : runConfigQuery(query, 200);
+      return { kind: 'sql', ok: true, ...result };
+    }
+
+    throw new ConfigError('Task block cannot be executed.', 400);
   }),
 );
 

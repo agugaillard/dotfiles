@@ -172,12 +172,17 @@ function SnippetBlockBody({
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<TaskRunResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const snippetResult = result?.kind === 'snippet' ? result : null;
 
   const run = async () => {
     setRunning(true);
     setError(null);
     try {
-      setResult(await api.tasks.runBlock(taskId, block.id));
+      const next = await api.tasks.runBlock(taskId, block.id);
+      if (next.kind !== 'snippet') {
+        throw new Error('Unexpected snippet result.');
+      }
+      setResult(next);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo ejecutar el snippet');
     } finally {
@@ -196,29 +201,104 @@ function SnippetBlockBody({
         >
           {running ? 'Running…' : 'Run'}
         </button>
-        {result && (
+        {snippetResult && (
           <span
             className={`task-run-status mono ${
-              result.ok ? 'is-ok' : 'is-error'
+              snippetResult.ok ? 'is-ok' : 'is-error'
             }`}
           >
-            exit {result.code ?? '—'}
-            {result.timedOut ? ' · timeout' : ''}
+            exit {snippetResult.code ?? '—'}
+            {snippetResult.timedOut ? ' · timeout' : ''}
           </span>
         )}
       </div>
       <CodeBlock code={block.content ?? ''} language={block.language || 'bash'} />
       {error && <div className="alert alert-tight mt">{error}</div>}
-      {result && (result.stdout || result.stderr) && (
+      {snippetResult && (snippetResult.stdout || snippetResult.stderr) && (
         <pre
           className={`task-snippet-output ${
-            result.ok ? 'is-ok' : 'is-error'
+            snippetResult.ok ? 'is-ok' : 'is-error'
           }`}
         >
-          {result.stdout}
-          {result.stderr ? `${result.stdout ? '\n' : ''}${result.stderr}` : ''}
+          {snippetResult.stdout}
+          {snippetResult.stderr
+            ? `${snippetResult.stdout ? '\n' : ''}${snippetResult.stderr}`
+            : ''}
         </pre>
       )}
+    </div>
+  );
+}
+
+function SqlBlockBody({
+  taskId,
+  block,
+  onChangeBlock,
+}: {
+  taskId: number;
+  block: TaskBlock;
+  onChangeBlock: (block: TaskBlock) => void;
+}) {
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<TaskRunResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const sqlResult = result?.kind === 'sql' ? result : null;
+
+  const run = async () => {
+    setRunning(true);
+    setError(null);
+    try {
+      const next = await api.tasks.runBlock(taskId, block.id);
+      if (next.kind !== 'sql') throw new Error('Unexpected SQL result.');
+      setResult(next);
+      onChangeBlock({
+        ...block,
+        columns: next.columns,
+        rows: next.rows.map((row) =>
+          next.columns.map((column) => {
+            const value = row[column];
+            return value === null || value === undefined ? '' : String(value);
+          }),
+        ),
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo ejecutar la query');
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const columns = sqlResult?.columns ?? block.columns ?? [];
+  const rows = sqlResult
+    ? sqlResult.rows.map((row) =>
+        sqlResult.columns.map((column) => {
+          const value = row[column];
+          return value === null || value === undefined ? '' : String(value);
+        }),
+      )
+    : block.rows ?? [];
+
+  return (
+    <div className="task-sql">
+      <div className="task-snippet-actions">
+        <button
+          className="btn"
+          type="button"
+          onClick={() => void run()}
+          disabled={running || !block.query?.trim()}
+        >
+          {running ? 'Running…' : 'Run'}
+        </button>
+        {sqlResult && (
+          <span className="task-run-status mono is-ok">
+            {rows.length} rows · {sqlResult.elapsedMs} ms
+            {sqlResult.truncated ? ' · truncated' : ''}
+          </span>
+        )}
+      </div>
+      {block.query ? <CodeBlock code={block.query} language="sql" /> : null}
+      {error && <div className="alert alert-tight mt">{error}</div>}
+      {columns.length > 0 && <DataTable columns={columns} rows={rows} />}
     </div>
   );
 }
@@ -226,18 +306,19 @@ function SnippetBlockBody({
 function TaskBlockBody({
   block,
   taskId,
+  onChangeBlock,
 }: {
   block: TaskBlock;
   taskId: number;
+  onChangeBlock: (block: TaskBlock) => void;
 }) {
   if (block.kind === 'sql') {
     return (
-      <>
-        {block.query ? <CodeBlock code={block.query} language="sql" /> : null}
-        {block.columns && block.rows ? (
-          <DataTable columns={block.columns} rows={block.rows} />
-        ) : null}
-      </>
+      <SqlBlockBody
+        taskId={taskId}
+        block={block}
+        onChangeBlock={onChangeBlock}
+      />
     );
   }
   if (block.kind === 'aws') {
@@ -440,6 +521,12 @@ function TaskDashboard({
   const addBlock = (kind: TaskBlockKind) => {
     setAddOpen(false);
     void persist([...blocks, createBlock(kind)]);
+  };
+
+  const changeBlock = (next: TaskBlock) => {
+    void persist(
+      blocks.map((block) => (block.id === next.id ? next : block)),
+    );
   };
 
   const removeBlock = async (block: TaskBlock) => {
@@ -728,7 +815,11 @@ function TaskDashboard({
                   </button>
                 </div>
                 <div className="task-block-body">
-                  <TaskBlockBody block={block} taskId={task.id} />
+                  <TaskBlockBody
+                    block={block}
+                    taskId={task.id}
+                    onChangeBlock={changeBlock}
+                  />
                 </div>
                 <span
                   className="task-resize-handle"

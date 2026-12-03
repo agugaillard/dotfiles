@@ -925,6 +925,7 @@ export type TaskBlock = {
   width?: number;
   height?: number;
   col?: number;
+  connectionId?: number;
 };
 
 export type Task = {
@@ -942,13 +943,23 @@ export type TaskInput = {
   blocks?: TaskBlock[];
 };
 
-export type TaskRunResult = {
-  ok: boolean;
-  code: number | null;
-  stdout: string;
-  stderr: string;
-  timedOut?: boolean;
-};
+export type TaskRunResult =
+  | {
+      kind: 'snippet';
+      ok: boolean;
+      code: number | null;
+      stdout: string;
+      stderr: string;
+      timedOut?: boolean;
+    }
+  | {
+      kind: 'sql';
+      ok: true;
+      columns: string[];
+      rows: Record<string, unknown>[];
+      truncated: boolean;
+      elapsedMs: number;
+    };
 
 export type ScratchpadFolder = {
   id: number;
