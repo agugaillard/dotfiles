@@ -655,7 +655,7 @@ export function TaskDashboard({
   onChange,
   onPersistDashboards,
   onRunBlock,
-  backLabel = '← Tareas',
+  backLabel = 'Tareas',
   showTaskActions = true,
 }: {
   task: Task;
@@ -1422,9 +1422,21 @@ export function TaskDashboard({
   return (
     <div className="task-dashboard">
       <div className="task-dashboard-top">
-        <button className="btn" type="button" onClick={onBack}>
-          {backLabel}
-        </button>
+        <nav className="breadcrumbs" aria-label="Breadcrumb">
+          <button
+            className="breadcrumb-link"
+            type="button"
+            onClick={onBack}
+          >
+            {backLabel}
+          </button>
+          <span className="breadcrumb-sep" aria-hidden="true">
+            /
+          </span>
+          <span className="breadcrumb-current" aria-current="page">
+            {task.title}
+          </span>
+        </nav>
         <div className="task-actions">
           {showTaskActions && (
             <button

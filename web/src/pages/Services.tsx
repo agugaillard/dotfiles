@@ -306,7 +306,7 @@ export default function Services() {
         key={dashboardService.id}
         task={serviceTask}
         onBack={() => setDashboardService(null)}
-        backLabel="← Services"
+        backLabel="Services"
         showTaskActions={false}
         onPersistDashboards={async (dashboards) => {
           const updated = await api.services.update(
