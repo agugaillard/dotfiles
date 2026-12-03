@@ -27,6 +27,7 @@ import {
   getGithubPullRequestReview,
   getGithubStatus,
   GithubError,
+  type GithubPullRequestReview,
 } from './github.js';
 import { answerReviewQuestions } from './review-ai.js';
 import {
@@ -1006,21 +1007,47 @@ function reviewKey(params: { owner: string; repo: string; number: string }) {
   };
 }
 
+type CachedPullRequestReview = GithubPullRequestReview & {
+  workspace: Awaited<ReturnType<typeof resolveServiceWorkspace>>;
+};
+
+const reviewCache = new Map<
+  string,
+  { at: number; data: CachedPullRequestReview }
+>();
+const REVIEW_CACHE_TTL_MS = 60_000;
+
+function reviewCacheKey(
+  repo: string,
+  number: number,
+  accountId: number | null | undefined,
+): string {
+  return `${accountId ?? 'default'}:${repo.toLowerCase()}#${number}`;
+}
+
 app.get('/api/github/reviews/:owner/:repo/:number', (req, res) =>
   githubReviewRoute(res, async () => {
     const { repo, number } = reviewKey(req.params);
+    const account = accountId(req);
+    const key = reviewCacheKey(repo, number, account);
+    const cached = reviewCache.get(key);
+    if (cached && Date.now() - cached.at < REVIEW_CACHE_TTL_MS) {
+      return cached.data;
+    }
     const [owner, name] = repo.split('/');
     const review = await getGithubPullRequestReview(
       owner,
       name,
       number,
-      accountId(req),
+      account,
     );
     const workspace = await resolveServiceWorkspace(
       findServiceForRepo(repo),
       review,
     );
-    return { ...review, workspace };
+    const data = { ...review, workspace };
+    reviewCache.set(key, { at: Date.now(), data });
+    return data;
   }),
 );
 
@@ -1047,8 +1074,10 @@ app.post('/api/github/reviews/:owner/:repo/:number/basic/generate', (req, res) =
   githubReviewRoute(res, () => {
     const { repo, number } = reviewKey(req.params);
     const [owner, name] = repo.split('/');
+    const account = accountId(req);
+    reviewCache.delete(reviewCacheKey(repo, number, account));
     return {
-      job: startGithubReviewGeneration(owner, name, number, 'basic', accountId(req)),
+      job: startGithubReviewGeneration(owner, name, number, 'basic', account),
     };
   }),
 );
@@ -1069,8 +1098,10 @@ app.post('/api/github/reviews/:owner/:repo/:number/documents/:kind/generate', (r
     const { repo, number } = reviewKey(req.params);
     const kind = normalizeReviewKind(req.params.kind);
     const [owner, name] = repo.split('/');
+    const account = accountId(req);
+    reviewCache.delete(reviewCacheKey(repo, number, account));
     return {
-      job: startGithubReviewGeneration(owner, name, number, kind, accountId(req)),
+      job: startGithubReviewGeneration(owner, name, number, kind, account),
     };
   }),
 );

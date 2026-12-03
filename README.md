@@ -307,7 +307,11 @@ Actions, and Checks (read). The integration uses the public GitHub API.
 
 ### PR review
 
-Clicking a PR name opens a three-tab review view. Pressing `Ctrl+`` (or `Cmd+``)
+Clicking a PR name opens a three-tab review view. The full review (metadata plus
+every file patch) comes from GitHub; the server caches it for 60 seconds and the
+page keeps a 5-minute in-memory copy. Returning to a review paints that copy
+immediately and refreshes in the background, so **Loading pull request** only
+blocks on the first load or after the caches expire. Pressing `Ctrl+`` (or `Cmd+``)
 inside the review opens a bottom terminal attached to the tmux session `xj`; it
 creates or reuses a window named after the PR branch or worktree and starts it in
 the resolved service checkout. The open review is remembered in

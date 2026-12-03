@@ -41,6 +41,39 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'ai', label: 'AI' },
 ];
 
+const REVIEW_CACHE_TTL_MS = 5 * 60_000;
+
+type CachedReview = {
+  at: number;
+  data: GithubPullRequestReview;
+};
+
+const reviewCache = new Map<string, CachedReview>();
+
+function reviewCacheKey(
+  repo: string,
+  number: number,
+  accountId: number | undefined,
+): string {
+  return profileStorageKey(
+    `xj-review:${accountId ?? 'default'}:${repo.toLowerCase()}#${number}`,
+  );
+}
+
+function readCachedReview(key: string): GithubPullRequestReview | null {
+  const cached = reviewCache.get(key);
+  if (!cached) return null;
+  if (Date.now() - cached.at > REVIEW_CACHE_TTL_MS) {
+    reviewCache.delete(key);
+    return null;
+  }
+  return cached.data;
+}
+
+function writeCachedReview(key: string, data: GithubPullRequestReview): void {
+  reviewCache.set(key, { at: Date.now(), data });
+}
+
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
@@ -780,8 +813,12 @@ export default function GithubReview({
   onBack: () => void;
 }) {
   const [tab, setTab] = useState<Tab>('basic');
-  const [review, setReview] = useState<GithubPullRequestReview | null>(null);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = reviewCacheKey(pr.repo, pr.number, accountId);
+  const initialReview = readCachedReview(cacheKey);
+  const [review, setReview] = useState<GithubPullRequestReview | null>(
+    initialReview,
+  );
+  const [loading, setLoading] = useState(initialReview === null);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -864,15 +901,27 @@ export default function GithubReview({
 
   useEffect(() => {
     let alive = true;
-    setLoading(true);
+    const key = reviewCacheKey(pr.repo, pr.number, accountId);
+    const cached = readCachedReview(key);
+    if (cached) {
+      setReview(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     api.github
       .review(pr.repo, pr.number, accountId)
       .then((data) => {
-        if (alive) setReview(data);
+        if (alive) {
+          setReview(data);
+          writeCachedReview(key, data);
+        }
       })
       .catch((err: unknown) => {
-        if (alive) setError(errorMessage(err, 'Could not load the pull request.'));
+        if (alive && !cached) {
+          setError(errorMessage(err, 'Could not load the pull request.'));
+        }
       })
       .finally(() => {
         if (alive) setLoading(false);
