@@ -492,7 +492,7 @@ modal that requires a **title** and a **service** from the catalog; clicking a
 task opens its dashboard and **Eliminar** removes it. Every task belongs to a
 service (`tasks.service_id`); the dashboard shows it as the first chip below the
 title. **Editar tarea** opens a modal for the title, service, Jira tickets and
-pull requests. **Terminal** (or ``Ctrl+` ``) opens an embedded tmux terminal in the
+pull requests. ``Ctrl+` `` opens an embedded tmux terminal in the
 service checkout, or in the git worktree that matches one of the task's PRs when
 `GET /api/tasks/:id/terminal` can resolve it, falling back to the service local
 path. Tickets and PRs show as chips right below the title (with the Jira and git

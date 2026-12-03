@@ -1454,16 +1454,6 @@ export function TaskDashboard({
               Editar tarea
             </button>
           )}
-          {showTaskActions && (
-            <button
-              className="btn"
-              type="button"
-              onClick={openTerminal}
-              title="Abrir una terminal en el service (Ctrl+`)"
-            >
-              Terminal
-            </button>
-          )}
           <div className="task-add-wrap">
             <button
               className="btn"
