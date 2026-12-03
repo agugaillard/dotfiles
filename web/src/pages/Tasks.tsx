@@ -18,6 +18,7 @@ import { highlightedCode } from '../lib/highlight';
 import { MarkdownPreview } from '../lib/markdown';
 import { profileStorageKey } from '../lib/profile';
 import { useUI } from '../ui';
+import { IssueDetailPanel } from './Jira';
 
 const BLOCK_META: Record<
   TaskBlockKind,
@@ -640,23 +641,8 @@ function TaskDashboard({
     Record<string, TaskRunResult>
   >({});
   const [runErrors, setRunErrors] = useState<Record<string, string>>({});
-  const [jiraBaseUrl, setJiraBaseUrl] = useState<string | null>(null);
+  const [jiraIssueKey, setJiraIssueKey] = useState<string | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    api.jira
-      .status()
-      .then((status) => {
-        if (alive) setJiraBaseUrl(status.baseUrl);
-      })
-      .catch(() => {
-        // Jira is optional; show ticket keys without links.
-      });
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   useEffect(() => {
     setBlocks(layoutBlocks(task.blocks));
@@ -666,6 +652,7 @@ function TaskDashboard({
     setAddOpen(false);
     setEditing(null);
     setEditingTask(null);
+    setJiraIssueKey(null);
     setRunningBlockId(null);
     setRunResults({});
     setRunErrors({});
@@ -1113,23 +1100,16 @@ function TaskDashboard({
             {task.jiraTickets.length > 0 && (
               <div className="task-assoc-group">
                 <span className="task-assoc-label">Jira</span>
-                {task.jiraTickets.map((key) =>
-                  jiraBaseUrl ? (
-                    <a
-                      key={key}
-                      className="task-assoc-chip"
-                      href={`${jiraBaseUrl.replace(/\/$/, '')}/browse/${encodeURIComponent(key)}`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {key}
-                    </a>
-                  ) : (
-                    <span key={key} className="task-assoc-chip">
-                      {key}
-                    </span>
-                  ),
-                )}
+                {task.jiraTickets.map((key) => (
+                  <button
+                    key={key}
+                    className="task-assoc-chip"
+                    type="button"
+                    onClick={() => setJiraIssueKey(key)}
+                  >
+                    {key}
+                  </button>
+                ))}
               </div>
             )}
             {task.prs.length > 0 && (
@@ -1580,6 +1560,18 @@ function TaskDashboard({
             </div>
           </form>
         </div>
+      )}
+
+      {jiraIssueKey && (
+        <IssueDetailPanel
+          key={jiraIssueKey}
+          issueKey={jiraIssueKey}
+          accountId={null}
+          onClose={() => setJiraIssueKey(null)}
+          onUpdated={() => {
+            // The task only stores the ticket key; no refresh needed.
+          }}
+        />
       )}
     </div>
   );

@@ -5951,9 +5951,14 @@ button.row-link {
   text-decoration: none;
 }
 
-a.task-assoc-chip:hover {
+a.task-assoc-chip:hover,
+button.task-assoc-chip:hover {
   border-color: var(--text-muted);
   color: var(--text);
+}
+
+button.task-assoc-chip {
+  cursor: pointer;
 }
 
 .task-dashboard-delete {

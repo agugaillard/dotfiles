@@ -56,7 +56,7 @@ function ticketMarkdown(detail: JiraIssueDetail): string {
   return description ? `${title}\n\n${description}\n` : `${title}\n`;
 }
 
-function IssueDetailPanel({
+export function IssueDetailPanel({
   issueKey,
   accountId,
   onClose,
