@@ -109,19 +109,14 @@ export default function Overview() {
         title="Home"
         subtitle="Camino a cero: lo que falta para cerrar tus tickets de Jira."
         actions={
-          <>
-            <Link className="btn" to="/jira">
-              Ver Jira
-            </Link>
-            <button
-              className="btn"
-              type="button"
-              onClick={() => void load()}
-              disabled={loading}
-            >
-              {loading ? 'Actualizando…' : 'Actualizar'}
-            </button>
-          </>
+          <button
+            className="btn"
+            type="button"
+            onClick={() => void load()}
+            disabled={loading}
+          >
+            {loading ? 'Actualizando…' : 'Actualizar'}
+          </button>
         }
       />
 
@@ -155,46 +150,47 @@ export default function Overview() {
             description="Todo lo asignado está cerrado. Buen trabajo."
           />
         ) : (
-          <ul className="jira-todo-list">
+          <ul className="jira-ticket-groups">
             {issues.map((issue) => (
-              <li key={issue.key} className="jira-todo-row">
-                <span
-                  className={`badge badge-${statusTone(issue)} jira-todo-status`}
-                >
-                  {issue.status}
-                </span>
-                <div className="jira-todo-main">
-                  <div className="jira-todo-title">
-                    <a
-                      className="jira-todo-key mono"
-                      href={issue.url}
-                      target="_blank"
-                      rel="noreferrer"
+              <li key={issue.key} className="jira-ticket-group">
+                <div className="jira-ticket-head">
+                  <span className={`badge badge-${statusTone(issue)}`}>
+                    {issue.status}
+                  </span>
+                  <a
+                    className="jira-ticket-key mono"
+                    href={issue.url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {issue.key}
+                  </a>
+                  <span className="jira-ticket-summary">{issue.summary}</span>
+                  <span className="jira-ticket-meta">
+                    <span className={`badge badge-${priorityTone(issue.priority)}`}>
+                      {issue.priority}
+                    </span>
+                    <span
+                      className="muted mono"
+                      title={`Actualizado ${issue.updated}`}
                     >
-                      {issue.key}
-                    </a>
-                    <span className="jira-todo-summary">{issue.summary}</span>
-                  </div>
-                  <span className="jira-todo-next">{nextStep(issue)}</span>
-                </div>
-                <div className="jira-todo-side">
-                  <span className={`badge badge-${priorityTone(issue.priority)}`}>
-                    {issue.priority}
-                  </span>
-                  <span className="muted mono" title={`Actualizado ${issue.updated}`}>
-                    {formatAge(
-                      Math.max(
-                        0,
-                        (Date.now() - new Date(issue.updated).getTime()) / 1000,
-                      ),
-                    )}
+                      {formatAge(
+                        Math.max(
+                          0,
+                          (Date.now() - new Date(issue.updated).getTime()) / 1000,
+                        ),
+                      )}
+                    </span>
                   </span>
                 </div>
+                <ul className="jira-ticket-todos">
+                  <li className="jira-ticket-todo">{nextStep(issue)}</li>
+                </ul>
               </li>
             ))}
           </ul>
         )}
-    </Card>
+      </Card>
     </>
   );
 }

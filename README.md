@@ -164,9 +164,9 @@ state: two tabs can look at different clusters at the same time.
 ## Home
 
 `/` is a proof-of-concept "path to zero": `GET /api/jira/overview` returns the
-open issues assigned to the profile, and the page derives a next step from each
-status (`nextStep`) and sorts them by closeness to done and priority. It
-refreshes every 60 s and has a manual **Actualizar** button.
+open issues assigned to the profile, groups them by ticket and derives a next
+step from each status (`nextStep`). Tickets are sorted by closeness to done and
+priority. It refreshes every 60 s and has a manual **Actualizar** button.
 
 ## Kubernetes
 
