@@ -1224,7 +1224,7 @@ button.row-link {
 /* Settings ------------------------------------------------------------ */
 
 .settings-page {
-  max-width: 1400px;
+  width: 100%;
 }
 
 .settings-block {
