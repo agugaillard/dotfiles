@@ -88,32 +88,35 @@ export default function Overview() {
 
   const load = useCallback(
     async (force = false) => {
-      setLoading(true);
-      try {
-        const data = await api.jira.overview(accountId ?? undefined);
-        setOverview(data);
-        setError(data.errors.assigned ?? null);
-      } catch (err) {
-        setError(
-          err instanceof Error ? err.message : 'No se pudo consultar Jira',
-        );
-      } finally {
-        setLoading(false);
-      }
-
+      // Fetch Jira and the analysis together so cards and checklist items are
+      // applied in one pass instead of appearing in two phases.
       setAnalyzing(true);
-      try {
-        const result = await api.home.analyze(
-          { force },
-          accountId ?? undefined,
+      const [jiraResult, analysisResult] = await Promise.allSettled([
+        api.jira.overview(accountId ?? undefined),
+        api.home.analyze({ force }, accountId ?? undefined),
+      ]);
+      if (jiraResult.status === 'fulfilled') {
+        setOverview(jiraResult.value);
+        setError(jiraResult.value.errors.assigned ?? null);
+      } else {
+        setError(
+          jiraResult.reason instanceof Error
+            ? jiraResult.reason.message
+            : 'No se pudo consultar Jira',
         );
-        setAnalysis(result);
-        if (result.jiraError) setError(result.jiraError);
-      } catch {
-        // keep the heuristic fallback when the analysis fails
-      } finally {
-        setAnalyzing(false);
       }
+      if (analysisResult.status === 'fulfilled') {
+        setAnalysis(analysisResult.value);
+        if (
+          analysisResult.value.jiraError &&
+          jiraResult.status === 'fulfilled' &&
+          !jiraResult.value.errors.assigned
+        ) {
+          setError(analysisResult.value.jiraError);
+        }
+      }
+      setLoading(false);
+      setAnalyzing(false);
     },
     [accountId],
   );
