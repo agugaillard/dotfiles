@@ -443,6 +443,7 @@ export type HomeTicketAnalysis = {
   state: HomeTicketState;
   todos: string[];
   reason: string;
+  jiraUpdate: string | null;
   analyzedAt: string;
   error?: string;
 };

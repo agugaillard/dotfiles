@@ -1397,7 +1397,7 @@ export default function Settings() {
                 <span className="settings-field-hint">
                   The Jira ticket, Orca worktrees and linked pull requests are
                   appended automatically. Must return JSON with `state`,
-                  `todos`, and `reason`.
+                  `todos`, `reason`, and `jiraUpdate`.
                 </span>
               </label>
             </div>

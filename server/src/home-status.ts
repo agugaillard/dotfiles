@@ -24,6 +24,7 @@ export type HomeTicketAnalysis = {
   state: HomeTicketState;
   todos: string[];
   reason: string;
+  jiraUpdate: string | null;
   analyzedAt: string;
   error?: string;
 };
@@ -88,7 +89,12 @@ function fallbackTodos(state: HomeTicketState): string[] {
 
 function parseAnalysis(
   text: string,
-): { state: HomeTicketState; todos: string[]; reason: string } | null {
+): {
+  state: HomeTicketState;
+  todos: string[];
+  reason: string;
+  jiraUpdate?: string | null;
+} | null {
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
   if (start < 0 || end <= start) return null;
@@ -105,10 +111,40 @@ function parseAnalysis(
       : [];
     const reason =
       typeof raw.reason === 'string' ? raw.reason.trim().slice(0, 400) : '';
-    return { state: state as HomeTicketState, todos, reason };
+    const jiraUpdate =
+      raw.jiraUpdate === null
+        ? null
+        : typeof raw.jiraUpdate === 'string'
+          ? raw.jiraUpdate.trim().slice(0, 400) || null
+          : undefined;
+    return { state: state as HomeTicketState, todos, reason, jiraUpdate };
   } catch {
     return null;
   }
+}
+
+function fallbackJiraUpdate(
+  issue: JiraIssue,
+  state: HomeTicketState,
+  workspaces: OrcaWorkspace[],
+): string | null {
+  const status = issue.status.toLowerCase();
+  const reviewLike = /review|qa|test|verify/i.test(status);
+  const deployLike = /deploy|release|staging|prod/i.test(status);
+
+  if (state === 'merged' && !deployLike && issue.statusCategory !== 'done') {
+    return 'Mover el ticket a Ready to Deploy o Done: el PR ya está mergeado.';
+  }
+  if ((state === 'pr_ready' || state === 'pr_draft') && !reviewLike) {
+    return 'Mover el ticket a Code Review: ya hay un PR abierto.';
+  }
+  if (workspaces.length > 0 && issue.statusCategory === 'new') {
+    return 'Mover el ticket a In Progress: ya hay un workspace trabajando en él.';
+  }
+  if (state === 'implementation_done' && issue.statusCategory === 'new') {
+    return 'Mover el ticket a In Progress: la implementación ya está terminada.';
+  }
+  return null;
 }
 
 function describePr(pr: GithubPullRequest): string[] {
@@ -233,6 +269,10 @@ async function analyzeTicket(
       (run.error
         ? 'No se pudo analizar con OpenCode; se usó el estado de Orca y GitHub.'
         : ''),
+    jiraUpdate:
+      parsed && parsed.jiraUpdate !== undefined
+        ? parsed.jiraUpdate
+        : fallbackJiraUpdate(issue, parsed?.state ?? fallback, workspaces),
     analyzedAt: new Date().toISOString(),
     ...(run.error ? { error: run.error } : {}),
   };

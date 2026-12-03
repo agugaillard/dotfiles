@@ -174,9 +174,12 @@ prompt** (Settings → Application) with `opencode run` and expects JSON with
 States: `in_progress`, `implementation_done`, `pr_draft`, `pr_ready` (ready and
 waiting for review) and `merged` (ready to deploy). The ticket group shows the
 state badge and the remaining to-dos; the heuristic next step is used as a
-fallback when the analysis fails. Results are cached for 10 minutes and
-**Actualizar** forces a fresh analysis; Orca is optional, so the prompt still
-works from Jira and GitHub data when the CLI is unavailable.
+fallback when the analysis fails. The prompt also returns `jiraUpdate` when the
+ticket status does not match the evidence (for example, a workspace is already
+working while Jira is still Open), and Home shows it as an amber Jira warning.
+Results are cached for 10 minutes and **Actualizar** forces a fresh analysis;
+Orca is optional, so the prompt still works from Jira and GitHub data when the
+CLI is unavailable.
 
 ## Kubernetes
 

@@ -241,6 +241,12 @@ export default function Overview() {
                       </span>
                     </span>
                   </div>
+                  {ticketAnalysis?.jiraUpdate && (
+                    <div className="jira-ticket-warning">
+                      <span className="badge badge-warn">Jira</span>
+                      <span>{ticketAnalysis.jiraUpdate}</span>
+                    </div>
+                  )}
                   <ul className="jira-ticket-todos">
                     {todos.map((todo, index) => (
                       <li key={`${issue.key}-${index}`} className="jira-ticket-todo">
