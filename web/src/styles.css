@@ -601,23 +601,12 @@ code {
 }
 
 .jira-ticket-head {
-  padding: 14px 14px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
   background: var(--bg-subtle);
   border-bottom: 1px solid var(--border-soft);
-}
-
-.jira-ticket-id {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.jira-ticket-titleline {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
 }
 
 .jira-ticket-key {
@@ -651,8 +640,9 @@ button.jira-ticket-key {
 .jira-ticket-tags {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 6px;
+  flex: none;
+  margin-left: auto;
 }
 
 .jira-ticket-body {

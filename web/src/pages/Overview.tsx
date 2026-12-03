@@ -259,31 +259,27 @@ export default function Overview() {
                   }`}
                 >
                   <div className="jira-ticket-head">
-                    <div className="jira-ticket-id">
-                      <div className="jira-ticket-titleline">
-                        <button
-                          className="jira-ticket-key mono"
-                          type="button"
-                          onClick={() => setJiraIssueKey(issue.key)}
-                          title={`Abrir ${issue.key} en Jira`}
+                    <button
+                      className="jira-ticket-key mono"
+                      type="button"
+                      onClick={() => setJiraIssueKey(issue.key)}
+                      title={`Abrir ${issue.key} en Jira`}
+                    >
+                      {issue.key}
+                    </button>
+                    <span className="jira-ticket-summary" title={issue.summary}>{issue.summary}</span>
+                    <div className="jira-ticket-tags">
+                      <span className={`badge badge-${statusTone(issue)}`}>
+                        {issue.status}
+                      </span>
+                      {stateMeta && (
+                        <span
+                          className={`badge badge-${stateMeta.tone}`}
+                          title={ticketAnalysis?.reason || undefined}
                         >
-                          {issue.key}
-                        </button>
-                        <span className="jira-ticket-summary">{issue.summary}</span>
-                      </div>
-                      <div className="jira-ticket-tags">
-                        <span className={`badge badge-${statusTone(issue)}`}>
-                          {issue.status}
+                          {stateMeta.label}
                         </span>
-                        {stateMeta && (
-                          <span
-                            className={`badge badge-${stateMeta.tone}`}
-                            title={ticketAnalysis?.reason || undefined}
-                          >
-                            {stateMeta.label}
-                          </span>
-                        )}
-                      </div>
+                      )}
                     </div>
                   </div>
                   <div className="jira-ticket-body">
@@ -322,23 +318,19 @@ export default function Overview() {
                   className={`jira-ticket-group is-${pr.state}`}
                 >
                   <div className="jira-ticket-head">
-                    <div className="jira-ticket-id">
-                      <div className="jira-ticket-titleline">
-                        <button
-                          className="jira-ticket-key mono"
-                          type="button"
-                          onClick={() => openPr(pr.url)}
-                          title={`Abrir ${pr.repo}#${pr.number} en la review`}
-                        >
-                          {pr.repo}#{pr.number}
-                        </button>
-                        <span className="jira-ticket-summary">{pr.title}</span>
-                      </div>
-                      <div className="jira-ticket-tags">
-                        <span className={`badge badge-${stateMeta.tone}`}>
-                          {stateMeta.label}
-                        </span>
-                      </div>
+                    <button
+                      className="jira-ticket-key mono"
+                      type="button"
+                      onClick={() => openPr(pr.url)}
+                      title={`Abrir ${pr.repo}#${pr.number} en la review`}
+                    >
+                      {pr.repo}#{pr.number}
+                    </button>
+                    <span className="jira-ticket-summary" title={pr.title}>{pr.title}</span>
+                    <div className="jira-ticket-tags">
+                      <span className={`badge badge-${stateMeta.tone}`}>
+                        {stateMeta.label}
+                      </span>
                     </div>
                   </div>
                   <div className="jira-ticket-body">
