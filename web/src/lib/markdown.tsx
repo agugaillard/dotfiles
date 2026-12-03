@@ -76,6 +76,34 @@ export function MarkdownPreview({ content }: { content: string }) {
       }
       i += 1; // skip closing fence
       const code = codeLines.join('\n');
+      if (language.toLowerCase() === 'diff') {
+        const diffLines = code.split('\n');
+        blocks.push(
+          <pre key={key++} className="md-code-block md-diff-block">
+            <code>
+              {diffLines.map((diffLine, index) => {
+                const kind =
+                  diffLine.startsWith('@@')
+                    ? 'hunk'
+                    : diffLine.startsWith('+') && !diffLine.startsWith('+++')
+                      ? 'add'
+                      : diffLine.startsWith('-') && !diffLine.startsWith('---')
+                        ? 'del'
+                        : 'context';
+                return (
+                  <span
+                    key={index}
+                    className={`md-diff-line diff-${kind}`}
+                  >
+                    {diffLine || ' '}
+                  </span>
+                );
+              })}
+            </code>
+          </pre>,
+        );
+        continue;
+      }
       const highlighted = highlightedCode(code, language);
       const languageClass = (language.split(/\s+/)[0] || 'text')
         .replace(/[^a-z0-9#+.-]/gi, '')
