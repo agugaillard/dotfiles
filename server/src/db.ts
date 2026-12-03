@@ -3637,7 +3637,7 @@ export function createTask(input: unknown): Task {
   const primaryBlocks = dashboards[0]?.blocks ?? [];
   const serviceId = taskServiceId(raw.serviceId);
   if (serviceId === null) {
-    throw new ConfigError('Asocia un service a la tarea.');
+    throw new ConfigError('Associate a service with the task.');
   }
   getService(serviceId);
   const result = db

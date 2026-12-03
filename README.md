@@ -28,7 +28,7 @@ xj/
 ├── data/            # local SQLite file (git-ignored)
 ├── web/             # Vite SPA
 │   └── src/
-│       ├── pages/   # Overview, Terminal, Docker, GitHub, Jira, Kubernetes, AWS, SQL, Redis, HTTP, Services, Tareas, Settings
+│       ├── pages/   # Overview, Terminal, Docker, GitHub, Jira, Kubernetes, AWS, SQL, Redis, HTTP, Services, Tasks, Settings
 │       ├── lib/     # API client and helpers
 │       └── components.tsx
 └── package.json     # workspaces + root scripts
@@ -493,7 +493,7 @@ GET/PUT/DELETE      /api/http/requests/:id
 POST                /api/http/send
 ```
 
-## Tareas
+## Tasks
 
 `/tasks` is a task dashboard index with no page title. The **+** button opens a
 modal that requires a **title** and a **service** from the catalog; clicking a
@@ -517,7 +517,7 @@ as the active GitHub review target and navigates to the Git section, opening
 the review view. PRs accept a full URL or
 `owner/repo#123`. They live in the `jira_tickets` and `prs` JSON columns. The open task is remembered in
 `sessionStorage`, so
-leaving and returning to Tareas restores it; the **Tareas / <task>** breadcrumb
+leaving and returning to Tasks restores it; the **Tasks / <task>** breadcrumb
 goes back to the list and clears it. The card grid is a **dashboard**: a task can have several dashboards
 (tabs above the grid). The first one is called **Dashboard**; **+**
 creates an empty one, **Duplicar** copies the current one into a
@@ -644,7 +644,7 @@ Dark mode uses neutral grays; it has no blue tones.
 - Links for Prod, Staging, Repo, Docs/Swagger, Logs/Sentry, Metrics/Grafana, and Alerts.
 - Local path with 1-click **Open in VS Code** (`vscode://file/...`) and path copy.
 - Frequent commands with 1-click copy, tags filter, search, and runbook notes.
-- **Dashboard** opens the same dashboard board used by Tareas: multiple tabs,
+- **Dashboard** opens the same dashboard board used by Tasks: multiple tabs,
   create/duplicate dashboards, draggable/resizable cards, and executable SQL,
   HTTP and snippet cards. Service dashboards live in `service_catalog.dashboards`.
 

@@ -69,7 +69,7 @@ function createBlock(kind: TaskBlockKind): TaskBlock {
     return {
       id,
       kind,
-      title: 'Nueva consulta SQL',
+      title: 'New SQL query',
       query: 'SELECT 1 AS ok;',
       columns: ['ok'],
       rows: [['1']],
@@ -79,7 +79,7 @@ function createBlock(kind: TaskBlockKind): TaskBlock {
     return {
       id,
       kind,
-      title: 'Recursos AWS',
+      title: 'AWS resources',
       columns: ['Resource', 'Type', 'State'],
       rows: [],
     };
@@ -88,7 +88,7 @@ function createBlock(kind: TaskBlockKind): TaskBlock {
     return {
       id,
       kind,
-      title: 'Nuevo request HTTP',
+      title: 'New HTTP request',
       method: 'GET',
       url: 'https://httpbin.org/get',
     };
@@ -97,16 +97,16 @@ function createBlock(kind: TaskBlockKind): TaskBlock {
     return {
       id,
       kind,
-      title: 'Nuevo snippet',
+      title: 'New snippet',
       language: 'bash',
-      content: 'echo "hola desde xj-dashboard"',
+      content: 'echo "hello from xj-dashboard"',
     };
   }
   return {
     id,
     kind,
-    title: 'Nuevo Markdown',
-    content: '## Título\n\nEscribí el contenido acá.',
+    title: 'New Markdown',
+    content: '## Title\n\nWrite the content here.',
   };
 }
 
@@ -259,7 +259,7 @@ function usePrStatuses(prs: string[], accountId: number | null) {
           nextErrors[url] =
             result.reason instanceof Error
               ? result.reason.message
-              : 'No se pudo cargar el PR';
+              : 'Could not load the PR';
         }
       });
       setStatuses(nextStatuses);
@@ -713,7 +713,7 @@ function DropPreview({
         gridRow: `${row} / span ${rowsSpan}`,
       }}
     >
-      Soltar acá
+      Drop here
     </div>
   );
 }
@@ -777,7 +777,7 @@ export function TaskDashboard({
   onChange,
   onPersistDashboards,
   onRunBlock,
-  backLabel = 'Tareas',
+  backLabel = 'Tasks',
   showTaskActions = true,
 }: {
   task: Task;
@@ -923,7 +923,7 @@ export function TaskDashboard({
           errors[key] =
             result.reason instanceof Error
               ? result.reason.message
-              : 'No se pudo cargar el ticket';
+              : 'Could not load the ticket';
         }
       });
       setJiraIssues(issues);
@@ -957,7 +957,7 @@ export function TaskDashboard({
     } catch (err) {
       setTerminalInfo(null);
       setTerminalError(
-        err instanceof Error ? err.message : 'No se pudo abrir la terminal',
+        err instanceof Error ? err.message : 'Could not open the terminal',
       );
     } finally {
       setTerminalLoading(false);
@@ -1005,7 +1005,7 @@ export function TaskDashboard({
         }
       } catch (err) {
         ui.toast(
-          err instanceof Error ? err.message : 'No se pudo guardar el dashboard',
+          err instanceof Error ? err.message : 'Could not save the dashboard',
           'danger',
         );
         throw err;
@@ -1079,7 +1079,7 @@ export function TaskDashboard({
     );
     const copy: TaskDashboard = {
       id: newBlockId(),
-      name: `${current.name} (copia)`,
+      name: `${current.name} (copy)`,
       blocks: copyBlocks,
     };
     const nextDashboards = [
@@ -1098,7 +1098,7 @@ export function TaskDashboard({
 
   const deleteDashboard = async () => {
     if (dashboards.length <= 1) {
-      ui.toast('Una tarea necesita al menos un dashboard', 'danger');
+      ui.toast('A task needs at least one dashboard', 'danger');
       return;
     }
     const current = dashboards.find(
@@ -1106,9 +1106,9 @@ export function TaskDashboard({
     );
     if (!current) return;
     const ok = await ui.confirm({
-      title: 'Eliminar dashboard',
-      message: `¿Eliminar "${current.name}" y todas sus cards?`,
-      confirmLabel: 'Eliminar',
+      title: 'Delete dashboard',
+      message: `Delete "${current.name}" and all its cards?`,
+      confirmLabel: 'Delete',
       danger: true,
     });
     if (!ok) return;
@@ -1302,7 +1302,7 @@ export function TaskDashboard({
       setRunErrors((current) => ({
         ...current,
         [block.id]:
-          err instanceof Error ? err.message : 'No se pudo ejecutar la card',
+          err instanceof Error ? err.message : 'Could not run the card',
       }));
     } finally {
       setRunningBlockId(null);
@@ -1311,9 +1311,9 @@ export function TaskDashboard({
 
   const removeBlock = async (block: TaskBlock) => {
     const ok = await ui.confirm({
-      title: 'Eliminar card',
-      message: `¿Eliminar "${block.title}"?`,
-      confirmLabel: 'Eliminar',
+      title: 'Delete card',
+      message: `Delete "${block.title}"?`,
+      confirmLabel: 'Delete',
       danger: true,
     });
     if (!ok) return;
@@ -1324,7 +1324,7 @@ export function TaskDashboard({
     const copy: TaskBlock = {
       ...block,
       id: newBlockId(),
-      title: `${block.title} (copia)`,
+      title: `${block.title} (copy)`,
       col: undefined,
       row: undefined,
     };
@@ -1351,7 +1351,7 @@ export function TaskDashboard({
         requestBody: JSON.stringify(parsed, null, 2),
       });
     } catch {
-      ui.toast('El body no es JSON válido', 'danger');
+      ui.toast('Body is not valid JSON', 'danger');
     }
   };
 
@@ -1359,12 +1359,12 @@ export function TaskDashboard({
     if (!editingTask) return;
     const title = editingTask.title.trim();
     if (!title) {
-      ui.toast('El título es obligatorio', 'danger');
+      ui.toast('Title is required', 'danger');
       return;
     }
     const serviceId = Number(editingTask.serviceId);
     if (!Number.isInteger(serviceId) || serviceId < 1) {
-      ui.toast('Elegí un service para la tarea', 'danger');
+      ui.toast('Choose a service for the task', 'danger');
       return;
     }
     try {
@@ -1394,7 +1394,7 @@ export function TaskDashboard({
       setEditingTask(null);
     } catch (err) {
       ui.toast(
-        err instanceof Error ? err.message : 'No se pudo guardar la tarea',
+        err instanceof Error ? err.message : 'Could not save the task',
         'danger',
       );
     }
@@ -1532,7 +1532,7 @@ export function TaskDashboard({
                 })
               }
             >
-              Editar tarea
+              Edit task
             </button>
           )}
           <div className="task-add-wrap">
@@ -1564,7 +1564,7 @@ export function TaskDashboard({
               type="button"
               onClick={onDelete}
             >
-              Eliminar tarea
+              Delete task
             </button>
           )}
         </div>
@@ -1586,7 +1586,7 @@ export function TaskDashboard({
               </span>
             ) : (
               <span className="task-assoc-chip task-assoc-chip-missing">
-                {task.serviceId ? `Service #${task.serviceId}` : 'Sin service'}
+                {task.serviceId ? `Service #${task.serviceId}` : 'No service'}
               </span>
             )}
           </div>
@@ -1679,8 +1679,8 @@ export function TaskDashboard({
             className="btn"
             type="button"
             onClick={() => void createDashboard()}
-            title="Crear un dashboard vacío"
-            aria-label="Nuevo dashboard"
+            title="Create an empty dashboard"
+            aria-label="New dashboard"
           >
             +
           </button>
@@ -1688,9 +1688,9 @@ export function TaskDashboard({
             className="btn"
             type="button"
             onClick={() => void duplicateDashboard()}
-            title="Duplicar el dashboard actual"
+            title="Duplicate the current dashboard"
           >
-            Duplicar
+            Duplicate
           </button>
           <button
             className="btn btn-danger task-dashboard-remove"
@@ -1698,10 +1698,10 @@ export function TaskDashboard({
             onClick={() => void deleteDashboard()}
             title={
               dashboards.length <= 1
-                ? 'No podés eliminar el único dashboard'
-                : 'Eliminar el dashboard actual'
+                ? "You can't delete the only dashboard"
+                : 'Delete the current dashboard'
             }
-            aria-label="Eliminar dashboard"
+            aria-label="Delete dashboard"
             disabled={dashboards.length <= 1}
           >
             ×
@@ -1711,8 +1711,8 @@ export function TaskDashboard({
 
       {blocks.length === 0 ? (
         <p className="connection-empty">
-          Esta tarea todavía no tiene bloques. La idea es que puedas sumar
-          consultas SQL, logs, recursos de AWS, requests HTTP y snippets.
+          This task has no blocks yet. Add SQL queries, logs, AWS resources,
+          HTTP requests and snippets.
         </p>
       ) : (
         <div
@@ -1794,8 +1794,8 @@ export function TaskDashboard({
                         event.stopPropagation();
                         setEditing(editFormFor(block));
                       }}
-                      title="Editar card"
-                      aria-label={`Editar ${block.title}`}
+                      title="Edit card"
+                      aria-label={`Edit ${block.title}`}
                     >
                       <Icon name="edit" width={14} height={14} />
                     </button>
@@ -1807,8 +1807,8 @@ export function TaskDashboard({
                         event.stopPropagation();
                         duplicateBlock(block);
                       }}
-                      title="Duplicar card"
-                      aria-label={`Duplicar ${block.title}`}
+                      title="Duplicate card"
+                      aria-label={`Duplicate ${block.title}`}
                     >
                       <Icon name="copy" width={14} height={14} />
                     </button>
@@ -1816,8 +1816,8 @@ export function TaskDashboard({
                       className="task-drag-handle"
                       role="button"
                       tabIndex={0}
-                      title="Arrastrar bloque"
-                      aria-label="Arrastrar bloque"
+                      title="Drag block"
+                      aria-label="Drag block"
                     >
                       ⠿
                     </span>
@@ -1828,8 +1828,8 @@ export function TaskDashboard({
                         event.stopPropagation();
                         void removeBlock(block);
                       }}
-                      title="Eliminar card"
-                      aria-label={`Eliminar ${block.title}`}
+                      title="Delete card"
+                      aria-label={`Delete ${block.title}`}
                     >
                       ×
                     </button>
@@ -1850,8 +1850,8 @@ export function TaskDashboard({
                   onPointerMove={moveResize}
                   onPointerUp={endResize}
                   onPointerCancel={endResize}
-                  title="Estirar bloque"
-                  aria-label="Estirar bloque"
+                  title="Resize block"
+                  aria-label="Resize block"
                 />
               </section>
             );
@@ -1875,12 +1875,12 @@ export function TaskDashboard({
             }}
           >
             <div className="task-editor-head">
-              <h2>Editar card</h2>
+              <h2>Edit card</h2>
               <span className="mono dim">{BLOCK_META[editing.kind].label}</span>
             </div>
 
             <label>
-              Título
+              Title
               <input
                 value={editing.title}
                 onChange={(event) =>
@@ -1902,7 +1902,7 @@ export function TaskDashboard({
                   />
                 </label>
                 <label>
-                  Connection ID (vacío = SQLite local)
+                  Connection ID (empty = local SQLite)
                   <input
                     inputMode="numeric"
                     value={editing.connectionId}
@@ -1920,7 +1920,7 @@ export function TaskDashboard({
             {editing.kind === 'http' && (
               <>
                 <label>
-                  Método
+                  Method
                   <select
                     value={editing.method}
                     onChange={(event) =>
@@ -1953,7 +1953,7 @@ export function TaskDashboard({
                       type="button"
                       onClick={formatBody}
                     >
-                      Formatear JSON
+                      Format JSON
                     </button>
                   </span>
                   <CodeEditor
@@ -1977,7 +1977,7 @@ export function TaskDashboard({
             {editing.kind === 'snippet' && (
               <>
                 <label>
-                  Lenguaje
+                  Language
                   <input
                     value={editing.language}
                     onChange={(event) =>
@@ -1986,7 +1986,7 @@ export function TaskDashboard({
                   />
                 </label>
                 <label>
-                  Comando
+                  Command
                   <textarea
                     rows={7}
                     value={editing.content}
@@ -2014,7 +2014,7 @@ export function TaskDashboard({
             {editing.kind === 'aws' && (
               <>
                 <label>
-                  Columnas (separadas por coma)
+                  Columns (comma separated)
                   <input
                     value={editing.columnsText}
                     onChange={(event) =>
@@ -2026,7 +2026,7 @@ export function TaskDashboard({
                   />
                 </label>
                 <label>
-                  Filas (una por línea, celdas separadas por |)
+                  Rows (one per line, cells separated by |)
                   <textarea
                     rows={8}
                     value={editing.rowsText}
@@ -2044,10 +2044,10 @@ export function TaskDashboard({
                 type="button"
                 onClick={() => setEditing(null)}
               >
-                Cancelar
+                Cancel
               </button>
               <button className="btn btn-primary" type="submit">
-                Guardar
+                Save
               </button>
             </div>
           </form>
@@ -2069,10 +2069,10 @@ export function TaskDashboard({
             }}
           >
             <div className="task-editor-head">
-              <h2>Editar tarea</h2>
+              <h2>Edit task</h2>
             </div>
             <label>
-              Título
+              Title
               <input
                 value={editingTask.title}
                 onChange={(event) =>
@@ -2095,7 +2095,7 @@ export function TaskDashboard({
                 }
               >
                 <option value="" disabled>
-                  Elegí un service
+                  Choose a service
                 </option>
                 {services.map((service) => (
                   <option key={service.id} value={service.id}>
@@ -2105,7 +2105,7 @@ export function TaskDashboard({
               </select>
             </label>
             <label>
-              Tickets Jira (uno por línea o separados por coma)
+              Jira tickets (one per line or comma separated)
               <textarea
                 rows={3}
                 value={editingTask.jiraTickets}
@@ -2119,7 +2119,7 @@ export function TaskDashboard({
               />
             </label>
             <label>
-              Pull requests (una URL por línea; también `owner/repo#123`)
+              Pull requests (one URL per line; `owner/repo#123` also works)
               <textarea
                 rows={3}
                 value={editingTask.prs}
@@ -2138,10 +2138,10 @@ export function TaskDashboard({
                 type="button"
                 onClick={() => setEditingTask(null)}
               >
-                Cancelar
+                Cancel
               </button>
               <button className="btn btn-primary" type="submit">
-                Guardar
+                Save
               </button>
             </div>
           </form>
@@ -2168,7 +2168,7 @@ export function TaskDashboard({
           </div>
           {terminalLoading ? (
             <p className="connection-empty pr-terminal-loading">
-              Resolviendo {taskService?.name ?? 'service'}…
+              Resolving {taskService?.name ?? 'service'}…
             </p>
           ) : terminalError ? (
             <p className="connection-empty pr-terminal-loading">{terminalError}</p>
@@ -2233,7 +2233,7 @@ export default function Tasks() {
       });
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudieron cargar las tareas');
+      setError(err instanceof Error ? err.message : 'Could not load tasks');
     } finally {
       setLoading(false);
     }
@@ -2277,7 +2277,7 @@ export default function Tasks() {
   const createTask = () => {
     if (services.length === 0) {
       ui.toast(
-        'Creá un service en el catálogo antes de agregar una tarea.',
+        'Create a service in the catalog before adding a task.',
         'danger',
       );
       return;
@@ -2293,11 +2293,11 @@ export default function Tasks() {
     const title = createForm.title.trim();
     const serviceId = Number(createForm.serviceId);
     if (!title) {
-      ui.toast('El título es obligatorio', 'danger');
+      ui.toast('Title is required', 'danger');
       return;
     }
     if (!Number.isInteger(serviceId) || serviceId < 1) {
-      ui.toast('Elegí un service para la tarea', 'danger');
+      ui.toast('Choose a service for the task', 'danger');
       return;
     }
     setCreating(true);
@@ -2309,7 +2309,7 @@ export default function Tasks() {
       setSelectedId(created.id);
       setCreateForm(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo crear la tarea');
+      setError(err instanceof Error ? err.message : 'Could not create the task');
     } finally {
       setCreating(false);
     }
@@ -2317,9 +2317,9 @@ export default function Tasks() {
 
   const removeTask = async (task: Task) => {
     const ok = await ui.confirm({
-      title: 'Eliminar tarea',
-      message: `¿Eliminar "${task.title}" y todos sus bloques?`,
-      confirmLabel: 'Eliminar',
+      title: 'Delete task',
+      message: `Delete "${task.title}" and all its blocks?`,
+      confirmLabel: 'Delete',
       danger: true,
     });
     if (!ok) return;
@@ -2333,7 +2333,7 @@ export default function Tasks() {
         setSelectedId(null);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo borrar la tarea');
+      setError(err instanceof Error ? err.message : 'Could not delete the task');
     } finally {
       setBusyId(null);
     }
@@ -2361,8 +2361,8 @@ export default function Tasks() {
           type="button"
           onClick={createTask}
           disabled={creating}
-          title="Nueva tarea"
-          aria-label="Nueva tarea"
+          title="New task"
+          aria-label="New task"
         >
           <Icon name="plus" width={16} height={16} />
         </button>
@@ -2373,7 +2373,7 @@ export default function Tasks() {
       {loading ? (
         <p className="connection-empty">Cargando…</p>
       ) : tasks.length === 0 ? (
-        <p className="connection-empty">No hay tareas todavía.</p>
+        <p className="connection-empty">No tasks yet.</p>
       ) : (
         <ul className="tasks-list">
           {tasks.map((task) => {
@@ -2402,7 +2402,7 @@ export default function Tasks() {
                   onClick={() => void removeTask(task)}
                   disabled={busyId === task.id}
                 >
-                  Eliminar
+                  Delete
                 </button>
               </li>
             );
@@ -2425,14 +2425,14 @@ export default function Tasks() {
             }}
           >
             <div className="task-editor-head">
-              <h2>Nueva tarea</h2>
+              <h2>New task</h2>
             </div>
             <label>
-              Título
+              Title
               <input
                 autoFocus
                 value={createForm.title}
-                placeholder="Ej: investigar checkout v2"
+                placeholder="e.g. investigate checkout v2"
                 onChange={(event) =>
                   setCreateForm({ ...createForm, title: event.target.value })
                 }
@@ -2462,10 +2462,10 @@ export default function Tasks() {
                 type="button"
                 onClick={() => setCreateForm(null)}
               >
-                Cancelar
+                Cancel
               </button>
               <button className="btn btn-primary" type="submit" disabled={creating}>
-                Crear
+                Create
               </button>
             </div>
           </form>

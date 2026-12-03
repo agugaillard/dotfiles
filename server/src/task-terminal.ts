@@ -28,7 +28,7 @@ export async function resolveTaskTerminal(
 ): Promise<TaskTerminal> {
   const task = getTask(taskId);
   if (!task.serviceId) {
-    throw new ConfigError('Asocia un service a la tarea antes de abrir la terminal.');
+    throw new ConfigError('Associate a service with the task before opening the terminal.');
   }
   const service = getService(task.serviceId);
 
@@ -70,7 +70,7 @@ export async function resolveTaskTerminal(
     ...(workspace?.note
       ? { note: workspace.note }
       : !cwd
-        ? { note: 'El service no tiene un directorio local configurado.' }
+        ? { note: 'The service has no local directory configured.' }
         : {}),
   };
 }

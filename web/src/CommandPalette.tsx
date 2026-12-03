@@ -71,7 +71,7 @@ export default function CommandPalette({
       go('/redis', 'Go to Redis', 'redis'),
       go('/http', 'Go to HTTP', 'http'),
       go('/services', 'Go to Service Catalog', 'catalog'),
-      go('/tasks', 'Go to Tareas', 'check'),
+      go('/tasks', 'Go to Tasks', 'check'),
       go('/settings', 'Go to Settings', 'settings'),
       {
         id: 'theme-system',
