@@ -6079,13 +6079,6 @@ button.row-link {
   overflow-wrap: anywhere;
 }
 
-.task-block-title p {
-  margin: 2px 0 0;
-  color: var(--text-dim);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
 .task-block-actions {
   display: flex;
   align-items: center;

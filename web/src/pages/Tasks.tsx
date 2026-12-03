@@ -50,7 +50,6 @@ function createBlock(kind: TaskBlockKind): TaskBlock {
       id,
       kind,
       title: 'Nueva consulta SQL',
-      subtitle: 'SQLite local · data/xj.sqlite',
       query: 'SELECT 1 AS ok;',
       columns: ['ok'],
       rows: [['1']],
@@ -61,7 +60,6 @@ function createBlock(kind: TaskBlockKind): TaskBlock {
       id,
       kind,
       title: 'Recursos AWS',
-      subtitle: 'us-east-1',
       columns: ['Resource', 'Type', 'State'],
       rows: [],
     };
@@ -71,7 +69,6 @@ function createBlock(kind: TaskBlockKind): TaskBlock {
       id,
       kind,
       title: 'Nuevo request HTTP',
-      subtitle: 'GET https://httpbin.org/get',
       method: 'GET',
       url: 'https://httpbin.org/get',
     };
@@ -81,7 +78,6 @@ function createBlock(kind: TaskBlockKind): TaskBlock {
       id,
       kind,
       title: 'Nuevo snippet',
-      subtitle: 'bash',
       language: 'bash',
       content: 'echo "hola desde xj-dashboard"',
     };
@@ -329,7 +325,6 @@ type TaskEditForm = {
   blockId: string;
   kind: TaskBlockKind;
   title: string;
-  subtitle: string;
   query: string;
   connectionId: string;
   method: string;
@@ -345,7 +340,6 @@ function editFormFor(block: TaskBlock): TaskEditForm {
     blockId: block.id,
     kind: block.kind,
     title: block.title,
-    subtitle: block.subtitle ?? '',
     query: block.query ?? '',
     connectionId: block.connectionId ? String(block.connectionId) : '',
     method: block.method ?? 'GET',
@@ -361,7 +355,6 @@ function applyEditForm(block: TaskBlock, form: TaskEditForm): TaskBlock {
   const next: TaskBlock = {
     ...block,
     title: form.title.trim() || block.title,
-    subtitle: form.subtitle.trim() || undefined,
   };
   if (block.kind === 'sql') {
     next.query = form.query;
@@ -983,7 +976,6 @@ function TaskDashboard({
                   </span>
                   <div className="task-block-title">
                     <h2>{block.title}</h2>
-                    {block.subtitle ? <p>{block.subtitle}</p> : null}
                   </div>
                   <div className="task-block-actions">
                     {(block.kind === 'sql' ||
@@ -1108,16 +1100,6 @@ function TaskDashboard({
                 value={editing.title}
                 onChange={(event) =>
                   setEditing({ ...editing, title: event.target.value })
-                }
-              />
-            </label>
-
-            <label>
-              Subtítulo
-              <input
-                value={editing.subtitle}
-                onChange={(event) =>
-                  setEditing({ ...editing, subtitle: event.target.value })
                 }
               />
             </label>

@@ -913,7 +913,6 @@ export type TaskBlock = {
   id: string;
   kind: TaskBlockKind;
   title: string;
-  subtitle?: string;
   language?: string;
   query?: string;
   content?: string;

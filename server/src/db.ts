@@ -16,7 +16,7 @@ export const databasePath = process.env.XJ_DB_PATH
   ? path.resolve(projectRoot, expandHome(process.env.XJ_DB_PATH))
   : path.join(projectRoot, 'data', 'xj.sqlite');
 
-const EXAMPLE_TASK_VERSION = 8;
+const EXAMPLE_TASK_VERSION = 9;
 const EXAMPLE_TASK = {
   title: 'Ejemplo: investigar checkout v2',
   description:
@@ -26,7 +26,6 @@ const EXAMPLE_TASK = {
       id: 'sql-checkout-errors',
       kind: 'sql',
       title: 'Configuración de OpenCode',
-      subtitle: 'SQLite local · data/xj.sqlite',
       query:
         "SELECT key, value\nFROM app_settings\nWHERE key IN ('schema_version', 'opencode_port', 'opencode_model')\nORDER BY key;",
       columns: ['key', 'value'],
@@ -40,7 +39,6 @@ const EXAMPLE_TASK = {
       id: 'aws-checkout-resources',
       kind: 'aws',
       title: 'Recursos del checkout',
-      subtitle: 'us-east-1 · production',
       columns: ['Resource', 'Type', 'State'],
       rows: [
         ['ia-api-prod', 'ECS service', 'ACTIVE'],
@@ -52,7 +50,6 @@ const EXAMPLE_TASK = {
       id: 'http-health-check',
       kind: 'http',
       title: 'Request HTTP real',
-      subtitle: 'GET https://httpbin.org/get?from=xj-dashboard',
       method: 'GET',
       url: 'https://httpbin.org/get?from=xj-dashboard',
       status: '200 OK · 540 ms',
@@ -63,7 +60,6 @@ const EXAMPLE_TASK = {
       id: 'snippet-rollback',
       kind: 'snippet',
       title: 'Echo de ejemplo',
-      subtitle: 'bash',
       language: 'bash',
       content: 'echo "hola desde xj-dashboard"',
     },
@@ -3114,7 +3110,6 @@ export type TaskBlock = {
   id: string;
   kind: TaskBlockKind;
   title: string;
-  subtitle?: string;
   language?: string;
   query?: string;
   content?: string;
@@ -3242,9 +3237,6 @@ function normalizeTaskBlocks(raw: unknown): TaskBlock[] {
       ...(row !== undefined ? { row } : {}),
       ...(rowsSpan !== undefined ? { rowsSpan } : {}),
       ...(connectionId !== undefined ? { connectionId } : {}),
-      ...(taskText(source.subtitle, 300)
-        ? { subtitle: taskText(source.subtitle, 300) }
-        : {}),
       ...(taskText(source.language, 40)
         ? { language: taskText(source.language, 40) }
         : {}),
