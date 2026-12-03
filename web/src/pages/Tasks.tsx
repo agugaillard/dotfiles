@@ -37,11 +37,14 @@ const BLOCK_ORDER: TaskBlockKind[] = [
   'markdown',
 ];
 
+function newBlockId(): string {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `block-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 function createBlock(kind: TaskBlockKind): TaskBlock {
-  const id =
-    typeof crypto !== 'undefined' && 'randomUUID' in crypto
-      ? crypto.randomUUID()
-      : `block-${Date.now()}`;
+  const id = newBlockId();
   if (kind === 'sql') {
     return {
       id,
@@ -322,6 +325,73 @@ type LayoutBlock = TaskBlock & {
   rowsSpan: number;
 };
 
+type TaskEditForm = {
+  blockId: string;
+  kind: TaskBlockKind;
+  title: string;
+  subtitle: string;
+  query: string;
+  connectionId: string;
+  method: string;
+  url: string;
+  language: string;
+  content: string;
+  columnsText: string;
+  rowsText: string;
+};
+
+function editFormFor(block: TaskBlock): TaskEditForm {
+  return {
+    blockId: block.id,
+    kind: block.kind,
+    title: block.title,
+    subtitle: block.subtitle ?? '',
+    query: block.query ?? '',
+    connectionId: block.connectionId ? String(block.connectionId) : '',
+    method: block.method ?? 'GET',
+    url: block.url ?? '',
+    language: block.language ?? 'bash',
+    content: block.content ?? '',
+    columnsText: (block.columns ?? []).join(', '),
+    rowsText: (block.rows ?? []).map((row) => row.join(' | ')).join('\n'),
+  };
+}
+
+function applyEditForm(block: TaskBlock, form: TaskEditForm): TaskBlock {
+  const next: TaskBlock = {
+    ...block,
+    title: form.title.trim() || block.title,
+    subtitle: form.subtitle.trim() || undefined,
+  };
+  if (block.kind === 'sql') {
+    next.query = form.query;
+    const connectionId = Number(form.connectionId);
+    if (Number.isInteger(connectionId) && connectionId > 0) {
+      next.connectionId = connectionId;
+    } else {
+      delete next.connectionId;
+    }
+  } else if (block.kind === 'http') {
+    next.method = form.method.trim().toUpperCase() || 'GET';
+    next.url = form.url.trim();
+  } else if (block.kind === 'snippet') {
+    next.language = form.language.trim() || 'bash';
+    next.content = form.content;
+  } else if (block.kind === 'markdown') {
+    next.content = form.content;
+  } else if (block.kind === 'aws') {
+    next.columns = form.columnsText
+      .split(',')
+      .map((column) => column.trim())
+      .filter(Boolean);
+    next.rows = form.rowsText
+      .split('\n')
+      .map((line) => line.split('|').map((cell) => cell.trim()))
+      .filter((row) => row.some(Boolean));
+  }
+  return next;
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
@@ -467,6 +537,7 @@ function TaskDashboard({
     rowsSpan: number;
   } | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [editing, setEditing] = useState<TaskEditForm | null>(null);
   const [runningBlockId, setRunningBlockId] = useState<string | null>(null);
   const [runResults, setRunResults] = useState<
     Record<string, TaskRunResult>
@@ -480,6 +551,7 @@ function TaskDashboard({
     setDragPreview(null);
     setResize(null);
     setAddOpen(false);
+    setEditing(null);
     setRunningBlockId(null);
     setRunResults({});
     setRunErrors({});
@@ -698,6 +770,28 @@ function TaskDashboard({
     void persist(blocks.filter((item) => item.id !== block.id));
   };
 
+  const duplicateBlock = (block: TaskBlock) => {
+    const copy: TaskBlock = {
+      ...block,
+      id: newBlockId(),
+      title: `${block.title} (copia)`,
+      col: undefined,
+      row: undefined,
+    };
+    void persist(layoutBlocks([...blocks, copy]));
+  };
+
+  const saveEditing = () => {
+    if (!editing) return;
+    const block = blocks.find((item) => item.id === editing.blockId);
+    if (!block) {
+      setEditing(null);
+      return;
+    }
+    changeBlock(applyEditForm(block, editing));
+    setEditing(null);
+  };
+
   const beginResize = (
     event: ReactPointerEvent<HTMLSpanElement>,
     block: LayoutBlock,
@@ -894,50 +988,78 @@ function TaskDashboard({
                     <h2>{block.title}</h2>
                     {block.subtitle ? <p>{block.subtitle}</p> : null}
                   </div>
-                  {(block.kind === 'sql' ||
-                    block.kind === 'snippet' ||
-                    block.kind === 'http') && (
+                  <div className="task-block-actions">
+                    {(block.kind === 'sql' ||
+                      block.kind === 'snippet' ||
+                      block.kind === 'http') && (
+                      <button
+                        className="btn task-run-btn"
+                        type="button"
+                        draggable={false}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void executeBlock(block);
+                        }}
+                        disabled={
+                          runningBlockId === block.id ||
+                          (block.kind === 'sql'
+                            ? !block.query?.trim()
+                            : block.kind === 'snippet'
+                              ? !block.content?.trim()
+                              : !block.url?.trim())
+                        }
+                      >
+                        {runningBlockId === block.id ? 'Running…' : 'Run'}
+                      </button>
+                    )}
                     <button
-                      className="btn task-run-btn"
+                      className="task-block-action"
                       type="button"
                       draggable={false}
                       onClick={(event) => {
                         event.stopPropagation();
-                        void executeBlock(block);
+                        setEditing(editFormFor(block));
                       }}
-                      disabled={
-                        runningBlockId === block.id ||
-                        (block.kind === 'sql'
-                          ? !block.query?.trim()
-                          : block.kind === 'snippet'
-                            ? !block.content?.trim()
-                            : !block.url?.trim())
-                      }
+                      title="Editar card"
+                      aria-label={`Editar ${block.title}`}
                     >
-                      {runningBlockId === block.id ? 'Running…' : 'Run'}
+                      <Icon name="edit" width={14} height={14} />
                     </button>
-                  )}
-                  <span
-                    className="task-drag-handle"
-                    role="button"
-                    tabIndex={0}
-                    title="Arrastrar bloque"
-                    aria-label="Arrastrar bloque"
-                  >
-                    ⠿
-                  </span>
-                  <button
-                    className="task-block-delete"
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void removeBlock(block);
-                    }}
-                    title="Eliminar card"
-                    aria-label={`Eliminar ${block.title}`}
-                  >
-                    ×
-                  </button>
+                    <button
+                      className="task-block-action"
+                      type="button"
+                      draggable={false}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        duplicateBlock(block);
+                      }}
+                      title="Duplicar card"
+                      aria-label={`Duplicar ${block.title}`}
+                    >
+                      <Icon name="copy" width={14} height={14} />
+                    </button>
+                    <span
+                      className="task-drag-handle"
+                      role="button"
+                      tabIndex={0}
+                      title="Arrastrar bloque"
+                      aria-label="Arrastrar bloque"
+                    >
+                      ⠿
+                    </span>
+                    <button
+                      className="task-block-delete"
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void removeBlock(block);
+                      }}
+                      title="Eliminar card"
+                      aria-label={`Eliminar ${block.title}`}
+                    >
+                      ×
+                    </button>
+                  </div>
                 </div>
                 <div className="task-block-body">
                   <TaskBlockBody
@@ -961,6 +1083,176 @@ function TaskDashboard({
             );
           })}
           {dragPreview && <DropPreview {...dragPreview} />}
+        </div>
+      )}
+
+      {editing && (
+        <div
+          className="task-editor-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setEditing(null);
+          }}
+        >
+          <form
+            className="task-editor"
+            onSubmit={(event) => {
+              event.preventDefault();
+              saveEditing();
+            }}
+          >
+            <div className="task-editor-head">
+              <h2>Editar card</h2>
+              <span className="mono dim">{BLOCK_META[editing.kind].label}</span>
+            </div>
+
+            <label>
+              Título
+              <input
+                value={editing.title}
+                onChange={(event) =>
+                  setEditing({ ...editing, title: event.target.value })
+                }
+              />
+            </label>
+
+            <label>
+              Subtítulo
+              <input
+                value={editing.subtitle}
+                onChange={(event) =>
+                  setEditing({ ...editing, subtitle: event.target.value })
+                }
+              />
+            </label>
+
+            {editing.kind === 'sql' && (
+              <>
+                <label>
+                  Query
+                  <textarea
+                    rows={8}
+                    value={editing.query}
+                    onChange={(event) =>
+                      setEditing({ ...editing, query: event.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Connection ID (vacío = SQLite local)
+                  <input
+                    inputMode="numeric"
+                    value={editing.connectionId}
+                    onChange={(event) =>
+                      setEditing({
+                        ...editing,
+                        connectionId: event.target.value,
+                      })
+                    }
+                  />
+                </label>
+              </>
+            )}
+
+            {editing.kind === 'http' && (
+              <>
+                <label>
+                  Método
+                  <input
+                    value={editing.method}
+                    onChange={(event) =>
+                      setEditing({ ...editing, method: event.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  URL
+                  <input
+                    value={editing.url}
+                    onChange={(event) =>
+                      setEditing({ ...editing, url: event.target.value })
+                    }
+                  />
+                </label>
+              </>
+            )}
+
+            {editing.kind === 'snippet' && (
+              <>
+                <label>
+                  Lenguaje
+                  <input
+                    value={editing.language}
+                    onChange={(event) =>
+                      setEditing({ ...editing, language: event.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Comando
+                  <textarea
+                    rows={7}
+                    value={editing.content}
+                    onChange={(event) =>
+                      setEditing({ ...editing, content: event.target.value })
+                    }
+                  />
+                </label>
+              </>
+            )}
+
+            {editing.kind === 'markdown' && (
+              <label>
+                Markdown
+                <textarea
+                  rows={12}
+                  value={editing.content}
+                  onChange={(event) =>
+                    setEditing({ ...editing, content: event.target.value })
+                  }
+                />
+              </label>
+            )}
+
+            {editing.kind === 'aws' && (
+              <>
+                <label>
+                  Columnas (separadas por coma)
+                  <input
+                    value={editing.columnsText}
+                    onChange={(event) =>
+                      setEditing({
+                        ...editing,
+                        columnsText: event.target.value,
+                      })
+                    }
+                  />
+                </label>
+                <label>
+                  Filas (una por línea, celdas separadas por |)
+                  <textarea
+                    rows={8}
+                    value={editing.rowsText}
+                    onChange={(event) =>
+                      setEditing({ ...editing, rowsText: event.target.value })
+                    }
+                  />
+                </label>
+              </>
+            )}
+
+            <div className="task-editor-actions">
+              <button
+                className="btn"
+                type="button"
+                onClick={() => setEditing(null)}
+              >
+                Cancelar
+              </button>
+              <button className="btn btn-primary" type="submit">
+                Guardar
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

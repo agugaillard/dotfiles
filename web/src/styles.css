@@ -6086,6 +6086,14 @@ button.row-link {
   overflow-wrap: anywhere;
 }
 
+.task-block-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-left: auto;
+}
+
 .task-drag-handle {
   display: inline-flex;
   align-items: center;
@@ -6093,7 +6101,6 @@ button.row-link {
   flex: none;
   width: 24px;
   height: 24px;
-  margin-left: auto;
   border-radius: 4px;
   color: var(--text-dim);
   cursor: grab;
@@ -6111,17 +6118,34 @@ button.row-link {
 
 .task-run-btn {
   flex: none;
-  margin-left: auto;
   padding: 2px 8px;
   font-size: 12px;
 }
 
-.task-run-btn + .task-drag-handle {
-  margin-left: 4px;
-}
-
 .task-drag-handle:active {
   cursor: grabbing;
+}
+
+.task-block-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.task-block-action:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+  opacity: 1;
 }
 
 .task-block-delete {
@@ -6198,15 +6222,18 @@ button.row-link {
 }
 
 .task-block-markdown .task-drag-handle,
+.task-block-markdown .task-block-action,
 .task-block-markdown .task-block-delete,
 .task-block-markdown .task-resize-handle {
   opacity: 0;
 }
 
 .task-block-markdown:hover .task-drag-handle,
+.task-block-markdown:hover .task-block-action,
 .task-block-markdown:hover .task-block-delete,
 .task-block-markdown:hover .task-resize-handle,
 .task-block-markdown:focus-within .task-drag-handle,
+.task-block-markdown:focus-within .task-block-action,
 .task-block-markdown:focus-within .task-block-delete,
 .task-block-markdown:focus-within .task-resize-handle {
   opacity: 1;
@@ -6345,6 +6372,76 @@ button.row-link {
   .task-delete {
     opacity: 1;
   }
+}
+
+.task-editor-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.task-editor {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 92vw);
+  max-height: 86vh;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
+  overflow: auto;
+}
+
+.task-editor-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.task-editor-head h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.task-editor label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 12px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.task-editor input,
+.task-editor textarea {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-input);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.task-editor textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.task-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
 }
 
 .review-document .md-preview h3.md-file-heading,

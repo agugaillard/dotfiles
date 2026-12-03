@@ -521,7 +521,10 @@ small prompt to create a task; clicking a task opens its dashboard and
 - `markdown`: Markdown document with links and inline formatting. Markdown blocks
   render without card chrome, but still support drag, resize and delete.
 
-Use **+ Card** to add a block and the **×** in each block header to delete it.
+Use **+ Card** to add a block. Each block header has edit, duplicate and delete
+actions; the editor exposes title/subtitle plus the fields for its type (SQL
+query, HTTP method/URL, snippet language/command, Markdown content, or AWS
+columns/rows). Duplicating places the copy in the next free cell.
 
 The database seeds one example task once (`tasks_example_version`):
 **Ejemplo: investigar checkout v2**, with a real query against the local SQLite
