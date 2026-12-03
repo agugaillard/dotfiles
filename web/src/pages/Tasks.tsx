@@ -1507,7 +1507,9 @@ export function TaskDashboard({
           </div>
           {task.jiraTickets.length > 0 && (
               <div className="task-assoc-group">
-                <span className="task-assoc-label">Jira</span>
+                <span className="task-assoc-label task-assoc-icon" title="Jira">
+                  <Icon name="jira" width={14} height={14} />
+                </span>
                 {task.jiraTickets.map((key) => {
                   const issue = jiraIssues[key];
                   const error = jiraStatusErrors[key];
@@ -1538,7 +1540,9 @@ export function TaskDashboard({
             )}
             {task.prs.length > 0 && (
               <div className="task-assoc-group">
-                <span className="task-assoc-label">PRs</span>
+                <span className="task-assoc-label task-assoc-icon" title="Pull requests">
+                  <Icon name="git" width={14} height={14} />
+                </span>
                 {task.prs.map((url) => {
                   const status = prStatuses[url];
                   const error = prStatusErrors[url];

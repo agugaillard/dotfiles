@@ -5923,8 +5923,9 @@ button.row-link {
 
 .task-associations {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
   margin-top: 10px;
 }
 
@@ -5940,6 +5941,12 @@ button.row-link {
   font-size: 11px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.task-assoc-label.task-assoc-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
 }
 
 .task-assoc-chip {
