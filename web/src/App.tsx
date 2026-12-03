@@ -38,7 +38,6 @@ type NavItem = {
 
 const navItems: NavItem[] = [
   { to: '/', label: 'Overview', icon: 'home', end: true },
-  { to: '/terminal', label: 'Terminal', icon: 'terminal' },
   { to: '/docker', label: 'Docker', icon: 'docker' },
   { to: '/github', label: 'GitHub', icon: 'github' },
   { to: '/jira', label: 'Jira', icon: 'jira' },
