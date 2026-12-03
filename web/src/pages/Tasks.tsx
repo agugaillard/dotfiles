@@ -1094,43 +1094,47 @@ function TaskDashboard({
 
       <div className="task-dashboard-heading">
         <h1>{task.title}</h1>
-        {task.description ? <p>{task.description}</p> : null}
-        {(task.jiraTickets.length > 0 || task.prs.length > 0) && (
-          <div className="task-associations">
-            {task.jiraTickets.length > 0 && (
-              <div className="task-assoc-group">
-                <span className="task-assoc-label">Jira</span>
-                {task.jiraTickets.map((key) => (
-                  <button
-                    key={key}
-                    className="task-assoc-chip"
-                    type="button"
-                    onClick={() => setJiraIssueKey(key)}
-                  >
-                    {key}
-                  </button>
-                ))}
-              </div>
-            )}
-            {task.prs.length > 0 && (
-              <div className="task-assoc-group">
-                <span className="task-assoc-label">PRs</span>
-                {task.prs.map((url) => (
-                  <a
-                    key={url}
-                    className="task-assoc-chip"
-                    href={url}
-                    target="_blank"
-                    rel="noreferrer"
-                    title={url}
-                  >
-                    {prLabel(url)}
-                  </a>
-                ))}
-              </div>
-            )}
+        <div className="task-dashboard-info">
+          <div className="task-dashboard-description">
+            {task.description ? <p>{task.description}</p> : null}
           </div>
-        )}
+          {(task.jiraTickets.length > 0 || task.prs.length > 0) && (
+            <div className="task-associations">
+              {task.jiraTickets.length > 0 && (
+                <div className="task-assoc-group">
+                  <span className="task-assoc-label">Jira</span>
+                  {task.jiraTickets.map((key) => (
+                    <button
+                      key={key}
+                      className="task-assoc-chip"
+                      type="button"
+                      onClick={() => setJiraIssueKey(key)}
+                    >
+                      {key}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {task.prs.length > 0 && (
+                <div className="task-assoc-group">
+                  <span className="task-assoc-label">PRs</span>
+                  {task.prs.map((url) => (
+                    <a
+                      key={url}
+                      className="task-assoc-chip"
+                      href={url}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={url}
+                    >
+                      {prLabel(url)}
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {blocks.length === 0 ? (
