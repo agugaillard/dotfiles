@@ -80,6 +80,7 @@ export function IssueDetailPanel({
   const [savingDescription, setSavingDescription] = useState(false);
   const [commentDraft, setCommentDraft] = useState('');
   const [sendingComment, setSendingComment] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -107,13 +108,19 @@ export function IssueDetailPanel({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !saving && !savingDescription && !sendingComment) {
+      if (
+        event.key === 'Escape' &&
+        !moveOpen &&
+        !saving &&
+        !savingDescription &&
+        !sendingComment
+      ) {
         onClose();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [saving, savingDescription, sendingComment, onClose]);
+  }, [moveOpen, saving, savingDescription, sendingComment, onClose]);
 
   useEffect(() => {
     if (!notice) return;
@@ -256,7 +263,14 @@ export function IssueDetailPanel({
           <div className="jira-detail-head-actions">
             {notice && <span className="scratchpad-status">{notice}</span>}
             {detail && (
-              <span className={`badge badge-${statusTone(detail)}`}>{detail.status}</span>
+              <button
+                className={`badge badge-${statusTone(detail)} status-button`}
+                type="button"
+                onClick={() => setMoveOpen(true)}
+                title="Change ticket status"
+              >
+                {detail.status} <span aria-hidden="true">▾</span>
+              </button>
             )}
             {detail && (
               <button
@@ -452,6 +466,36 @@ export function IssueDetailPanel({
             </>
           ) : null}
         </div>
+
+        {moveOpen && detail && (
+          <MoveDialog
+            issue={detail}
+            accountId={accountId}
+            onClose={() => setMoveOpen(false)}
+            onMoved={(key, transition) => {
+              setMoveOpen(false);
+              setNotice(`Moved to ${transition.to.name}`);
+              void api.jira
+                .detail(key, accountId ?? undefined)
+                .then((updated) => {
+                  setDetail(updated);
+                  setAssigneeId(updated.assigneeId ?? '');
+                  setEstimate(
+                    updated.estimate === null ? '' : String(updated.estimate),
+                  );
+                  setSprintId(updated.sprint?.id ?? '');
+                  onUpdated(updated);
+                })
+                .catch((err: unknown) => {
+                  setError(
+                    err instanceof Error
+                      ? err.message
+                      : 'Could not refresh the ticket',
+                  );
+                });
+            }}
+          />
+        )}
       </aside>
     </div>
   );
