@@ -46,8 +46,10 @@
 
   --diff-add-bg: #e6ffec;
   --diff-add-sign: #1a7f37;
+  --diff-add-text: #0a3622;
   --diff-del-bg: #ffebe9;
   --diff-del-sign: #cf222e;
+  --diff-del-text: #5c1a1a;
 
   --table-head: #fbfbfa;
   --row-hover: #f7f7f5;
@@ -100,10 +102,12 @@
   --syntax-del: #ffdcd7;
   --syntax-del-bg: #67060c;
 
-  --diff-add-bg: rgba(46, 160, 67, 0.28);
-  --diff-add-sign: #7ee787;
-  --diff-del-bg: rgba(248, 81, 73, 0.28);
-  --diff-del-sign: #ffa198;
+  --diff-add-bg: #153a24;
+  --diff-add-sign: #56d364;
+  --diff-add-text: #b7f0c2;
+  --diff-del-bg: #4a2023;
+  --diff-del-sign: #ff7b72;
+  --diff-del-text: #ffc9c4;
 
   --table-head: #1f1f1f;
   --row-hover: #252525;
@@ -4012,11 +4016,13 @@ button.row-link {
 
 .md-diff-line.diff-add {
   background: var(--diff-add-bg);
+  color: var(--diff-add-text);
   box-shadow: inset 3px 0 0 var(--diff-add-sign);
 }
 
 .md-diff-line.diff-del {
   background: var(--diff-del-bg);
+  color: var(--diff-del-text);
   box-shadow: inset 3px 0 0 var(--diff-del-sign);
 }
 
@@ -5323,7 +5329,7 @@ button.row-link {
 }
 
 .diff-add .diff-code {
-  color: var(--text);
+  color: var(--diff-add-text);
 }
 
 .diff-add .diff-sign {
@@ -5335,7 +5341,7 @@ button.row-link {
 }
 
 .diff-del .diff-code {
-  color: var(--text);
+  color: var(--diff-del-text);
 }
 
 .diff-del .diff-sign {
