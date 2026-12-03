@@ -591,6 +591,14 @@ code {
   text-decoration: none;
 }
 
+button.jira-ticket-key {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
 .jira-ticket-key:hover {
   text-decoration: underline;
   text-underline-offset: 2px;

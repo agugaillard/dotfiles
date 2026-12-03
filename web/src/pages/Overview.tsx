@@ -8,8 +8,10 @@ import {
   type HomeAnalysis,
   type HomeTicketState,
   type JiraIssue,
+  type JiraIssueDetail,
   type JiraOverview,
 } from '../lib/api';
+import { IssueDetailPanel } from './Jira';
 
 const HIGH_PRIORITIES = new Set(['Highest', 'High', 'Blocker', 'Critical']);
 
@@ -85,6 +87,7 @@ export default function Overview() {
   const { accountId } = useIntegrationAccounts('jira', 'xj-jira-account');
   const [overview, setOverview] = useState<JiraOverview | null>(null);
   const [analysis, setAnalysis] = useState<HomeAnalysis | null>(null);
+  const [jiraIssueKey, setJiraIssueKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -140,6 +143,48 @@ export default function Overview() {
       ),
     [analysis],
   );
+
+  const handleIssueUpdated = (detail: JiraIssueDetail) => {
+    setOverview((current) =>
+      current
+        ? {
+            ...current,
+            assigned: current.assigned.map((issue) =>
+              issue.key === detail.key ? { ...issue, ...detail } : issue,
+            ),
+          }
+        : current,
+    );
+    setAnalysis((current) =>
+      current
+        ? {
+            ...current,
+            tickets: current.tickets.map((ticket) =>
+              ticket.key === detail.key ? { ...ticket, jiraUpdate: null } : ticket,
+            ),
+          }
+        : current,
+    );
+    void api.home
+      .analyze({ force: true, ticket: detail.key }, accountId ?? undefined)
+      .then((result) => {
+        const ticket = result.tickets.find((item) => item.key === detail.key);
+        if (!ticket) return;
+        setAnalysis((current) =>
+          current
+            ? {
+                ...current,
+                tickets: current.tickets.map((item) =>
+                  item.key === detail.key ? ticket : item,
+                ),
+              }
+            : result,
+        );
+      })
+      .catch(() => {
+        // keep the current analysis if the refresh fails
+      });
+  };
   return (
     <>
       <PageHeader
@@ -214,14 +259,14 @@ export default function Overview() {
                         {stateMeta.label}
                       </span>
                     )}
-                    <a
+                    <button
                       className="jira-ticket-key mono"
-                      href={issue.url}
-                      target="_blank"
-                      rel="noreferrer"
+                      type="button"
+                      onClick={() => setJiraIssueKey(issue.key)}
+                      title={`Abrir ${issue.key} en Jira`}
                     >
                       {issue.key}
-                    </a>
+                    </button>
                     <span className="jira-ticket-summary">{issue.summary}</span>
                     <span className="jira-ticket-meta">
                       <span className={`badge badge-${priorityTone(issue.priority)}`}>
@@ -260,6 +305,16 @@ export default function Overview() {
           </ul>
         )}
       </Card>
+
+      {jiraIssueKey && (
+        <IssueDetailPanel
+          key={jiraIssueKey}
+          issueKey={jiraIssueKey}
+          accountId={accountId}
+          onClose={() => setJiraIssueKey(null)}
+          onUpdated={handleIssueUpdated}
+        />
+      )}
     </>
   );
 }
