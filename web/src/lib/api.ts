@@ -942,6 +942,7 @@ export type Task = {
   id: number;
   title: string;
   description: string;
+  serviceId: number | null;
   dashboards: TaskDashboard[];
   jiraTickets: string[];
   prs: string[];
@@ -952,10 +953,19 @@ export type Task = {
 export type TaskInput = {
   title?: string;
   description?: string;
+  serviceId?: number | null;
   blocks?: TaskBlock[];
   dashboards?: TaskDashboard[];
   jiraTickets?: string[];
   prs?: string[];
+};
+
+export type TaskTerminal = {
+  cwd: string | null;
+  window: string;
+  serviceName: string;
+  worktree: boolean;
+  note?: string;
 };
 
 export type TaskRunResult =
@@ -1547,6 +1557,8 @@ export const api = {
     create: (input: TaskInput) => sendJson<Task>('/api/tasks', 'POST', input),
     update: (id: number, input: TaskInput) =>
       sendJson<Task>(`/api/tasks/${id}`, 'PATCH', input),
+    terminal: (id: number, account?: number) =>
+      getJson<TaskTerminal>(`/api/tasks/${id}/terminal${query({ account })}`),
     runBlock: (taskId: number, blockId: string) =>
       sendJson<TaskRunResult>(
         `/api/tasks/${taskId}/blocks/${encodeURIComponent(blockId)}/run`,

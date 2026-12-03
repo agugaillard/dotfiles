@@ -736,6 +736,30 @@ export async function getGithubPullRequestStatus(
   return toPullRequest(pr);
 }
 
+export async function getGithubPullRequestHead(
+  owner: string,
+  repo: string,
+  number: number,
+  accountId?: number | null,
+): Promise<{ headSha: string; headRef: string }> {
+  const cleanOwner = reviewRepoPart(owner, 'repository owner');
+  const cleanRepo = reviewRepoPart(repo, 'repository name');
+  if (!Number.isInteger(number) || number <= 0) {
+    throw new GithubError('Invalid pull request number.', 400);
+  }
+
+  const config = resolveGithubConfig(accountId);
+  if (!config.token) {
+    throw new GithubError('GitHub token is missing.', 401);
+  }
+
+  const { data } = await githubFetch<RestPullRequestDetail>(
+    config,
+    `/repos/${cleanOwner}/${cleanRepo}/pulls/${number}`,
+  );
+  return { headSha: data.head.sha, headRef: data.head.ref };
+}
+
 export async function getGithubPullRequestReview(
   owner: string,
   repo: string,

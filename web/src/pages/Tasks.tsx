@@ -13,18 +13,22 @@ import {
   api,
   type GithubPullRequest,
   type JiraIssue,
+  type ServiceCatalogItem,
   type Task,
   type TaskBlock,
   type TaskBlockKind,
   type TaskDashboard,
   type TaskRunResult,
+  type TaskTerminal,
 } from '../lib/api';
 import { highlightedCode } from '../lib/highlight';
 import { MarkdownPreview } from '../lib/markdown';
 import { profileStorageKey } from '../lib/profile';
+import { useTheme } from '../theme';
 import { useUI } from '../ui';
 import { storeReview } from './Github';
 import { IssueDetailPanel } from './Jira';
+import { TerminalSession } from './Terminal';
 
 const BLOCK_META: Record<
   TaskBlockKind,
@@ -702,9 +706,16 @@ export function TaskDashboard({
   const [editing, setEditing] = useState<TaskEditForm | null>(null);
   const [editingTask, setEditingTask] = useState<{
     title: string;
+    serviceId: string;
     jiraTickets: string;
     prs: string;
   } | null>(null);
+  const [services, setServices] = useState<ServiceCatalogItem[]>([]);
+  const [terminalOpen, setTerminalOpen] = useState(false);
+  const [terminalInfo, setTerminalInfo] = useState<TaskTerminal | null>(null);
+  const [terminalError, setTerminalError] = useState<string | null>(null);
+  const [terminalLoading, setTerminalLoading] = useState(false);
+  const { resolved } = useTheme();
   const [runningBlockId, setRunningBlockId] = useState<string | null>(null);
   const [runResults, setRunResults] = useState<
     Record<string, TaskRunResult>
@@ -748,7 +759,26 @@ export function TaskDashboard({
     setJiraStatusErrors({});
     setPrStatuses({});
     setPrStatusErrors({});
+    setTerminalOpen(false);
+    setTerminalInfo(null);
+    setTerminalError(null);
+    setTerminalLoading(false);
   }, [task.id]);
+
+  useEffect(() => {
+    let alive = true;
+    api.services
+      .list()
+      .then((list) => {
+        if (alive) setServices(list);
+      })
+      .catch(() => {
+        // the service catalog is optional for showing the dashboard
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const jiraTicketList = task.jiraTickets.join('|');
   useEffect(() => {
@@ -830,6 +860,63 @@ export function TaskDashboard({
       alive = false;
     };
   }, [prLinkList, githubAccount.accountId]);
+
+  const taskService =
+    services.find((service) => service.id === task.serviceId) ?? null;
+
+  const loadTerminal = useCallback(async () => {
+    if (!showTaskActions) return;
+    setTerminalLoading(true);
+    setTerminalError(null);
+    try {
+      const info = await api.tasks.terminal(
+        task.id,
+        githubAccount.accountId ?? undefined,
+      );
+      if (!info.cwd) {
+        setTerminalInfo(null);
+        setTerminalError(
+          info.note ?? 'El service no tiene un directorio local configurado.',
+        );
+        return;
+      }
+      setTerminalInfo(info);
+    } catch (err) {
+      setTerminalInfo(null);
+      setTerminalError(
+        err instanceof Error ? err.message : 'No se pudo abrir la terminal',
+      );
+    } finally {
+      setTerminalLoading(false);
+    }
+  }, [showTaskActions, task.id, githubAccount.accountId]);
+
+  const openTerminal = useCallback(() => {
+    setTerminalOpen(true);
+    void loadTerminal();
+  }, [loadTerminal]);
+
+  useEffect(() => {
+    if (!showTaskActions) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.shiftKey &&
+        !event.altKey &&
+        event.code === 'Backquote'
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (terminalOpen) {
+          setTerminalOpen(false);
+        } else {
+          openTerminal();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [showTaskActions, terminalOpen, openTerminal]);
 
   const saveDashboards = useCallback(
     async (nextDashboards: TaskDashboard[]) => {
@@ -1176,6 +1263,11 @@ export function TaskDashboard({
       ui.toast('El título es obligatorio', 'danger');
       return;
     }
+    const serviceId = Number(editingTask.serviceId);
+    if (!Number.isInteger(serviceId) || serviceId < 1) {
+      ui.toast('Elegí un service para la tarea', 'danger');
+      return;
+    }
     try {
       const jiraTickets = [
         ...new Set(
@@ -1195,6 +1287,7 @@ export function TaskDashboard({
       ];
       const updated = await api.tasks.update(task.id, {
         title,
+        serviceId,
         jiraTickets,
         prs,
       });
@@ -1340,12 +1433,23 @@ export function TaskDashboard({
               onClick={() =>
                 setEditingTask({
                   title: task.title,
+                  serviceId: task.serviceId ? String(task.serviceId) : '',
                   jiraTickets: task.jiraTickets.join('\n'),
                   prs: task.prs.join('\n'),
                 })
               }
             >
               Editar tarea
+            </button>
+          )}
+          {showTaskActions && (
+            <button
+              className="btn"
+              type="button"
+              onClick={openTerminal}
+              title="Abrir una terminal en el service (Ctrl+`)"
+            >
+              Terminal
             </button>
           )}
           <div className="task-add-wrap">
@@ -1385,9 +1489,23 @@ export function TaskDashboard({
 
       <div className="task-dashboard-heading">
         <h1>{task.title}</h1>
-        {(task.jiraTickets.length > 0 || task.prs.length > 0) && (
-          <div className="task-associations">
-            {task.jiraTickets.length > 0 && (
+        <div className="task-associations">
+          <div className="task-assoc-group">
+            <span className="task-assoc-label">Service</span>
+            {taskService ? (
+              <span
+                className="task-assoc-chip"
+                title={taskService.localPath || taskService.name}
+              >
+                {taskService.name}
+              </span>
+            ) : (
+              <span className="task-assoc-chip task-assoc-chip-missing">
+                {task.serviceId ? `Service #${task.serviceId}` : 'Sin service'}
+              </span>
+            )}
+          </div>
+          {task.jiraTickets.length > 0 && (
               <div className="task-assoc-group">
                 <span className="task-assoc-label">Jira</span>
                 {task.jiraTickets.map((key) => {
@@ -1449,8 +1567,7 @@ export function TaskDashboard({
                 })}
               </div>
             )}
-          </div>
-        )}
+        </div>
       </div>
 
       <div className="task-dashboard-tabs">
@@ -1861,6 +1978,27 @@ export function TaskDashboard({
               />
             </label>
             <label>
+              Service
+              <select
+                value={editingTask.serviceId}
+                onChange={(event) =>
+                  setEditingTask({
+                    ...editingTask,
+                    serviceId: event.target.value,
+                  })
+                }
+              >
+                <option value="" disabled>
+                  Elegí un service
+                </option>
+                {services.map((service) => (
+                  <option key={service.id} value={service.id}>
+                    {service.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
               Tickets Jira (uno por línea o separados por coma)
               <textarea
                 rows={3}
@@ -1904,6 +2042,41 @@ export function TaskDashboard({
         </div>
       )}
 
+      {showTaskActions && terminalOpen && (
+        <div className="pr-terminal-drawer">
+          <div className="pr-terminal-bar">
+            <span className="mono pr-terminal-title">
+              tmux · xj · {terminalInfo?.window ?? taskService?.name ?? task.title}
+              {terminalInfo?.worktree ? ' · worktree' : ''}
+            </span>
+            <div className="pr-terminal-actions">
+              <span className="muted mono">Ctrl+`</span>
+              <button
+                className="link-btn"
+                type="button"
+                onClick={() => setTerminalOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+          {terminalLoading ? (
+            <p className="connection-empty pr-terminal-loading">
+              Resolviendo {taskService?.name ?? 'service'}…
+            </p>
+          ) : terminalError ? (
+            <p className="connection-empty pr-terminal-loading">{terminalError}</p>
+          ) : terminalInfo?.cwd ? (
+            <TerminalSession
+              resolved={resolved}
+              tmuxWindow={terminalInfo.window}
+              tmuxCwd={terminalInfo.cwd}
+              sessionKey={`xj-task:${task.id}`}
+            />
+          ) : null}
+        </div>
+      )}
+
       {jiraIssueKey && (
         <IssueDetailPanel
           key={jiraIssueKey}
@@ -1932,6 +2105,11 @@ export default function Tasks() {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
+  const [services, setServices] = useState<ServiceCatalogItem[]>([]);
+  const [createForm, setCreateForm] = useState<{
+    title: string;
+    serviceId: string;
+  } | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(() =>
     readSelectedTask(),
   );
@@ -1957,6 +2135,21 @@ export default function Tasks() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    let alive = true;
+    api.services
+      .list()
+      .then((list) => {
+        if (alive) setServices(list);
+      })
+      .catch(() => {
+        // the catalog is optional until a task is created
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const selected = tasks.find((task) => task.id === selectedId) ?? null;
 
   const replaceTask = (updated: Task) => {
@@ -1965,21 +2158,40 @@ export default function Tasks() {
     );
   };
 
-  const createTask = async () => {
-    const title = await ui.prompt({
-      title: 'Nueva tarea',
-      label: 'Título',
-      placeholder: 'Ej: investigar checkout v2',
-      confirmLabel: 'Crear',
+  const createTask = () => {
+    if (services.length === 0) {
+      ui.toast(
+        'Creá un service en el catálogo antes de agregar una tarea.',
+        'danger',
+      );
+      return;
+    }
+    setCreateForm({
+      title: '',
+      serviceId: String(services[0]?.id ?? ''),
     });
-    if (!title?.trim()) return;
+  };
+
+  const submitCreateTask = async () => {
+    if (!createForm) return;
+    const title = createForm.title.trim();
+    const serviceId = Number(createForm.serviceId);
+    if (!title) {
+      ui.toast('El título es obligatorio', 'danger');
+      return;
+    }
+    if (!Number.isInteger(serviceId) || serviceId < 1) {
+      ui.toast('Elegí un service para la tarea', 'danger');
+      return;
+    }
     setCreating(true);
     setError(null);
     try {
-      const created = await api.tasks.create({ title: title.trim() });
+      const created = await api.tasks.create({ title, serviceId });
       setTasks((current) => sortTasks([created, ...current]));
       storeSelectedTask(created.id);
       setSelectedId(created.id);
+      setCreateForm(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo crear la tarea');
     } finally {
@@ -2031,7 +2243,7 @@ export default function Tasks() {
         <button
           className="btn tasks-add"
           type="button"
-          onClick={() => void createTask()}
+          onClick={createTask}
           disabled={creating}
           title="Nueva tarea"
           aria-label="Nueva tarea"
@@ -2073,6 +2285,68 @@ export default function Tasks() {
             );
           })}
         </ul>
+      )}
+
+      {createForm && (
+        <div
+          className="task-editor-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setCreateForm(null);
+          }}
+        >
+          <form
+            className="task-editor"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submitCreateTask();
+            }}
+          >
+            <div className="task-editor-head">
+              <h2>Nueva tarea</h2>
+            </div>
+            <label>
+              Título
+              <input
+                autoFocus
+                value={createForm.title}
+                placeholder="Ej: investigar checkout v2"
+                onChange={(event) =>
+                  setCreateForm({ ...createForm, title: event.target.value })
+                }
+              />
+            </label>
+            <label>
+              Service
+              <select
+                value={createForm.serviceId}
+                onChange={(event) =>
+                  setCreateForm({
+                    ...createForm,
+                    serviceId: event.target.value,
+                  })
+                }
+              >
+                {services.map((service) => (
+                  <option key={service.id} value={service.id}>
+                    {service.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="task-editor-actions">
+              <button
+                className="btn"
+                type="button"
+                onClick={() => setCreateForm(null)}
+              >
+                Cancelar
+              </button>
+              <button className="btn btn-primary" type="submit" disabled={creating}>
+                Crear
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );

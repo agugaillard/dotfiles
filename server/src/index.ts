@@ -146,6 +146,7 @@ import {
 import { sendHttpRequest } from './http.js';
 import { resolveServiceWorkspace } from './service-workspace.js';
 import { runDashboardBlock } from './dashboard-block.js';
+import { resolveTaskTerminal } from './task-terminal.js';
 import { getRedisInfo, getRedisKeyValue, runRedisCommand, scanRedisKeys } from './redis.js';
 import { getAppStatus, invalidateAppStatusCache } from './status.js';
 import { listOpenCodeModels } from './opencode.js';
@@ -486,6 +487,12 @@ app.post('/api/tasks', (req, res) =>
 app.patch('/api/tasks/:id', (req, res) =>
   settingsRoute(res, () =>
     updateTask(taskId(req), (req.body ?? {}) as Record<string, unknown>),
+  ),
+);
+
+app.get('/api/tasks/:id/terminal', (req, res) =>
+  settingsRoute(res, () =>
+    resolveTaskTerminal(taskId(req), accountId(req)),
   ),
 );
 

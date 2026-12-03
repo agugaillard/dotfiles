@@ -27,7 +27,7 @@ type WorktreeEntry = {
   branch: string | null;
 };
 
-function expandHome(value: string): string {
+export function expandHome(value: string): string {
   const trimmed = value.trim();
   if (trimmed === '~') return os.homedir();
   if (trimmed.startsWith('~/')) return path.join(os.homedir(), trimmed.slice(2));

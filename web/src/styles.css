@@ -5981,6 +5981,11 @@ button.task-assoc-chip {
   background: transparent;
 }
 
+.task-assoc-chip-missing {
+  border-color: var(--danger-soft);
+  color: var(--danger-text);
+}
+
 .task-dashboard-delete {
   flex: none;
 }

@@ -269,6 +269,7 @@ const TABLE_DEFINITIONS: Record<string, string> = {
     profile_id INTEGER NOT NULL DEFAULT 1,
     title TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
+    service_id INTEGER,
     blocks TEXT NOT NULL DEFAULT '[]',
     dashboards TEXT NOT NULL DEFAULT '[]',
     jira_tickets TEXT NOT NULL DEFAULT '[]',
@@ -685,6 +686,21 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
   if (!taskColumns.some((column) => column.name === 'dashboards')) {
     db.exec("ALTER TABLE tasks ADD COLUMN dashboards TEXT NOT NULL DEFAULT '[]'");
   }
+  if (!taskColumns.some((column) => column.name === 'service_id')) {
+    db.exec('ALTER TABLE tasks ADD COLUMN service_id INTEGER');
+  }
+
+  // Link legacy tasks to a service by matching the service repo in their PRs.
+  db.exec(`UPDATE tasks SET service_id = (
+    SELECT s.id FROM service_catalog s
+    WHERE s.profile_id = tasks.profile_id
+      AND s.repo_url <> ''
+      AND (
+        instr(tasks.prs, rtrim(s.repo_url, '/') || '/pull/') > 0
+        OR instr(tasks.prs, replace(rtrim(s.repo_url, '/'), '.git', '') || '/pull/') > 0
+      )
+    ORDER BY s.id LIMIT 1
+  ) WHERE service_id IS NULL`);
 
   const taskDashboardRows = db
     .prepare('SELECT id, blocks, dashboards FROM tasks')
@@ -3359,6 +3375,7 @@ export type Task = {
   id: number;
   title: string;
   description: string;
+  serviceId: number | null;
   dashboards: TaskDashboard[];
   jiraTickets: string[];
   prs: string[];
@@ -3370,6 +3387,7 @@ type TaskRow = {
   id: number;
   title: string;
   description: string;
+  service_id: number | null;
   blocks: string;
   dashboards: string;
   jira_tickets: string;
@@ -3393,6 +3411,15 @@ function taskTitle(value: unknown): string {
   if (!title) throw new ConfigError('Task title is required.');
   if (title.length > 500) throw new ConfigError('Task title is too long.');
   return title;
+}
+
+function taskServiceId(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const id = Number(value);
+  if (!Number.isInteger(id) || id < 1) {
+    throw new ConfigError('Invalid service.');
+  }
+  return id;
 }
 
 function taskText(value: unknown, max: number): string | undefined {
@@ -3569,6 +3596,7 @@ function toTask(row: TaskRow): Task {
     id: row.id,
     title: row.title,
     description: row.description,
+    serviceId: row.service_id ?? null,
     dashboards: normalizeTaskDashboards(row.dashboards, legacyBlocks),
     jiraTickets: parseStringArray(row.jira_tickets),
     prs: parseStringArray(row.prs),
@@ -3578,7 +3606,7 @@ function toTask(row: TaskRow): Task {
 }
 
 const taskSelect =
-  'id, title, description, blocks, dashboards, jira_tickets, prs, created_at, updated_at';
+  'id, title, description, service_id, blocks, dashboards, jira_tickets, prs, created_at, updated_at';
 
 export function listTasks(): Task[] {
   const rows = db
@@ -3607,13 +3635,19 @@ export function createTask(input: unknown): Task {
     normalizeTaskBlocks(raw.blocks),
   );
   const primaryBlocks = dashboards[0]?.blocks ?? [];
+  const serviceId = taskServiceId(raw.serviceId);
+  if (serviceId === null) {
+    throw new ConfigError('Asocia un service a la tarea.');
+  }
+  getService(serviceId);
   const result = db
     .prepare(
-      'INSERT INTO tasks (title, description, blocks, dashboards, jira_tickets, prs) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO tasks (title, description, service_id, blocks, dashboards, jira_tickets, prs) VALUES (?, ?, ?, ?, ?, ?, ?)',
     )
     .run(
       taskTitle(raw.title),
       taskText(raw.description, 4_000)?.trim() ?? '',
+      serviceId,
       JSON.stringify(primaryBlocks),
       JSON.stringify(dashboards),
       JSON.stringify(taskJiraTickets(raw.jiraTickets) ?? []),
@@ -3629,6 +3663,11 @@ export function updateTask(id: number, raw: Record<string, unknown>): Task {
     raw.description === undefined
       ? current.description
       : taskText(raw.description, 4_000)?.trim() ?? '';
+  const serviceId =
+    raw.serviceId === undefined
+      ? current.serviceId
+      : taskServiceId(raw.serviceId);
+  if (serviceId !== null) getService(serviceId);
   let dashboards = current.dashboards;
   if (raw.dashboards !== undefined) {
     dashboards = normalizeTaskDashboards(raw.dashboards);
@@ -3646,10 +3685,11 @@ export function updateTask(id: number, raw: Record<string, unknown>): Task {
   const prs =
     raw.prs === undefined ? current.prs : taskPrs(raw.prs) ?? [];
   db.prepare(
-    `UPDATE tasks SET title = ?, description = ?, blocks = ?, dashboards = ?, jira_tickets = ?, prs = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`,
+    `UPDATE tasks SET title = ?, description = ?, service_id = ?, blocks = ?, dashboards = ?, jira_tickets = ?, prs = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`,
   ).run(
     title,
     description,
+    serviceId,
     JSON.stringify(primaryBlocks),
     JSON.stringify(dashboards),
     JSON.stringify(jiraTickets),

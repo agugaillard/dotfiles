@@ -294,6 +294,7 @@ export default function Services() {
       id: dashboardService.id,
       title: dashboardService.name,
       description: dashboardService.description,
+      serviceId: dashboardService.id,
       dashboards: dashboardService.dashboards,
       jiraTickets: [],
       prs: [],

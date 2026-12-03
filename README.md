@@ -488,10 +488,15 @@ POST                /api/http/send
 ## Tareas
 
 `/tasks` is a task dashboard index with no page title. The **+** button opens a
-small prompt to create a task; clicking a task opens its dashboard and
-**Eliminar** removes it. **Editar tarea** opens a modal for the task title,
-Jira tickets and pull requests. Tickets and PRs show as chips right below the
-title, each with its current state: Jira tickets load their
+modal that requires a **title** and a **service** from the catalog; clicking a
+task opens its dashboard and **Eliminar** removes it. Every task belongs to a
+service (`tasks.service_id`); the dashboard shows it as the first chip below the
+title. **Editar tarea** opens a modal for the title, service, Jira tickets and
+pull requests. **Terminal** (or ``Ctrl+` ``) opens an embedded tmux terminal in the
+service checkout, or in the git worktree that matches one of the task's PRs when
+`GET /api/tasks/:id/terminal` can resolve it, falling back to the service local
+path. Tickets and PRs show as chips right below the title, each with its current
+state: Jira tickets load their
 workflow status (green for done, amber for in progress), and PRs load their
 GitHub state (`Open`, `Merged`, `Closed`, `Draft`, `Approved`,
 `Changes requested`, `Review required`, or failing checks) through
@@ -539,6 +544,7 @@ bottom-right handle in whole cells. Layout is saved automatically.
 
 - `GET/POST /api/tasks`
 - `PATCH/DELETE /api/tasks/:id`
+- `GET /api/tasks/:id/terminal`
 
 ## Jira
 
