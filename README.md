@@ -512,18 +512,20 @@ small prompt to create a task; clicking a task opens its dashboard and
 **Eliminar** removes it. A task can contain typed blocks:
 
 - `sql`: executable query against the local config SQLite or a saved connection,
-  plus the returned result table. **Run** sits in the card header.
+  plus the returned result table. **Run** sits in the card header and the query
+  is syntax-highlighted.
 - `aws`: resource table.
-- `http`: executable request with **Run** in the card header; shows method,
-  final URL, status, timing, size and response body.
-- `snippet`: executable shell command with **Run** in the card header and
-  captured output.
+- `http`: executable request with **Run** in the card header; methods are
+  selectable, the request body is highlighted and can be formatted as JSON, and
+  the card shows final URL, status, timing, size and highlighted response body.
+- `snippet`: executable shell command with **Run** in the card header,
+  syntax-highlighted code and captured output.
 - `markdown`: Markdown document with links and inline formatting. Markdown blocks
   render without card chrome, but still support drag, resize and delete.
 
 Use **+ Card** to add a block. Each block header has edit, duplicate and delete
-actions; the editor exposes title/subtitle plus the fields for its type (SQL
-query, HTTP method/URL, snippet language/command, Markdown content, or AWS
+actions; the editor exposes the title plus the fields for its type (SQL query,
+HTTP method/URL/body, snippet language/command, Markdown content, or AWS
 columns/rows). Duplicating places the copy in the next free cell.
 
 The database seeds one example task once (`tasks_example_version`):

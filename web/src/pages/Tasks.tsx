@@ -329,6 +329,7 @@ type TaskEditForm = {
   connectionId: string;
   method: string;
   url: string;
+  requestBody: string;
   language: string;
   content: string;
   columnsText: string;
@@ -344,6 +345,7 @@ function editFormFor(block: TaskBlock): TaskEditForm {
     connectionId: block.connectionId ? String(block.connectionId) : '',
     method: block.method ?? 'GET',
     url: block.url ?? '',
+    requestBody: block.requestBody ?? '',
     language: block.language ?? 'bash',
     content: block.content ?? '',
     columnsText: (block.columns ?? []).join(', '),
@@ -367,6 +369,7 @@ function applyEditForm(block: TaskBlock, form: TaskEditForm): TaskBlock {
   } else if (block.kind === 'http') {
     next.method = form.method.trim().toUpperCase() || 'GET';
     next.url = form.url.trim();
+    next.requestBody = form.requestBody.trim() || undefined;
   } else if (block.kind === 'snippet') {
     next.language = form.language.trim() || 'bash';
     next.content = form.content;
@@ -489,6 +492,58 @@ function DropPreview({
       }}
     >
       Soltar acá
+    </div>
+  );
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function CodeEditor({
+  value,
+  language,
+  onChange,
+  rows = 8,
+  placeholder,
+}: {
+  value: string;
+  language: string;
+  onChange: (value: string) => void;
+  rows?: number;
+  placeholder?: string;
+}) {
+  const preRef = useRef<HTMLPreElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const html = highlightedCode(value, language) ?? escapeHtml(value);
+
+  const syncScroll = () => {
+    if (!preRef.current || !textareaRef.current) return;
+    preRef.current.scrollTop = textareaRef.current.scrollTop;
+    preRef.current.scrollLeft = textareaRef.current.scrollLeft;
+  };
+
+  return (
+    <div className="task-code-editor">
+      <pre ref={preRef} aria-hidden="true">
+        <code
+          className={`hljs language-${language}`}
+          dangerouslySetInnerHTML={{ __html: html || ' ' }}
+        />
+      </pre>
+      <textarea
+        ref={textareaRef}
+        rows={rows}
+        value={value}
+        placeholder={placeholder}
+        spellCheck={false}
+        wrap="off"
+        onChange={(event) => onChange(event.target.value)}
+        onScroll={syncScroll}
+      />
     </div>
   );
 }
@@ -783,6 +838,19 @@ function TaskDashboard({
     }
     changeBlock(applyEditForm(block, editing));
     setEditing(null);
+  };
+
+  const formatBody = () => {
+    if (!editing) return;
+    try {
+      const parsed = JSON.parse(editing.requestBody) as unknown;
+      setEditing({
+        ...editing,
+        requestBody: JSON.stringify(parsed, null, 2),
+      });
+    } catch {
+      ui.toast('El body no es JSON válido', 'danger');
+    }
   };
 
   const beginResize = (
@@ -1136,12 +1204,20 @@ function TaskDashboard({
               <>
                 <label>
                   Método
-                  <input
+                  <select
                     value={editing.method}
                     onChange={(event) =>
                       setEditing({ ...editing, method: event.target.value })
                     }
-                  />
+                  >
+                    {['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].map(
+                      (method) => (
+                        <option key={method} value={method}>
+                          {method}
+                        </option>
+                      ),
+                    )}
+                  </select>
                 </label>
                 <label>
                   URL
@@ -1149,6 +1225,32 @@ function TaskDashboard({
                     value={editing.url}
                     onChange={(event) =>
                       setEditing({ ...editing, url: event.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  <span className="task-editor-field-head">
+                    Body
+                    <button
+                      className="link-btn"
+                      type="button"
+                      onClick={formatBody}
+                    >
+                      Formatear JSON
+                    </button>
+                  </span>
+                  <CodeEditor
+                    value={editing.requestBody}
+                    language={
+                      editing.requestBody.trimStart().startsWith('{') ||
+                      editing.requestBody.trimStart().startsWith('[')
+                        ? 'json'
+                        : 'text'
+                    }
+                    rows={9}
+                    placeholder='{"key": "value"}'
+                    onChange={(requestBody) =>
+                      setEditing({ ...editing, requestBody })
                     }
                   />
                 </label>

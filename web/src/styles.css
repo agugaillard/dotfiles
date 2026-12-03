@@ -3930,72 +3930,72 @@ button.row-link {
   font-size: inherit;
 }
 
-.md-code-block .hljs-comment,
-.md-code-block .hljs-quote {
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-comment,
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-quote {
   color: var(--syntax-comment);
   font-style: italic;
 }
 
-.md-code-block .hljs-keyword,
-.md-code-block .hljs-selector-tag,
-.md-code-block .hljs-literal,
-.md-code-block .hljs-section,
-.md-code-block .hljs-link {
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-keyword,
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-selector-tag,
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-literal,
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-section,
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-link {
   color: var(--syntax-keyword);
 }
 
-.md-code-block .hljs-string,
-.md-code-block .hljs-attr,
-.md-code-block .hljs-template-tag,
-.md-code-block .hljs-template-variable {
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-string,
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-attr,
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-template-tag,
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-template-variable {
   color: var(--syntax-string);
 }
 
-.md-code-block .hljs-number,
-.md-code-block .hljs-symbol,
-.md-code-block .hljs-bullet {
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-number,
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-symbol,
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-bullet {
   color: var(--syntax-number);
 }
 
-.md-code-block .hljs-title,
-.md-code-block .hljs-function .hljs-title,
-.md-code-block .hljs-title.function_,
-.md-code-block .hljs-title.class_ {
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-title,
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-function .hljs-title,
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-title.function_,
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-title.class_ {
   color: var(--syntax-title);
 }
 
-.md-code-block .hljs-type,
-.md-code-block .hljs-built_in,
-.md-code-block .hljs-class .hljs-title {
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-type,
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-built_in,
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-class .hljs-title {
   color: var(--syntax-type);
 }
 
-.md-code-block .hljs-variable,
-.md-code-block .hljs-params,
-.md-code-block .hljs-property {
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-variable,
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-params,
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-property {
   color: var(--syntax-variable);
 }
 
-.md-code-block .hljs-meta,
-.md-code-block .hljs-doctag {
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-meta,
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-doctag {
   color: var(--syntax-meta);
 }
 
-.md-code-block .hljs-addition {
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-addition {
   color: var(--text);
   background: var(--diff-add-bg);
 }
 
-.md-code-block .hljs-deletion {
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-deletion {
   color: var(--text);
   background: var(--diff-del-bg);
 }
 
-.md-code-block .hljs-emphasis {
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-emphasis {
   font-style: italic;
 }
 
-.md-code-block .hljs-strong {
+:is(.md-code-block, .task-code, .task-code-editor) .hljs-strong {
   font-weight: 600;
 }
 
@@ -6454,4 +6454,72 @@ button.row-link {
   line-height: 1.45;
   letter-spacing: 0;
   overflow-wrap: anywhere;
+}
+
+.task-editor select {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-input);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.task-editor-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.task-editor-field-head .link-btn {
+  padding: 0;
+  font-size: 12px;
+}
+
+.task-code-editor {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-input);
+  overflow: hidden;
+}
+
+.task-code-editor pre,
+.task-code-editor textarea {
+  margin: 0;
+  padding: 8px 10px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  tab-size: 2;
+  white-space: pre;
+}
+
+.task-code-editor pre {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: var(--text);
+  pointer-events: none;
+}
+
+.task-code-editor textarea {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--text);
+  outline: none;
+  resize: vertical;
+  overflow: auto;
+}
+
+.task-code-editor textarea::placeholder {
+  color: var(--text-dim);
+  opacity: 0.7;
 }

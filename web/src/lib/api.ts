@@ -927,6 +927,7 @@ export type TaskBlock = {
   row?: number;
   rowsSpan?: number;
   connectionId?: number;
+  requestBody?: string;
 };
 
 export type Task = {

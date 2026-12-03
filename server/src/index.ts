@@ -518,6 +518,7 @@ app.post('/api/tasks/:id/blocks/:blockId/run', (req, res) =>
         ...(await sendHttpRequest({
           method: block.method ?? 'GET',
           url,
+          body: block.requestBody ?? '',
         })),
       };
     }
