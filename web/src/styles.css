@@ -654,58 +654,6 @@ button.jira-ticket-key {
   gap: 6px;
 }
 
-.jira-state-steps {
-  display: flex;
-  gap: 4px;
-  padding: 9px 14px;
-  border-bottom: 1px solid var(--border-soft);
-}
-
-.jira-state-step {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 1;
-  min-width: 0;
-  color: var(--text-dim);
-  font-size: 10.5px;
-  letter-spacing: 0.02em;
-}
-
-.jira-state-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border: 1.5px solid var(--border);
-  border-radius: 50%;
-}
-
-.jira-state-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.jira-state-step.is-done {
-  color: var(--text-muted);
-}
-
-.jira-state-step.is-done .jira-state-dot {
-  background: var(--text-muted);
-  border-color: var(--text-muted);
-}
-
-.jira-state-step.is-active {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.jira-state-step.is-active .jira-state-dot {
-  background: var(--accent);
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--ring);
-}
-
 .jira-ticket-body {
   padding: 11px 14px 13px;
 }
@@ -783,14 +731,6 @@ button.jira-ticket-key {
 @media (max-width: 720px) {
   .jira-ticket-summary {
     white-space: normal;
-  }
-
-  .jira-state-steps {
-    flex-wrap: wrap;
-  }
-
-  .jira-state-step {
-    flex: 0 0 calc(50% - 2px);
   }
 }
 

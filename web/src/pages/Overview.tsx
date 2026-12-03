@@ -21,22 +21,6 @@ const STATE_META: Record<HomeTicketState, { label: string; tone: string }> = {
   merged: { label: 'Mergeado', tone: 'ok' },
 };
 
-const STATE_STEPS: HomeTicketState[] = [
-  'in_progress',
-  'implementation_done',
-  'pr_draft',
-  'pr_ready',
-  'merged',
-];
-
-const STEP_LABELS: Record<HomeTicketState, string> = {
-  in_progress: 'En progreso',
-  implementation_done: 'Implementado',
-  pr_draft: 'PR draft',
-  pr_ready: 'PR ready',
-  merged: 'Merged',
-};
-
 function statusTone(issue: JiraIssue): string {
   if (issue.statusCategory === 'done') return 'ok';
   if (issue.statusCategory === 'indeterminate') return 'warn';
@@ -250,9 +234,6 @@ export default function Overview() {
               const stateMeta = ticketAnalysis
                 ? STATE_META[ticketAnalysis.state]
                 : null;
-              const currentStep = ticketAnalysis
-                ? STATE_STEPS.indexOf(ticketAnalysis.state)
-                : -1;
               const todos =
                 ticketAnalysis && ticketAnalysis.todos.length > 0
                   ? ticketAnalysis.todos
@@ -292,23 +273,6 @@ export default function Overview() {
                       </div>
                     </div>
                   </div>
-                  {ticketAnalysis && (
-                    <div className="jira-state-steps">
-                      {STATE_STEPS.map((step, index) => (
-                        <div
-                          key={step}
-                          className={`jira-state-step${
-                            index <= currentStep ? ' is-done' : ''
-                          }${index === currentStep ? ' is-active' : ''}`}
-                        >
-                          <span className="jira-state-dot" />
-                          <span className="jira-state-label">
-                            {STEP_LABELS[step]}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
                   <div className="jira-ticket-body">
                     {ticketAnalysis?.jiraUpdate && (
                       <div className="jira-ticket-warning">
