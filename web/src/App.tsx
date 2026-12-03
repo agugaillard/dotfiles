@@ -38,6 +38,7 @@ type NavItem = {
 
 const navItems: NavItem[] = [
   { to: '/', label: 'Overview', icon: 'home', end: true },
+  { to: '/tasks', label: 'Tareas', icon: 'check' },
   { to: '/docker', label: 'Docker', icon: 'docker' },
   { to: '/github', label: 'GitHub', icon: 'github' },
   { to: '/jira', label: 'Jira', icon: 'jira' },
@@ -48,7 +49,6 @@ const navItems: NavItem[] = [
   { to: '/http', label: 'HTTP', icon: 'http' },
   { to: '/services', label: 'Services', icon: 'catalog' },
   { to: '/scratchpad', label: 'Scratchpad', icon: 'note' },
-  { to: '/tasks', label: 'Tareas', icon: 'check' },
 ];
 
 function Shell({
