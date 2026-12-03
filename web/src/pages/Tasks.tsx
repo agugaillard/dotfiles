@@ -1096,6 +1096,32 @@ export function TaskDashboard({
     await saveDashboards(nextDashboards);
   };
 
+  const deleteDashboard = async () => {
+    if (dashboards.length <= 1) {
+      ui.toast('Una tarea necesita al menos un dashboard', 'danger');
+      return;
+    }
+    const current = dashboards.find(
+      (dashboard) => dashboard.id === activeDashboardId,
+    );
+    if (!current) return;
+    const ok = await ui.confirm({
+      title: 'Eliminar dashboard',
+      message: `¿Eliminar "${current.name}" y todas sus cards?`,
+      confirmLabel: 'Eliminar',
+      danger: true,
+    });
+    if (!ok) return;
+    const remaining = dashboards.filter(
+      (dashboard) => dashboard.id !== current.id,
+    );
+    const target = remaining[0];
+    if (!target) return;
+    setActiveDashboardId(target.id);
+    setBlocks(layoutBlocks(target.blocks));
+    await saveDashboards(remaining);
+  };
+
   const gridMetrics = () => {
     const grid = gridRef.current;
     if (!grid) return null;
@@ -1665,6 +1691,20 @@ export function TaskDashboard({
             title="Duplicar el dashboard actual"
           >
             Duplicar
+          </button>
+          <button
+            className="btn btn-danger task-dashboard-remove"
+            type="button"
+            onClick={() => void deleteDashboard()}
+            title={
+              dashboards.length <= 1
+                ? 'No podés eliminar el único dashboard'
+                : 'Eliminar el dashboard actual'
+            }
+            aria-label="Eliminar dashboard"
+            disabled={dashboards.length <= 1}
+          >
+            ×
           </button>
         </div>
       </div>
