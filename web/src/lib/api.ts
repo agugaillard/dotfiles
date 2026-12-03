@@ -129,6 +129,7 @@ export type AppSettings = {
   opencodeGuidePrompt: string;
   opencodeAiPrompt: string;
   opencodeBasicPrompt: string;
+  opencodeHomePrompt: string;
 };
 
 export type OpenCodeModels = {
@@ -428,6 +429,28 @@ export type JiraOverview = {
   assigned: JiraIssue[];
   reported: JiraIssue[];
   errors: { assigned?: string; reported?: string };
+};
+
+export type HomeTicketState =
+  | 'in_progress'
+  | 'implementation_done'
+  | 'pr_draft'
+  | 'pr_ready'
+  | 'merged';
+
+export type HomeTicketAnalysis = {
+  key: string;
+  state: HomeTicketState;
+  todos: string[];
+  reason: string;
+  analyzedAt: string;
+  error?: string;
+};
+
+export type HomeAnalysis = {
+  tickets: HomeTicketAnalysis[];
+  orcaError?: string;
+  jiraError?: string;
 };
 
 export type JiraTransitionField = {
@@ -1243,6 +1266,17 @@ export const api = {
         `${reviewPath(repo, number)}/comments/ask${query({ account })}`,
         'POST',
         { tab },
+      ),
+  },
+  home: {
+    analyze: (
+      input: { force?: boolean; ticket?: string } = {},
+      account?: number,
+    ) =>
+      sendJson<HomeAnalysis>(
+        `/api/home/analyze${query({ account })}`,
+        'POST',
+        input,
       ),
   },
   jira: {

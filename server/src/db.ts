@@ -3156,6 +3156,7 @@ export type AppSettings = {
   opencodeGuidePrompt: string;
   opencodeAiPrompt: string;
   opencodeBasicPrompt: string;
+  opencodeHomePrompt: string;
 };
 
 const DEFAULT_OPENCODE_PORT = process.platform === 'win32' ? 28894 : 49374;
@@ -3215,6 +3216,25 @@ Return only this JSON shape:
   "hideHunks": [{ "file": "path", "hunk": 0, "reason": "imports only" }]
 }`;
 
+const DEFAULT_OPENCODE_HOME_PROMPT = `You decide what is left to do to close a Jira ticket. The context includes the ticket, the Orca workspaces or worktrees associated with it, and the GitHub pull requests linked from those workspaces or from dashboard tasks.
+
+Return only this JSON shape:
+{
+  "state": "in_progress" | "implementation_done" | "pr_draft" | "pr_ready" | "merged",
+  "todos": ["short imperative task in Spanish"],
+  "reason": "one short sentence in Spanish"
+}
+
+State rules:
+- in_progress: a workspace exists and the implementation is still underway, or there is no workspace/PR and the ticket has not been implemented.
+- implementation_done: the implementation is finished (workspace completed, branch pushed, or code ready) but there is no pull request yet.
+- pr_draft: the associated pull request is a draft.
+- pr_ready: the pull request is open and ready (not a draft), including waiting for review or with changes requested.
+- merged: the pull request is merged; only deployment remains.
+
+Use Orca evidence first: workspaceStatus, worktree comment, branch and linked PRs. Then the GitHub PR state, draft flag, reviewDecision and checks. Then the Jira status.
+Write 1 to 4 concrete todos, most important first, in Spanish. Do not repeat the ticket title. If nothing is left to do, return an empty todos array. Do not write prose outside the JSON.`;
+
 const APP_SETTING_DEFAULTS: Record<string, string> = {
   terminal_enabled: 'auto',
   aws_region: DEFAULT_AWS_REGION,
@@ -3225,6 +3245,7 @@ const APP_SETTING_DEFAULTS: Record<string, string> = {
   opencode_guide_prompt: DEFAULT_OPENCODE_GUIDE_PROMPT,
   opencode_ai_prompt: DEFAULT_OPENCODE_AI_PROMPT,
   opencode_basic_prompt: DEFAULT_OPENCODE_BASIC_PROMPT,
+  opencode_home_prompt: DEFAULT_OPENCODE_HOME_PROMPT,
 };
 
 function readSettingRows(): Record<string, string> {
@@ -3258,6 +3279,8 @@ export function getAppSettings(): AppSettings {
     opencodeAiPrompt: values.opencode_ai_prompt || DEFAULT_OPENCODE_AI_PROMPT,
     opencodeBasicPrompt:
       values.opencode_basic_prompt || DEFAULT_OPENCODE_BASIC_PROMPT,
+    opencodeHomePrompt:
+      values.opencode_home_prompt || DEFAULT_OPENCODE_HOME_PROMPT,
   };
 }
 
@@ -3322,6 +3345,13 @@ export function updateAppSettings(raw: Record<string, unknown>): AppSettings {
     updates.opencode_basic_prompt = settingText(
       raw.opencodeBasicPrompt,
       'Basic prompt',
+      50_000,
+    );
+  }
+  if (raw.opencodeHomePrompt !== undefined) {
+    updates.opencode_home_prompt = settingText(
+      raw.opencodeHomePrompt,
+      'Home prompt',
       50_000,
     );
   }

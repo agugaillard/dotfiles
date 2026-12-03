@@ -163,10 +163,20 @@ state: two tabs can look at different clusters at the same time.
 
 ## Home
 
-`/` is a proof-of-concept "path to zero": `GET /api/jira/overview` returns the
-open issues assigned to the profile, groups them by ticket and derives a next
-step from each status (`nextStep`). Tickets are sorted by closeness to done and
-priority. It refreshes every 60 s and has a manual **Actualizar** button.
+`/` is a proof-of-concept "path to zero". It lists the open issues assigned to
+the profile, grouped by ticket. For each ticket the server gathers the Jira
+issue, the Orca workspaces/worktrees that match its key (`orca worktree list
+--json`), the GitHub PRs linked from those workspaces or from dashboard tasks,
+and the related dashboard tasks. It then runs the configurable **Home analysis
+prompt** (Settings → Application) with `opencode run` and expects JSON with
+`state`, `todos` and `reason`.
+
+States: `in_progress`, `implementation_done`, `pr_draft`, `pr_ready` (ready and
+waiting for review) and `merged` (ready to deploy). The ticket group shows the
+state badge and the remaining to-dos; the heuristic next step is used as a
+fallback when the analysis fails. Results are cached for 10 minutes and
+**Actualizar** forces a fresh analysis; Orca is optional, so the prompt still
+works from Jira and GitHub data when the CLI is unavailable.
 
 ## Kubernetes
 

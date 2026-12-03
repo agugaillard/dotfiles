@@ -48,6 +48,7 @@ type AppFormState = {
   opencodeGuidePrompt: string;
   opencodeAiPrompt: string;
   opencodeBasicPrompt: string;
+  opencodeHomePrompt: string;
 };
 
 type AccountFormState = {
@@ -534,6 +535,7 @@ export default function Settings() {
         opencodeGuidePrompt: app.opencodeGuidePrompt,
         opencodeAiPrompt: app.opencodeAiPrompt,
         opencodeBasicPrompt: app.opencodeBasicPrompt,
+        opencodeHomePrompt: app.opencodeHomePrompt,
       });
       setError(null);
     } catch (err) {
@@ -705,6 +707,7 @@ export default function Settings() {
         k8sContext: appForm.k8sContext,
         opencodePort: port,
         opencodeModel: appForm.opencodeModel,
+        opencodeHomePrompt: appForm.opencodeHomePrompt,
       } satisfies Partial<AppSettings>);
       setAppForm((current) =>
         current
@@ -716,6 +719,7 @@ export default function Settings() {
               k8sContext: updated.k8sContext,
               opencodePort: String(updated.opencodePort),
               opencodeModel: updated.opencodeModel,
+              opencodeHomePrompt: updated.opencodeHomePrompt,
             }
           : current,
       );
@@ -905,7 +909,7 @@ export default function Settings() {
     `${account.kind} ${account.name} ${JSON.stringify(account.config)}`;
   const showAppearance = matchesText('appearance theme system light dark browser');
   const showApplication = matchesText(
-    'application terminal aws profile region kubernetes kubeconfig context opencode port server',
+    'application terminal aws profile region kubernetes kubeconfig context opencode port server home jira orca prompt',
   );
   const showGitPrompts = matchesText(
     'git prompt prompts opencode review guided ai basic',
@@ -1255,7 +1259,8 @@ export default function Settings() {
           <div>
             <h2>Application</h2>
             <p>
-              Terminal, AWS, Kubernetes, and OpenCode server settings. The AWS page also lists the AWS profiles
+              Terminal, AWS, Kubernetes, OpenCode server settings, and the Home
+              analysis prompt. The AWS page also lists the AWS profiles
               discovered in ~/.aws.
             </p>
           </div>
@@ -1376,6 +1381,24 @@ export default function Settings() {
                     {opencodeModelsError}; enter provider/model manually.
                   </span>
                 )}
+              </label>
+              <label className="field full">
+                <span>Home analysis prompt</span>
+                <textarea
+                  rows={10}
+                  value={appForm.opencodeHomePrompt}
+                  onChange={(event) =>
+                    setAppForm({
+                      ...appForm,
+                      opencodeHomePrompt: event.target.value,
+                    })
+                  }
+                />
+                <span className="settings-field-hint">
+                  The Jira ticket, Orca worktrees and linked pull requests are
+                  appended automatically. Must return JSON with `state`,
+                  `todos`, and `reason`.
+                </span>
               </label>
             </div>
 

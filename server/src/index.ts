@@ -147,6 +147,7 @@ import { sendHttpRequest } from './http.js';
 import { resolveServiceWorkspace } from './service-workspace.js';
 import { runDashboardBlock } from './dashboard-block.js';
 import { resolveTaskTerminal } from './task-terminal.js';
+import { analyzeHome } from './home-status.js';
 import { getRedisInfo, getRedisKeyValue, runRedisCommand, scanRedisKeys } from './redis.js';
 import { getAppStatus, invalidateAppStatusCache } from './status.js';
 import { listOpenCodeModels } from './opencode.js';
@@ -1258,6 +1259,20 @@ app.get('/api/jira/status', (req, res) =>
 
 app.get('/api/jira/overview', (req, res) =>
   jiraRoute(res, () => getJiraOverview(accountId(req))),
+);
+
+app.post('/api/home/analyze', (req, res) =>
+  settingsRoute(res, () => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    return analyzeHome({
+      force: body.force === true,
+      ticket:
+        typeof body.ticket === 'string' && body.ticket.trim()
+          ? body.ticket.trim().toUpperCase()
+          : undefined,
+      accountId: accountId(req),
+    });
+  }),
 );
 
 app.get('/api/jira/issues/:key', (req, res) =>

@@ -5,11 +5,21 @@ import { Card, EmptyState, PageHeader, Skeleton } from '../components';
 import {
   api,
   formatAge,
+  type HomeAnalysis,
+  type HomeTicketState,
   type JiraIssue,
   type JiraOverview,
 } from '../lib/api';
 
 const HIGH_PRIORITIES = new Set(['Highest', 'High', 'Blocker', 'Critical']);
+
+const STATE_META: Record<HomeTicketState, { label: string; tone: string }> = {
+  in_progress: { label: 'In progress', tone: 'warn' },
+  implementation_done: { label: 'Implementation done', tone: 'neutral' },
+  pr_draft: { label: 'PR draft', tone: 'warn' },
+  pr_ready: { label: 'PR ready', tone: 'neutral' },
+  merged: { label: 'Merged · ready to deploy', tone: 'ok' },
+};
 
 function statusTone(issue: JiraIssue): string {
   if (issue.statusCategory === 'done') return 'ok';
@@ -74,23 +84,44 @@ function compareIssues(a: JiraIssue, b: JiraIssue): number {
 export default function Overview() {
   const { accountId } = useIntegrationAccounts('jira', 'xj-jira-account');
   const [overview, setOverview] = useState<JiraOverview | null>(null);
+  const [analysis, setAnalysis] = useState<HomeAnalysis | null>(null);
   const [loading, setLoading] = useState(true);
+  const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await api.jira.overview(accountId ?? undefined);
-      setOverview(data);
-      setError(data.errors.assigned ?? null);
-      setLastUpdated(new Date());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo consultar Jira');
-    } finally {
-      setLoading(false);
-    }
-  }, [accountId]);
+  const load = useCallback(
+    async (force = false) => {
+      setLoading(true);
+      try {
+        const data = await api.jira.overview(accountId ?? undefined);
+        setOverview(data);
+        setError(data.errors.assigned ?? null);
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : 'No se pudo consultar Jira',
+        );
+      } finally {
+        setLoading(false);
+      }
+
+      setAnalyzing(true);
+      try {
+        const result = await api.home.analyze(
+          { force },
+          accountId ?? undefined,
+        );
+        setAnalysis(result);
+        if (result.jiraError) setError(result.jiraError);
+      } catch {
+        // keep the heuristic fallback when the analysis fails
+      } finally {
+        setAnalyzing(false);
+        setLastUpdated(new Date());
+      }
+    },
+    [accountId],
+  );
 
   useEffect(() => {
     void load();
@@ -102,6 +133,13 @@ export default function Overview() {
     () => [...(overview?.assigned ?? [])].sort(compareIssues),
     [overview],
   );
+  const analysisByKey = useMemo(
+    () =>
+      new Map(
+        (analysis?.tickets ?? []).map((ticket) => [ticket.key, ticket] as const),
+      ),
+    [analysis],
+  );
   return (
     <>
       <PageHeader
@@ -112,10 +150,10 @@ export default function Overview() {
           <button
             className="btn"
             type="button"
-            onClick={() => void load()}
-            disabled={loading}
+            onClick={() => void load(true)}
+            disabled={analyzing}
           >
-            {loading ? 'Actualizando…' : 'Actualizar'}
+            {analyzing ? 'Analizando…' : 'Actualizar'}
           </button>
         }
       />
@@ -134,9 +172,11 @@ export default function Overview() {
         hint={
           issues.length > 0
             ? `${issues.length} pendientes${
-                lastUpdated
-                  ? ` · actualizado ${lastUpdated.toLocaleTimeString('en-US')}`
-                  : ''
+                analyzing
+                  ? ' · analizando…'
+                  : lastUpdated
+                    ? ` · actualizado ${lastUpdated.toLocaleTimeString('en-US')}`
+                    : ''
               }`
             : undefined
         }
@@ -151,43 +191,66 @@ export default function Overview() {
           />
         ) : (
           <ul className="jira-ticket-groups">
-            {issues.map((issue) => (
-              <li key={issue.key} className="jira-ticket-group">
-                <div className="jira-ticket-head">
-                  <span className={`badge badge-${statusTone(issue)}`}>
-                    {issue.status}
-                  </span>
-                  <a
-                    className="jira-ticket-key mono"
-                    href={issue.url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {issue.key}
-                  </a>
-                  <span className="jira-ticket-summary">{issue.summary}</span>
-                  <span className="jira-ticket-meta">
-                    <span className={`badge badge-${priorityTone(issue.priority)}`}>
-                      {issue.priority}
+            {issues.map((issue) => {
+              const ticketAnalysis = analysisByKey.get(issue.key) ?? null;
+              const stateMeta = ticketAnalysis
+                ? STATE_META[ticketAnalysis.state]
+                : null;
+              const todos =
+                ticketAnalysis && ticketAnalysis.todos.length > 0
+                  ? ticketAnalysis.todos
+                  : [nextStep(issue)];
+              return (
+                <li key={issue.key} className="jira-ticket-group">
+                  <div className="jira-ticket-head">
+                    <span className={`badge badge-${statusTone(issue)}`}>
+                      {issue.status}
                     </span>
-                    <span
-                      className="muted mono"
-                      title={`Actualizado ${issue.updated}`}
+                    {stateMeta && (
+                      <span
+                        className={`badge badge-${stateMeta.tone}`}
+                        title={ticketAnalysis?.reason || undefined}
+                      >
+                        {stateMeta.label}
+                      </span>
+                    )}
+                    <a
+                      className="jira-ticket-key mono"
+                      href={issue.url}
+                      target="_blank"
+                      rel="noreferrer"
                     >
-                      {formatAge(
-                        Math.max(
-                          0,
-                          (Date.now() - new Date(issue.updated).getTime()) / 1000,
-                        ),
-                      )}
+                      {issue.key}
+                    </a>
+                    <span className="jira-ticket-summary">{issue.summary}</span>
+                    <span className="jira-ticket-meta">
+                      <span className={`badge badge-${priorityTone(issue.priority)}`}>
+                        {issue.priority}
+                      </span>
+                      <span
+                        className="muted mono"
+                        title={`Actualizado ${issue.updated}`}
+                      >
+                        {formatAge(
+                          Math.max(
+                            0,
+                            (Date.now() - new Date(issue.updated).getTime()) /
+                              1000,
+                          ),
+                        )}
+                      </span>
                     </span>
-                  </span>
-                </div>
-                <ul className="jira-ticket-todos">
-                  <li className="jira-ticket-todo">{nextStep(issue)}</li>
-                </ul>
-              </li>
-            ))}
+                  </div>
+                  <ul className="jira-ticket-todos">
+                    {todos.map((todo, index) => (
+                      <li key={`${issue.key}-${index}`} className="jira-ticket-todo">
+                        {todo}
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              );
+            })}
           </ul>
         )}
       </Card>
