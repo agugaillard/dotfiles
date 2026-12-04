@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useIntegrationAccounts } from '../accounts';
 import { EmptyState, PageHeader, Skeleton } from '../components';
@@ -12,8 +12,45 @@ import {
   type JiraIssueDetail,
   type JiraOverview,
 } from '../lib/api';
+import { profileStorageKey } from '../lib/profile';
 import { storeReview } from './Github';
 import { IssueDetailPanel } from './Jira';
+
+const HOME_SNAPSHOT_KEY = profileStorageKey('xj-home-snapshot');
+
+type HomeSnapshot = {
+  overview: JiraOverview;
+  analysis: HomeAnalysis;
+  savedAt: string;
+};
+
+function readHomeSnapshot(): HomeSnapshot | null {
+  try {
+    const raw = localStorage.getItem(HOME_SNAPSHOT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as HomeSnapshot;
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (!parsed.overview || !Array.isArray(parsed.overview.assigned)) return null;
+    if (
+      !parsed.analysis ||
+      !Array.isArray(parsed.analysis.tickets) ||
+      !Array.isArray(parsed.analysis.pullRequests)
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeHomeSnapshot(snapshot: HomeSnapshot): void {
+  try {
+    localStorage.setItem(HOME_SNAPSHOT_KEY, JSON.stringify(snapshot));
+  } catch {
+    // ignore storage failures
+  }
+}
 
 const STATE_META: Record<HomeTicketState, { label: string; tone: string }> = {
   in_progress: { label: 'En progreso', tone: 'warn' },
@@ -140,11 +177,16 @@ function compareIssues(a: JiraIssue, b: JiraIssue): number {
 export default function Overview() {
   const { accountId } = useIntegrationAccounts('jira', 'xj-jira-account');
   const navigate = useNavigate();
-  const [overview, setOverview] = useState<JiraOverview | null>(null);
-  const [analysis, setAnalysis] = useState<HomeAnalysis | null>(null);
+  const [initialSnapshot] = useState(() => readHomeSnapshot());
+  const [overview, setOverview] = useState<JiraOverview | null>(
+    () => initialSnapshot?.overview ?? null,
+  );
+  const [analysis, setAnalysis] = useState<HomeAnalysis | null>(
+    () => initialSnapshot?.analysis ?? null,
+  );
   const [jiraIssueKey, setJiraIssueKey] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => initialSnapshot === null);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -183,11 +225,22 @@ export default function Overview() {
     [accountId],
   );
 
+  const lastAccountRef = useRef<number | null | undefined>(undefined);
   useEffect(() => {
+    if (initialSnapshot) return;
+    if (lastAccountRef.current === accountId) return;
+    lastAccountRef.current = accountId;
     void load();
-    const timer = setInterval(() => void load(), 60_000);
-    return () => clearInterval(timer);
-  }, [load]);
+  }, [accountId, load, initialSnapshot]);
+
+  useEffect(() => {
+    if (!overview || !analysis) return;
+    writeHomeSnapshot({
+      overview,
+      analysis,
+      savedAt: new Date().toISOString(),
+    });
+  }, [overview, analysis]);
 
   const issues = useMemo(
     () => [...(overview?.assigned ?? [])].sort(compareIssues),

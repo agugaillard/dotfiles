@@ -191,6 +191,23 @@ export function runOpenCode(input: OpenCodeRunInput): Promise<OpenCodeRunResult>
   });
 }
 
+/**
+ * Deletes a session created for an internal one-shot prompt (for example the
+ * Home analysis). Best effort: callers should not fail when it is already gone.
+ */
+export async function deleteOpenCodeSession(sessionId: string): Promise<void> {
+  const id = sessionId.trim();
+  if (!id) return;
+  try {
+    await execFileAsync(opencodeBin(), ['session', 'delete', id], {
+      timeout: CLI_TIMEOUT_MS,
+      maxBuffer: MAX_BUFFER,
+    });
+  } catch {
+    // best effort
+  }
+}
+
 export async function listOpenCodeModels(): Promise<OpenCodeModels> {
   try {
     const { stdout } = await execFileAsync(opencodeBin(), ['models'], {

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { getGithubOverview, getGithubPullRequestHead, getGithubPullRequestStatus, type GithubPullRequest } from './github.js';
 import { getJiraOverview, type JiraIssue } from './jira.js';
 import { listOrcaWorkspaces, workspacesForTicket, type OrcaWorkspace } from './orca-workspaces.js';
-import { runOpenCode } from './opencode.js';
+import { deleteOpenCodeSession, runOpenCode } from './opencode.js';
 
 export const HOME_STATES = [
   'in_progress',
@@ -325,6 +325,7 @@ async function analyzeTicket(
     title: `xj · Home · ${issue.key}`,
     timeoutMs: ANALYSIS_TIMEOUT_MS,
   });
+  if (run.sessionId) await deleteOpenCodeSession(run.sessionId);
   const parsed = run.error ? null : parseAnalysis(run.text);
   const analysis: HomeTicketAnalysis = {
     key: issue.key,
@@ -463,6 +464,7 @@ async function analyzePullRequest(
     title: `xj · Home PR · ${pr.repo}#${pr.number}`,
     timeoutMs: ANALYSIS_TIMEOUT_MS,
   });
+  if (run.sessionId) await deleteOpenCodeSession(run.sessionId);
   const parsed = run.error ? null : parseAnalysis(run.text);
   const state = parsed?.state ?? fallback;
   const analysis: HomePullRequestAnalysis = {
