@@ -7,6 +7,7 @@ import {
 } from 'react-router-dom';
 import { Icon, type IconName } from './icons';
 import CommandPalette from './CommandPalette';
+import OpenCodeChat from './OpenCodeChat';
 import StatusBar from './StatusBar';
 import { api } from './lib/api';
 import { applyAccent, cacheAccent } from './lib/accent';
@@ -199,6 +200,7 @@ export default function App() {
       </Shell>
       <StatusBar />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <OpenCodeChat />
     </>
   );
 }

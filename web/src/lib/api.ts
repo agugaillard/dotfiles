@@ -142,6 +142,12 @@ export type OpenCodeModels = {
   error?: string;
 };
 
+export type OpenCodeChatResult = {
+  sessionId: string | null;
+  text: string;
+  error?: string;
+};
+
 export type IntegrationKind = 'github' | 'jira' | 'k8s';
 
 export type IntegrationAccount = {
@@ -1117,6 +1123,8 @@ export const api = {
   stats: () => getJson<Stats>('/api/stats'),
   opencode: {
     models: () => getJson<OpenCodeModels>('/api/opencode/models'),
+    chat: (input: { message: string; sessionId?: string | null }) =>
+      sendJson<OpenCodeChatResult>('/api/opencode/chat', 'POST', input),
   },
   appStatus: (refresh = false) =>
     getJson<AppStatusPayload>(`/api/app/status${refresh ? '?refresh=1' : ''}`),

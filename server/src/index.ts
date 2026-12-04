@@ -150,7 +150,7 @@ import { resolveTaskTerminal } from './task-terminal.js';
 import { analyzeHome } from './home-status.js';
 import { getRedisInfo, getRedisKeyValue, runRedisCommand, scanRedisKeys } from './redis.js';
 import { getAppStatus, invalidateAppStatusCache } from './status.js';
-import { listOpenCodeModels } from './opencode.js';
+import { listOpenCodeModels, runOpenCode } from './opencode.js';
 import {
   dockerBulkAction,
   dockerComposeAction,
@@ -221,6 +221,27 @@ app.get('/api/health', (_req, res) => {
 
 app.get('/api/opencode/models', (_req, res) =>
   serviceRoute(res, () => listOpenCodeModels()),
+);
+
+app.post('/api/opencode/chat', (req, res) =>
+  settingsRoute(res, async () => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const message = typeof body.message === 'string' ? body.message.trim() : '';
+    if (!message) throw new ConfigError('Message is required.');
+    if (message.length > 20_000) throw new ConfigError('Message is too long.');
+    const sessionId =
+      typeof body.sessionId === 'string' && body.sessionId.trim()
+        ? body.sessionId.trim()
+        : null;
+    const settings = getAppSettings();
+    return runOpenCode({
+      prompt: message,
+      sessionId,
+      ...(settings.opencodeModel ? { model: settings.opencodeModel } : {}),
+      ...(sessionId ? {} : { title: 'xj · OpenCode chat' }),
+      timeoutMs: 300_000,
+    });
+  }),
 );
 
 app.get('/api/stats', async (_req, res) => {
