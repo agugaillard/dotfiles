@@ -584,7 +584,9 @@ code {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding-bottom: 10px;
   margin-bottom: 10px;
+  border-bottom: 1px solid var(--border-soft);
 }
 
 .home-calendar-controls {
@@ -593,25 +595,74 @@ code {
   gap: 6px;
 }
 
+.home-calendar-field {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.home-calendar-field svg {
+  position: absolute;
+  right: 9px;
+  color: var(--text-dim);
+  pointer-events: none;
+}
+
 .home-calendar-select {
-  height: 28px;
-  padding: 0 6px;
+  appearance: none;
+  height: 30px;
+  padding: 0 26px 0 11px;
   border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--bg-input);
+  border-radius: 999px;
+  background: var(--bg-subtle);
   color: var(--text);
   font-family: inherit;
   font-size: 12.5px;
+  font-weight: 500;
   outline: none;
+  cursor: pointer;
+  transition:
+    border-color 100ms ease,
+    background 100ms ease,
+    box-shadow 100ms ease;
+}
+
+.home-calendar-select.is-month {
+  min-width: 104px;
+}
+
+.home-calendar-select.is-year {
+  min-width: 78px;
+}
+
+.home-calendar-select:hover {
+  border-color: var(--text-muted);
+  background: var(--bg-hover);
 }
 
 .home-calendar-select:focus {
-  border-color: var(--text-muted);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--ring);
 }
 
 .home-calendar-nav {
   display: flex;
-  gap: 2px;
+  gap: 6px;
+}
+
+.home-calendar-nav .icon-btn {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+}
+
+.home-calendar-nav .icon-btn:hover {
+  border-color: var(--text-muted);
+  background: var(--bg-hover);
+  color: var(--text);
 }
 
 .home-calendar-grid {

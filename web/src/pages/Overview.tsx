@@ -517,46 +517,52 @@ export default function Overview() {
               <section className="home-calendar">
                 <header className="home-calendar-head">
                   <div className="home-calendar-controls">
-                    <select
-                      className="home-calendar-select"
-                      value={calendarMonth.getMonth()}
-                      onChange={(event) =>
-                        setCalendarMonth(
-                          new Date(
-                            calendarMonth.getFullYear(),
-                            Number(event.target.value),
-                            1,
-                          ),
-                        )
-                      }
-                      aria-label="Mes"
-                    >
-                      {MONTHS.map((month, index) => (
-                        <option key={month} value={index}>
-                          {month}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      className="home-calendar-select"
-                      value={calendarMonth.getFullYear()}
-                      onChange={(event) =>
-                        setCalendarMonth(
-                          new Date(
-                            Number(event.target.value),
-                            calendarMonth.getMonth(),
-                            1,
-                          ),
-                        )
-                      }
-                      aria-label="Año"
-                    >
-                      {yearOptions.map((year) => (
-                        <option key={year} value={year}>
-                          {year}
-                        </option>
-                      ))}
-                    </select>
+                    <span className="home-calendar-field">
+                      <select
+                        className="home-calendar-select is-month"
+                        value={calendarMonth.getMonth()}
+                        onChange={(event) =>
+                          setCalendarMonth(
+                            new Date(
+                              calendarMonth.getFullYear(),
+                              Number(event.target.value),
+                              1,
+                            ),
+                          )
+                        }
+                        aria-label="Mes"
+                      >
+                        {MONTHS.map((month, index) => (
+                          <option key={month} value={index}>
+                            {month}
+                          </option>
+                        ))}
+                      </select>
+                      <Icon name="chevron-down" width={11} height={11} />
+                    </span>
+                    <span className="home-calendar-field">
+                      <select
+                        className="home-calendar-select is-year"
+                        value={calendarMonth.getFullYear()}
+                        onChange={(event) =>
+                          setCalendarMonth(
+                            new Date(
+                              Number(event.target.value),
+                              calendarMonth.getMonth(),
+                              1,
+                            ),
+                          )
+                        }
+                        aria-label="Año"
+                      >
+                        {yearOptions.map((year) => (
+                          <option key={year} value={year}>
+                            {year}
+                          </option>
+                        ))}
+                      </select>
+                      <Icon name="chevron-down" width={11} height={11} />
+                    </span>
                   </div>
                   <div className="home-calendar-nav">
                     <button
