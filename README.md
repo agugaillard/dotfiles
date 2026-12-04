@@ -72,7 +72,9 @@ Manage dashboard profiles in **Settings → Profiles**. The first profile,
 **Invenco**, uses the existing SQLite database and browser preferences. New
 profiles start with default settings and their own SQLite database. Switching
 profiles reloads the dashboard and applies the selected profile's settings,
-accounts, connections, and saved data across the dashboard.
+accounts, connections, and saved data across the dashboard. Every profile has an
+`isWork` boolean, selected as **Personal** or **Trabajo**, shown in the picker
+and included in profile export/import.
 
 - **Application**: terminal mode, AWS defaults (us-east-1 by default), default
   Kubernetes kubeconfig/context, and the OpenCode server port and model.
@@ -188,8 +190,9 @@ already working while Jira is still Open), and Home shows it as the first
 checklist item.
 Results are persisted per evidence fingerprint (Jira ticket, Orca workspaces,
 PRs, prompt and model), so the same inputs always reuse the same stored analysis
-and it is recomputed only when the evidence changes. **Actualizar** refreshes the
-evidence; Orca is optional, so the prompt still works from Jira and GitHub data
+and it is recomputed only when the evidence changes. The page keeps the last
+snapshot in localStorage and does not auto-refresh; **Actualizar** refreshes the
+evidence. Orca is optional, so the prompt still works from Jira and GitHub data
 when the CLI is unavailable.
 
 ## Kubernetes

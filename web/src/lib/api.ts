@@ -1,6 +1,11 @@
 import { activeProfileId } from './profile';
 
-export type SettingsProfile = { id: number; name: string; color: string | null };
+export type SettingsProfile = {
+  id: number;
+  name: string;
+  color: string | null;
+  isWork: boolean;
+};
 
 export type Health = {
   ok: boolean;
@@ -1368,7 +1373,7 @@ export const api = {
         getJson<{
           version: 1;
           exportedAt: string;
-          profile: { name: string; color: string | null };
+          profile: { name: string; color: string | null; isWork: boolean };
           tables: Record<string, Record<string, unknown>[]>;
         }>(`/api/settings/profiles/${id}/export`),
       import: (payload: unknown) =>
@@ -1418,7 +1423,11 @@ export const api = {
   settings: {
     profiles: {
       list: () => getJson<SettingsProfile[]>('/api/settings/profiles'),
-      create: (name: string) => sendJson<SettingsProfile>('/api/settings/profiles', 'POST', { name }),
+      create: (name: string, isWork = false) =>
+        sendJson<SettingsProfile>('/api/settings/profiles', 'POST', {
+          name,
+          isWork,
+        }),
       export: (id: number) =>
         getJson<{
           version: 1;
@@ -1430,7 +1439,10 @@ export const api = {
         sendJson<SettingsProfile>('/api/settings/profiles/import', 'POST', payload),
       remove: (id: number) =>
         requestJson<{ ok: boolean }>(`/api/settings/profiles/${id}`, { method: 'DELETE' }),
-      update: (id: number, input: { name?: string; color?: string | null }) =>
+      update: (
+        id: number,
+        input: { name?: string; color?: string | null; isWork?: boolean },
+      ) =>
         sendJson<SettingsProfile>(`/api/settings/profiles/${id}`, 'PUT', input),
     },
     storage: () => getJson<StorageInfo>('/api/settings'),

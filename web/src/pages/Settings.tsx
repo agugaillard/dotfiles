@@ -132,6 +132,7 @@ function summary(connection: DbConnection): string {
 function ProfilePicker() {
   const [profiles, setProfiles] = useState<SettingsProfile[]>([]);
   const [newName, setNewName] = useState<string | null>(null);
+  const [newIsWork, setNewIsWork] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -230,6 +231,22 @@ function ProfilePicker() {
     }, 350);
   };
 
+  const saveIsWork = (isWork: boolean) => {
+    if (!currentProfile || currentProfile.isWork === isWork) return;
+    setProfiles((list) =>
+      list.map((profile) =>
+        profile.id === activeProfileId ? { ...profile, isWork } : profile,
+      ),
+    );
+    void api.settings.profiles.update(activeProfileId, { isWork }).then(
+      (updated) =>
+        setProfiles((list) =>
+          list.map((profile) => (profile.id === updated.id ? updated : profile)),
+        ),
+      (err: Error) => setError(err.message),
+    );
+  };
+
   const select = (id: number) => {
     try {
       activateProfile(id);
@@ -243,7 +260,7 @@ function ProfilePicker() {
     setSaving(true);
     setError(null);
     try {
-      const profile = await api.settings.profiles.create(newName);
+      const profile = await api.settings.profiles.create(newName, newIsWork);
       setProfiles((list) => [...list, profile]);
       setNewName(null);
       select(profile.id);
@@ -313,6 +330,7 @@ function ProfilePicker() {
             onClick={() => {
               setError(null);
               setNewName('');
+              setNewIsWork(false);
             }}
           >
             <Icon name="plus" /> New profile
@@ -332,7 +350,9 @@ function ProfilePicker() {
             </option>
           )}
           {profiles.map((profile) => (
-            <option key={profile.id} value={profile.id}>{profile.name}</option>
+            <option key={profile.id} value={profile.id}>
+              {profile.name} · {profile.isWork ? 'Trabajo' : 'Personal'}
+            </option>
           ))}
         </select>
       </label>
@@ -370,6 +390,17 @@ function ProfilePicker() {
           </label>
         </div>
       </div>
+      <label className="field profile-kind">
+        <span>Tipo de perfil</span>
+        <select
+          value={currentProfile?.isWork ? 'work' : 'personal'}
+          disabled={!currentProfile || saving}
+          onChange={(event) => saveIsWork(event.target.value === 'work')}
+        >
+          <option value="personal">Personal</option>
+          <option value="work">Trabajo</option>
+        </select>
+      </label>
       {newName !== null && (
         <form
           className="connection-form"
@@ -386,6 +417,16 @@ function ProfilePicker() {
               value={newName}
               onChange={(event) => setNewName(event.target.value)}
             />
+          </label>
+          <label className="field">
+            <span>Tipo</span>
+            <select
+              value={newIsWork ? 'work' : 'personal'}
+              onChange={(event) => setNewIsWork(event.target.value === 'work')}
+            >
+              <option value="personal">Personal</option>
+              <option value="work">Trabajo</option>
+            </select>
           </label>
           <div className="form-actions">
             <button className="btn" type="button" disabled={saving} onClick={() => setNewName(null)}>

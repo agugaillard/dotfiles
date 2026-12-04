@@ -176,7 +176,7 @@ app.use(express.json({ limit: '25mb' }));
 
 app.get('/api/settings/profiles', (_req, res) => settingsRoute(res, listSettingsProfiles));
 app.post('/api/settings/profiles', (req, res) =>
-  settingsRoute(res, () => createSettingsProfile(req.body?.name)),
+  settingsRoute(res, () => createSettingsProfile(req.body?.name, req.body?.isWork)),
 );
 app.get('/api/settings/profiles/:id/export', (req, res) =>
   settingsRoute(res, () => exportProfile(resolveSettingsProfileId(req.params.id))),
@@ -193,7 +193,7 @@ app.put('/api/settings/profiles/:id', (req, res) =>
   settingsRoute(res, () =>
     updateSettingsProfile(
       resolveSettingsProfileId(req.params.id),
-      (req.body ?? {}) as { name?: unknown; color?: unknown; databasePath?: unknown },
+      (req.body ?? {}) as { name?: unknown; color?: unknown; isWork?: unknown },
     ),
   ),
 );

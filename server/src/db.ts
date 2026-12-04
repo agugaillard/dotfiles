@@ -1037,7 +1037,24 @@ export type SettingsProfile = {
   id: number;
   name: string;
   color: string | null;
+  isWork: boolean;
 };
+
+type SettingsProfileRow = {
+  id: number;
+  name: string;
+  color: string | null;
+  is_work: number;
+};
+
+function toSettingsProfile(row: SettingsProfileRow): SettingsProfile {
+  return {
+    id: row.id,
+    name: row.name,
+    color: row.color,
+    isWork: row.is_work === 1,
+  };
+}
 
 const DEFAULT_PROFILE_ID = 1;
 const profileContext = new AsyncLocalStorage<number>();
@@ -1073,6 +1090,11 @@ const profileColumns = defaultDatabase
 if (!profileColumns.some((column) => column.name === 'color')) {
   defaultDatabase.exec('ALTER TABLE settings_profiles ADD COLUMN color TEXT');
 }
+if (!profileColumns.some((column) => column.name === 'is_work')) {
+  defaultDatabase.exec(
+    'ALTER TABLE settings_profiles ADD COLUMN is_work INTEGER NOT NULL DEFAULT 0',
+  );
+}
 // The default AWS profile setting is gone: the page always picks one.
 defaultDatabase.prepare("DELETE FROM app_settings WHERE key = 'aws_profile'").run();
 defaultDatabase.prepare(
@@ -1082,9 +1104,10 @@ importProfileDatabases(defaultDatabase, databasePath);
 
 
 export function listSettingsProfiles(): SettingsProfile[] {
-  return defaultDatabase
-    .prepare('SELECT id, name, color FROM settings_profiles ORDER BY id')
-    .all() as unknown as SettingsProfile[];
+  const rows = defaultDatabase
+    .prepare('SELECT id, name, color, is_work FROM settings_profiles ORDER BY id')
+    .all() as unknown as SettingsProfileRow[];
+  return rows.map(toSettingsProfile);
 }
 
 function profileColor(value: unknown): string | null {
@@ -1096,51 +1119,61 @@ function profileColor(value: unknown): string | null {
   return raw.toLowerCase();
 }
 
-export function createSettingsProfile(rawName: unknown): SettingsProfile {
+export function createSettingsProfile(
+  rawName: unknown,
+  rawIsWork: unknown = false,
+): SettingsProfile {
   const name = settingText(rawName, 'Profile name', 80);
   if (!name) throw new ConfigError('Profile name is required.');
+  const isWork = rawIsWork === true || rawIsWork === 1 || rawIsWork === 'true' ? 1 : 0;
   const profile = defaultDatabase.prepare(
-    'INSERT INTO settings_profiles (name) VALUES (?) ON CONFLICT(name) DO NOTHING RETURNING id, name, color',
-  ).get(name) as SettingsProfile | undefined;
+    'INSERT INTO settings_profiles (name, is_work) VALUES (?, ?) ON CONFLICT(name) DO NOTHING RETURNING id, name, color, is_work',
+  ).get(name, isWork) as SettingsProfileRow | undefined;
   if (!profile) throw new ConfigError('A profile with that name already exists.', 409);
-  return profile;
+  return toSettingsProfile(profile);
 }
 
 export function updateSettingsProfile(
   id: number,
-  input: { name?: unknown; color?: unknown },
+  input: { name?: unknown; color?: unknown; isWork?: unknown },
 ): SettingsProfile {
-  const current = defaultDatabase
-    .prepare('SELECT id, name, color FROM settings_profiles WHERE id = ?')
-    .get(id) as SettingsProfile | undefined;
-  if (!current) throw new ConfigError('Settings profile not found.', 404);
+  const row = defaultDatabase
+    .prepare('SELECT id, name, color, is_work FROM settings_profiles WHERE id = ?')
+    .get(id) as SettingsProfileRow | undefined;
+  if (!row) throw new ConfigError('Settings profile not found.', 404);
+  const current = toSettingsProfile(row);
 
   const name = input.name === undefined ? current.name : settingText(input.name, 'Profile name', 80);
   if (!name) throw new ConfigError('Profile name is required.');
   const color = input.color === undefined ? current.color : profileColor(input.color);
+  const isWork =
+    input.isWork === undefined
+      ? current.isWork
+      : input.isWork === true || input.isWork === 1 || input.isWork === 'true';
 
   const updated = defaultDatabase
     .prepare(
-      'UPDATE settings_profiles SET name = ?, color = ? WHERE id = ? RETURNING id, name, color',
+      'UPDATE settings_profiles SET name = ?, color = ?, is_work = ? WHERE id = ? RETURNING id, name, color, is_work',
     )
-    .get(name, color, id) as SettingsProfile | undefined;
+    .get(name, color, isWork ? 1 : 0, id) as SettingsProfileRow | undefined;
   if (!updated) throw new ConfigError('A profile with that name already exists.', 409);
-  return updated;
+  return toSettingsProfile(updated);
 }
 
 export type ProfileExport = {
   version: 1;
   exportedAt: string;
-  profile: { name: string; color: string | null };
+  profile: { name: string; color: string | null; isWork: boolean };
   tables: Record<string, Record<string, unknown>[]>;
 };
 
 /** Everything that belongs to one profile, ready to move to another install. */
 export function exportProfile(id: number): ProfileExport {
-  const profile = defaultDatabase
-    .prepare('SELECT id, name, color FROM settings_profiles WHERE id = ?')
-    .get(id) as SettingsProfile | undefined;
-  if (!profile) throw new ConfigError('Settings profile not found.', 404);
+  const row = defaultDatabase
+    .prepare('SELECT id, name, color, is_work FROM settings_profiles WHERE id = ?')
+    .get(id) as SettingsProfileRow | undefined;
+  if (!row) throw new ConfigError('Settings profile not found.', 404);
+  const profile = toSettingsProfile(row);
 
   const tables: Record<string, Record<string, unknown>[]> = {};
   for (const table of Object.keys(TABLE_DEFINITIONS)) {
@@ -1152,7 +1185,11 @@ export function exportProfile(id: number): ProfileExport {
   return {
     version: 1,
     exportedAt: new Date().toISOString(),
-    profile: { name: profile.name, color: profile.color },
+    profile: {
+      name: profile.name,
+      color: profile.color,
+      isWork: profile.isWork,
+    },
     tables,
   };
 }
@@ -1179,8 +1216,12 @@ export function importProfile(raw: unknown): SettingsProfile {
 
   const created = createSettingsProfile(uniqueProfileName(name));
   defaultDatabase
-    .prepare('UPDATE settings_profiles SET color = ? WHERE id = ?')
-    .run(profileColor(payload.profile?.color), created.id);
+    .prepare('UPDATE settings_profiles SET color = ?, is_work = ? WHERE id = ?')
+    .run(
+      profileColor(payload.profile?.color),
+      payload.profile?.isWork === true ? 1 : 0,
+      created.id,
+    );
 
   defaultDatabase.exec('BEGIN IMMEDIATE');
   try {
@@ -1205,9 +1246,9 @@ export function importProfile(raw: unknown): SettingsProfile {
   }
 
   const saved = defaultDatabase
-    .prepare('SELECT id, name, color FROM settings_profiles WHERE id = ?')
-    .get(created.id) as SettingsProfile;
-  return saved;
+    .prepare('SELECT id, name, color, is_work FROM settings_profiles WHERE id = ?')
+    .get(created.id) as SettingsProfileRow;
+  return toSettingsProfile(saved);
 }
 
 export function deleteSettingsProfile(id: number): { ok: true } {
