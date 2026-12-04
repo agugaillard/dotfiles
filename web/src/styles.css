@@ -580,10 +580,9 @@ code {
 }
 
 .home-events {
-  padding: 14px 16px;
-  border: 1px solid var(--border-soft);
-  border-radius: 8px;
-  background: var(--bg-panel);
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-soft);
 }
 
 .home-events h3 {

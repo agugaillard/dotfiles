@@ -733,7 +733,6 @@ export default function Overview() {
                     );
                   })}
                 </div>
-                </section>
                 <section className="home-events">
                   <h3>Upcoming events</h3>
                   {upcomingEvents.length > 0 ? (
@@ -773,6 +772,7 @@ export default function Overview() {
                     <p className="home-events-empty">No upcoming events.</p>
                   )}
                 </section>
+              </section>
               </div>
           </div>
         )}
