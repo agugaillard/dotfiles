@@ -689,41 +689,71 @@ code {
   padding: 20px 0;
 }
 
-.home-todo-list {
+.home-todo-grid {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 
-.home-todo {
+.home-todo-card {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 9px 11px;
+  flex-direction: column;
+  gap: 9px;
+  min-height: 104px;
+  padding: 12px 13px;
   border: 1px solid var(--border-soft);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--bg-subtle);
 }
 
-.home-todo-index {
+.home-todo-card-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.home-todo-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
-  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
   background: var(--bg-raised);
-  color: var(--text-dim);
-  font-size: 10.5px;
-  font-weight: 600;
+  color: var(--text-muted);
 }
 
-.home-todo-text {
+.home-todo-icon.is-warn {
+  background: var(--warn-soft);
+  color: var(--warn-text);
+}
+
+.home-todo-icon.is-ok {
+  background: var(--ok-soft);
+  color: var(--ok-text);
+}
+
+.home-todo-kind {
+  color: var(--text-dim);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.home-todo-step {
+  margin-left: auto;
+  color: var(--text-dim);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.home-todo-card-text {
+  margin: 0;
   color: var(--text);
   font-size: 13px;
   line-height: 1.5;
@@ -742,6 +772,12 @@ code {
 
   .home-focus-list {
     max-height: none;
+  }
+}
+
+@media (max-width: 800px) {
+  .home-todo-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

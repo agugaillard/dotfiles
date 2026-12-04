@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useIntegrationAccounts } from '../accounts';
 import { EmptyState, PageHeader, Skeleton } from '../components';
-import { Icon } from '../icons';
+import { Icon, type IconName } from '../icons';
 import {
   api,
   pullRequestLabel,
@@ -22,6 +22,30 @@ const STATE_META: Record<HomeTicketState, { label: string; tone: string }> = {
   pr_ready: { label: 'PR listo', tone: 'neutral' },
   merged: { label: 'Mergeado', tone: 'ok' },
 };
+
+function todoKind(text: string): {
+  label: string;
+  icon: IconName;
+  tone: 'warn' | 'ok' | 'neutral';
+} {
+  const value = text.toLowerCase();
+  if (/jira|ticket/.test(value)) {
+    return { label: 'Jira', icon: 'jira', tone: 'warn' };
+  }
+  if (/review|revisión|aprobación|feedback|comentario/.test(value)) {
+    return { label: 'Review', icon: 'eye', tone: 'neutral' };
+  }
+  if (/deploy|despliegue|release|stage|prod|ambiente/.test(value)) {
+    return { label: 'Deploy', icon: 'terminal', tone: 'ok' };
+  }
+  if (/merge|fusion/.test(value)) {
+    return { label: 'Merge', icon: 'git', tone: 'neutral' };
+  }
+  if (/implement|scope|código|commit|push|rama|pull request/.test(value)) {
+    return { label: 'Code', icon: 'code', tone: 'neutral' };
+  }
+  return { label: 'Task', icon: 'check', tone: 'neutral' };
+}
 
 type HomeItem = {
   id: string;
@@ -404,16 +428,27 @@ export default function Overview() {
                     </div>
                   </div>
                   {selected.todos.length > 0 ? (
-                    <ol className="home-todo-list">
-                      {selected.todos.map((todo, index) => (
-                        <li
-                          key={`${selected.id}-${index}`}
-                          className="home-todo"
-                        >
-                          <span className="home-todo-index">{index + 1}</span>
-                          <span className="home-todo-text">{todo}</span>
-                        </li>
-                      ))}
+                    <ol className="home-todo-grid">
+                      {selected.todos.map((todo, index) => {
+                        const kind = todoKind(todo);
+                        return (
+                          <li
+                            key={`${selected.id}-${index}`}
+                            className="home-todo-card"
+                          >
+                            <div className="home-todo-card-head">
+                              <span className={`home-todo-icon is-${kind.tone}`}>
+                                <Icon name={kind.icon} width={14} height={14} />
+                              </span>
+                              <span className="home-todo-kind">{kind.label}</span>
+                              <span className="home-todo-step">
+                                {String(index + 1).padStart(2, '0')}
+                              </span>
+                            </div>
+                            <p className="home-todo-card-text">{todo}</p>
+                          </li>
+                        );
+                      })}
                     </ol>
                   ) : (
                     <p className="home-focus-empty muted">No hay pendientes.</p>
