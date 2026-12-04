@@ -188,6 +188,7 @@ function writeMarkdownFlag(value: boolean): void {
 }
 
 const REVIEW_TAB_KEY = profileStorageKey('xj-github-review-tab');
+const REVIEW_LAST_TAB_KEY = profileStorageKey('xj-github-review-last-tab');
 
 function tabStorageKey(repo: string, number: number): string {
   return `${REVIEW_TAB_KEY}:${repo.toLowerCase()}#${number}`;
@@ -195,7 +196,9 @@ function tabStorageKey(repo: string, number: number): string {
 
 function readTab(repo: string, number: number): Tab {
   try {
-    const value = sessionStorage.getItem(tabStorageKey(repo, number));
+    const value =
+      localStorage.getItem(tabStorageKey(repo, number)) ??
+      localStorage.getItem(REVIEW_LAST_TAB_KEY);
     return value === 'guide' || value === 'ai' ? value : 'basic';
   } catch {
     return 'basic';
@@ -204,7 +207,8 @@ function readTab(repo: string, number: number): Tab {
 
 function writeTab(repo: string, number: number, tab: Tab): void {
   try {
-    sessionStorage.setItem(tabStorageKey(repo, number), tab);
+    localStorage.setItem(tabStorageKey(repo, number), tab);
+    localStorage.setItem(REVIEW_LAST_TAB_KEY, tab);
   } catch {
     // ignore storage failures
   }
