@@ -78,7 +78,7 @@ function todoKind(text: string): {
   if (/^validar/.test(value)) {
     return { label: 'Validate', icon: 'check', tone: 'neutral' };
   }
-  if (/^revisar/.test(value)) {
+  if (/^pedir review|^revisar/.test(value)) {
     return { label: 'Review', icon: 'eye', tone: 'neutral' };
   }
   if (/^testear/.test(value)) {
@@ -450,7 +450,6 @@ export default function Overview() {
       <PageHeader
         icon="home"
         title="Home"
-        subtitle="Camino a cero: lo que falta para cerrar tus tickets de Jira."
         actions={
           <button
             className="btn"

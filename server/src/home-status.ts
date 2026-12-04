@@ -109,6 +109,10 @@ function normalizeTodo(text: string): string {
     /^Resolver (?:los )?comentarios de\s+/i,
     'Responder comentarios de ',
   );
+  value = value.replace(
+    /^Revisar (?:el )?PR(?: de .*?)? y mergearlo$/i,
+    'Pedir review y mergear el PR',
+  );
   const keyChange = /^(?:Cambiar|Mover) [A-Z][A-Z0-9]+-\d+ (?:de .*? )?a (.+)$/i.exec(
     value,
   );
@@ -400,7 +404,7 @@ function prFallbackTodos(state: HomeTicketState): string[] {
   if (state === 'pr_draft') {
     return ['Validar el PR y pedir review'];
   }
-  return ['Validar el PR y mergearlo'];
+  return ['Pedir review y mergear el PR'];
 }
 
 function buildPrContext(
