@@ -176,10 +176,10 @@ same prompt and a to-do to link them to the right ticket. PRs that reference a
 different Jira ticket are ignored when deciding this ticket's state.
 
 States: `in_progress`, `implementation_done`, `pr_draft`, `pr_ready` (ready and
-waiting for review) and `merged` (ready to deploy). Each ticket is a card with a
-state badge, the remaining to-dos as a checklist, and a color accent for its
-current state; the heuristic next step is used as a fallback when the analysis
-fails. Clicking a ticket key opens the same right-side
+waiting for review) and `merged` (ready to deploy). Home is a master-detail view:
+a compact list of tickets and unlinked PRs on the left, and the selected item's
+state and remaining to-dos on the right. The heuristic next step is used as a
+fallback when the analysis fails. Clicking the ticket key in the detail panel opens the same right-side
 Jira panel as the Jira page instead of leaving Home; status changes from that
 panel re-run the analysis for that ticket. The prompt also returns `jiraUpdate`
 when the ticket status does not match the evidence (for example, a workspace is

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useIntegrationAccounts } from '../accounts';
 import { EmptyState, PageHeader, Skeleton } from '../components';
+import { Icon } from '../icons';
 import {
   api,
   pullRequestLabel,
@@ -20,6 +21,20 @@ const STATE_META: Record<HomeTicketState, { label: string; tone: string }> = {
   pr_draft: { label: 'PR en draft', tone: 'warn' },
   pr_ready: { label: 'PR listo', tone: 'neutral' },
   merged: { label: 'Mergeado', tone: 'ok' },
+};
+
+type HomeItem = {
+  id: string;
+  kind: 'ticket' | 'pr';
+  key: string;
+  title: string;
+  state: HomeTicketState | null;
+  status: string | null;
+  tone: string | null;
+  todos: string[];
+  reason: string | null;
+  issueKey: string | null;
+  url: string | null;
 };
 
 function statusTone(issue: JiraIssue): string {
@@ -82,6 +97,7 @@ export default function Overview() {
   const [overview, setOverview] = useState<JiraOverview | null>(null);
   const [analysis, setAnalysis] = useState<HomeAnalysis | null>(null);
   const [jiraIssueKey, setJiraIssueKey] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -138,7 +154,60 @@ export default function Overview() {
       ),
     [analysis],
   );
-  const prAnalyses = analysis?.pullRequests ?? [];
+  const prAnalyses = useMemo(
+    () => analysis?.pullRequests ?? [],
+    [analysis],
+  );
+  const items = useMemo<HomeItem[]>(() => {
+    const ticketItems: HomeItem[] = issues.map((issue) => {
+      const ticketAnalysis = analysisByKey.get(issue.key) ?? null;
+      const baseTodos =
+        ticketAnalysis && ticketAnalysis.todos.length > 0
+          ? ticketAnalysis.todos
+          : [nextStep(issue)];
+      const todos = ticketAnalysis?.jiraUpdate
+        ? [ticketAnalysis.jiraUpdate, ...baseTodos]
+        : baseTodos;
+      return {
+        id: issue.key,
+        kind: 'ticket',
+        key: issue.key,
+        title: issue.summary,
+        state: ticketAnalysis?.state ?? null,
+        status: issue.status,
+        tone: statusTone(issue),
+        todos,
+        reason: ticketAnalysis?.reason ?? null,
+        issueKey: issue.key,
+        url: null,
+      };
+    });
+    const prItems: HomeItem[] = prAnalyses.map((pr) => ({
+      id: pr.url,
+      kind: 'pr',
+      key: pullRequestLabel(pr.repo, pr.number),
+      title: pr.title,
+      state: pr.state,
+      status: null,
+      tone: null,
+      todos: pr.jiraUpdate ? [pr.jiraUpdate, ...pr.todos] : pr.todos,
+      reason: pr.reason,
+      issueKey: null,
+      url: pr.url,
+    }));
+    return [...ticketItems, ...prItems];
+  }, [issues, analysisByKey, prAnalyses]);
+
+  useEffect(() => {
+    setSelectedId((current) =>
+      current && items.some((item) => item.id === current)
+        ? current
+        : (items[0]?.id ?? null),
+    );
+  }, [items]);
+
+  const selected =
+    items.find((item) => item.id === selectedId) ?? items[0] ?? null;
 
   const openPr = (url: string) => {
     const match = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/i.exec(url);
@@ -236,115 +305,122 @@ export default function Overview() {
 
       <div className="home-board">
         {loading && !overview ? (
-          <Skeleton lines={6} />
-        ) : issues.length === 0 && prAnalyses.length === 0 ? (
+          <Skeleton lines={8} />
+        ) : items.length === 0 ? (
           <EmptyState
             icon="check"
             title="No hay nada pendiente"
             description="No tenés tickets abiertos ni PRs pendientes."
           />
         ) : (
-          <ul className="jira-ticket-groups">
-            {issues.map((issue) => {
-              const ticketAnalysis = analysisByKey.get(issue.key) ?? null;
-              const stateMeta = ticketAnalysis
-                ? STATE_META[ticketAnalysis.state]
-                : null;
-              const baseTodos =
-                ticketAnalysis && ticketAnalysis.todos.length > 0
-                  ? ticketAnalysis.todos
-                  : [nextStep(issue)];
-              const todos = ticketAnalysis?.jiraUpdate
-                ? [ticketAnalysis.jiraUpdate, ...baseTodos]
-                : baseTodos;
-              return (
-                <li
-                  key={issue.key}
-                  className={`jira-ticket-group is-${
-                    ticketAnalysis?.state ?? 'pending'
-                  }`}
-                >
-                  <div className="jira-ticket-head">
-                    <button
-                      className="jira-ticket-key mono"
-                      type="button"
-                      onClick={() => setJiraIssueKey(issue.key)}
-                      title={`Abrir ${issue.key} en Jira`}
-                    >
-                      {issue.key}
-                    </button>
-                    <span className="jira-ticket-summary" title={issue.summary}>{issue.summary}</span>
-                    <div className="jira-ticket-tags">
-                      <span className={`badge badge-${statusTone(issue)}`}>
-                        {issue.status}
-                      </span>
+          <div className="home-focus">
+            <aside className="home-focus-list">
+              {items.map((item) => {
+                const stateMeta = item.state ? STATE_META[item.state] : null;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`home-focus-item${
+                      selected?.id === item.id ? ' is-active' : ''
+                    }`}
+                    onClick={() => setSelectedId(item.id)}
+                  >
+                    <span className="home-focus-item-top">
+                      <span className="home-focus-key mono">{item.key}</span>
                       {stateMeta && (
-                        <span
-                          className={`badge badge-${stateMeta.tone}`}
-                          title={ticketAnalysis?.reason || undefined}
-                        >
+                        <span className={`badge badge-${stateMeta.tone}`}>
                           {stateMeta.label}
+                        </span>
+                      )}
+                    </span>
+                    <span className="home-focus-summary" title={item.title}>
+                      {item.title}
+                    </span>
+                    <span className="home-focus-meta">
+                      {item.kind === 'ticket' && item.status && item.tone && (
+                        <span className={`badge badge-${item.tone}`}>
+                          {item.status}
+                        </span>
+                      )}
+                      {item.kind === 'pr' && (
+                        <span className="badge badge-neutral">PR</span>
+                      )}
+                      <span className="muted">
+                        {item.todos.length} pendiente
+                        {item.todos.length === 1 ? '' : 's'}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </aside>
+            <section className="home-focus-detail">
+              {selected && (
+                <>
+                  <div className="home-focus-detail-head">
+                    <div>
+                      <button
+                        className="home-focus-detail-key"
+                        type="button"
+                        onClick={() => {
+                          if (selected.kind === 'ticket' && selected.issueKey) {
+                            setJiraIssueKey(selected.issueKey);
+                          } else if (selected.url) {
+                            openPr(selected.url);
+                          }
+                        }}
+                        title={
+                          selected.kind === 'ticket'
+                            ? 'Abrir en Jira'
+                            : 'Abrir la review'
+                        }
+                      >
+                        <Icon
+                          name={selected.kind === 'ticket' ? 'jira' : 'git'}
+                          width={13}
+                          height={13}
+                        />
+                        {selected.key}
+                      </button>
+                      <h2>{selected.title}</h2>
+                    </div>
+                    <div className="home-focus-detail-tags">
+                      {selected.kind === 'ticket' &&
+                        selected.status &&
+                        selected.tone && (
+                          <span className={`badge badge-${selected.tone}`}>
+                            {selected.status}
+                          </span>
+                        )}
+                      {selected.state && (
+                        <span
+                          className={`badge badge-${STATE_META[selected.state].tone}`}
+                          title={selected.reason ?? undefined}
+                        >
+                          {STATE_META[selected.state].label}
                         </span>
                       )}
                     </div>
                   </div>
-                  <div className="jira-ticket-body">
+                  {selected.todos.length > 0 ? (
                     <ul className="jira-ticket-todos">
-                      {todos.map((todo, index) => (
+                      {selected.todos.map((todo, index) => (
                         <li
-                          key={`${issue.key}-${index}`}
+                          key={`${selected.id}-${index}`}
                           className="jira-ticket-todo"
                         >
                           {todo}
                         </li>
                       ))}
                     </ul>
-                  </div>
-                </li>
-              );
-            })}
-            {prAnalyses.map((pr) => {
-              const stateMeta = STATE_META[pr.state];
-              const todos = pr.jiraUpdate
-                ? [pr.jiraUpdate, ...pr.todos]
-                : pr.todos;
-              return (
-                <li
-                  key={pr.url}
-                  className={`jira-ticket-group is-${pr.state}`}
-                >
-                  <div className="jira-ticket-head">
-                    <button
-                      className="jira-ticket-key mono"
-                      type="button"
-                      onClick={() => openPr(pr.url)}
-                      title={`Abrir ${pullRequestLabel(pr.repo, pr.number)} en la review`}
-                    >
-                      {pullRequestLabel(pr.repo, pr.number)}
-                    </button>
-                    <span className="jira-ticket-summary" title={pr.title}>{pr.title}</span>
-                    <div className="jira-ticket-tags">
-                      <span className={`badge badge-${stateMeta.tone}`}>
-                        {stateMeta.label}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="jira-ticket-body">
-                    <ul className="jira-ticket-todos">
-                      {todos.map((todo, index) => (
-                        <li
-                          key={`${pr.url}-${index}`}
-                          className="jira-ticket-todo"
-                        >
-                          {todo}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                  ) : (
+                    <p className="home-focus-empty muted">No hay pendientes.</p>
+                  )}
+                </>
+              )}
+            </section>
+          </div>
         )}
       </div>
 

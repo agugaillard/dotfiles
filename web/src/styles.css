@@ -565,70 +565,128 @@ code {
   width: 75%;
 }
 
-.jira-ticket-groups {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.home-focus {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  gap: 16px;
   align-items: start;
-  gap: 12px;
 }
 
-.jira-ticket-group {
-  border: 1px solid var(--border-soft);
-  border-radius: 8px;
-  background: var(--bg-panel);
-  overflow: hidden;
-}
-
-.jira-ticket-head {
+.home-focus-list {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 12px;
-  background: var(--bg-subtle);
-  border-bottom: 1px solid var(--border-soft);
+  flex-direction: column;
+  gap: 3px;
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
+  padding-right: 2px;
 }
 
-.jira-ticket-key {
-  flex: none;
-  color: var(--text);
-  font-weight: 650;
-  text-decoration: none;
-}
-
-button.jira-ticket-key {
-  padding: 0;
-  border: 0;
-  background: none;
-  font-size: 13.5px;
+.home-focus-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
-.jira-ticket-key:hover {
-  color: var(--accent);
+.home-focus-item:hover {
+  background: var(--bg-hover);
 }
 
-.jira-ticket-summary {
-  flex: 1;
-  min-width: 0;
+.home-focus-item.is-active {
+  border-color: var(--border);
+  background: var(--bg-panel);
+}
+
+.home-focus-item-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.home-focus-key {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.home-focus-summary {
   overflow: hidden;
-  font-size: 14px;
+  color: var(--text-muted);
+  font-size: 12.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.jira-ticket-tags {
+.home-focus-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex: none;
-  margin-left: auto;
+  gap: 8px;
 }
 
-.jira-ticket-body {
-  padding: 13px 14px 15px;
+.home-focus-meta .muted {
+  font-size: 11px;
+}
+
+.home-focus-detail {
+  min-height: 240px;
+  padding: 16px 18px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--bg-panel);
+}
+
+.home-focus-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.home-focus-detail-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  font-family: var(--mono);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.home-focus-detail-key:hover {
+  color: var(--accent);
+}
+
+.home-focus-detail h2 {
+  margin: 3px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.home-focus-detail-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: none;
+}
+
+.home-focus-empty {
+  margin: 0;
+  padding: 20px 0;
 }
 
 .jira-ticket-todos {
@@ -671,14 +729,12 @@ button.jira-ticket-key {
 }
 
 @media (max-width: 1000px) {
-  .jira-ticket-groups {
+  .home-focus {
     grid-template-columns: minmax(0, 1fr);
   }
-}
 
-@media (max-width: 720px) {
-  .jira-ticket-summary {
-    white-space: normal;
+  .home-focus-list {
+    max-height: none;
   }
 }
 
