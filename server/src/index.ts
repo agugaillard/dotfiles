@@ -889,8 +889,8 @@ function queryString(req: Request, key: string): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
-function accountId(req: Request): number | undefined {
-  const raw = queryString(req, 'account');
+function accountId(req: Request, key = 'account'): number | undefined {
+  const raw = queryString(req, key);
   const id = Number(raw);
   return Number.isInteger(id) && id > 0 ? id : undefined;
 }
@@ -1290,7 +1290,8 @@ app.post('/api/home/analyze', (req, res) =>
         typeof body.ticket === 'string' && body.ticket.trim()
           ? body.ticket.trim().toUpperCase()
           : undefined,
-      accountId: accountId(req),
+      accountId: accountId(req, 'jira') ?? accountId(req),
+      githubAccountId: accountId(req, 'github') ?? accountId(req),
     });
   }),
 );

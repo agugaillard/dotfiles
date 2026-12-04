@@ -66,20 +66,29 @@ function todoKind(text: string): {
   tone: 'warn' | 'ok' | 'neutral';
 } {
   const value = text.toLowerCase();
-  if (/jira|ticket/.test(value)) {
-    return { label: 'Jira', icon: 'jira', tone: 'warn' };
-  }
-  if (/review|revisión|aprobación|feedback|comentario/.test(value)) {
-    return { label: 'Review', icon: 'eye', tone: 'neutral' };
-  }
-  if (/deploy|despliegue|release|stage|prod|ambiente/.test(value)) {
+  if (/^hacer deploy|^desplegar/.test(value)) {
     return { label: 'Deploy', icon: 'terminal', tone: 'ok' };
   }
-  if (/merge|fusion/.test(value)) {
-    return { label: 'Merge', icon: 'git', tone: 'neutral' };
+  if (/comentarios/.test(value)) {
+    return { label: 'Comments', icon: 'eye', tone: 'neutral' };
   }
-  if (/implement|scope|código|commit|push|rama|pull request/.test(value)) {
-    return { label: 'Code', icon: 'code', tone: 'neutral' };
+  if (/^implementar/.test(value)) {
+    return { label: 'Implement', icon: 'code', tone: 'neutral' };
+  }
+  if (/^validar/.test(value)) {
+    return { label: 'Validate', icon: 'check', tone: 'neutral' };
+  }
+  if (/^revisar/.test(value)) {
+    return { label: 'Review', icon: 'eye', tone: 'neutral' };
+  }
+  if (/^testear/.test(value)) {
+    return { label: 'Test', icon: 'check', tone: 'neutral' };
+  }
+  if (/^investigar/.test(value)) {
+    return { label: 'Investigate', icon: 'search', tone: 'warn' };
+  }
+  if (/ticket/.test(value)) {
+    return { label: 'Ticket', icon: 'jira', tone: 'warn' };
   }
   return { label: 'Task', icon: 'check', tone: 'neutral' };
 }
@@ -175,7 +184,14 @@ function compareIssues(a: JiraIssue, b: JiraIssue): number {
 }
 
 export default function Overview() {
-  const { accountId } = useIntegrationAccounts('jira', 'xj-jira-account');
+  const { accountId: jiraAccountId } = useIntegrationAccounts(
+    'jira',
+    'xj-jira-account',
+  );
+  const { accountId: githubAccountId } = useIntegrationAccounts(
+    'github',
+    'xj-github-account',
+  );
   const navigate = useNavigate();
   const [initialSnapshot] = useState(() => readHomeSnapshot());
   const [overview, setOverview] = useState<JiraOverview | null>(
@@ -196,8 +212,11 @@ export default function Overview() {
       // applied in one pass instead of appearing in two phases.
       setAnalyzing(true);
       const [jiraResult, analysisResult] = await Promise.allSettled([
-        api.jira.overview(accountId ?? undefined),
-        api.home.analyze({}, accountId ?? undefined),
+        api.jira.overview(jiraAccountId ?? undefined),
+        api.home.analyze(
+          {},
+          { jira: jiraAccountId ?? undefined, github: githubAccountId ?? undefined },
+        ),
       ]);
       if (jiraResult.status === 'fulfilled') {
         setOverview(jiraResult.value);
@@ -222,16 +241,17 @@ export default function Overview() {
       setLoading(false);
       setAnalyzing(false);
     },
-    [accountId],
+    [jiraAccountId, githubAccountId],
   );
 
-  const lastAccountRef = useRef<number | null | undefined>(undefined);
+  const lastAccountsRef = useRef<string | null>(null);
+  const accountsKey = `${jiraAccountId ?? ''}:${githubAccountId ?? ''}`;
   useEffect(() => {
     if (initialSnapshot) return;
-    if (lastAccountRef.current === accountId) return;
-    lastAccountRef.current = accountId;
+    if (lastAccountsRef.current === accountsKey) return;
+    lastAccountsRef.current = accountsKey;
     void load();
-  }, [accountId, load, initialSnapshot]);
+  }, [accountsKey, load, initialSnapshot]);
 
   useEffect(() => {
     if (!overview || !analysis) return;
@@ -265,7 +285,10 @@ export default function Overview() {
           ? ticketAnalysis.todos
           : [nextStep(issue)];
       const todos = ticketAnalysis?.jiraUpdate
-        ? [ticketAnalysis.jiraUpdate, ...baseTodos]
+        ? [
+            ticketAnalysis.jiraUpdate,
+            ...baseTodos.filter((todo) => todo !== ticketAnalysis.jiraUpdate),
+          ]
         : baseTodos;
       return {
         id: issue.key,
@@ -289,7 +312,12 @@ export default function Overview() {
       state: pr.state,
       status: null,
       tone: null,
-      todos: pr.jiraUpdate ? [pr.jiraUpdate, ...pr.todos] : pr.todos,
+      todos: pr.jiraUpdate
+        ? [
+            pr.jiraUpdate,
+            ...pr.todos.filter((todo) => todo !== pr.jiraUpdate),
+          ]
+        : pr.todos,
       reason: pr.reason,
       issueKey: null,
       url: pr.url,
@@ -392,7 +420,13 @@ export default function Overview() {
         : current,
     );
     void api.home
-      .analyze({ ticket: detail.key }, accountId ?? undefined)
+      .analyze(
+        { ticket: detail.key },
+        {
+          jira: jiraAccountId ?? undefined,
+          github: githubAccountId ?? undefined,
+        },
+      )
       .then((result) => {
         const ticket = result.tickets.find((item) => item.key === detail.key);
         if (!ticket) return;
@@ -686,7 +720,7 @@ export default function Overview() {
         <IssueDetailPanel
           key={jiraIssueKey}
           issueKey={jiraIssueKey}
-          accountId={accountId}
+          accountId={jiraAccountId}
           onClose={() => setJiraIssueKey(null)}
           onUpdated={handleIssueUpdated}
         />

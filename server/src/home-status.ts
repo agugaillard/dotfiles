@@ -53,7 +53,7 @@ const MAX_TASKS = 5;
 
 
 const STATE_SET = new Set<string>(HOME_STATES);
-const ANALYSIS_VERSION = '1';
+const ANALYSIS_VERSION = '2';
 
 function fingerprintOf(prompt: string, model: string, context: string): string {
   return createHash('sha256')
@@ -88,18 +88,41 @@ function fallbackState(
 
 function fallbackTodos(state: HomeTicketState): string[] {
   if (state === 'merged') {
-    return ['Desplegar el cambio y verificar el ambiente'];
+    return ['Hacer deploy en el ambiente y verificar'];
   }
   if (state === 'pr_ready') {
-    return ['Conseguir la review y mergear el PR'];
+    return ['Validar el PR y mergearlo'];
   }
   if (state === 'pr_draft') {
-    return ['Marcar el PR como ready y pedir review'];
+    return ['Validar el PR y pedir review'];
   }
   if (state === 'implementation_done') {
-    return ['Abrir el PR y pedir review'];
+    return ['Validar la implementación y abrir el PR'];
   }
-  return ['Terminar la implementación y abrir el PR'];
+  return ['Implementar el cambio y abrir el PR'];
+}
+
+function normalizeTodo(text: string): string {
+  let value = text.trim().replace(/[.。]\s*$/, '');
+  value = value.replace(/^Desplegar(?:\s+en)?\s+/i, 'Hacer deploy en ');
+  value = value.replace(
+    /^Resolver (?:los )?comentarios de\s+/i,
+    'Responder comentarios de ',
+  );
+  const keyChange = /^(?:Cambiar|Mover) [A-Z][A-Z0-9]+-\d+ (?:de .*? )?a (.+)$/i.exec(
+    value,
+  );
+  if (keyChange) return `Cambiar estado ticket a ${keyChange[1]}`;
+  const statusChange =
+    /^(?:Cambiar|Mover) (?:el )?(?:estado (?:del )?)?ticket(?: de .*?)? a (.+)$/i.exec(
+      value,
+    );
+  if (statusChange) return `Cambiar estado ticket a ${statusChange[1]}`;
+  if (/asociar|vincular/i.test(value) && /ticket/i.test(value)) {
+    const number = /#(\d+)/.exec(value)?.[1];
+    if (number) return `Crear ticket y asociar el PR #${number}`;
+  }
+  return value;
 }
 
 function parseAnalysis(
@@ -120,7 +143,7 @@ function parseAnalysis(
     const todos = Array.isArray(raw.todos)
       ? raw.todos
           .filter((item): item is string => typeof item === 'string')
-          .map((item) => item.trim())
+          .map((item) => normalizeTodo(item))
           .filter(Boolean)
           .slice(0, 5)
       : [];
@@ -130,7 +153,7 @@ function parseAnalysis(
       raw.jiraUpdate === null
         ? null
         : typeof raw.jiraUpdate === 'string'
-          ? raw.jiraUpdate.trim().slice(0, 400) || null
+          ? normalizeTodo(raw.jiraUpdate.trim()).slice(0, 400) || null
           : undefined;
     return { state: state as HomeTicketState, todos, reason, jiraUpdate };
   } catch {
@@ -148,16 +171,16 @@ function fallbackJiraUpdate(
   const deployLike = /deploy|release|staging|prod/i.test(status);
 
   if (state === 'merged' && !deployLike && issue.statusCategory !== 'done') {
-    return 'Mover el ticket a Ready to Deploy o Done: el PR ya está mergeado.';
+    return 'Cambiar estado ticket a Ready to Deploy';
   }
   if ((state === 'pr_ready' || state === 'pr_draft') && !reviewLike) {
-    return 'Mover el ticket a Code Review: ya hay un PR abierto.';
+    return 'Cambiar estado ticket a Code Review';
   }
   if (workspaces.length > 0 && issue.statusCategory === 'new') {
-    return 'Mover el ticket a In Progress: ya hay un workspace trabajando en él.';
+    return 'Cambiar estado ticket a In Progress';
   }
   if (state === 'implementation_done' && issue.statusCategory === 'new') {
-    return 'Mover el ticket a In Progress: la implementación ya está terminada.';
+    return 'Cambiar estado ticket a In Progress';
   }
   return null;
 }
@@ -264,7 +287,7 @@ async function analyzeTicket(
   allWorkspaces: OrcaWorkspace[],
   allTasks: Task[],
   orcaError: string | undefined,
-  accountId: number | null | undefined,
+  githubAccountId: number | null | undefined,
   prompt: string,
   model: string,
 ): Promise<HomeTicketAnalysis> {
@@ -286,7 +309,7 @@ async function analyzeTicket(
   const prResults = await Promise.allSettled(
     parsedPrs.map((pr) => {
       const [owner, name] = pr.repo.split('/');
-      return getGithubPullRequestStatus(owner, name, pr.number, accountId);
+      return getGithubPullRequestStatus(owner, name, pr.number, githubAccountId);
     }),
   );
   const prs = prResults
@@ -371,14 +394,13 @@ function prFallbackState(pr: GithubPullRequest): HomeTicketState {
 }
 
 function prFallbackTodos(state: HomeTicketState): string[] {
-  const link = 'Asociar este PR a un ticket de Jira';
   if (state === 'merged') {
-    return [link, 'Verificar el deploy del cambio'];
+    return ['Hacer deploy en el ambiente y verificar'];
   }
   if (state === 'pr_draft') {
-    return [link, 'Marcar el PR como ready y pedir review'];
+    return ['Validar el PR y pedir review'];
   }
-  return [link, 'Conseguir la review y mergear el PR'];
+  return ['Validar el PR y mergearlo'];
 }
 
 function buildPrContext(
@@ -422,14 +444,14 @@ function buildPrContext(
 async function analyzePullRequest(
   pr: GithubPullRequest,
   workspaces: OrcaWorkspace[],
-  accountId: number | null | undefined,
+  githubAccountId: number | null | undefined,
   prompt: string,
   model: string,
 ): Promise<HomePullRequestAnalysis> {
   const [owner, name] = pr.repo.split('/');
   let headRef: string | null = null;
   try {
-    const head = await getGithubPullRequestHead(owner, name, pr.number, accountId);
+    const head = await getGithubPullRequestHead(owner, name, pr.number, githubAccountId);
     headRef = head.headRef;
   } catch {
     // the PR state is enough to fall back
@@ -480,7 +502,7 @@ async function analyzePullRequest(
         ? 'No se pudo analizar con OpenCode; se usó el estado del PR.'
         : ''),
     jiraUpdate:
-      parsed?.jiraUpdate ?? 'Asociar este PR a un ticket de Jira.',
+      parsed?.jiraUpdate ?? `Crear ticket y asociar el PR #${pr.number}`,
     analyzedAt: new Date().toISOString(),
     ...(run.error ? { error: run.error } : {}),
   };
@@ -504,7 +526,7 @@ async function analyzeUnlinkedPullRequests(options: {
   workspaces: OrcaWorkspace[];
   tasks: Task[];
   issues: JiraIssue[];
-  accountId: number | null | undefined;
+  githubAccountId: number | null | undefined;
   prompt: string;
   model: string;
 }): Promise<HomePullRequestAnalysis[]> {
@@ -546,7 +568,7 @@ async function analyzeUnlinkedPullRequests(options: {
       const data = await analyzePullRequest(
         pr,
         options.workspaces,
-        options.accountId,
+        options.githubAccountId,
         options.prompt,
         options.model,
       );
@@ -570,6 +592,7 @@ async function analyzeUnlinkedPullRequests(options: {
 export async function analyzeHome(options: {
   ticket?: string;
   accountId?: number | null;
+  githubAccountId?: number | null;
 }): Promise<HomeAnalysis> {
   const overview = await getJiraOverview(options.accountId);
   const jiraError = overview.errors.assigned;
@@ -583,7 +606,7 @@ export async function analyzeHome(options: {
   const [orca, tasks, github] = await Promise.all([
     listOrcaWorkspaces(),
     Promise.resolve(listTasks()),
-    getGithubOverview(options.accountId).catch(() => null),
+    getGithubOverview(options.githubAccountId).catch(() => null),
   ]);
 
   const byKey = new Map<string, HomeTicketAnalysis>();
@@ -599,7 +622,7 @@ export async function analyzeHome(options: {
         orca.workspaces,
         tasks,
         orca.error,
-        options.accountId,
+        options.githubAccountId,
         prompt,
         model,
       );
@@ -618,7 +641,7 @@ export async function analyzeHome(options: {
     workspaces: orca.workspaces,
     tasks,
     issues: overview.assigned,
-    accountId: options.accountId,
+    githubAccountId: options.githubAccountId,
     prompt,
     model,
   });

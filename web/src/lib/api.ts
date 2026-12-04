@@ -1302,9 +1302,15 @@ export const api = {
       ),
   },
   home: {
-    analyze: (input: { ticket?: string } = {}, account?: number) =>
+    analyze: (
+      input: { ticket?: string } = {},
+      accounts: { jira?: number; github?: number } = {},
+    ) =>
       sendJson<HomeAnalysis>(
-        `/api/home/analyze${query({ account })}`,
+        `/api/home/analyze${query({
+          jira: accounts.jira,
+          github: accounts.github,
+        })}`,
         'POST',
         input,
       ),

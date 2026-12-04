@@ -185,9 +185,11 @@ calendar; Jira due dates are outlined. The heuristic next step is used as a
 fallback when the analysis fails. Clicking the ticket key in the detail panel opens the same right-side
 Jira panel as the Jira page instead of leaving Home; status changes from that
 panel re-run the analysis for that ticket. The prompt also returns `jiraUpdate`
-when the ticket status does not match the evidence (for example, a workspace is
-already working while Jira is still Open), and Home shows it as the first
-checklist item.
+when the ticket status does not match the evidence, and Home shows it as the
+first checklist item. Items are constrained to a small catalog: **Hacer deploy en
+&lt;env&gt;**, **Responder comentarios de &lt;usuario&gt; y Greptile**,
+**Implementar/Validar/Testear &lt;feature/fix&gt;**, **Investigar &lt;error&gt;**,
+**Revisar el PR y mergearlo**, and **Crear/Cambiar estado ticket**.
 Results are persisted per evidence fingerprint (Jira ticket, Orca workspaces,
 PRs, prompt and model), so the same inputs always reuse the same stored analysis
 and it is recomputed only when the evidence changes. The page keeps the last
