@@ -60,6 +60,13 @@ const STATE_META: Record<HomeTicketState, { label: string; tone: string }> = {
   merged: { label: 'Mergeado', tone: 'ok' },
 };
 
+function normalizeHomeTodo(text: string): string {
+  return text.replace(
+    /^Revisar (?:el )?PR(?: de .*?)? y mergearlo$/i,
+    'Pedir review y mergear el PR',
+  );
+}
+
 function todoKind(text: string): {
   label: string;
   icon: IconName;
@@ -284,12 +291,14 @@ export default function Overview() {
         ticketAnalysis && ticketAnalysis.todos.length > 0
           ? ticketAnalysis.todos
           : [nextStep(issue)];
-      const todos = ticketAnalysis?.jiraUpdate
-        ? [
-            ticketAnalysis.jiraUpdate,
-            ...baseTodos.filter((todo) => todo !== ticketAnalysis.jiraUpdate),
-          ]
-        : baseTodos;
+      const todos = (
+        ticketAnalysis?.jiraUpdate
+          ? [
+              ticketAnalysis.jiraUpdate,
+              ...baseTodos.filter((todo) => todo !== ticketAnalysis.jiraUpdate),
+            ]
+          : baseTodos
+      ).map(normalizeHomeTodo);
       return {
         id: issue.key,
         kind: 'ticket',
@@ -312,12 +321,14 @@ export default function Overview() {
       state: pr.state,
       status: null,
       tone: null,
-      todos: pr.jiraUpdate
-        ? [
-            pr.jiraUpdate,
-            ...pr.todos.filter((todo) => todo !== pr.jiraUpdate),
-          ]
-        : pr.todos,
+      todos: (
+        pr.jiraUpdate
+          ? [
+              pr.jiraUpdate,
+              ...pr.todos.filter((todo) => todo !== pr.jiraUpdate),
+            ]
+          : pr.todos
+      ).map(normalizeHomeTodo),
       reason: pr.reason,
       issueKey: null,
       url: pr.url,

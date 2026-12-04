@@ -190,7 +190,7 @@ when the ticket status does not match the evidence, and Home shows it as the
 first checklist item. Items are constrained to a small catalog: **Hacer deploy en
 &lt;env&gt;**, **Responder comentarios de &lt;usuario&gt; y Greptile**,
 **Implementar/Validar/Testear &lt;feature/fix&gt;**, **Investigar &lt;error&gt;**,
-**Revisar el PR y mergearlo**, and **Crear/Cambiar estado ticket**.
+**Pedir review y mergear el PR**, and **Crear/Cambiar estado ticket**.
 Results are persisted per evidence fingerprint (Jira ticket, Orca workspaces,
 PRs, prompt and model), so the same inputs always reuse the same stored analysis
 and it is recomputed only when the evidence changes. The page keeps the last
