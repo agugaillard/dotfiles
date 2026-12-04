@@ -47,6 +47,14 @@ function todoKind(text: string): {
   return { label: 'Task', icon: 'check', tone: 'neutral' };
 }
 
+const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+function dateKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
+    date.getDate(),
+  ).padStart(2, '0')}`;
+}
+
 type HomeItem = {
   id: string;
   kind: 'ticket' | 'pr';
@@ -233,6 +241,39 @@ export default function Overview() {
   const selected =
     items.find((item) => item.id === selectedId) ?? items[0] ?? null;
 
+  const [calendarMonth, setCalendarMonth] = useState(
+    () => new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+  );
+  const dueByDate = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const issue of issues) {
+      if (!issue.due) continue;
+      const key = issue.due.slice(0, 10);
+      map.set(key, [...(map.get(key) ?? []), issue.key]);
+    }
+    return map;
+  }, [issues]);
+  const calendarDays = useMemo(() => {
+    const first = new Date(
+      calendarMonth.getFullYear(),
+      calendarMonth.getMonth(),
+      1,
+    );
+    const offset = (first.getDay() + 6) % 7;
+    const start = new Date(first);
+    start.setDate(first.getDate() - offset);
+    return Array.from({ length: 42 }, (_, index) => {
+      const date = new Date(start);
+      date.setDate(start.getDate() + index);
+      return date;
+    });
+  }, [calendarMonth]);
+  const calendarLabel = new Intl.DateTimeFormat('es', {
+    month: 'long',
+    year: 'numeric',
+  }).format(calendarMonth);
+  const todayKey = dateKey(new Date());
+
   const openPr = (url: string) => {
     const match = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/i.exec(url);
     if (!match) {
@@ -379,7 +420,8 @@ export default function Overview() {
                 );
               })}
             </aside>
-            <section className="home-focus-detail">
+            <div className="home-focus-right">
+              <section className="home-focus-detail">
               {selected && (
                 <>
                   <div className="home-focus-detail-head">
@@ -455,7 +497,75 @@ export default function Overview() {
                   )}
                 </>
               )}
-            </section>
+              </section>
+              <section className="home-calendar">
+                <header className="home-calendar-head">
+                  <span className="home-calendar-title">
+                    {calendarLabel.charAt(0).toUpperCase() +
+                      calendarLabel.slice(1)}
+                  </span>
+                  <div className="home-calendar-nav">
+                    <button
+                      className="icon-btn"
+                      type="button"
+                      onClick={() =>
+                        setCalendarMonth(
+                          new Date(
+                            calendarMonth.getFullYear(),
+                            calendarMonth.getMonth() - 1,
+                            1,
+                          ),
+                        )
+                      }
+                      aria-label="Mes anterior"
+                    >
+                      ‹
+                    </button>
+                    <button
+                      className="icon-btn"
+                      type="button"
+                      onClick={() =>
+                        setCalendarMonth(
+                          new Date(
+                            calendarMonth.getFullYear(),
+                            calendarMonth.getMonth() + 1,
+                            1,
+                          ),
+                        )
+                      }
+                      aria-label="Mes siguiente"
+                    >
+                      ›
+                    </button>
+                  </div>
+                </header>
+                <div className="home-calendar-grid">
+                  {WEEKDAYS.map((day) => (
+                    <span key={day} className="home-calendar-weekday">
+                      {day}
+                    </span>
+                  ))}
+                  {calendarDays.map((date) => {
+                    const key = dateKey(date);
+                    const due = dueByDate.get(key);
+                    const outside = date.getMonth() !== calendarMonth.getMonth();
+                    return (
+                      <span
+                        key={key}
+                        className={`home-calendar-day${
+                          outside ? ' is-outside' : ''
+                        }${key === todayKey ? ' is-today' : ''}${
+                          due ? ' is-due' : ''
+                        }`}
+                        title={due ? `${due.join(', ')} vence` : undefined}
+                      >
+                        {date.getDate()}
+                      </span>
+                    );
+                  })}
+                </div>
+              </section>
+            </div>
           </div>
         )}
       </div>
