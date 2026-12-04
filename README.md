@@ -453,8 +453,8 @@ Security:
 
 ## OpenCode chat
 
-A floating **OpenCode** button in the bottom-right corner opens a chat panel on
-every page. Messages go through `POST /api/opencode/chat`, which runs
+A right **OpenCode** sidebar (toggle tab on the right edge) opens a chat panel
+on every page. Messages go through `POST /api/opencode/chat`, which runs
 `opencode run` with the default model and reuses the OpenCode session across
 messages. The conversation and session id are stored in `sessionStorage` per
 profile; the **+** button starts a new conversation.

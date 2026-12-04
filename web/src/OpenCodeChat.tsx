@@ -96,6 +96,11 @@ export default function OpenCodeChat() {
   }, [open]);
 
   useEffect(() => {
+    document.body.classList.toggle('opencode-chat-open', open);
+    return () => document.body.classList.remove('opencode-chat-open');
+  }, [open]);
+
+  useEffect(() => {
     const list = listRef.current;
     if (list) list.scrollTop = list.scrollHeight;
   }, [messages, sending, open]);
@@ -170,8 +175,8 @@ export default function OpenCodeChat() {
 
   return (
     <>
-      {open && (
-        <section className="opencode-chat" aria-label="Chat con OpenCode">
+      {open ? (
+        <aside className="opencode-sidebar" aria-label="Chat con OpenCode">
           <header className="opencode-chat-head">
             <span className="opencode-chat-title">
               <Icon name="terminal" width={15} height={15} />
@@ -256,19 +261,19 @@ export default function OpenCodeChat() {
               Enviar
             </button>
           </form>
-        </section>
+        </aside>
+      ) : (
+        <button
+          className="opencode-sidebar-toggle"
+          type="button"
+          onClick={() => setOpen(true)}
+          title="Chat con OpenCode"
+          aria-label="Abrir chat con OpenCode"
+        >
+          <Icon name="terminal" width={16} height={16} />
+          <span>OpenCode</span>
+        </button>
       )}
-
-      <button
-        className={`opencode-fab${open ? ' is-open' : ''}`}
-        type="button"
-        onClick={() => setOpen((current) => !current)}
-        title="Chat con OpenCode"
-        aria-label="Chat con OpenCode"
-        aria-expanded={open}
-      >
-        <Icon name={open ? 'x' : 'terminal'} width={22} height={22} />
-      </button>
     </>
   );
 }

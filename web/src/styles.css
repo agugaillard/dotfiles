@@ -7029,53 +7029,63 @@ button.task-assoc-chip {
   opacity: 0.7;
 }
 
-/* OpenCode chat FAB ---------------------------------------------------- */
+/* OpenCode sidebar ----------------------------------------------------- */
 
-.opencode-fab {
+body.opencode-chat-open .shell {
+  margin-right: 380px;
+}
+
+.opencode-sidebar {
   position: fixed;
-  right: 28px;
-  bottom: 44px;
-  z-index: 130;
+  top: 0;
+  right: 0;
+  bottom: 28px;
+  z-index: 125;
+  display: flex;
+  flex-direction: column;
+  width: 380px;
+  border-left: 1px solid var(--border);
+  background: var(--bg-panel);
+  box-shadow: -14px 0 34px rgba(0, 0, 0, 0.22);
+}
+
+.opencode-sidebar-toggle {
+  position: fixed;
+  top: 50%;
+  right: 0;
+  z-index: 120;
+  transform: translateY(-50%);
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: 54px;
-  height: 54px;
+  gap: 7px;
+  padding: 11px 8px;
   border: 1px solid var(--border);
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-contrast);
+  border-right: 0;
+  border-radius: 8px 0 0 8px;
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  writing-mode: vertical-rl;
   cursor: pointer;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-  transition:
-    transform 120ms ease,
-    background 120ms ease,
-    color 120ms ease;
 }
 
-.opencode-fab:hover {
-  transform: translateY(-1px);
+.opencode-sidebar-toggle span {
+  font-size: 11px;
+  letter-spacing: 0.04em;
 }
 
-.opencode-fab.is-open {
+.opencode-sidebar-toggle:hover {
   background: var(--bg-raised);
   color: var(--text);
 }
 
-.opencode-chat {
-  position: fixed;
-  right: 28px;
-  bottom: 110px;
-  z-index: 130;
-  display: flex;
-  flex-direction: column;
-  width: min(400px, calc(100vw - 32px));
-  height: min(560px, calc(100vh - 160px));
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--bg-panel);
-  box-shadow: var(--shadow-drawer);
-  overflow: hidden;
+@media (max-width: 1100px) {
+  body.opencode-chat-open .shell {
+    margin-right: 0;
+  }
+
+  .opencode-sidebar {
+    width: min(400px, 100vw);
+  }
 }
 
 .opencode-chat-head {
@@ -7241,15 +7251,7 @@ button.task-assoc-chip {
 }
 
 @media (max-width: 600px) {
-  .opencode-fab {
-    right: 16px;
-    bottom: 36px;
-  }
-
-  .opencode-chat {
-    right: 12px;
-    bottom: 100px;
-    width: calc(100vw - 24px);
-    height: min(70vh, calc(100vh - 140px));
+  .opencode-sidebar {
+    width: 100vw;
   }
 }
