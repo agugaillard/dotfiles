@@ -48,6 +48,20 @@ function todoKind(text: string): {
 }
 
 const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+const MONTHS = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+];
 
 function dateKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
@@ -268,10 +282,13 @@ export default function Overview() {
       return date;
     });
   }, [calendarMonth]);
-  const calendarLabel = new Intl.DateTimeFormat('es', {
-    month: 'long',
-    year: 'numeric',
-  }).format(calendarMonth);
+  const yearOptions = useMemo(() => {
+    const current = new Date().getFullYear();
+    const selected = calendarMonth.getFullYear();
+    const start = Math.min(current - 5, selected);
+    const end = Math.max(current + 5, selected);
+    return Array.from({ length: end - start + 1 }, (_, index) => start + index);
+  }, [calendarMonth]);
   const todayKey = dateKey(new Date());
 
   const openPr = (url: string) => {
@@ -499,10 +516,48 @@ export default function Overview() {
               </section>
               <section className="home-calendar">
                 <header className="home-calendar-head">
-                  <span className="home-calendar-title">
-                    {calendarLabel.charAt(0).toUpperCase() +
-                      calendarLabel.slice(1)}
-                  </span>
+                  <div className="home-calendar-controls">
+                    <select
+                      className="home-calendar-select"
+                      value={calendarMonth.getMonth()}
+                      onChange={(event) =>
+                        setCalendarMonth(
+                          new Date(
+                            calendarMonth.getFullYear(),
+                            Number(event.target.value),
+                            1,
+                          ),
+                        )
+                      }
+                      aria-label="Mes"
+                    >
+                      {MONTHS.map((month, index) => (
+                        <option key={month} value={index}>
+                          {month}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      className="home-calendar-select"
+                      value={calendarMonth.getFullYear()}
+                      onChange={(event) =>
+                        setCalendarMonth(
+                          new Date(
+                            Number(event.target.value),
+                            calendarMonth.getMonth(),
+                            1,
+                          ),
+                        )
+                      }
+                      aria-label="Año"
+                    >
+                      {yearOptions.map((year) => (
+                        <option key={year} value={year}>
+                          {year}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <div className="home-calendar-nav">
                     <button
                       className="icon-btn"
