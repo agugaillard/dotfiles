@@ -36,6 +36,10 @@ export function isGeneratedFile(path: string): boolean {
   return GENERATED_PATTERNS.some((pattern) => pattern.test(path));
 }
 
+export function isMarkdownFile(path: string): boolean {
+  return /\.md$/i.test(path);
+}
+
 export type LineNoiseReason = 'import' | 'formatting';
 
 function normalizedLine(text: string): string {

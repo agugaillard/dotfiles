@@ -372,8 +372,9 @@ with `git show <headSha>:<path>`. If there is no matching service or it has no
 Regenerate buttons.
 
 - **Basic**: a file explorer with the changed files next to unified diffs with
-  line numbers; clicking a file jumps to its diff. Tests and generated files can
-  be hidden with persistent toggles. An **AI review** card generates a short
+  line numbers; clicking a file jumps to its diff. Tests, generated files and
+  Markdown files can be hidden with persistent toggles; Markdown is hidden by
+  default. An **AI review** card generates a short
   Markdown bullet summary (bold labels and inline code) and hides noise
   (imports, formatting, dependency churn) at
   file, hunk, or line level, including import/formatting lines inside mixed

@@ -28,6 +28,7 @@ import { useTheme } from '../theme';
 import {
   findNoiseLines,
   isGeneratedFile,
+  isMarkdownFile,
   isTestFile,
   parsePatch,
   splitPatchHunks,
@@ -164,6 +165,48 @@ function writeFlag(key: string, value: boolean): void {
     localStorage.setItem(profileStorageKey(key), value ? '1' : '0');
   } catch {
     // no localStorage
+  }
+}
+
+function readMarkdownFlag(): boolean {
+  try {
+    return localStorage.getItem(profileStorageKey('xj-review-hide-markdown')) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+function writeMarkdownFlag(value: boolean): void {
+  try {
+    localStorage.setItem(
+      profileStorageKey('xj-review-hide-markdown'),
+      value ? '1' : '0',
+    );
+  } catch {
+    // no localStorage
+  }
+}
+
+const REVIEW_TAB_KEY = profileStorageKey('xj-github-review-tab');
+
+function tabStorageKey(repo: string, number: number): string {
+  return `${REVIEW_TAB_KEY}:${repo.toLowerCase()}#${number}`;
+}
+
+function readTab(repo: string, number: number): Tab {
+  try {
+    const value = sessionStorage.getItem(tabStorageKey(repo, number));
+    return value === 'guide' || value === 'ai' ? value : 'basic';
+  } catch {
+    return 'basic';
+  }
+}
+
+function writeTab(repo: string, number: number, tab: Tab): void {
+  try {
+    sessionStorage.setItem(tabStorageKey(repo, number), tab);
+  } catch {
+    // ignore storage failures
   }
 }
 
@@ -419,6 +462,8 @@ function BasicTab({
   hideGenerated,
   onToggleTests,
   onToggleGenerated,
+  hideMarkdown,
+  onToggleMarkdown,
 }: {
   review: GithubPullRequestReview;
   basic: GithubReviewBasic | null;
@@ -427,8 +472,10 @@ function BasicTab({
   onShowHidden: (value: boolean) => void;
   hideTests: boolean;
   hideGenerated: boolean;
+  hideMarkdown: boolean;
   onToggleTests: (value: boolean) => void;
   onToggleGenerated: (value: boolean) => void;
+  onToggleMarkdown: (value: boolean) => void;
 }) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [collapsedDirs, setCollapsedDirs] = useState<Record<string, boolean>>({});
@@ -441,6 +488,10 @@ function BasicTab({
   );
   const generatedCount = useMemo(
     () => review.files.filter((file) => isGeneratedFile(file.filename)).length,
+    [review.files],
+  );
+  const markdownCount = useMemo(
+    () => review.files.filter((file) => isMarkdownFile(file.filename)).length,
     [review.files],
   );
   const hiddenFiles = useMemo(
@@ -493,12 +544,14 @@ function BasicTab({
         (file) =>
           (!hideTests || !isTestFile(file.filename)) &&
           (!hideGenerated || !isGeneratedFile(file.filename)) &&
+          (!hideMarkdown || !isMarkdownFile(file.filename)) &&
           (showHidden || !effectiveHiddenFiles.has(file.filename)),
       ),
     [
       review.files,
       hideTests,
       hideGenerated,
+      hideMarkdown,
       effectiveHiddenFiles,
       showHidden,
     ],
@@ -588,6 +641,14 @@ function BasicTab({
             onChange={(event) => onToggleGenerated(event.target.checked)}
           />
           Hide generated <span className="muted">({generatedCount})</span>
+        </label>
+        <label className="review-toggle">
+          <input
+            type="checkbox"
+            checked={hideMarkdown}
+            onChange={(event) => onToggleMarkdown(event.target.checked)}
+          />
+          Hide markdown <span className="muted">({markdownCount})</span>
         </label>
         <span className="review-toolbar-count muted">
           {visibleFiles.length} of {review.files.length} files
@@ -799,7 +860,7 @@ export default function GithubReview({
   accountId?: number;
   onBack: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>('basic');
+  const [tab, setTab] = useState<Tab>(() => readTab(pr.repo, pr.number));
   const cacheKey = reviewCacheKey(pr.repo, pr.number, accountId);
   const initialReview = readCachedReview(cacheKey);
   const [review, setReview] = useState<GithubPullRequestReview | null>(
@@ -813,6 +874,7 @@ export default function GithubReview({
   const [hideGenerated, setHideGenerated] = useState(() =>
     readFlag('xj-review-hide-generated'),
   );
+  const [hideMarkdown, setHideMarkdown] = useState(readMarkdownFlag);
   const [documents, setDocuments] = useState<
     Record<GithubReviewDocumentKind, GithubReviewDocument | null>
   >({ guide: null, ai: null });
@@ -829,6 +891,15 @@ export default function GithubReview({
   const [commentsLoaded, setCommentsLoaded] = useState(false);
   const [draft, setDraft] = useState('');
   const [terminalOpen, setTerminalOpen] = useState(false);
+  const selectTab = (next: Tab) => {
+    setTab(next);
+    writeTab(pr.repo, pr.number, next);
+  };
+
+  useEffect(() => {
+    setTab(readTab(pr.repo, pr.number));
+  }, [pr.repo, pr.number]);
+
   const { resolved } = useTheme();
   const [services, setServices] = useState<ServiceCatalogItem[]>([]);
   const [servicesLoaded, setServicesLoaded] = useState(false);
@@ -1140,6 +1211,10 @@ export default function GithubReview({
     setHideGenerated(value);
     writeFlag('xj-review-hide-generated', value);
   };
+  const toggleMarkdown = (value: boolean) => {
+    setHideMarkdown(value);
+    writeMarkdownFlag(value);
+  };
 
   return (
     <>
@@ -1242,7 +1317,7 @@ export default function GithubReview({
                 className={`tab${tab === item.id ? ' is-active' : ''}`}
                 type="button"
                 onClick={() => {
-                  setTab(item.id);
+                  selectTab(item.id);
                   setActionError(null);
                 }}
               >
@@ -1265,8 +1340,10 @@ export default function GithubReview({
               onShowHidden={setShowHidden}
               hideTests={hideTests}
               hideGenerated={hideGenerated}
+              hideMarkdown={hideMarkdown}
               onToggleTests={toggleTests}
               onToggleGenerated={toggleGenerated}
+              onToggleMarkdown={toggleMarkdown}
             />
           )}
 
