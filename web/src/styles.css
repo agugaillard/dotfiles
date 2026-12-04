@@ -567,13 +567,13 @@ code {
 
 .home-focus {
   display: grid;
-  grid-template-columns: minmax(260px, 300px) minmax(0, 1fr) minmax(240px, 300px);
+  grid-template-columns: minmax(260px, 300px) minmax(0, 1fr) minmax(320px, 380px);
   gap: 16px;
   align-items: start;
 }
 
 .home-calendar {
-  padding: 14px 16px 16px;
+  padding: 16px 18px 18px;
   border: 1px solid var(--border-soft);
   border-radius: 8px;
   background: var(--bg-panel);
@@ -588,7 +588,7 @@ code {
 }
 
 .home-calendar-title {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -600,7 +600,7 @@ code {
 .home-calendar-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 3px;
+  gap: 4px;
   width: min(100%, 560px);
   margin: 0 auto;
 }
@@ -618,10 +618,10 @@ code {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 34px;
+  height: 38px;
   border-radius: 5px;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
 .home-calendar-day:hover {
