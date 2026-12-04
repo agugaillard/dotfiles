@@ -16,7 +16,7 @@ import { profileStorageKey } from '../lib/profile';
 import { storeReview } from './Github';
 import { IssueDetailPanel } from './Jira';
 
-const HOME_SNAPSHOT_KEY = profileStorageKey('xj-home-snapshot');
+const HOME_SNAPSHOT_KEY = profileStorageKey('xj-home-snapshot-v2');
 
 type HomeSnapshot = {
   overview: JiraOverview;
@@ -371,6 +371,17 @@ export default function Overview() {
     return Array.from({ length: end - start + 1 }, (_, index) => start + index);
   }, [calendarMonth]);
   const todayKey = dateKey(new Date());
+  const upcomingEvents = useMemo(
+    () =>
+      issues
+        .filter((issue) => {
+          const due = issue.due?.slice(0, 10);
+          return Boolean(due && due >= todayKey);
+        })
+        .sort((a, b) => (a.due ?? '').localeCompare(b.due ?? ''))
+        .slice(0, 6),
+    [issues, todayKey],
+  );
 
   const openPr = (url: string) => {
     const match = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/i.exec(url);
@@ -600,7 +611,8 @@ export default function Overview() {
                 </>
               )}
               </section>
-              <section className="home-calendar">
+              <div className="home-focus-right">
+                <section className="home-calendar">
                 <header className="home-calendar-head">
                   <div className="home-calendar-controls">
                     <span className="home-calendar-field">
@@ -710,7 +722,47 @@ export default function Overview() {
                     );
                   })}
                 </div>
-              </section>
+                </section>
+                <section className="home-events">
+                  <h3>Upcoming events</h3>
+                  {upcomingEvents.length > 0 ? (
+                    <ul className="home-events-list">
+                      {upcomingEvents.map((event) => {
+                        const due = event.due?.slice(0, 10) ?? '';
+                        const date = due ? new Date(`${due}T00:00:00`) : null;
+                        return (
+                          <li key={event.key} className="home-event">
+                            <span className="home-event-date">
+                              {due === todayKey
+                                ? 'Hoy'
+                                : date
+                                  ? date.toLocaleDateString('es', {
+                                      day: '2-digit',
+                                      month: 'short',
+                                    })
+                                  : '—'}
+                            </span>
+                            <span className="home-event-body">
+                              <button
+                                className="home-event-key"
+                                type="button"
+                                onClick={() => setJiraIssueKey(event.key)}
+                              >
+                                {event.key}
+                              </button>
+                              <span className="home-event-summary">
+                                {event.summary}
+                              </span>
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="home-events-empty">No upcoming events.</p>
+                  )}
+                </section>
+              </div>
           </div>
         )}
       </div>

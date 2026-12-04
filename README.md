@@ -181,7 +181,8 @@ States: `in_progress`, `implementation_done`, `pr_draft`, `pr_ready` (ready and
 waiting for review) and `merged` (ready to deploy). Home is a master-detail view:
 a compact list of tickets and unlinked PRs on the left, and the selected item's
 state and remaining to-dos on the right. The right column also shows a month
-calendar; Jira due dates are outlined. The heuristic next step is used as a
+calendar; Jira due dates are outlined, and an **Upcoming events** list shows the
+next due dates. The heuristic next step is used as a
 fallback when the analysis fails. Clicking the ticket key in the detail panel opens the same right-side
 Jira panel as the Jira page instead of leaving Home; status changes from that
 panel re-run the analysis for that ticket. The prompt also returns `jiraUpdate`
