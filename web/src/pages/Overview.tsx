@@ -420,8 +420,7 @@ export default function Overview() {
                 );
               })}
             </aside>
-            <div className="home-focus-right">
-              <section className="home-focus-detail">
+            <section className="home-focus-detail">
               {selected && (
                 <>
                   <div className="home-focus-detail-head">
@@ -565,7 +564,6 @@ export default function Overview() {
                   })}
                 </div>
               </section>
-            </div>
           </div>
         )}
       </div>
