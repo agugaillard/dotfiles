@@ -404,16 +404,17 @@ export default function Overview() {
                     </div>
                   </div>
                   {selected.todos.length > 0 ? (
-                    <ul className="jira-ticket-todos">
+                    <ol className="home-todo-list">
                       {selected.todos.map((todo, index) => (
                         <li
                           key={`${selected.id}-${index}`}
-                          className="jira-ticket-todo"
+                          className="home-todo"
                         >
-                          {todo}
+                          <span className="home-todo-index">{index + 1}</span>
+                          <span className="home-todo-text">{todo}</span>
                         </li>
                       ))}
-                    </ul>
+                    </ol>
                   ) : (
                     <p className="home-focus-empty muted">No hay pendientes.</p>
                   )}

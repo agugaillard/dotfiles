@@ -689,37 +689,44 @@ code {
   padding: 20px 0;
 }
 
-.jira-ticket-todos {
+.home-todo-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
+  gap: 6px;
 }
 
-.jira-ticket-todo {
+.home-todo {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 9px 0;
-  border-top: 1px solid var(--border-soft);
-  color: var(--text-muted);
+  padding: 9px 11px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--bg-subtle);
+}
+
+.home-todo-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--bg-raised);
+  color: var(--text-dim);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.home-todo-text {
+  color: var(--text);
   font-size: 13px;
   line-height: 1.5;
-}
-
-.jira-ticket-todo:first-child {
-  border-top: 0;
-}
-
-.jira-ticket-todo::before {
-  content: '';
-  flex: none;
-  width: 6px;
-  height: 6px;
-  margin-top: 7px;
-  border-radius: 50%;
-  background: var(--text-dim);
 }
 
 @media (max-width: 1400px) {
