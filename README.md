@@ -454,7 +454,7 @@ Security:
 
 ## Command palette
 
-`Ctrl+Shift+P` (or `Cmd+Shift+P`) and `Ctrl+K` (or `Cmd+K` outside the terminal) open a global command palette to navigate, switch themes, and jump directly to saved items:
+`Ctrl+K` (or `Cmd+K` outside the terminal) opens a global command palette to navigate, switch themes, and jump directly to saved items:
 
 - Search across sections, Service Catalog entries, saved HTTP requests, saved SQL queries, SQL connections, and Redis connections.
 - `↑`/`↓` to move, `Enter` to run, `Esc` to close.

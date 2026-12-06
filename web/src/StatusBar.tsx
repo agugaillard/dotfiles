@@ -16,12 +16,10 @@ function summarizeList(items: string[], emptyLabel: string, maxInline = 2): stri
 }
 
 export default function StatusBar({
-  onOpenPalette,
   onToggleChat,
   chatOpen = false,
   onOpenShortcuts,
 }: {
-  onOpenPalette?: () => void;
   onToggleChat?: () => void;
   chatOpen?: boolean;
   onOpenShortcuts?: () => void;
@@ -550,19 +548,6 @@ export default function StatusBar({
             </Link>
           )}
           <NotificationBell variant="status" />
-          {onOpenPalette && (
-            <button
-              type="button"
-              className="status-item"
-              onClick={onOpenPalette}
-              title={t('Command palette ({shortcut})', 'Paleta de comandos ({shortcut})', {
-                shortcut: `${MOD_SYMBOL}K`,
-              })}
-            >
-              <Icon name="search" width={11} height={11} />
-              <span>{MOD_SYMBOL}K</span>
-            </button>
-          )}
           {onToggleChat && (
             <button
               type="button"

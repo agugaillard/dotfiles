@@ -521,13 +521,6 @@ export default function App() {
         return;
       }
 
-      if (mod && event.shiftKey && key === 'p') {
-        event.preventDefault();
-        event.stopPropagation();
-        setPaletteOpen((open) => !open);
-        return;
-      }
-
       if (
         mod &&
         !event.shiftKey &&
@@ -613,7 +606,6 @@ export default function App() {
         </Suspense>
       </Shell>
       <StatusBar
-        onOpenPalette={() => setPaletteOpen(true)}
         onToggleChat={() => setChatOpen((open) => !open)}
         chatOpen={chatOpen}
         onOpenShortcuts={() => setShortcutsOpen(true)}
