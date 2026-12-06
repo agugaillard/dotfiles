@@ -8,7 +8,7 @@ import {
   useNavigate,
 } from 'react-router-dom';
 import { Icon, type IconName } from './icons';
-import { NotificationBell, NotificationsPanel } from './Notifications';
+import { NotificationsPanel } from './Notifications';
 import CommandPalette from './CommandPalette';
 import OpenCodeChat from './OpenCodeChat';
 import StatusBar from './StatusBar';
@@ -455,7 +455,6 @@ function Shell({
             </NavLink>
 
             <div className="sidebar-utility-btns">
-              <NotificationBell />
               <button
                 type="button"
                 className="icon-btn sidebar-util-btn"

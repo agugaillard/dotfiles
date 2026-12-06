@@ -586,6 +586,13 @@ code {
     gap: 4px;
   }
 
+  .sidebar.is-collapsed .sidebar-bottom .sidebar-settings-link {
+    width: 100%;
+    height: 28px;
+    flex: 0 0 auto;
+    padding: 0;
+  }
+
   .sidebar.is-collapsed .sidebar-utility-btns {
     flex-direction: column;
     width: 100%;
