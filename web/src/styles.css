@@ -326,20 +326,6 @@ code {
   color: var(--text-dim);
 }
 
-.sidebar-collapse-btn {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border-color: transparent;
-  background: transparent;
-  opacity: 0.7;
-}
-
-.sidebar-collapse-btn:hover {
-  opacity: 1;
-  border-color: var(--border-soft);
-}
-
 .sidebar-profile-popover {
   position: absolute;
   top: calc(100% + 6px);
@@ -4513,7 +4499,6 @@ body.opencode-chat-open .pr-terminal-drawer {
     flex: 1;
   }
 
-  .sidebar-collapse-btn,
   .nav-group-label,
   .nav-shortcut {
     display: none;

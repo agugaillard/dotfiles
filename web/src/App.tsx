@@ -305,20 +305,6 @@ function Shell({
               />
             </button>
 
-            {!collapsed && (
-              <button
-                type="button"
-                className="icon-btn sidebar-collapse-btn"
-                onClick={onToggleCollapse}
-                title={t('Collapse sidebar ({shortcut})', 'Contraer barra lateral ({shortcut})', {
-                  shortcut: `${MOD_SYMBOL}B`,
-                })}
-                aria-label={t('Collapse sidebar', 'Contraer barra lateral')}
-              >
-                <Icon name="sidebar" width={14} height={14} />
-              </button>
-            )}
-
             {profileMenuOpen && (
               <div className="sidebar-profile-popover" role="menu">
                 <div className="sidebar-profile-popover-head">
@@ -440,21 +426,29 @@ function Shell({
               <span className="nav-text">{t('Settings', 'Configuración')}</span>
             </NavLink>
 
-            {collapsed && (
-              <div className="sidebar-utility-btns">
-                <button
-                  type="button"
-                  className="icon-btn sidebar-util-btn"
-                  onClick={onToggleCollapse}
-                  title={t('Expand sidebar ({shortcut})', 'Expandir barra lateral ({shortcut})', {
-                    shortcut: `${MOD_SYMBOL}B`,
-                  })}
-                  aria-label={t('Expand sidebar', 'Expandir barra lateral')}
-                >
-                  <Icon name="sidebar" width={14} height={14} />
-                </button>
-              </div>
-            )}
+            <div className="sidebar-utility-btns">
+              <button
+                type="button"
+                className="icon-btn sidebar-util-btn"
+                onClick={onToggleCollapse}
+                title={
+                  collapsed
+                    ? t('Expand sidebar ({shortcut})', 'Expandir barra lateral ({shortcut})', {
+                        shortcut: `${MOD_SYMBOL}B`,
+                      })
+                    : t('Collapse sidebar ({shortcut})', 'Contraer barra lateral ({shortcut})', {
+                        shortcut: `${MOD_SYMBOL}B`,
+                      })
+                }
+                aria-label={
+                  collapsed
+                    ? t('Expand sidebar', 'Expandir barra lateral')
+                    : t('Collapse sidebar', 'Contraer barra lateral')
+                }
+              >
+                <Icon name="sidebar" width={14} height={14} />
+              </button>
+            </div>
           </div>
         </div>
       </aside>
