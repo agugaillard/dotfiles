@@ -1,26 +1,29 @@
-import { useEffect, useMemo, useState } from 'react';
-import { EmptyState, PageHeader } from '../components';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { EmptyState, PageHeader, Skeleton } from '../components';
 import { Icon, type IconName } from '../icons';
-import { formatAge } from '../lib/api';
 import {
-  demoAutomations,
-  readAutomations,
+  api,
+  formatAge,
+  type Automation,
+  type AutomationInput,
+  type AutomationKind,
+  type AutomationRun,
+  type AutomationSchedule,
+  type AutomationSchedulePreset,
+} from '../lib/api';
+import {
   scheduleLabel,
   weekdayLabel,
   WEEKDAY_OPTIONS,
-  writeAutomations,
-  type Automation,
-  type AutomationKind,
-  type AutomationSchedule,
-  type SchedulePreset,
 } from '../lib/automations';
 import { useI18n, type I18nContextValue } from '../lib/i18n';
+import { profileStorageKey } from '../lib/profile';
 import { useUI } from '../ui';
 
 type AutomationFilter = 'all' | 'active' | 'paused' | 'failing';
 
 type FormState = {
-  id: string | null;
+  id: number | null;
   name: string;
   description: string;
   schedule: AutomationSchedule;
@@ -56,7 +59,7 @@ const KIND_META: Record<
   http: { icon: 'http', label: ['HTTP request', 'Request HTTP'] },
 };
 
-const PRESET_LABELS: Record<SchedulePreset, [string, string]> = {
+const PRESET_LABELS: Record<AutomationSchedulePreset, [string, string]> = {
   daily: ['Every day', 'Todos los días'],
   weekdays: ['Weekdays', 'Días hábiles'],
   weekly: ['Weekly', 'Semanal'],
@@ -77,18 +80,51 @@ function lastRunLabel(item: Automation, t: I18nContextValue['t']): string {
 }
 
 export default function Automations() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const ui = useUI();
-  const [automations, setAutomations] = useState<Automation[]>(
-    () => readAutomations() ?? demoAutomations(t),
-  );
+  const [automations, setAutomations] = useState<Automation[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [runningId, setRunningId] = useState<number | null>(null);
+  const [runView, setRunView] = useState<{
+    automation: Automation;
+    runs: AutomationRun[];
+  } | null>(null);
+  const [runViewLoading, setRunViewLoading] = useState(false);
   const [filter, setFilter] = useState<AutomationFilter>('all');
   const [form, setForm] = useState<FormState | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const list = await api.automations.list();
+      setAutomations(list);
+      setError(null);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not load automations', 'No se pudieron cargar las automatizaciones'),
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [t]);
+
   useEffect(() => {
-    writeAutomations(automations);
-  }, [automations]);
+    void load();
+  }, [load]);
+
+  // Remove the stale proof-of-concept list once it is stored in SQLite.
+  useEffect(() => {
+    try {
+      localStorage.removeItem(profileStorageKey('xj-automations'));
+    } catch {
+      // ignore storage failures
+    }
+  }, []);
 
   const stats = useMemo(() => {
     let active = 0;
@@ -114,10 +150,12 @@ export default function Automations() {
   );
 
   const openCreate = () => {
+    setFormError(null);
     setForm({ ...emptyForm, schedule: { ...emptySchedule } });
   };
 
   const openEdit = (automation: Automation) => {
+    setFormError(null);
     setForm({
       id: automation.id,
       name: automation.name,
@@ -130,7 +168,10 @@ export default function Automations() {
   };
 
   const closeForm = () => {
-    if (!saving) setForm(null);
+    if (!saving) {
+      setForm(null);
+      setFormError(null);
+    }
   };
 
   const updateSchedule = (patch: Partial<AutomationSchedule>) => {
@@ -139,15 +180,12 @@ export default function Automations() {
     );
   };
 
-  const save = () => {
+  const save = async () => {
     if (!form || !form.name.trim() || !form.target.trim()) return;
     if (form.schedule.preset === 'custom' && !form.schedule.cron.trim()) return;
     setSaving(true);
-    const existing = form.id
-      ? automations.find((automation) => automation.id === form.id) ?? null
-      : null;
-    const next: Automation = {
-      id: existing?.id ?? `auto-${Date.now()}`,
+    setFormError(null);
+    const input: AutomationInput = {
       name: form.name.trim(),
       description: form.description.trim(),
       schedule: {
@@ -157,53 +195,103 @@ export default function Automations() {
       kind: form.kind,
       target: form.target.trim(),
       enabled: form.enabled,
-      lastRunAt: existing?.lastRunAt ?? null,
-      lastStatus: existing?.lastStatus ?? null,
-      runCount: existing?.runCount ?? 0,
-      createdAt: existing?.createdAt ?? new Date().toISOString(),
     };
-    setAutomations((current) =>
-      existing
-        ? current.map((automation) => (automation.id === next.id ? next : automation))
-        : [next, ...current],
-    );
-    setSaving(false);
-    setForm(null);
-    ui.toast(
-      existing
-        ? t('Automation updated', 'Automatización actualizada')
-        : t('Automation created', 'Automatización creada'),
-      'ok',
-    );
+    try {
+      const saved = form.id
+        ? await api.automations.update(form.id, input)
+        : await api.automations.create(input);
+      setAutomations((current) =>
+        form.id
+          ? current.map((automation) =>
+              automation.id === saved.id ? saved : automation,
+            )
+          : [saved, ...current],
+      );
+      setForm(null);
+      ui.toast(
+        form.id
+          ? t('Automation updated', 'Automatización actualizada')
+          : t('Automation created', 'Automatización creada'),
+        'ok',
+      );
+    } catch (err) {
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : t('Could not save the automation', 'No se pudo guardar la automatización'),
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const toggle = (automation: Automation) => {
-    setAutomations((current) =>
-      current.map((item) =>
-        item.id === automation.id ? { ...item, enabled: !item.enabled } : item,
-      ),
-    );
+  const toggle = async (automation: Automation) => {
+    try {
+      const updated = await api.automations.update(automation.id, {
+        enabled: !automation.enabled,
+      });
+      setAutomations((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      );
+    } catch (err) {
+      ui.toast(
+        err instanceof Error
+          ? err.message
+          : t('Could not update the automation', 'No se pudo actualizar la automatización'),
+        'danger',
+      );
+    }
   };
 
-  const runNow = (automation: Automation) => {
-    setAutomations((current) =>
-      current.map((item) =>
-        item.id === automation.id
-          ? {
-              ...item,
-              lastRunAt: new Date().toISOString(),
-              lastStatus: 'ok',
-              runCount: item.runCount + 1,
-            }
-          : item,
-      ),
-    );
-    ui.toast(
-      t('Simulated run: "{name}"', 'Ejecución simulada: "{name}"', {
-        name: automation.name,
-      }),
-      'ok',
-    );
+  const runNow = async (automation: Automation) => {
+    setRunningId(automation.id);
+    try {
+      const result = await api.automations.run(automation.id);
+      setAutomations((current) =>
+        current.map((item) =>
+          item.id === result.automation.id ? result.automation : item,
+        ),
+      );
+      if (result.run.status === 'error') {
+        ui.toast(
+          t('Run failed: {error}', 'Falló la ejecución: {error}', {
+            error:
+              result.run.error ?? t('Unknown error', 'Error desconocido'),
+          }),
+          'danger',
+        );
+      } else {
+        ui.toast(t('Automation finished', 'Automatización finalizada'), 'ok');
+      }
+    } catch (err) {
+      ui.toast(
+        err instanceof Error
+          ? err.message
+          : t('Could not run the automation', 'No se pudo ejecutar la automatización'),
+        'danger',
+      );
+    } finally {
+      setRunningId(null);
+    }
+  };
+
+  const openRuns = async (automation: Automation) => {
+    setRunView({ automation, runs: [] });
+    setRunViewLoading(true);
+    try {
+      const runs = await api.automations.runs(automation.id);
+      setRunView({ automation, runs });
+    } catch (err) {
+      setRunView(null);
+      ui.toast(
+        err instanceof Error
+          ? err.message
+          : t('Could not load the runs', 'No se pudieron cargar las ejecuciones'),
+        'danger',
+      );
+    } finally {
+      setRunViewLoading(false);
+    }
   };
 
   const remove = async (automation: Automation) => {
@@ -217,10 +305,20 @@ export default function Automations() {
       danger: true,
     });
     if (!ok) return;
-    setAutomations((current) =>
-      current.filter((item) => item.id !== automation.id),
-    );
-    ui.toast(t('Automation deleted', 'Automatización eliminada'));
+    try {
+      await api.automations.remove(automation.id);
+      setAutomations((current) =>
+        current.filter((item) => item.id !== automation.id),
+      );
+      ui.toast(t('Automation deleted', 'Automatización eliminada'));
+    } catch (err) {
+      ui.toast(
+        err instanceof Error
+          ? err.message
+          : t('Could not delete the automation', 'No se pudo eliminar la automatización'),
+        'danger',
+      );
+    }
   };
 
   const targetLabel =
@@ -246,6 +344,8 @@ export default function Automations() {
           </button>
         }
       />
+
+      {error && <div className="alert">{error}</div>}
 
       <div className="tabs" role="tablist" aria-label={t('Automation filters', 'Filtros de automatizaciones')}>
         <button
@@ -286,7 +386,19 @@ export default function Automations() {
         </button>
       </div>
 
-      {filtered.length === 0 ? (
+      {loading ? (
+        <div className="automation-grid mt">
+          <div className="card">
+            <Skeleton lines={4} />
+          </div>
+          <div className="card">
+            <Skeleton lines={4} />
+          </div>
+          <div className="card">
+            <Skeleton lines={4} />
+          </div>
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="mt">
           <EmptyState
             icon="clock"
@@ -390,9 +502,26 @@ export default function Automations() {
                       type="button"
                       title={t('Run now', 'Ejecutar ahora')}
                       aria-label={t('Run now', 'Ejecutar ahora')}
-                      onClick={() => runNow(automation)}
+                      disabled={runningId === automation.id}
+                      onClick={() => void runNow(automation)}
                     >
-                      <Icon name="play" width={12} height={12} />
+                      <Icon
+                        name={runningId === automation.id ? 'refresh' : 'play'}
+                        width={12}
+                        height={12}
+                        className={
+                          runningId === automation.id ? 'is-spinning' : undefined
+                        }
+                      />
+                    </button>
+                    <button
+                      className="icon-btn"
+                      type="button"
+                      title={t('View runs', 'Ver ejecuciones')}
+                      aria-label={t('View runs', 'Ver ejecuciones')}
+                      onClick={() => void openRuns(automation)}
+                    >
+                      <Icon name="eye" width={12} height={12} />
                     </button>
                     <button
                       className="icon-btn"
@@ -420,6 +549,87 @@ export default function Automations() {
         </div>
       )}
 
+      {runView && (
+        <div className="modal-backdrop" onMouseDown={() => setRunView(null)}>
+          <div
+            className="move-dialog automation-runs-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('Run history', 'Historial de ejecuciones')}
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <div className="move-dialog-head">
+              <div className="move-dialog-title">
+                <strong>{t('Run history', 'Historial de ejecuciones')}</strong>
+                <span className="muted">{runView.automation.name}</span>
+              </div>
+              <button
+                className="icon-btn"
+                type="button"
+                onClick={() => setRunView(null)}
+                aria-label={t('Close', 'Cerrar')}
+              >
+                <Icon name="x" width={14} height={14} />
+              </button>
+            </div>
+            <div className="move-dialog-body automation-runs-body">
+              {runViewLoading ? (
+                <Skeleton lines={4} />
+              ) : runView.runs.length === 0 ? (
+                <p className="connection-empty">
+                  {t('No runs yet.', 'Todavía no hay ejecuciones.')}
+                </p>
+              ) : (
+                <div className="automation-runs-list">
+                  {runView.runs.map((run, index) => (
+                    <details
+                      key={run.id}
+                      className="automation-run"
+                      open={index === 0}
+                    >
+                      <summary>
+                        <span
+                          className={`badge ${
+                            run.status === 'ok'
+                              ? 'badge-ok'
+                              : run.status === 'error'
+                                ? 'badge-bad'
+                                : 'badge-neutral'
+                          }`}
+                        >
+                          {run.status === 'ok'
+                            ? t('OK', 'OK')
+                            : run.status === 'error'
+                              ? t('Failed', 'Falló')
+                              : t('Running', 'Ejecutando')}
+                        </span>
+                        <span className="automation-run-trigger">
+                          {run.trigger === 'manual'
+                            ? t('Manual', 'Manual')
+                            : t('Scheduled', 'Programada')}
+                        </span>
+                        <span className="automation-run-date">
+                          {new Date(run.startedAt).toLocaleString(locale)}
+                        </span>
+                        <span className="automation-run-duration">
+                          {run.durationMs !== null
+                            ? `${(run.durationMs / 1000).toFixed(1)}s`
+                            : '—'}
+                        </span>
+                      </summary>
+                      {run.error && <div className="alert alert-tight">{run.error}</div>}
+                      <pre className="automation-run-output">
+                        {run.output || t('No output.', 'Sin salida.')}
+                      </pre>
+                    </details>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {form && (
         <div className="modal-backdrop" onMouseDown={closeForm}>
           <div
@@ -442,8 +652,8 @@ export default function Automations() {
                 </strong>
                 <span className="muted">
                   {t(
-                    'Saved locally; runs are simulated in this preview.',
-                    'Se guarda localmente; las ejecuciones son simuladas en esta vista previa.',
+                    'Saved in the local database. Runs execute on the server.',
+                    'Se guarda en la base local. Las ejecuciones corren en el servidor.',
                   )}
                 </span>
               </div>
@@ -505,7 +715,7 @@ export default function Automations() {
                   <select
                     value={form.schedule.preset}
                     onChange={(event) => {
-                      const preset = event.target.value as SchedulePreset;
+                      const preset = event.target.value as AutomationSchedulePreset;
                       updateSchedule({
                         preset,
                         cron:
@@ -515,12 +725,19 @@ export default function Automations() {
                       });
                     }}
                   >
-                    {(Object.keys(PRESET_LABELS) as SchedulePreset[]).map((preset) => (
+                    {(Object.keys(PRESET_LABELS) as AutomationSchedulePreset[]).map(
+                      (preset) => (
                       <option key={preset} value={preset}>
                         {t(PRESET_LABELS[preset][0], PRESET_LABELS[preset][1])}
                       </option>
                     ))}
                   </select>
+                  <span className="settings-field-hint">
+                    {t(
+                      'Uses the server local time.',
+                      'Usa la hora local del servidor.',
+                    )}
+                  </span>
                 </label>
 
                 {form.schedule.preset !== 'custom' && (
@@ -609,6 +826,11 @@ export default function Automations() {
                       setForm({ ...form, target: event.target.value })
                     }
                   />
+                  {form.kind === 'http' && (
+                    <span className="settings-field-hint">
+                      {t('Sends a GET request.', 'Envía un request GET.')}
+                    </span>
+                  )}
                 </label>
 
                 <label className="check">
@@ -622,6 +844,8 @@ export default function Automations() {
                   {t('Enabled', 'Activa')}
                 </label>
               </div>
+
+              {formError && <div className="alert mt">{formError}</div>}
 
               <div className="form-actions">
                 <button className="btn" type="button" onClick={closeForm} disabled={saving}>

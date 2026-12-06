@@ -1014,6 +1014,71 @@ export type TaskInput = {
   prs?: string[];
 };
 
+export type AutomationKind = 'prompt' | 'command' | 'http';
+export type AutomationSchedulePreset =
+  | 'daily'
+  | 'weekdays'
+  | 'weekly'
+  | 'monthly'
+  | 'custom';
+export type AutomationWeekday =
+  | 'mon'
+  | 'tue'
+  | 'wed'
+  | 'thu'
+  | 'fri'
+  | 'sat'
+  | 'sun';
+
+export type AutomationSchedule = {
+  preset: AutomationSchedulePreset;
+  time: string;
+  weekday: AutomationWeekday;
+  dayOfMonth: number;
+  cron: string;
+};
+
+export type Automation = {
+  id: number;
+  name: string;
+  description: string;
+  kind: AutomationKind;
+  target: string;
+  schedule: AutomationSchedule;
+  enabled: boolean;
+  lastRunAt: string | null;
+  lastStatus: 'ok' | 'error' | null;
+  runCount: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AutomationInput = {
+  name: string;
+  description: string;
+  kind: AutomationKind;
+  target: string;
+  schedule: AutomationSchedule;
+  enabled: boolean;
+};
+
+export type AutomationRun = {
+  id: number;
+  automationId: number;
+  trigger: 'manual' | 'schedule';
+  status: 'running' | 'ok' | 'error';
+  output: string;
+  error: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+  durationMs: number | null;
+};
+
+export type AutomationRunResult = {
+  automation: Automation;
+  run: AutomationRun;
+};
+
 export type TaskTerminal = {
   cwd: string | null;
   window: string;
@@ -1644,6 +1709,21 @@ export const api = {
       ),
     delete: (id: number) =>
       requestJson<{ ok: boolean }>(`/api/tasks/${id}`, { method: 'DELETE' }),
+  },
+  automations: {
+    list: () => getJson<Automation[]>('/api/automations'),
+    create: (input: AutomationInput) =>
+      sendJson<Automation>('/api/automations', 'POST', input),
+    update: (id: number, input: Partial<AutomationInput>) =>
+      sendJson<Automation>(`/api/automations/${id}`, 'PATCH', input),
+    remove: (id: number) =>
+      requestJson<{ ok: boolean }>(`/api/automations/${id}`, {
+        method: 'DELETE',
+      }),
+    run: (id: number) =>
+      sendJson<AutomationRunResult>(`/api/automations/${id}/run`, 'POST', {}),
+    runs: (id: number) =>
+      getJson<AutomationRun[]>(`/api/automations/${id}/runs`),
   },
   scratchpad: {
     list: () => getJson<ScratchpadNote[]>('/api/scratchpad/notes'),

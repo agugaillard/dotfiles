@@ -130,7 +130,17 @@ import {
   getTask,
   listTasks,
   updateTask,
+  createAutomation,
+  deleteAutomation,
+  listAutomationRuns,
+  listAutomations,
+  updateAutomation,
 } from './db.js';
+import {
+  checkAutomationSchedules,
+  runAutomation,
+  startAutomationScheduler,
+} from './automations.js';
 import {
   attachTerminal,
   terminalInfo,
@@ -167,7 +177,11 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const app = express();
-const PORT = 3001;
+const configuredPort = Number(process.env.PORT);
+const PORT =
+  Number.isInteger(configuredPort) && configuredPort > 0 && configuredPort <= 65535
+    ? configuredPort
+    : 3001;
 const HOST = '127.0.0.1';
 const DASHBOARD_NAME = 'xj';
 const startedAt = Date.now();
@@ -533,6 +547,54 @@ app.post('/api/tasks/:id/blocks/:blockId/run', (req, res) =>
 app.delete('/api/tasks/:id', (req, res) =>
   settingsRoute(res, () => {
     deleteTask(taskId(req));
+    return { ok: true };
+  }),
+);
+
+// -------------------------------------------------------------- Automations
+
+function automationId(req: Request): number {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new ConfigError('Invalid automation.', 400);
+  }
+  return id;
+}
+
+app.get('/api/automations', (_req, res) =>
+  settingsRoute(res, () => listAutomations()),
+);
+
+app.post('/api/automations', (req, res) =>
+  settingsRoute(res, () => {
+    const created = createAutomation(req.body ?? {});
+    void checkAutomationSchedules();
+    return created;
+  }),
+);
+
+app.patch('/api/automations/:id', (req, res) =>
+  settingsRoute(res, () => {
+    const updated = updateAutomation(
+      automationId(req),
+      (req.body ?? {}) as Record<string, unknown>,
+    );
+    void checkAutomationSchedules();
+    return updated;
+  }),
+);
+
+app.get('/api/automations/:id/runs', (req, res) =>
+  settingsRoute(res, () => listAutomationRuns(automationId(req))),
+);
+
+app.post('/api/automations/:id/run', (req, res) =>
+  settingsRoute(res, () => runAutomation(automationId(req), 'manual')),
+);
+
+app.delete('/api/automations/:id', (req, res) =>
+  settingsRoute(res, () => {
+    deleteAutomation(automationId(req));
     return { ok: true };
   }),
 );
@@ -1359,6 +1421,7 @@ const server = app.listen(PORT, HOST, () => {
   console.log(
     `[${DASHBOARD_NAME}] terminal ${terminalInfo().enabled ? 'enabled' : 'disabled'}`,
   );
+  startAutomationScheduler();
 });
 
 attachTerminal(server);

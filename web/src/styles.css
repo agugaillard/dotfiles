@@ -9315,3 +9315,75 @@ body.opencode-chat-open .shell {
     grid-template-columns: 1fr;
   }
 }
+
+.automation-runs-dialog {
+  width: min(720px, 100%);
+  max-height: 88vh;
+}
+
+.automation-runs-body {
+  overflow-y: auto;
+}
+
+.automation-runs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.automation-run {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.automation-run summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 11px;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.automation-run summary:hover {
+  background: var(--bg-hover);
+}
+
+.automation-run-trigger {
+  font-weight: 500;
+}
+
+.automation-run-date {
+  margin-left: auto;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.automation-run-duration {
+  color: var(--text-dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.automation-run .alert {
+  margin: 0 11px 9px;
+}
+
+.automation-run-output {
+  margin: 0;
+  padding: 11px;
+  border-top: 1px solid var(--border-soft);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 320px;
+  overflow: auto;
+}

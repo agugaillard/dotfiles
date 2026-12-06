@@ -597,6 +597,33 @@ bottom-right handle in whole cells. Layout is saved automatically.
 - `PATCH/DELETE /api/tasks/:id`
 - `GET /api/tasks/:id/terminal`
 
+## Automations
+
+`/automations` schedules prompts, shell commands, and HTTP requests. Each row is
+stored in SQLite (`automations`) per profile and has a name, optional
+description, action kind, target, schedule, enabled flag, last run, and last
+status. Runs are recorded in `automation_runs` with trigger (`manual` or
+`schedule`), status, output/error, timestamps, and duration.
+
+Schedules support daily, weekdays, weekly, monthly, or a custom five-field cron
+expression. The server checks every 30 seconds in the host's local time and
+claims each scheduled minute once, so a restart does not duplicate a run.
+
+- **Prompt** runs through OpenCode with the profile's default model.
+- **Command** runs through the server shell with a 20-second timeout.
+- **HTTP request** sends a `GET` and treats non-2xx/3xx responses as failures.
+
+The UI can trigger a run immediately and edits are persisted through the API.
+There are no seeded automations: the list starts empty.
+
+- `GET/POST /api/automations`
+- `PATCH/DELETE /api/automations/:id`
+- `POST /api/automations/:id/run`
+- `GET /api/automations/:id/runs`
+
+Commands run on the server with the same local trust as the terminal page. Do
+not store untrusted user input in a command automation.
+
 ## Jira
 
 `/jira` shows your open **assigned** and **reported** issues. Accounts belong to

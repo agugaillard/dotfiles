@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { isValidCron } from './cron.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '../..');
@@ -335,6 +336,38 @@ const TABLE_DEFINITIONS: Record<string, string> = {
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     UNIQUE (profile_id, repo, pr_number)
+  )`,
+  automations: `CREATE TABLE IF NOT EXISTS automations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL DEFAULT 1,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL CHECK (kind IN ('prompt', 'command', 'http')),
+    target TEXT NOT NULL,
+    schedule_preset TEXT NOT NULL CHECK (schedule_preset IN ('daily', 'weekdays', 'weekly', 'monthly', 'custom')),
+    schedule_time TEXT NOT NULL DEFAULT '09:00',
+    schedule_weekday TEXT NOT NULL DEFAULT 'mon',
+    schedule_day INTEGER NOT NULL DEFAULT 1,
+    schedule_cron TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    last_run_at TEXT,
+    last_status TEXT CHECK (last_status IN ('ok', 'error')),
+    run_count INTEGER NOT NULL DEFAULT 0,
+    last_scheduled_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  )`,
+  automation_runs: `CREATE TABLE IF NOT EXISTS automation_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL DEFAULT 1,
+    automation_id INTEGER NOT NULL,
+    trigger TEXT NOT NULL CHECK (trigger IN ('manual', 'schedule')),
+    status TEXT NOT NULL CHECK (status IN ('running', 'ok', 'error')),
+    output TEXT NOT NULL DEFAULT '',
+    error TEXT,
+    started_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    finished_at TEXT,
+    duration_ms INTEGER
   )`,
 };
 
@@ -827,6 +860,9 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
   db.exec(DATABASE_SCHEMA);
   migrateProfileColumns(db);
   migrateGithubReviewSessionKinds(db);
+  db.exec(
+    'CREATE INDEX IF NOT EXISTS automation_runs_automation_idx ON automation_runs(profile_id, automation_id);',
+  );
 
   // Replace old default guide prompts if they were persisted unchanged.
   for (const prompt of [
@@ -4049,6 +4085,361 @@ export function deleteTask(id: number): void {
   if (Number(result.changes) === 0) {
     throw new ConfigError('Task does not exist.', 404);
   }
+}
+
+// -------------------------------------------------------------- Automations
+
+export type AutomationKind = 'prompt' | 'command' | 'http';
+export type AutomationSchedulePreset =
+  | 'daily'
+  | 'weekdays'
+  | 'weekly'
+  | 'monthly'
+  | 'custom';
+export type AutomationWeekday =
+  | 'mon'
+  | 'tue'
+  | 'wed'
+  | 'thu'
+  | 'fri'
+  | 'sat'
+  | 'sun';
+
+export type AutomationSchedule = {
+  preset: AutomationSchedulePreset;
+  time: string;
+  weekday: AutomationWeekday;
+  dayOfMonth: number;
+  cron: string;
+};
+
+export type Automation = {
+  id: number;
+  name: string;
+  description: string;
+  kind: AutomationKind;
+  target: string;
+  schedule: AutomationSchedule;
+  enabled: boolean;
+  lastRunAt: string | null;
+  lastStatus: 'ok' | 'error' | null;
+  runCount: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AutomationRun = {
+  id: number;
+  automationId: number;
+  trigger: 'manual' | 'schedule';
+  status: 'running' | 'ok' | 'error';
+  output: string;
+  error: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+  durationMs: number | null;
+};
+
+type AutomationRow = {
+  id: number;
+  name: string;
+  description: string;
+  kind: AutomationKind;
+  target: string;
+  schedule_preset: AutomationSchedulePreset;
+  schedule_time: string;
+  schedule_weekday: AutomationWeekday;
+  schedule_day: number;
+  schedule_cron: string;
+  enabled: number;
+  last_run_at: string | null;
+  last_status: 'ok' | 'error' | null;
+  run_count: number;
+  created_at: string;
+  updated_at: string;
+};
+
+type AutomationRunRow = {
+  id: number;
+  automation_id: number;
+  trigger: 'manual' | 'schedule';
+  status: 'running' | 'ok' | 'error';
+  output: string;
+  error: string | null;
+  started_at: string;
+  finished_at: string | null;
+  duration_ms: number | null;
+};
+
+const automationSelect = `SELECT id, name, description, kind, target, schedule_preset, schedule_time, schedule_weekday, schedule_day, schedule_cron, enabled, last_run_at, last_status, run_count, created_at, updated_at FROM automations`;
+
+const AUTOMATION_KINDS = new Set<AutomationKind>(['prompt', 'command', 'http']);
+const SCHEDULE_PRESETS = new Set<AutomationSchedulePreset>([
+  'daily',
+  'weekdays',
+  'weekly',
+  'monthly',
+  'custom',
+]);
+const WEEKDAYS = new Set<AutomationWeekday>([
+  'mon',
+  'tue',
+  'wed',
+  'thu',
+  'fri',
+  'sat',
+  'sun',
+]);
+
+function toAutomation(row: AutomationRow): Automation {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    kind: row.kind,
+    target: row.target,
+    schedule: {
+      preset: row.schedule_preset,
+      time: row.schedule_time,
+      weekday: row.schedule_weekday,
+      dayOfMonth: row.schedule_day,
+      cron: row.schedule_cron,
+    },
+    enabled: Boolean(row.enabled),
+    lastRunAt: row.last_run_at,
+    lastStatus: row.last_status,
+    runCount: Number(row.run_count),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toAutomationRun(row: AutomationRunRow): AutomationRun {
+  return {
+    id: row.id,
+    automationId: row.automation_id,
+    trigger: row.trigger,
+    status: row.status,
+    output: row.output,
+    error: row.error,
+    startedAt: row.started_at,
+    finishedAt: row.finished_at,
+    durationMs: row.duration_ms === null ? null : Number(row.duration_ms),
+  };
+}
+
+function automationText(value: unknown, label: string, max: number): string {
+  if (typeof value !== 'string') throw new ConfigError(`${label} must be text.`);
+  const text = value.trim();
+  if (!text) throw new ConfigError(`${label} is required.`);
+  if (text.length > max) throw new ConfigError(`${label} is too long.`);
+  return text;
+}
+
+function automationKind(value: unknown): AutomationKind {
+  if (typeof value !== 'string' || !AUTOMATION_KINDS.has(value as AutomationKind)) {
+    throw new ConfigError('Invalid automation action.');
+  }
+  return value as AutomationKind;
+}
+
+function automationTime(value: unknown): string {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(text)) {
+    throw new ConfigError('Invalid automation time.');
+  }
+  return text;
+}
+
+function normalizeAutomationSchedule(value: unknown): AutomationSchedule {
+  const raw =
+    value && typeof value === 'object'
+      ? (value as Record<string, unknown>)
+      : {};
+  const preset = raw.preset;
+  if (
+    typeof preset !== 'string' ||
+    !SCHEDULE_PRESETS.has(preset as AutomationSchedulePreset)
+  ) {
+    throw new ConfigError('Invalid automation schedule.');
+  }
+  const schedulePreset = preset as AutomationSchedulePreset;
+  const weekday = raw.weekday;
+  const day = Number(raw.dayOfMonth ?? raw.day ?? 1);
+  const cron = typeof raw.cron === 'string' ? raw.cron.trim() : '';
+  const schedule: AutomationSchedule = {
+    preset: schedulePreset,
+    time: automationTime(raw.time ?? '09:00'),
+    weekday:
+      typeof weekday === 'string' && WEEKDAYS.has(weekday as AutomationWeekday)
+        ? (weekday as AutomationWeekday)
+        : 'mon',
+    dayOfMonth: Number.isInteger(day) ? Math.min(31, Math.max(1, day)) : 1,
+    cron,
+  };
+  if (schedulePreset === 'custom' && !isValidCron(cron)) {
+    throw new ConfigError('Invalid cron expression.');
+  }
+  return schedule;
+}
+
+export function listAutomations(): Automation[] {
+  const rows = db
+    .prepare(`${automationSelect} ORDER BY id DESC`)
+    .all() as unknown as AutomationRow[];
+  return rows.map(toAutomation);
+}
+
+export function getAutomation(id: number): Automation {
+  const row = db
+    .prepare(`${automationSelect} WHERE id = ?`)
+    .get(id) as AutomationRow | undefined;
+  if (!row) throw new ConfigError('Automation does not exist.', 404);
+  return toAutomation(row);
+}
+
+export function createAutomation(input: unknown): Automation {
+  const raw =
+    input && typeof input === 'object'
+      ? (input as Record<string, unknown>)
+      : {};
+  const schedule = normalizeAutomationSchedule(raw.schedule);
+  const result = db
+    .prepare(
+      `INSERT INTO automations
+        (name, description, kind, target, schedule_preset, schedule_time,
+         schedule_weekday, schedule_day, schedule_cron, enabled)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      automationText(raw.name, 'Automation name', 120),
+      typeof raw.description === 'string' ? raw.description.trim().slice(0, 2_000) : '',
+      automationKind(raw.kind),
+      automationText(raw.target, 'Automation target', 50_000),
+      schedule.preset,
+      schedule.time,
+      schedule.weekday,
+      schedule.dayOfMonth,
+      schedule.cron,
+      raw.enabled === false ? 0 : 1,
+    );
+  return getAutomation(Number(result.lastInsertRowid));
+}
+
+export function updateAutomation(
+  id: number,
+  raw: Record<string, unknown>,
+): Automation {
+  const current = getAutomation(id);
+  const schedule =
+    raw.schedule === undefined
+      ? current.schedule
+      : normalizeAutomationSchedule(raw.schedule);
+  db.prepare(
+    `UPDATE automations SET
+       name = ?, description = ?, kind = ?, target = ?,
+       schedule_preset = ?, schedule_time = ?, schedule_weekday = ?,
+       schedule_day = ?, schedule_cron = ?, enabled = ?,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     WHERE id = ?`,
+  ).run(
+    raw.name === undefined
+      ? current.name
+      : automationText(raw.name, 'Automation name', 120),
+    raw.description === undefined
+      ? current.description
+      : typeof raw.description === 'string'
+        ? raw.description.trim().slice(0, 2_000)
+        : '',
+    raw.kind === undefined ? current.kind : automationKind(raw.kind),
+    raw.target === undefined
+      ? current.target
+      : automationText(raw.target, 'Automation target', 50_000),
+    schedule.preset,
+    schedule.time,
+    schedule.weekday,
+    schedule.dayOfMonth,
+    schedule.cron,
+    raw.enabled === undefined ? (current.enabled ? 1 : 0) : raw.enabled ? 1 : 0,
+    id,
+  );
+  return getAutomation(id);
+}
+
+export function deleteAutomation(id: number): void {
+  db.prepare('DELETE FROM automation_runs WHERE automation_id = ?').run(id);
+  const result = db.prepare('DELETE FROM automations WHERE id = ?').run(id);
+  if (Number(result.changes) === 0) {
+    throw new ConfigError('Automation does not exist.', 404);
+  }
+}
+
+export function claimAutomationSchedule(id: number, minute: string): boolean {
+  const result = db
+    .prepare(
+      `UPDATE automations
+       SET last_scheduled_at = ?
+       WHERE id = ?
+         AND (last_scheduled_at IS NULL OR last_scheduled_at <> ?)`,
+    )
+    .run(minute, id, minute);
+  return Number(result.changes) > 0;
+}
+
+export function startAutomationRun(
+  automationId: number,
+  trigger: 'manual' | 'schedule',
+): number {
+  const result = db
+    .prepare(
+      `INSERT INTO automation_runs (automation_id, trigger, status)
+       VALUES (?, ?, 'running')`,
+    )
+    .run(automationId, trigger);
+  return Number(result.lastInsertRowid);
+}
+
+export function finishAutomationRun(
+  runId: number,
+  automationId: number,
+  status: 'ok' | 'error',
+  output: string,
+  error: string | null,
+  durationMs: number,
+): void {
+  const finishedAt = new Date().toISOString();
+  db.prepare(
+    `UPDATE automation_runs
+     SET status = ?, output = ?, error = ?, finished_at = ?, duration_ms = ?
+     WHERE id = ?`,
+  ).run(
+    status,
+    output.slice(0, 100_000),
+    error ? error.slice(0, 20_000) : null,
+    finishedAt,
+    durationMs,
+    runId,
+  );
+  db.prepare(
+    `UPDATE automations
+     SET last_run_at = ?, last_status = ?, run_count = run_count + 1,
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     WHERE id = ?`,
+  ).run(finishedAt, status, automationId);
+}
+
+export function listAutomationRuns(automationId: number): AutomationRun[] {
+  const rows = db
+    .prepare(
+      `SELECT id, automation_id, trigger, status, output, error, started_at,
+              finished_at, duration_ms
+       FROM automation_runs
+       WHERE automation_id = ?
+       ORDER BY id DESC
+       LIMIT 30`,
+    )
+    .all(automationId) as unknown as AutomationRunRow[];
+  return rows.map(toAutomationRun);
 }
 
 // ------------------------------------------------------ Home analysis records
