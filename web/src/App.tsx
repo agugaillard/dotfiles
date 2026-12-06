@@ -16,7 +16,6 @@ import { api, type SettingsProfile } from './lib/api';
 import { applyAccent, cacheAccent } from './lib/accent';
 import { useI18n } from './lib/i18n';
 import { activateProfile, activeProfileId, profileStorageKey } from './lib/profile';
-import { useTheme, type ThemeMode } from './theme';
 import Overview from './pages/Overview';
 import Kubernetes from './pages/Kubernetes';
 import Aws from './pages/Aws';
@@ -91,14 +90,6 @@ function isEditableTarget(target: EventTarget | null): boolean {
   if (target.closest('.terminal-host') || target.closest('.cm-editor')) return true;
   const tag = target.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-}
-
-function nextThemeMode(mode: ThemeMode): ThemeMode {
-  return mode === 'dark' ? 'light' : 'dark';
-}
-
-function themeIcon(mode: ThemeMode): IconName {
-  return mode === 'dark' ? 'moon' : 'sun';
 }
 
 function ShortcutsModal({ onClose }: { onClose: () => void }) {
@@ -235,16 +226,13 @@ function Shell({
   profiles,
   onToggleCollapse,
   onOpenPalette,
-  onOpenShortcuts,
 }: {
   children: ReactNode;
   collapsed: boolean;
   profiles: SettingsProfile[];
   onToggleCollapse: () => void;
   onOpenPalette: () => void;
-  onOpenShortcuts: () => void;
 }) {
-  const { mode, setMode } = useTheme();
   const { t } = useI18n();
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const profileWrapRef = useRef<HTMLDivElement>(null);
@@ -257,8 +245,6 @@ function Shell({
       color: null,
       isWork: false,
     };
-
-  const themeName = mode === 'dark' ? t('Dark', 'Oscuro') : t('Light', 'Claro');
 
   useEffect(() => {
     if (!profileMenuOpen) return;
@@ -454,19 +440,8 @@ function Shell({
               <span className="nav-text">{t('Settings', 'Configuración')}</span>
             </NavLink>
 
-            <div className="sidebar-utility-btns">
-              <button
-                type="button"
-                className="icon-btn sidebar-util-btn"
-                onClick={() => setMode(nextThemeMode(mode))}
-                title={t('Theme: {theme} (click to switch)', 'Tema: {theme} (clic para cambiar)', {
-                  theme: themeName,
-                })}
-                aria-label={t('Theme: {theme}', 'Tema: {theme}', { theme: themeName })}
-              >
-                <Icon name={themeIcon(mode)} width={14} height={14} />
-              </button>
-              {collapsed ? (
+            {collapsed && (
+              <div className="sidebar-utility-btns">
                 <button
                   type="button"
                   className="icon-btn sidebar-util-btn"
@@ -478,18 +453,8 @@ function Shell({
                 >
                   <Icon name="sidebar" width={14} height={14} />
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  className="icon-btn sidebar-util-btn"
-                  onClick={onOpenShortcuts}
-                  title={t('Keyboard shortcuts (?)', 'Atajos de teclado (?)')}
-                  aria-label={t('Keyboard shortcuts', 'Atajos de teclado')}
-                >
-                  <Icon name="keyboard" width={14} height={14} />
-                </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       </aside>
@@ -628,7 +593,6 @@ export default function App() {
         profiles={profiles}
         onToggleCollapse={() => setSidebarCollapsed((value) => !value)}
         onOpenPalette={() => setPaletteOpen(true)}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
       >
         <Suspense fallback={<p className="connection-empty">{t('Loading…', 'Cargando…')}</p>}>
           <Routes>
