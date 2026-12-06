@@ -1423,7 +1423,7 @@ export default function Settings() {
       items.push({ id: 'settings-jira', label: t('Jira accounts', 'Cuentas de Jira') });
     }
     if (k8sVisible) {
-      items.push({ id: 'settings-k8s', label: t('Kubernetes kubeconfigs', 'Kubeconfigs de Kubernetes') });
+      items.push({ id: 'settings-k8s', label: t('Kubernetes', 'Kubernetes') });
     }
     return items;
   }, [
@@ -2226,7 +2226,7 @@ export default function Settings() {
       {renderAccountSection(
         'k8s',
         'settings-k8s',
-        t('Kubernetes kubeconfigs', 'Kubeconfigs de Kubernetes'),
+        t('Kubernetes', 'Kubernetes'),
         t(
           'Kubeconfig files and optional default contexts. This is not an account: it points at a local .yml file.',
           'Archivos kubeconfig y contextos por defecto opcionales. Esto no es una cuenta: apunta a un archivo .yml local.',
