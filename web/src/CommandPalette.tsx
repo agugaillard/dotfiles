@@ -11,6 +11,7 @@ import {
   type SettingsProfile,
   type Task,
 } from './lib/api';
+import { useI18n } from './lib/i18n';
 import { activateProfile, activeProfileId, profileStorageKey } from './lib/profile';
 import { storeReview } from './pages/Github';
 import { useTheme } from './theme';
@@ -23,6 +24,16 @@ type CommandCategory =
   | 'Data & APIs'
   | 'Navigation'
   | 'Workspace & Theme';
+
+const CATEGORY_ES: Record<CommandCategory, string> = {
+  Recent: 'Recientes',
+  Tasks: 'Tareas',
+  'Tickets & PRs': 'Tickets y PRs',
+  Services: 'Servicios',
+  'Data & APIs': 'Datos y APIs',
+  Navigation: 'Navegación',
+  'Workspace & Theme': 'Espacio de trabajo y tema',
+};
 
 type Command = {
   id: string;
@@ -93,6 +104,7 @@ export default function CommandPalette({
 }) {
   const navigate = useNavigate();
   const { mode, setMode } = useTheme();
+  const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [index, setIndex] = useState<GlobalSearchIndex | null>(null);
@@ -138,10 +150,10 @@ export default function CommandPalette({
       id: `nav-${path}`,
       category: 'Navigation',
       label,
-      hint: 'Section',
+      hint: t('Section', 'Sección'),
       shortcut,
       trackRecent: true,
-      searchText: `${label} ${path} ${keywords} go to navigate`.toLowerCase(),
+      searchText: `${label} ${path} ${keywords} go to navigate ir a navegar`.toLowerCase(),
       icon,
       run: () => {
         navigate(path);
@@ -150,28 +162,100 @@ export default function CommandPalette({
     });
 
     const commands: Command[] = [
-      go('/', 'Home', 'home', '⌥1', 'overview tickets focus calendar'),
-      go('/tasks', 'Tasks & Dashboards', 'check', '⌥2', 'boards workspace blocks'),
-      go('/github', 'Git · PRs & Actions', 'git', '⌥3', 'pull requests review ci'),
-      go('/jira', 'Jira Issues', 'jira', '⌥4', 'sprint backlog assigned'),
-      go('/services', 'Service Catalog', 'catalog', '⌥5', 'repos runbooks links'),
-      go('/docker', 'Docker Containers', 'docker', '⌥6', 'compose images volumes'),
-      go('/kubernetes', 'Kubernetes Cluster', 'kubernetes', '⌥7', 'pods deployments tunnels k8s'),
-      go('/aws', 'AWS Cloud', 'aws', '⌥8', 'ec2 lambda s3 cloudwatch'),
-      go('/sql', 'SQL Workbench', 'database', '⌥9', 'postgres mysql sqlite query'),
-      go('/redis', 'Redis Inspector', 'redis', undefined, 'cache keys ttl console'),
-      go('/http', 'HTTP Client', 'http', undefined, 'rest api curl environments'),
-      go('/settings', 'Settings & Connections', 'settings', undefined, 'profiles tokens prompts'),
+      go(
+        '/',
+        t('Home', 'Inicio'),
+        'home',
+        '⌥1',
+        'overview tickets focus calendar resumen tickets calendario',
+      ),
+      go(
+        '/tasks',
+        t('Tasks & Dashboards', 'Tareas y tableros'),
+        'check',
+        '⌥2',
+        'boards workspace blocks tableros bloques',
+      ),
+      go(
+        '/github',
+        t('Git · PRs & Actions', 'Git · PRs y Actions'),
+        'git',
+        '⌥3',
+        'pull requests review ci revisiones',
+      ),
+      go(
+        '/jira',
+        t('Jira Issues', 'Issues de Jira'),
+        'jira',
+        '⌥4',
+        'sprint backlog assigned sprint asignados',
+      ),
+      go(
+        '/services',
+        t('Service Catalog', 'Catálogo de servicios'),
+        'catalog',
+        '⌥5',
+        'repos runbooks links enlaces',
+      ),
+      go(
+        '/docker',
+        t('Docker Containers', 'Contenedores Docker'),
+        'docker',
+        '⌥6',
+        'compose images volumes imágenes volúmenes',
+      ),
+      go(
+        '/kubernetes',
+        t('Kubernetes Cluster', 'Clúster de Kubernetes'),
+        'kubernetes',
+        '⌥7',
+        'pods deployments tunnels k8s pods despliegues túneles',
+      ),
+      go(
+        '/aws',
+        t('AWS Cloud', 'AWS Cloud'),
+        'aws',
+        '⌥8',
+        'ec2 lambda s3 cloudwatch',
+      ),
+      go(
+        '/sql',
+        t('SQL Workbench', 'Banco de trabajo SQL'),
+        'database',
+        '⌥9',
+        'postgres mysql sqlite query consulta',
+      ),
+      go(
+        '/redis',
+        t('Redis Inspector', 'Inspector de Redis'),
+        'redis',
+        undefined,
+        'cache keys ttl console claves consola',
+      ),
+      go(
+        '/http',
+        t('HTTP Client', 'Cliente HTTP'),
+        'http',
+        undefined,
+        'rest api curl environments entornos',
+      ),
+      go(
+        '/settings',
+        t('Settings & Connections', 'Configuración y conexiones'),
+        'settings',
+        undefined,
+        'profiles tokens prompts perfiles',
+      ),
     ];
 
     if (onToggleChat) {
       commands.push({
         id: 'action-opencode',
         category: 'Workspace & Theme',
-        label: 'Toggle OpenCode AI Assistant',
-        hint: 'AI Chat',
+        label: t('Toggle OpenCode AI Assistant', 'Mostrar u ocultar el asistente OpenCode AI'),
+        hint: t('AI Chat', 'Chat AI'),
         shortcut: `${MOD_SYMBOL}I`,
-        searchText: 'opencode ai chat assistant ask prompt',
+        searchText: 'opencode ai chat assistant ask prompt asistente preguntar',
         icon: 'sparkles',
         run: () => {
           onClose();
@@ -184,10 +268,10 @@ export default function CommandPalette({
       commands.push({
         id: 'action-sidebar',
         category: 'Workspace & Theme',
-        label: 'Toggle Sidebar Collapse',
-        hint: 'Layout',
+        label: t('Toggle Sidebar Collapse', 'Contraer o expandir la barra lateral'),
+        hint: t('Layout', 'Diseño'),
         shortcut: `${MOD_SYMBOL}B`,
-        searchText: 'toggle sidebar collapse expand navigation layout',
+        searchText: 'toggle sidebar collapse expand navigation layout barra lateral contraer expandir',
         icon: 'sidebar',
         run: () => {
           onToggleSidebar();
@@ -200,10 +284,10 @@ export default function CommandPalette({
       commands.push({
         id: 'action-shortcuts',
         category: 'Workspace & Theme',
-        label: 'Keyboard Shortcuts Reference',
-        hint: 'Help',
+        label: t('Keyboard Shortcuts Reference', 'Referencia de atajos de teclado'),
+        hint: t('Help', 'Ayuda'),
         shortcut: '?',
-        searchText: 'keyboard shortcuts hotkeys help cheatsheet',
+        searchText: 'keyboard shortcuts hotkeys help cheatsheet atajos teclado ayuda',
         icon: 'keyboard',
         run: () => {
           onClose();
@@ -217,10 +301,14 @@ export default function CommandPalette({
       commands.push({
         id: `profile-${profile.id}`,
         category: 'Workspace & Theme',
-        label: `Switch profile to ${profile.name}`,
-        subtitle: profile.isWork ? 'Trabajo' : 'Personal',
-        hint: 'Profile',
-        searchText: `switch profile ${profile.name} ${profile.isWork ? 'trabajo work' : 'personal'}`.toLowerCase(),
+        label: t('Switch profile to {name}', 'Cambiar el perfil a {name}', {
+          name: profile.name,
+        }),
+        subtitle: profile.isWork ? t('Work', 'Trabajo') : t('Personal', 'Personal'),
+        hint: t('Profile', 'Perfil'),
+        searchText: `switch profile cambiar perfil ${profile.name} ${
+          profile.isWork ? 'trabajo work' : 'personal'
+        }`.toLowerCase(),
         icon: profile.isWork ? 'briefcase' : 'user',
         run: () => {
           onClose();
@@ -233,9 +321,9 @@ export default function CommandPalette({
       {
         id: 'theme-dark',
         category: 'Workspace & Theme',
-        label: 'Use Dark Theme',
-        hint: mode === 'dark' ? 'Current' : 'Theme',
-        searchText: 'use dark theme appearance carbon night',
+        label: t('Use Dark Theme', 'Usar tema oscuro'),
+        hint: mode === 'dark' ? t('Current', 'Actual') : t('Theme', 'Tema'),
+        searchText: 'use dark theme appearance carbon night tema oscuro',
         icon: 'moon',
         run: () => {
           setMode('dark');
@@ -245,9 +333,9 @@ export default function CommandPalette({
       {
         id: 'theme-light',
         category: 'Workspace & Theme',
-        label: 'Use Light Theme',
-        hint: mode === 'light' ? 'Current' : 'Theme',
-        searchText: 'use light theme appearance alabaster day',
+        label: t('Use Light Theme', 'Usar tema claro'),
+        hint: mode === 'light' ? t('Current', 'Actual') : t('Theme', 'Tema'),
+        searchText: 'use light theme appearance alabaster day tema claro',
         icon: 'sun',
         run: () => {
           setMode('light');
@@ -257,9 +345,9 @@ export default function CommandPalette({
       {
         id: 'theme-system',
         category: 'Workspace & Theme',
-        label: 'Use System Theme',
-        hint: mode === 'system' ? 'Current' : 'Theme',
-        searchText: 'use system theme appearance auto os',
+        label: t('Use System Theme', 'Usar tema del sistema'),
+        hint: mode === 'system' ? t('Current', 'Actual') : t('Theme', 'Tema'),
+        searchText: 'use system theme appearance auto os tema sistema',
         icon: 'system',
         run: () => {
           setMode('system');
@@ -269,16 +357,26 @@ export default function CommandPalette({
       {
         id: 'reload',
         category: 'Workspace & Theme',
-        label: 'Reload Dashboard',
-        hint: 'Action',
-        searchText: 'reload refresh dashboard action',
+        label: t('Reload Dashboard', 'Recargar el dashboard'),
+        hint: t('Action', 'Acción'),
+        searchText: 'reload refresh dashboard action recargar actualizar',
         icon: 'refresh',
         run: () => window.location.reload(),
       },
     );
 
     return commands;
-  }, [navigate, onClose, setMode, mode, onToggleChat, onToggleSidebar, onOpenShortcuts, profiles]);
+  }, [
+    navigate,
+    onClose,
+    setMode,
+    mode,
+    onToggleChat,
+    onToggleSidebar,
+    onOpenShortcuts,
+    profiles,
+    t,
+  ]);
 
   const dynamicCommands = useMemo<Command[]>(() => {
     const list: Command[] = [];
@@ -290,9 +388,9 @@ export default function CommandPalette({
         category: 'Tasks',
         label: task.title,
         subtitle: assoc || undefined,
-        hint: 'Task',
+        hint: t('Task', 'Tarea'),
         trackRecent: true,
-        searchText: `${task.title} ${task.jiraTickets.join(' ')} ${task.prs.join(' ')} task dashboard`.toLowerCase(),
+        searchText: `${task.title} ${task.jiraTickets.join(' ')} ${task.prs.join(' ')} task dashboard tarea tablero`.toLowerCase(),
         icon: 'check',
         run: () => {
           try {
@@ -315,7 +413,7 @@ export default function CommandPalette({
         subtitle: `${issue.status} · ${issue.priority}`,
         hint: 'Jira',
         trackRecent: true,
-        searchText: `${issue.key} ${issue.summary} ${issue.status} jira ticket issue`.toLowerCase(),
+        searchText: `${issue.key} ${issue.summary} ${issue.status} jira ticket issue ticket`.toLowerCase(),
         icon: 'jira',
         run: () => {
           navigate('/jira');
@@ -331,7 +429,7 @@ export default function CommandPalette({
         category: 'Tickets & PRs',
         label: `${label} · ${pr.title}`,
         subtitle: pr.repo,
-        hint: 'PR Review',
+        hint: t('PR Review', 'Revisión de PR'),
         trackRecent: true,
         searchText: `${label} ${pr.title} ${pr.repo} pr pull request review github`.toLowerCase(),
         icon: 'git',
@@ -367,7 +465,7 @@ export default function CommandPalette({
         category: 'Services',
         label: service.name,
         subtitle: subtitle || undefined,
-        hint: 'Service',
+        hint: t('Service', 'Servicio'),
         trackRecent: true,
         searchText: [
           service.name,
@@ -409,7 +507,7 @@ export default function CommandPalette({
         id: `sql-query-${item.id}`,
         category: 'Data & APIs',
         label: item.name,
-        hint: 'SQL Query',
+        hint: t('SQL Query', 'Consulta SQL'),
         trackRecent: true,
         searchText: `${item.name} sql query`.toLowerCase(),
         icon: 'database',
@@ -426,7 +524,7 @@ export default function CommandPalette({
         category: 'Data & APIs',
         label: conn.name,
         subtitle: conn.driver,
-        hint: 'SQL DB',
+        hint: t('SQL DB', 'Base SQL'),
         trackRecent: true,
         searchText: `${conn.name} ${conn.driver} sql connection database`.toLowerCase(),
         icon: 'database',
@@ -455,7 +553,7 @@ export default function CommandPalette({
     }
 
     return list;
-  }, [index, tasks, open, navigate, onClose]);
+  }, [index, tasks, open, navigate, onClose, t]);
 
   const allCommands = useMemo(
     () => [...dynamicCommands, ...staticCommands],
@@ -536,7 +634,7 @@ export default function CommandPalette({
         className="palette"
         role="dialog"
         aria-modal="true"
-        aria-label="Command palette"
+        aria-label={t('Command palette', 'Paleta de comandos')}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="palette-input-row">
@@ -544,7 +642,10 @@ export default function CommandPalette({
           <input
             ref={inputRef}
             className="palette-input"
-            placeholder="Jump to section, task, ticket, PR, service, SQL query, HTTP request…"
+            placeholder={t(
+              'Jump to section, task, ticket, PR, service, SQL query, HTTP request…',
+              'Ir a una sección, tarea, ticket, PR, servicio, consulta SQL o request HTTP…',
+            )}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
@@ -569,7 +670,7 @@ export default function CommandPalette({
                 setQuery('');
                 inputRef.current?.focus();
               }}
-              aria-label="Clear search"
+              aria-label={t('Clear search', 'Limpiar búsqueda')}
             >
               <Icon name="x" width={12} height={12} />
             </button>
@@ -585,7 +686,7 @@ export default function CommandPalette({
               <Fragment key={`${command.category}-${command.id}`}>
                 {showCategory && (
                   <div className="palette-group-heading" role="presentation">
-                    {command.category}
+                    {t(command.category, CATEGORY_ES[command.category])}
                   </div>
                 )}
                 <button
@@ -621,23 +722,35 @@ export default function CommandPalette({
           })}
           {filtered.length === 0 && (
             <div className="palette-empty">
-              <strong>No matches for “{query.trim()}”</strong>
-              <span>Try searching by ticket key, repo, service, SQL connection, or section name.</span>
+              <strong>
+                {t('No matches for “{query}”', 'Sin resultados para “{query}”', {
+                  query: query.trim(),
+                })}
+              </strong>
+              <span>
+                {t(
+                  'Try searching by ticket key, repo, service, SQL connection, or section name.',
+                  'Probá buscar por key de ticket, repo, servicio, conexión SQL o nombre de sección.',
+                )}
+              </span>
             </div>
           )}
         </div>
 
         <div className="palette-footer">
           <span>
-            <kbd className="palette-kbd">↑</kbd> <kbd className="palette-kbd">↓</kbd> navigate
+            <kbd className="palette-kbd">↑</kbd> <kbd className="palette-kbd">↓</kbd>{' '}
+            {t('navigate', 'navegar')}
           </span>
           <span>
-            <kbd className="palette-kbd">↵</kbd> open
+            <kbd className="palette-kbd">↵</kbd> {t('open', 'abrir')}
           </span>
           <span>
-            <kbd className="palette-kbd">Esc</kbd> close
+            <kbd className="palette-kbd">Esc</kbd> {t('close', 'cerrar')}
           </span>
-          <span className="palette-footer-count">{filtered.length} commands</span>
+          <span className="palette-footer-count">
+            {t('{count} commands', '{count} comandos', { count: filtered.length })}
+          </span>
         </div>
       </div>
     </div>

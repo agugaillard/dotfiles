@@ -6,6 +6,7 @@ import { PageHeader } from '../components';
 import { useTheme } from '../theme';
 import { api, type TerminalStatus } from '../lib/api';
 import { activeProfileId, profileStorageKey } from '../lib/profile';
+import { useI18n } from '../lib/i18n';
 
 const TERMINAL_FONT =
   '"JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace';
@@ -263,6 +264,7 @@ export function TerminalSession({
 
 export default function TerminalPage() {
   const { resolved } = useTheme();
+  const { t } = useI18n();
   const [info, setInfo] = useState<TerminalStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -274,7 +276,13 @@ export default function TerminalPage() {
         if (alive) setInfo(data);
       })
       .catch((err: unknown) => {
-        if (alive) setError(err instanceof Error ? err.message : 'Could not query the terminal');
+        if (alive) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : t('Could not query the terminal', 'No se pudo consultar la terminal'),
+          );
+        }
       });
     return () => {
       alive = false;
@@ -285,8 +293,10 @@ export default function TerminalPage() {
   if (!info && !error) {
     return (
       <>
-        <PageHeader icon="terminal" title="Terminal" />
-        <p className="connection-empty">Checking terminal status…</p>
+        <PageHeader icon="terminal" title={t('Terminal', 'Terminal')} />
+        <p className="connection-empty">
+          {t('Checking terminal status…', 'Comprobando el estado de la terminal…')}
+        </p>
       </>
     );
   }
@@ -294,7 +304,7 @@ export default function TerminalPage() {
   if (error) {
     return (
       <>
-        <PageHeader icon="terminal" title="Terminal" />
+        <PageHeader icon="terminal" title={t('Terminal', 'Terminal')} />
         <div className="alert">{error}</div>
       </>
     );
@@ -303,11 +313,15 @@ export default function TerminalPage() {
   if (info && !info.enabled) {
     return (
       <>
-        <PageHeader icon="terminal" title="Terminal" />
+        <PageHeader icon="terminal" title={t('Terminal', 'Terminal')} />
         <section className="placeholder">
           <p>
-            The terminal is disabled. Enable it in <strong>Settings → Application → Terminal</strong>{' '}
-            and restart the backend. For security, it is only allowed from localhost by default.
+            {t('The terminal is disabled. Enable it in', 'La terminal está deshabilitada. Habilitala en')}{' '}
+            <strong>{t('Settings → Application → Terminal', 'Configuración → Aplicación → Terminal')}</strong>{' '}
+            {t(
+              'and restart the backend. For security, it is only allowed from localhost by default.',
+              'y reiniciá el backend. Por seguridad, solo se permite desde localhost por defecto.',
+            )}
           </p>
         </section>
       </>
@@ -316,12 +330,16 @@ export default function TerminalPage() {
 
   return (
     <div className="terminal-page">
-      <PageHeader icon="terminal" title="Terminal" />
+      <PageHeader icon="terminal" title={t('Terminal', 'Terminal')} />
 
       {info && !info.loopback && (
         <div className="alert">
-          The terminal is enabled on <code>{info.host}</code>, not localhost. Anyone with
-          access to that interface can open a shell.
+          {t('The terminal is enabled on', 'La terminal está habilitada en')}{' '}
+          <code>{info.host}</code>
+          {t(
+            ', not localhost. Anyone with access to that interface can open a shell.',
+            ', no en localhost. Cualquiera con acceso a esa interfaz puede abrir un shell.',
+          )}
         </div>
       )}
 

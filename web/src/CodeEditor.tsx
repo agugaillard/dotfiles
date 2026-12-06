@@ -20,6 +20,7 @@ import { Compartment, type Extension } from '@codemirror/state';
 import { HighlightStyle, StreamLanguage, syntaxHighlighting } from '@codemirror/language';
 import { EditorView, keymap, placeholder } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
+import { useI18n } from './lib/i18n';
 
 const editorTheme = EditorView.theme({
   '&': {
@@ -292,6 +293,7 @@ export default function CodeEditor({
   height?: string;
   placeholderText?: string;
 }) {
+  const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const languageCompartment = useRef(new Compartment());
@@ -316,7 +318,11 @@ export default function CodeEditor({
         EditorView.lineWrapping,
         placeholder(
           placeholderText ??
-            (language === 'json' ? '{ }' : language === 'sql' ? 'SELECT ...' : 'Type here…'),
+            (language === 'json'
+              ? '{ }'
+              : language === 'sql'
+                ? 'SELECT ...'
+                : t('Type here…', 'Escribe aquí…')),
         ),
         keymap.of([
           {

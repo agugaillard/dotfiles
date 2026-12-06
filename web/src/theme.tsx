@@ -6,30 +6,45 @@ import {
   type ReactNode,
 } from 'react';
 import { Icon, type IconName } from './icons';
+import { useI18n } from './lib/i18n';
 import { profileStorageKey } from './lib/profile';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
 const STORAGE_KEY = profileStorageKey('xj-theme');
 
-const OPTIONS: { mode: ThemeMode; icon: IconName; label: string; description: string }[] = [
+const OPTIONS: {
+  mode: ThemeMode;
+  icon: IconName;
+  label: [string, string];
+  description: [string, string];
+}[] = [
   {
     mode: 'system',
     icon: 'system',
-    label: 'System',
-    description: 'Syncs automatically with your OS appearance.',
+    label: ['System', 'Sistema'],
+    description: [
+      'Syncs automatically with your OS appearance.',
+      'Se sincroniza automáticamente con la apariencia del sistema.',
+    ],
   },
   {
     mode: 'light',
     icon: 'sun',
-    label: 'Light',
-    description: 'Crisp alabaster canvas with elevated white surfaces.',
+    label: ['Light', 'Claro'],
+    description: [
+      'Crisp alabaster canvas with elevated white surfaces.',
+      'Lienzo alabastro con superficies blancas elevadas.',
+    ],
   },
   {
     mode: 'dark',
     icon: 'moon',
-    label: 'Dark',
-    description: 'Neutral dark grays, no blue.',
+    label: ['Dark', 'Oscuro'],
+    description: [
+      'Neutral dark grays, no blue.',
+      'Grises oscuros neutros, sin azul.',
+    ],
   },
 ];
 
@@ -94,9 +109,14 @@ export function useTheme(): ThemeContextValue {
 
 export function ThemePicker() {
   const { mode, setMode } = useTheme();
+  const { t } = useI18n();
 
   return (
-    <div className="theme-options" role="radiogroup" aria-label="Interface theme">
+    <div
+      className="theme-options"
+      role="radiogroup"
+      aria-label={t('Interface theme', 'Tema de la interfaz')}
+    >
       {OPTIONS.map((option) => {
         const selected = mode === option.mode;
         return (
@@ -112,8 +132,8 @@ export function ThemePicker() {
               <Icon name={option.icon} />
             </span>
             <span className="theme-option-text">
-              <strong>{option.label}</strong>
-              <small>{option.description}</small>
+              <strong>{t(option.label[0], option.label[1])}</strong>
+              <small>{t(option.description[0], option.description[1])}</small>
             </span>
             <span className="theme-option-check" aria-hidden="true">
               {selected ? '✓' : ''}

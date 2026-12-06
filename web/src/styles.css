@@ -2801,6 +2801,10 @@ button.row-link {
   gap: 8px;
 }
 
+.theme-options.is-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .theme-option {
   display: flex;
   align-items: center;
@@ -2842,6 +2846,13 @@ button.row-link {
 .theme-option-icon svg {
   width: 15px;
   height: 15px;
+}
+
+.language-option-code {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
 }
 
 .theme-option-text {
@@ -4173,7 +4184,8 @@ body.opencode-chat-open .pr-terminal-drawer {
     flex-basis: 100%;
   }
 
-  .theme-options {
+  .theme-options,
+  .theme-options.is-two {
     grid-template-columns: 1fr;
   }
 

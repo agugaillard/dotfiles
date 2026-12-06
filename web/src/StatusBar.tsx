@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { MOD_SYMBOL } from './App';
 import { Icon } from './icons';
 import { api, type AppStatusPayload } from './lib/api';
+import { useI18n } from './lib/i18n';
 import { useSamlLogin } from './SamlLogin';
 
 type PopoverKey = 'github' | 'jira' | 'k8s' | 'aws' | 'saml' | null;
@@ -25,6 +26,7 @@ export default function StatusBar({
   onOpenShortcuts?: () => void;
 }) {
   const location = useLocation();
+  const { t } = useI18n();
   const [status, setStatus] = useState<AppStatusPayload | null>(null);
   const [offline, setOffline] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -121,16 +123,13 @@ export default function StatusBar({
         ? 'warn'
         : 'ok'
       : 'muted';
+  const noKube = t('no .kube', 'sin .kube');
   const kubeLabel =
     kubeFileNames.length > 0
-      ? summarizeList(kubeFileNames, 'no .kube', 2)
+      ? summarizeList(kubeFileNames, noKube, 2)
       : kubeAccounts.length > 0
-        ? summarizeList(
-            kubeAccounts.map((acc) => acc.name),
-            'no .kube',
-            2,
-          )
-        : 'no .kube';
+        ? summarizeList(kubeAccounts.map((acc) => acc.name), noKube, 2)
+        : noKube;
 
   // AWS profiles summary
   const awsProfiles = status?.aws.profiles ?? [];
@@ -145,33 +144,41 @@ export default function StatusBar({
           : awsActive
         : summarizeList(
             awsProfiles.map((p) => p.name),
-            'no profiles',
+            t('no profiles', 'sin perfiles'),
             2,
           )
       : status?.aws.hasEnvCredentials
-        ? 'env creds'
-        : 'no profiles';
+        ? t('env creds', 'credenciales de entorno')
+        : t('no profiles', 'sin perfiles');
 
   const samlAccounts = status?.saml.accounts ?? [];
   const samlAvailable = status?.saml.available ?? false;
   const samlTone = samlAvailable ? (samlAccounts.length > 0 ? 'ok' : 'muted') : 'muted';
   const samlLabel = samlAvailable
-    ? summarizeList(samlAccounts, 'no accounts', 2)
-    : 'not installed';
+    ? summarizeList(samlAccounts, t('no accounts', 'sin cuentas'), 2)
+    : t('not installed', 'no instalado');
 
   const tunnelsCount = status?.k8s.activeTunnels ?? 0;
 
   return (
     <>
-      <footer className="status-bar" ref={barRef} aria-label="Application status">
+      <footer
+        className="status-bar"
+        ref={barRef}
+        aria-label={t('Application status', 'Estado de la aplicación')}
+      >
         <div className="status-bar-group">
           <Link
             to="/"
             className="status-item status-item-api"
-            title={offline ? 'Backend unreachable' : 'Backend connected'}
+            title={
+              offline
+                ? t('Backend unreachable', 'No se puede contactar al backend')
+                : t('Backend connected', 'Backend conectado')
+            }
           >
             <span className={`status-dot status-dot-${offline ? 'bad' : 'ok'}`} />
-            <span>{offline ? 'Offline' : 'API'}</span>
+            <span>{offline ? t('Offline', 'Sin conexión') : t('API', 'API')}</span>
           </Link>
 
           <span className="status-sep" aria-hidden="true" />
@@ -182,30 +189,36 @@ export default function StatusBar({
               type="button"
               className={`status-item${openPopover === 'github' ? ' is-open' : ''}`}
               onClick={() => toggle('github')}
-              title="GitHub accounts"
+              title={t('GitHub accounts', 'Cuentas de GitHub')}
             >
               <span className={`status-dot status-dot-${ghTone}`} />
               <Icon name="git" width={12} height={12} />
-              <span className="status-item-value">{summarizeList(ghLabels, 'GitHub: none')}</span>
+              <span className="status-item-value">
+                {summarizeList(ghLabels, t('GitHub: none', 'GitHub: ninguna'))}
+              </span>
             </button>
 
             {openPopover === 'github' && (
-              <div className="status-popover" role="dialog" aria-label="GitHub status">
+              <div
+                className="status-popover"
+                role="dialog"
+                aria-label={t('GitHub status', 'Estado de GitHub')}
+              >
                 <div className="status-popover-head">
-                  <strong>GitHub accounts</strong>
+                  <strong>{t('GitHub accounts', 'Cuentas de GitHub')}</strong>
                   <Link to="/github" className="inline-link" onClick={() => setOpenPopover(null)}>
-                    Open
+                    {t('Open', 'Abrir')}
                   </Link>
                 </div>
                 {ghItems.length === 0 ? (
                   <p className="status-popover-empty">
-                    No GitHub accounts configured.{' '}
+                    {t('No GitHub accounts configured.', 'No hay cuentas de GitHub configuradas.')}{' '}
                     <Link
                       to="/settings"
                       className="inline-link"
                       onClick={() => setOpenPopover(null)}
                     >
-                      Add in Settings
+                      {t('Add in Settings', 'Agregar en Configuración')}
                     </Link>
                   </p>
                 ) : (
@@ -233,30 +246,36 @@ export default function StatusBar({
               type="button"
               className={`status-item${openPopover === 'jira' ? ' is-open' : ''}`}
               onClick={() => toggle('jira')}
-              title="Jira accounts"
+              title={t('Jira accounts', 'Cuentas de Jira')}
             >
               <span className={`status-dot status-dot-${jiraTone}`} />
               <Icon name="jira" width={12} height={12} />
-              <span className="status-item-value">{summarizeList(jiraLabels, 'Jira: none')}</span>
+              <span className="status-item-value">
+                {summarizeList(jiraLabels, t('Jira: none', 'Jira: ninguna'))}
+              </span>
             </button>
 
             {openPopover === 'jira' && (
-              <div className="status-popover" role="dialog" aria-label="Jira status">
+              <div
+                className="status-popover"
+                role="dialog"
+                aria-label={t('Jira status', 'Estado de Jira')}
+              >
                 <div className="status-popover-head">
-                  <strong>Jira accounts</strong>
+                  <strong>{t('Jira accounts', 'Cuentas de Jira')}</strong>
                   <Link to="/jira" className="inline-link" onClick={() => setOpenPopover(null)}>
-                    Open
+                    {t('Open', 'Abrir')}
                   </Link>
                 </div>
                 {jiraItems.length === 0 ? (
                   <p className="status-popover-empty">
-                    No Jira accounts configured.{' '}
+                    {t('No Jira accounts configured.', 'No hay cuentas de Jira configuradas.')}{' '}
                     <Link
                       to="/settings"
                       className="inline-link"
                       onClick={() => setOpenPopover(null)}
                     >
-                      Add in Settings
+                      {t('Add in Settings', 'Agregar en Configuración')}
                     </Link>
                   </p>
                 ) : (
@@ -290,7 +309,7 @@ export default function StatusBar({
               type="button"
               className={`status-item${openPopover === 'k8s' ? ' is-open' : ''}`}
               onClick={() => toggle('k8s')}
-              title="Loaded .kube configs"
+              title={t('Loaded .kube configs', 'Configuraciones .kube cargadas')}
             >
               <span className={`status-dot status-dot-${kubeTone}`} />
               <Icon name="kubernetes" width={12} height={12} />
@@ -301,22 +320,24 @@ export default function StatusBar({
               <div
                 className="status-popover status-popover-wide"
                 role="dialog"
-                aria-label="Kubernetes configs"
+                aria-label={t('Kubernetes configs', 'Configuraciones de Kubernetes')}
               >
                 <div className="status-popover-head">
-                  <strong>Kubernetes (.kube)</strong>
+                  <strong>{t('Kubernetes (.kube)', 'Kubernetes (.kube)')}</strong>
                   <Link
                     to="/kubernetes"
                     className="inline-link"
                     onClick={() => setOpenPopover(null)}
                   >
-                    Open
+                    {t('Open', 'Abrir')}
                   </Link>
                 </div>
 
                 {kubeAccounts.length > 0 && (
                   <>
-                    <div className="status-popover-section">Configured accounts</div>
+                    <div className="status-popover-section">
+                      {t('Configured accounts', 'Cuentas configuradas')}
+                    </div>
                     <ul className="status-popover-list">
                       {kubeAccounts.map((acc) => (
                         <li key={`${acc.id ?? 'default'}-${acc.name}`}>
@@ -339,9 +360,16 @@ export default function StatusBar({
                   </>
                 )}
 
-                <div className="status-popover-section">Files in ~/.kube</div>
+                <div className="status-popover-section">
+                  {t('Files in ~/.kube', 'Archivos en ~/.kube')}
+                </div>
                 {kubeDirFiles.length === 0 ? (
-                  <p className="status-popover-empty">No kubeconfig files found in ~/.kube.</p>
+                  <p className="status-popover-empty">
+                    {t(
+                      'No kubeconfig files found in ~/.kube.',
+                      'No se encontraron archivos kubeconfig en ~/.kube.',
+                    )}
+                  </p>
                 ) : (
                   <ul className="status-popover-list">
                     {kubeDirFiles.map((file) => (
@@ -371,20 +399,24 @@ export default function StatusBar({
                 type="button"
                 className={`status-item${openPopover === 'saml' ? ' is-open' : ''}`}
                 onClick={() => toggle('saml')}
-                title="SAML logins"
+                title={t('SAML logins', 'Inicios de sesión SAML')}
               >
                 <span className={`status-dot status-dot-${samlTone}`} />
                 <span className="status-item-value">saml: {samlLabel}</span>
               </button>
 
               {openPopover === 'saml' && (
-                <div className="status-popover" role="dialog" aria-label="SAML logins">
+                <div
+                  className="status-popover"
+                  role="dialog"
+                  aria-label={t('SAML logins', 'Inicios de sesión SAML')}
+                >
                   <div className="status-popover-head">
-                    <strong>SAML logins</strong>
+                    <strong>{t('SAML logins', 'Inicios de sesión SAML')}</strong>
                   </div>
                   {samlAccounts.length === 0 ? (
                     <p className="status-popover-empty">
-                      No accounts in <code>~/.saml2aws</code>.
+                      {t('No accounts in', 'No hay cuentas en')} <code>~/.saml2aws</code>.
                     </p>
                   ) : (
                     <ul className="status-popover-list">
@@ -402,7 +434,7 @@ export default function StatusBar({
                             <span className="status-dot status-dot-muted" />
                             <span className="status-popover-main">
                               <strong className="mono">{account}</strong>
-                              <small>click to sign in</small>
+                              <small>{t('click to sign in', 'clic para iniciar sesión')}</small>
                             </span>
                           </button>
                         </li>
@@ -420,7 +452,7 @@ export default function StatusBar({
               type="button"
               className={`status-item${openPopover === 'aws' ? ' is-open' : ''}`}
               onClick={() => toggle('aws')}
-              title="AWS profiles"
+              title={t('AWS profiles', 'Perfiles de AWS')}
             >
               <span className={`status-dot status-dot-${awsTone}`} />
               <Icon name="aws" width={13} height={13} />
@@ -428,18 +460,29 @@ export default function StatusBar({
             </button>
 
             {openPopover === 'aws' && (
-              <div className="status-popover" role="dialog" aria-label="AWS profiles">
+              <div
+                className="status-popover"
+                role="dialog"
+                aria-label={t('AWS profiles', 'Perfiles de AWS')}
+              >
                 <div className="status-popover-head">
-                  <strong>AWS profiles</strong>
+                  <strong>{t('AWS profiles', 'Perfiles de AWS')}</strong>
                   <Link to="/aws" className="inline-link" onClick={() => setOpenPopover(null)}>
-                    Open
+                    {t('Open', 'Abrir')}
                   </Link>
                 </div>
                 {awsProfiles.length === 0 ? (
                   <p className="status-popover-empty">
                     {status?.aws.hasEnvCredentials
-                      ? `Using environment credentials (${status.aws.activeRegion}).`
-                      : 'No profiles found in ~/.aws/config or ~/.aws/credentials.'}
+                      ? t(
+                          'Using environment credentials ({region}).',
+                          'Usando credenciales de entorno ({region}).',
+                          { region: status.aws.activeRegion },
+                        )
+                      : t(
+                          'No profiles found in ~/.aws/config or ~/.aws/credentials.',
+                          'No se encontraron perfiles en ~/.aws/config ni ~/.aws/credentials.',
+                        )}
                   </p>
                 ) : (
                   <ul className="status-popover-list">
@@ -454,11 +497,11 @@ export default function StatusBar({
                           <span className="status-popover-main">
                             <strong className="mono">
                               {profile.name}
-                              {isActive ? ' (active)' : ''}
+                              {isActive ? t(' (active)', ' (activo)') : ''}
                             </strong>
                             <small>
                               {profile.region ?? status?.aws.activeRegion ?? '—'}
-                              {canSignIn ? ' · click to sign in' : ''}
+                              {canSignIn ? ` · ${t('click to sign in', 'clic para iniciar sesión')}` : ''}
                             </small>
                           </span>
                         </>
@@ -495,11 +538,13 @@ export default function StatusBar({
             <Link
               to="/kubernetes"
               className="status-item status-item-tunnel"
-              title="Active Kubernetes port-forward tunnels"
+              title={t('Active Kubernetes port-forward tunnels', 'Túneles activos de Kubernetes')}
             >
               <span className="status-dot status-dot-ok" />
               <span>
-                {tunnelsCount} tunnel{tunnelsCount === 1 ? '' : 's'}
+                {tunnelsCount === 1
+                  ? t('{count} tunnel', '{count} túnel', { count: tunnelsCount })
+                  : t('{count} tunnels', '{count} túneles', { count: tunnelsCount })}
               </span>
             </Link>
           )}
@@ -508,7 +553,9 @@ export default function StatusBar({
               type="button"
               className="status-item"
               onClick={onOpenPalette}
-              title={`Command palette (${MOD_SYMBOL}K)`}
+              title={t('Command palette ({shortcut})', 'Paleta de comandos ({shortcut})', {
+                shortcut: `${MOD_SYMBOL}K`,
+              })}
             >
               <Icon name="search" width={11} height={11} />
               <span>{MOD_SYMBOL}K</span>
@@ -519,7 +566,9 @@ export default function StatusBar({
               type="button"
               className={`status-item${chatOpen ? ' is-open' : ''}`}
               onClick={onToggleChat}
-              title={`Toggle OpenCode AI (${MOD_SYMBOL}I)`}
+              title={t('Toggle OpenCode AI ({shortcut})', 'Mostrar u ocultar OpenCode AI ({shortcut})', {
+                shortcut: `${MOD_SYMBOL}I`,
+              })}
             >
               <Icon name="sparkles" width={11} height={11} />
               <span>AI</span>
@@ -530,8 +579,8 @@ export default function StatusBar({
               type="button"
               className="status-item"
               onClick={onOpenShortcuts}
-              title="Keyboard shortcuts (?)"
-              aria-label="Keyboard shortcuts"
+              title={t('Keyboard shortcuts (?)', 'Atajos de teclado (?)')}
+              aria-label={t('Keyboard shortcuts', 'Atajos de teclado')}
             >
               <span>?</span>
             </button>
@@ -541,8 +590,8 @@ export default function StatusBar({
             className="status-item"
             disabled={refreshing}
             onClick={() => void load(true)}
-            title="Refresh app status"
-            aria-label="Refresh app status"
+            title={t('Refresh app status', 'Actualizar estado de la aplicación')}
+            aria-label={t('Refresh app status', 'Actualizar estado de la aplicación')}
           >
             <Icon
               name="refresh"

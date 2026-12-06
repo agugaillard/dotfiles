@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type SamlStatus } from './lib/api';
 import { TerminalSession } from './pages/Terminal';
 import { useTheme } from './theme';
+import { useI18n } from './lib/i18n';
 
 type Phase = 'running' | 'mfa' | 'ok' | 'error' | 'terminal';
 
@@ -18,6 +19,7 @@ export function SamlLoginDrawer({
   onClose: () => void;
 }) {
   const { resolved } = useTheme();
+  const { t } = useI18n();
   const [phase, setPhase] = useState<Phase>('running');
   const [token, setToken] = useState('');
   const [output, setOutput] = useState('');
@@ -37,18 +39,27 @@ export function SamlLoginDrawer({
           setPhase('mfa');
         } else if (code) {
           // The code was sent but the IdP rejected it: ask for a fresh one.
-          setError('El código MFA fue rechazado. Probá con uno nuevo.');
+          setError(
+            t(
+              'The MFA code was rejected. Try a new one.',
+              'El código MFA fue rechazado. Probá con uno nuevo.',
+            ),
+          );
           setPhase('mfa');
         } else {
-          setError('No se pudo iniciar sesión.');
+          setError(t('Could not sign in.', 'No se pudo iniciar sesión.'));
           setPhase('error');
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'No se pudo iniciar sesión.');
+        setError(
+          err instanceof Error
+            ? err.message
+            : t('Could not sign in.', 'No se pudo iniciar sesión.'),
+        );
         setPhase('error');
       }
     },
-    [account],
+    [account, t],
   );
 
   const started = useRef(false);
@@ -78,10 +89,16 @@ export function SamlLoginDrawer({
   };
 
   const statusLine = (() => {
-    if (phase === 'running') return `Signing in como ${account}…`;
-    if (phase === 'ok') return `Sesión iniciada (${account}).`;
-    if (phase === 'mfa') return error ?? `Ingresá el código MFA de ${account}.`;
-    if (phase === 'error') return error ?? 'No se pudo iniciar sesión.';
+    if (phase === 'running')
+      return t('Signing in as {account}…', 'Iniciando sesión como {account}…', { account });
+    if (phase === 'ok')
+      return t('Signed in ({account}).', 'Sesión iniciada ({account}).', { account });
+    if (phase === 'mfa')
+      return (
+        error ??
+        t('Enter the MFA code for {account}.', 'Ingresá el código MFA de {account}.', { account })
+      );
+    if (phase === 'error') return error ?? t('Could not sign in.', 'No se pudo iniciar sesión.');
     return '';
   })();
 
@@ -90,14 +107,21 @@ export function SamlLoginDrawer({
       <aside
         className="drawer saml-login-drawer"
         onClick={(event) => event.stopPropagation()}
-        aria-label={`SAML login for ${account}`}
+        aria-label={t('SAML login for {account}', 'Inicio de sesión SAML para {account}', {
+          account,
+        })}
       >
         <header className="drawer-head">
           <div>
-            <h2>Sign in with SAML</h2>
+            <h2>{t('Sign in with SAML', 'Iniciar sesión con SAML')}</h2>
             <p className="muted mono">{account}</p>
           </div>
-          <button className="icon-btn" type="button" onClick={onClose} aria-label="Close">
+          <button
+            className="icon-btn"
+            type="button"
+            onClick={onClose}
+            aria-label={t('Close', 'Cerrar')}
+          >
             ✕
           </button>
         </header>
@@ -113,7 +137,10 @@ export function SamlLoginDrawer({
             </div>
             <footer className="saml-login-foot">
               <span className="muted">
-                Login interactivo: escribí el código MFA en la terminal. Al terminar, cerrá este panel.
+                {t(
+                  'Interactive login: type the MFA code in the terminal. When you are done, close this panel.',
+                  'Login interactivo: escribí el código MFA en la terminal. Al terminar, cerrá este panel.',
+                )}
               </span>
             </footer>
           </>
@@ -133,7 +160,7 @@ export function SamlLoginDrawer({
                 }}
               >
                 <label className="field grow">
-                  <span>MFA code</span>
+                  <span>{t('MFA code', 'Código MFA')}</span>
                   <input
                     ref={inputRef}
                     value={token}
@@ -149,7 +176,7 @@ export function SamlLoginDrawer({
                   type="submit"
                   disabled={!/^\d{6,8}$/.test(token)}
                 >
-                  Sign in
+                  {t('Sign in', 'Iniciar sesión')}
                 </button>
               </form>
             )}
@@ -157,14 +184,14 @@ export function SamlLoginDrawer({
             {phase === 'error' && (
               <div className="saml-login-actions">
                 <button className="btn" type="button" onClick={() => void run()}>
-                  Retry
+                  {t('Retry', 'Reintentar')}
                 </button>
               </div>
             )}
 
             {output && (phase === 'error' || phase === 'ok') && (
               <details className="saml-login-details">
-                <summary>Detalle</summary>
+                <summary>{t('Details', 'Detalle')}</summary>
                 <pre className="saml-log-output">{output}</pre>
               </details>
             )}
@@ -175,10 +202,13 @@ export function SamlLoginDrawer({
                 type="button"
                 onClick={() => setPhase('terminal')}
               >
-                Usar terminal interactiva
+                {t('Use the interactive terminal', 'Usar terminal interactiva')}
               </button>
               <span className="muted">
-                El usuario y el password los toma saml2aws; no se piden acá.
+                {t(
+                  'The username and password are read by saml2aws; they are not requested here.',
+                  'El usuario y el password los toma saml2aws; no se piden acá.',
+                )}
               </span>
             </footer>
           </div>

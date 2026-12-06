@@ -637,8 +637,9 @@ The overview queries open issues with `assignee = currentUser()` and
 `/settings` brings the preferences together:
 
 - **Profiles**: create a profile and switch the active dashboard profile.
-- **Appearance**: system, light, or dark theme. The browser remembers the theme
-  for each profile and applies it before the first render.
+- **Appearance**: system, light, or dark theme, and the interface language
+  (English or Spanish). The browser remembers both for each profile and applies
+  the theme before the first render.
 - **SQL connections**: create, edit, and delete connections saved in SQLite.
   The password is not returned; when editing, leaving it empty keeps the current
   one.

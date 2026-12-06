@@ -24,6 +24,7 @@ import {
 } from '../lib/api';
 import { MarkdownPreview } from '../lib/markdown';
 import { profileStorageKey } from '../lib/profile';
+import { useI18n, type I18nContextValue } from '../lib/i18n';
 import { useTheme } from '../theme';
 import {
   findNoiseLines,
@@ -37,11 +38,7 @@ import { TerminalSession } from './Terminal';
 
 type Tab = 'basic' | 'guide' | 'ai';
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'basic', label: 'Basic' },
-  { id: 'guide', label: 'Guided' },
-  { id: 'ai', label: 'AI' },
-];
+const TABS: { id: Tab }[] = [{ id: 'basic' }, { id: 'guide' }, { id: 'ai' }];
 
 const REVIEW_CACHE_TTL_MS = 5 * 60_000;
 
@@ -124,8 +121,11 @@ function formatWhen(value: string | null): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-US');
 }
 
-function shortSha(value: string | null | undefined): string {
-  return value ? value.slice(0, 12) : 'unknown';
+function shortSha(
+  value: string | null | undefined,
+  t: I18nContextValue['t'],
+): string {
+  return value ? value.slice(0, 12) : t('unknown', 'desconocido');
 }
 
 function parseVerdict(
@@ -357,6 +357,7 @@ function DiffLines({
   applyNoise?: boolean;
   showHidden?: boolean;
 }) {
+  const { t } = useI18n();
   const lines = useMemo(() => parsePatch(patch), [patch]);
   const noise = useMemo(
     () => (applyNoise ? findNoiseLines(patch) : new Map<number, string>()),
@@ -369,18 +370,29 @@ function DiffLines({
 
     const flush = () => {
       if (hiddenRun === 0) return;
-      const noun = hiddenRun === 1 ? 'line' : 'lines';
       const kind =
         hiddenReasons.size === 1
           ? hiddenReasons.has('import')
-            ? 'import'
+            ? t('import', 'importación')
             : hiddenReasons.has('formatting')
-              ? 'formatting'
-              : 'noise'
-          : 'noise';
+              ? t('formatting', 'formato')
+              : t('noise', 'ruido')
+          : t('noise', 'ruido');
+      const message =
+        hiddenRun === 1
+          ? t(
+              '{count} {kind} line hidden by AI',
+              '{count} línea de {kind} oculta por la IA',
+              { count: hiddenRun, kind },
+            )
+          : t(
+              '{count} {kind} lines hidden by AI',
+              '{count} líneas de {kind} ocultas por la IA',
+              { count: hiddenRun, kind },
+            );
       result.push(
         <div className="diff-hidden-lines" key={`hidden-${result.length}`}>
-          {hiddenRun} {kind} {noun} hidden by AI
+          {message}
         </div>,
       );
       hiddenRun = 0;
@@ -414,7 +426,7 @@ function DiffLines({
     });
     flush();
     return result;
-  }, [lines, noise, showHidden]);
+  }, [lines, noise, showHidden, t]);
 
   return <>{nodes}</>;
 }
@@ -430,6 +442,7 @@ function DiffView({
   showHidden?: boolean;
   applyNoise?: boolean;
 }) {
+  const { t } = useI18n();
   const hunks = useMemo(() => splitPatchHunks(patch), [patch]);
   return (
     <div className="diff-view">
@@ -438,7 +451,11 @@ function DiffView({
         if (reason !== undefined && !showHidden) {
           return (
             <div className="diff-hidden-hunk" key={index}>
-              <span>Hunk {index + 1} hidden by AI</span>
+              <span>
+                {t('Hunk {count} hidden by AI', 'Fragmento {count} oculto por la IA', {
+                  count: index + 1,
+                })}
+              </span>
               {reason && <span className="diff-hidden-reason">{reason}</span>}
             </div>
           );
@@ -481,6 +498,7 @@ function BasicTab({
   onToggleGenerated: (value: boolean) => void;
   onToggleMarkdown: (value: boolean) => void;
 }) {
+  const { t } = useI18n();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [collapsedDirs, setCollapsedDirs] = useState<Record<string, boolean>>({});
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
@@ -584,18 +602,29 @@ function BasicTab({
     <>
       {outdated && (
         <div className="alert alert-warn">
-          This AI review was generated for commit{' '}
-          <code>{shortSha(basic?.headSha)}</code>, but the PR is now at{' '}
-          <code>{shortSha(review.headSha)}</code>.
+          {t(
+            'This AI review was generated for commit',
+            'Esta revisión de IA se generó para el commit',
+          )}{' '}
+          <code>{shortSha(basic?.headSha, t)}</code>
+          {t(', but the PR is now at', ', pero el PR ahora está en')}{' '}
+          <code>{shortSha(review.headSha, t)}</code>.
           <span className="alert-hint">
-            Run Analyze PR to include the latest changes.
+            {t(
+              'Run Analyze PR to include the latest changes.',
+              'Ejecuta «Analizar PR» para incluir los últimos cambios.',
+            )}
           </span>
         </div>
       )}
 
       <Card
-        title="AI review"
-        hint={outdated ? <span className="badge badge-warn">outdated</span> : undefined}
+        title={t('AI review', 'Revisión de IA')}
+        hint={
+          outdated ? (
+            <span className="badge badge-warn">{t('outdated', 'desactualizada')}</span>
+          ) : undefined
+        }
       >
         {summary ? (
           <div className="review-ai-summary">
@@ -603,11 +632,16 @@ function BasicTab({
           </div>
         ) : (
           <p className="muted-block">
-            Generate a short summary and hide irrelevant noise.
+            {t(
+              'Generate a short summary and hide irrelevant noise.',
+              'Genera un resumen breve y oculta el ruido irrelevante.',
+            )}
           </p>
         )}
         {basicGenerating && (
-          <p className="settings-field-hint">OpenCode is analyzing the diff…</p>
+          <p className="settings-field-hint">
+            {t('OpenCode is analyzing the diff…', 'OpenCode está analizando el diff…')}
+          </p>
         )}
         <div className="review-ai-actions">
           {(hiddenFileCount > 0 ||
@@ -619,10 +653,14 @@ function BasicTab({
                 checked={showHidden}
                 onChange={(event) => onShowHidden(event.target.checked)}
               />
-              Show hidden{' '}
+              {t('Show hidden', 'Mostrar ocultos')}{' '}
               <span className="muted">
-                ({hiddenFileCount} files, {hiddenHunkCount} hunks,{' '}
-                {lineNoiseCount} lines)
+                ({hiddenFileCount}{' '}
+                {hiddenFileCount === 1 ? t('file', 'archivo') : t('files', 'archivos')},{' '}
+                {hiddenHunkCount}{' '}
+                {hiddenHunkCount === 1 ? t('hunk', 'fragmento') : t('hunks', 'fragmentos')},{' '}
+                {lineNoiseCount}{' '}
+                {lineNoiseCount === 1 ? t('line', 'línea') : t('lines', 'líneas')})
               </span>
             </label>
           )}
@@ -636,7 +674,7 @@ function BasicTab({
             checked={hideTests}
             onChange={(event) => onToggleTests(event.target.checked)}
           />
-          Hide tests <span className="muted">({testCount})</span>
+          {t('Hide tests', 'Ocultar tests')} <span className="muted">({testCount})</span>
         </label>
         <label className="review-toggle">
           <input
@@ -644,7 +682,8 @@ function BasicTab({
             checked={hideGenerated}
             onChange={(event) => onToggleGenerated(event.target.checked)}
           />
-          Hide generated <span className="muted">({generatedCount})</span>
+          {t('Hide generated', 'Ocultar generados')}{' '}
+          <span className="muted">({generatedCount})</span>
         </label>
         <label className="review-toggle">
           <input
@@ -652,20 +691,34 @@ function BasicTab({
             checked={hideMarkdown}
             onChange={(event) => onToggleMarkdown(event.target.checked)}
           />
-          Hide markdown <span className="muted">({markdownCount})</span>
+          {t('Hide markdown', 'Ocultar markdown')}{' '}
+          <span className="muted">({markdownCount})</span>
         </label>
         <span className="review-toolbar-count muted">
-          {visibleFiles.length} of {review.files.length} files
+          {review.files.length === 1
+            ? t('{visible} of {total} file', '{visible} de {total} archivo', {
+                visible: visibleFiles.length,
+                total: review.files.length,
+              })
+            : t('{visible} of {total} files', '{visible} de {total} archivos', {
+                visible: visibleFiles.length,
+                total: review.files.length,
+              })}
         </span>
         {review.truncated && (
-          <span className="badge badge-warn">only the first 1000 files are shown</span>
+          <span className="badge badge-warn">
+            {t('only the first 1000 files are shown', 'solo se muestran los primeros 1000 archivos')}
+          </span>
         )}
       </div>
 
       <div className="review-basic-layout">
-        <aside className="review-files-panel" aria-label="Changed files">
+        <aside
+          className="review-files-panel"
+          aria-label={t('Changed files', 'Archivos modificados')}
+        >
           <div className="review-files-head">
-            <span>Files</span>
+            <span>{t('Files', 'Archivos')}</span>
             <span className="muted">{visibleFiles.length}</span>
           </div>
           {fileTree.length > 0 && (
@@ -709,10 +762,12 @@ function BasicTab({
                   </span>
                   <span className="review-file-path mono">{file.filename}</span>
                   {file.previousFilename && (
-                    <span className="review-file-renamed">from {file.previousFilename}</span>
+                    <span className="review-file-renamed">
+                      {t('from {file}', 'desde {file}', { file: file.previousFilename })}
+                    </span>
                   )}
                   {effectiveHiddenFiles.has(file.filename) && (
-                    <span className="badge badge-neutral">AI hidden</span>
+                    <span className="badge badge-neutral">{t('AI hidden', 'Oculto por IA')}</span>
                   )}
                   <span className="review-file-stats">
                     <span className="review-file-add">+{file.additions}</span>{' '}
@@ -730,8 +785,10 @@ function BasicTab({
                     />
                   ) : (
                     <p className="review-file-empty">
-                      Binary file, renamed without content changes, or diff too large to
-                      display.
+                      {t(
+                        'Binary file, renamed without content changes, or diff too large to display.',
+                        'Archivo binario, renombrado sin cambios de contenido, o diff demasiado grande para mostrarlo.',
+                      )}
                     </p>
                   ))}
               </article>
@@ -743,10 +800,13 @@ function BasicTab({
               icon="git"
               title={
                 hiddenFileCount > 0 && !showHidden
-                  ? 'No relevant changes'
-                  : 'No files to show'
+                  ? t('No relevant changes', 'Sin cambios relevantes')
+                  : t('No files to show', 'No hay archivos que mostrar')
               }
-              description="Every changed file is hidden by the current filters."
+              description={t(
+                'Every changed file is hidden by the current filters.',
+                'Todos los archivos modificados están ocultos por los filtros actuales.',
+              )}
               action={
                 hiddenFileCount > 0 && !showHidden ? (
                   <button
@@ -754,7 +814,7 @@ function BasicTab({
                     type="button"
                     onClick={() => onShowHidden(true)}
                   >
-                    Show hidden
+                    {t('Show hidden', 'Mostrar ocultos')}
                   </button>
                 ) : undefined
               }
@@ -785,16 +845,23 @@ function CommentsPanel({
   onAsk: () => void;
   onDelete: (id: number) => void;
 }) {
+  const { t } = useI18n();
   const hasUnanswered = comments.some((comment) => !comment.answer);
   return (
     <Card
-      title="Questions & comments"
-      hint={`${comments.length} ${comments.length === 1 ? 'note' : 'notes'}`}
+      title={t('Questions & comments', 'Preguntas y comentarios')}
+      hint={
+        comments.length === 1
+          ? t('{count} note', '{count} nota', { count: comments.length })
+          : t('{count} notes', '{count} notas', { count: comments.length })
+      }
     >
       {comments.length === 0 ? (
         <p className="muted-block">
-          Leave a question or comment about this guided review. Ask the AI to answer
-          them with the PR context and the guided review.
+          {t(
+            'Leave a question or comment about this guided review. Ask the AI to answer them with the PR context and the guided review.',
+            'Deja una pregunta o comentario sobre esta revisión guiada. Pide a la IA que los responda con el contexto del PR y la revisión guiada.',
+          )}
         </p>
       ) : (
         <ul className="review-comments">
@@ -808,18 +875,18 @@ function CommentsPanel({
                   onClick={() => onDelete(comment.id)}
                   disabled={busy === `delete-${comment.id}`}
                 >
-                  delete
+                  {t('delete', 'eliminar')}
                 </button>
               </div>
               {comment.answer && (
                 <div className="review-comment-answer">
-                  <strong>AI answer</strong>
+                  <strong>{t('AI answer', 'Respuesta de la IA')}</strong>
                   <MarkdownPreview content={comment.answer} />
                 </div>
               )}
               <span className="review-comment-meta mono">
                 {formatWhen(comment.createdAt)}
-                {!comment.answer && ' · awaiting answer'}
+                {!comment.answer && t(' · awaiting answer', ' · esperando respuesta')}
               </span>
             </li>
           ))}
@@ -829,7 +896,10 @@ function CommentsPanel({
       <textarea
         className="review-comment-input"
         rows={3}
-        placeholder="Ask something about this PR or leave a note for the AI…"
+        placeholder={t(
+          'Ask something about this PR or leave a note for the AI…',
+          'Pregunta algo sobre este PR o deja una nota para la IA…',
+        )}
         value={draft}
         onChange={(event) => onDraft(event.target.value)}
       />
@@ -840,7 +910,7 @@ function CommentsPanel({
           onClick={onAdd}
           disabled={!draft.trim() || busy === 'comment'}
         >
-          {busy === 'comment' ? 'Adding…' : 'Add comment'}
+          {busy === 'comment' ? t('Adding…', 'Añadiendo…') : t('Add comment', 'Añadir comentario')}
         </button>
         <button
           className="btn"
@@ -848,7 +918,7 @@ function CommentsPanel({
           onClick={onAsk}
           disabled={(!hasUnanswered && !draft.trim()) || busy === 'ask' || askDisabled}
         >
-          {busy === 'ask' ? 'Asking…' : 'Ask AI to answer'}
+          {busy === 'ask' ? t('Asking…', 'Preguntando…') : t('Ask AI to answer', 'Pedir a la IA que responda')}
         </button>
       </div>
     </Card>
@@ -864,6 +934,7 @@ export default function GithubReview({
   accountId?: number;
   onBack: () => void;
 }) {
+  const { t } = useI18n();
   const [tab, setTab] = useState<Tab>(() => readTab(pr.repo, pr.number));
   const cacheKey = reviewCacheKey(pr.repo, pr.number, accountId);
   const initialReview = readCachedReview(cacheKey);
@@ -982,7 +1053,12 @@ export default function GithubReview({
       })
       .catch((err: unknown) => {
         if (alive && !cached) {
-          setError(errorMessage(err, 'Could not load the pull request.'));
+          setError(
+            errorMessage(
+              err,
+              t('Could not load the pull request.', 'No se pudo cargar el pull request.'),
+            ),
+          );
         }
       })
       .finally(() => {
@@ -991,7 +1067,7 @@ export default function GithubReview({
     return () => {
       alive = false;
     };
-  }, [pr.repo, pr.number, accountId]);
+  }, [pr.repo, pr.number, accountId, t]);
 
   const loadBasic = useCallback(async () => {
     try {
@@ -1002,9 +1078,11 @@ export default function GithubReview({
         setActionError(result.job.error);
       }
     } catch (err) {
-      setActionError(errorMessage(err, 'Could not load the AI review.'));
+      setActionError(
+        errorMessage(err, t('Could not load the AI review.', 'No se pudo cargar la revisión de IA.')),
+      );
     }
-  }, [pr.repo, pr.number, accountId]);
+  }, [pr.repo, pr.number, accountId, t]);
 
   useEffect(() => {
     void loadBasic();
@@ -1034,11 +1112,16 @@ export default function GithubReview({
           setActionError(result.job.error);
         }
       } catch (err) {
-        setActionError(errorMessage(err, 'Could not load the review document.'));
+        setActionError(
+          errorMessage(
+            err,
+            t('Could not load the review document.', 'No se pudo cargar el documento de revisión.'),
+          ),
+        );
         setDocumentsLoaded((current) => ({ ...current, [kind]: true }));
       }
     },
-    [pr.repo, pr.number, accountId],
+    [pr.repo, pr.number, accountId, t],
   );
 
   useEffect(() => {
@@ -1067,13 +1150,18 @@ export default function GithubReview({
       })
       .catch((err: unknown) => {
         if (alive) {
-          setActionError(errorMessage(err, 'Could not load the review comments.'));
+          setActionError(
+            errorMessage(
+              err,
+              t('Could not load the review comments.', 'No se pudieron cargar los comentarios de la revisión.'),
+            ),
+          );
         }
       });
     return () => {
       alive = false;
     };
-  }, [commentsLoaded, pr.repo, pr.number, accountId]);
+  }, [commentsLoaded, pr.repo, pr.number, accountId, t]);
 
   const analyzeAll = useCallback(async () => {
     setBusy('analyze-all');
@@ -1097,7 +1185,7 @@ export default function GithubReview({
       errors.push(
         basicResult.reason instanceof Error
           ? basicResult.reason.message
-          : 'Could not analyze the Basic tab.',
+          : t('Could not analyze the Basic tab.', 'No se pudo analizar la pestaña Básica.'),
       );
     }
 
@@ -1116,14 +1204,18 @@ export default function GithubReview({
         errors.push(
           result.reason instanceof Error
             ? result.reason.message
-            : `Could not analyze the ${kind === 'guide' ? 'Guided' : 'AI'} tab.`,
+            : t(
+                'Could not analyze the {tab} tab.',
+                'No se pudo analizar la pestaña {tab}.',
+                { tab: kind === 'guide' ? t('Guided', 'Guiada') : t('AI', 'IA') },
+              ),
         );
       }
     }
 
     if (errors.length > 0) setActionError(errors.join(' · '));
     setBusy(null);
-  }, [pr.repo, pr.number, accountId]);
+  }, [pr.repo, pr.number, accountId, t]);
 
   const addComment = useCallback(async () => {
     const body = draft.trim();
@@ -1140,11 +1232,13 @@ export default function GithubReview({
       setComments((current) => [...current, result.comment]);
       setDraft('');
     } catch (err) {
-      setActionError(errorMessage(err, 'Could not save the comment.'));
+      setActionError(
+        errorMessage(err, t('Could not save the comment.', 'No se pudo guardar el comentario.')),
+      );
     } finally {
       setBusy(null);
     }
-  }, [draft, pr.repo, pr.number, accountId]);
+  }, [draft, pr.repo, pr.number, accountId, t]);
 
   const askAi = useCallback(async () => {
     setBusy('ask');
@@ -1170,11 +1264,13 @@ export default function GithubReview({
       setComments(result.comments);
       if (result.error) setActionError(result.error);
     } catch (err) {
-      setActionError(errorMessage(err, 'Could not ask the AI.'));
+      setActionError(
+        errorMessage(err, t('Could not ask the AI.', 'No se pudo preguntar a la IA.')),
+      );
     } finally {
       setBusy(null);
     }
-  }, [draft, pr.repo, pr.number, tab, accountId]);
+  }, [draft, pr.repo, pr.number, tab, accountId, t]);
 
   const deleteComment = useCallback(
     async (id: number) => {
@@ -1184,12 +1280,14 @@ export default function GithubReview({
         await api.github.deleteReviewComment(id);
         setComments((current) => current.filter((comment) => comment.id !== id));
       } catch (err) {
-        setActionError(errorMessage(err, 'Could not delete the comment.'));
+        setActionError(
+          errorMessage(err, t('Could not delete the comment.', 'No se pudo eliminar el comentario.')),
+        );
       } finally {
         setBusy(null);
       }
     },
-    [],
+    [t],
   );
 
   const document = tab === 'basic' ? null : documents[tab];
@@ -1229,7 +1327,9 @@ export default function GithubReview({
         titleAction={
           <CopyLinkButton
             url={pr.url}
-            label={`Copy link to ${pullRequestLabel(pr.repo, pr.number)}`}
+            label={t('Copy link to {pr}', 'Copiar enlace a {pr}', {
+              pr: pullRequestLabel(pr.repo, pr.number),
+            })}
           />
         }
         actions={
@@ -1239,21 +1339,28 @@ export default function GithubReview({
               type="button"
               onClick={() => void analyzeAll()}
               disabled={analysisRunning}
-              title="Generate or regenerate the Basic, Guided and AI analyses"
+              title={t(
+                'Generate or regenerate the Basic, Guided and AI analyses',
+                'Generar o regenerar los análisis Básica, Guiada e IA',
+              )}
             >
-              {analysisRunning ? 'Analyzing…' : 'Analyze PR'}
+              {analysisRunning ? t('Analyzing…', 'Analizando…') : t('Analyze PR', 'Analizar PR')}
             </button>
             <button className="btn" type="button" onClick={onBack}>
-              Back to PRs
+              {t('Back to PRs', 'Volver a los PRs')}
             </button>
             <a className="btn" href={pr.url} target="_blank" rel="noreferrer">
-              Open in GitHub ↗
+              {t('Open in GitHub ↗', 'Abrir en GitHub ↗')}
             </a>
           </>
         }
       />
 
-      {loading && <p className="connection-empty">Loading pull request…</p>}
+      {loading && (
+        <p className="connection-empty">
+          {t('Loading pull request…', 'Cargando pull request…')}
+        </p>
+      )}
       {error && <div className="alert">{error}</div>}
 
       {review && (
@@ -1261,33 +1368,48 @@ export default function GithubReview({
           <div className="review-meta">
             <span className="badge badge-neutral">
               {review.state}
-              {review.draft ? ' · draft' : ''}
+              {review.draft ? t(' · draft', ' · borrador') : ''}
             </span>
             {servicesLoaded &&
               (catalogService ? (
                 <Link
                   className="review-service"
                   to={`/services?id=${catalogService.id}`}
-                  title={`Open ${catalogService.name} in the service catalog`}
+                  title={t(
+                    'Open {name} in the service catalog',
+                    'Abrir {name} en el catálogo de servicios',
+                    { name: catalogService.name },
+                  )}
                 >
                   <Icon name="catalog" width={14} height={14} />
-                  Service: {catalogService.name}
+                  {t('Service: {name}', 'Servicio: {name}', {
+                    name: catalogService.name,
+                  })}
                 </Link>
               ) : (
                 <span
                   className="review-service is-missing"
-                  title="No service in the catalog matches this repository"
+                  title={t(
+                    'No service in the catalog matches this repository',
+                    'Ningún servicio del catálogo coincide con este repositorio',
+                  )}
                 >
                   <Icon name="catalog" width={14} height={14} />
-                  Service: not in catalog
+                  {t('Service: not in catalog', 'Servicio: no está en el catálogo')}
                 </span>
               ))}
             <span className="mono dim">@{review.author}</span>
             <span className="mono dim">
               {review.baseRef} ← {review.headRef}
             </span>
-            <span className="mono dim">{review.commits} commits</span>
-            <span className="mono dim">{review.changedFiles} files</span>
+            <span className="mono dim">
+              {t('{count} commits', '{count} commits', { count: review.commits })}
+            </span>
+            <span className="mono dim">
+              {review.changedFiles === 1
+                ? t('{count} file', '{count} archivo', { count: review.changedFiles })
+                : t('{count} files', '{count} archivos', { count: review.changedFiles })}
+            </span>
             <span className="review-file-add">+{review.additions}</span>
             <span className="review-file-del">−{review.deletions}</span>
           </div>
@@ -1296,19 +1418,23 @@ export default function GithubReview({
             <div className="alert alert-warn mt">
               {catalogService ? (
                 <>
-                  The catalog service <strong>{catalogService.name}</strong> has no
-                  local path. AI answers will use only the PR diff; add its local
-                  path so OpenCode can inspect the code.{' '}
+                  {t('The catalog service', 'El servicio del catálogo')}{' '}
+                  <strong>{catalogService.name}</strong>{' '}
+                  {t(
+                    'has no local path. AI answers will use only the PR diff; add its local path so OpenCode can inspect the code.',
+                    'no tiene ruta local. Las respuestas de la IA usarán solo el diff del PR; añade su ruta local para que OpenCode pueda inspeccionar el código.',
+                  )}{' '}
                   <Link to={`/services?id=${catalogService.id}`}>
-                    Edit service
+                    {t('Edit service', 'Editar servicio')}
                   </Link>
                 </>
               ) : (
                 <>
-                  No service in the catalog matches this repository. AI answers
-                  will use only the PR diff; add a service with a local path so
-                  OpenCode can inspect the code.{' '}
-                  <Link to="/services">Open service catalog</Link>
+                  {t(
+                    'No service in the catalog matches this repository. AI answers will use only the PR diff; add a service with a local path so OpenCode can inspect the code.',
+                    'Ningún servicio del catálogo coincide con este repositorio. Las respuestas de la IA usarán solo el diff del PR; añade un servicio con ruta local para que OpenCode pueda inspeccionar el código.',
+                  )}{' '}
+                  <Link to="/services">{t('Open service catalog', 'Abrir catálogo de servicios')}</Link>
                 </>
               )}
             </div>
@@ -1325,7 +1451,11 @@ export default function GithubReview({
                   setActionError(null);
                 }}
               >
-                {item.label}
+                {item.id === 'basic'
+                  ? t('Basic', 'Básica')
+                  : item.id === 'guide'
+                    ? t('Guided', 'Guiada')
+                    : t('AI', 'IA')}
                 {item.id === 'basic' && (
                   <span className="tab-count">{review.files.length}</span>
                 )}
@@ -1352,17 +1482,29 @@ export default function GithubReview({
           )}
 
           {tab !== 'basic' && documentLoading && !document && (
-            <p className="connection-empty">Loading document…</p>
+            <p className="connection-empty">
+              {t('Loading document…', 'Cargando documento…')}
+            </p>
           )}
 
           {tab !== 'basic' && !documentLoading && !generating && !document && (
             <EmptyState
               icon={tab === 'guide' ? 'note' : 'code'}
-              title={tab === 'guide' ? 'No guided review yet' : 'No AI notes yet'}
+              title={
+                tab === 'guide'
+                  ? t('No guided review yet', 'Aún no hay revisión guiada')
+                  : t('No AI notes yet', 'Aún no hay notas de IA')
+              }
               description={
                 tab === 'guide'
-                  ? 'Run Analyze PR to generate a compact explanation of what this PR does and the important changes, with before/after diffs.'
-                  : "Run Analyze PR to review what this PR changes and flag only new risks, with a score from 1 to 5."
+                  ? t(
+                      'Run Analyze PR to generate a compact explanation of what this PR does and the important changes, with before/after diffs.',
+                      'Ejecuta «Analizar PR» para generar una explicación compacta de qué hace este PR y los cambios importantes, con diffs antes/después.',
+                    )
+                  : t(
+                      'Run Analyze PR to review what this PR changes and flag only new risks, with a score from 1 to 5.',
+                      'Ejecuta «Analizar PR» para revisar qué cambia este PR y señalar solo los riesgos nuevos, con una puntuación de 1 a 5.',
+                    )
               }
             />
           )}
@@ -1373,11 +1515,24 @@ export default function GithubReview({
                 review.headSha &&
                 document.headSha !== review.headSha && (
                   <div className="alert alert-warn">
-                    This {tab === 'guide' ? 'guided review' : 'AI report'} was
-                    generated for commit <code>{shortSha(document.headSha)}</code>,
-                    but the PR is now at <code>{shortSha(review.headSha)}</code>.
+                    {t(
+                      'This {kind} was generated for commit',
+                      '{kind} se generó para el commit',
+                      {
+                        kind:
+                          tab === 'guide'
+                            ? t('guided review', 'revisión guiada')
+                            : t('AI report', 'informe de IA'),
+                      },
+                    )}{' '}
+                    <code>{shortSha(document.headSha, t)}</code>
+                    {t(', but the PR is now at', ', pero el PR ahora está en')}{' '}
+                    <code>{shortSha(review.headSha, t)}</code>.
                     <span className="alert-hint">
-                      Run Analyze PR to include the latest changes.
+                      {t(
+                        'Run Analyze PR to include the latest changes.',
+                        'Ejecuta «Analizar PR» para incluir los últimos cambios.',
+                      )}
                     </span>
                   </div>
                 )}
@@ -1389,20 +1544,26 @@ export default function GithubReview({
                 >
                   <span className="review-verdict-score">{verdict.score}/5</span>
                   <span>
-                    {verdict.approved ? 'Approved' : 'Changes requested'}
+                    {verdict.approved
+                      ? t('Approved', 'Aprobado')
+                      : t('Changes requested', 'Cambios solicitados')}
                   </span>
                 </div>
               )}
               <div className="review-doc-toolbar">
                 <span className="muted mono">
                   {document.content
-                    ? `updated ${formatWhen(document.updatedAt)}`
-                    : 'empty document'}
+                    ? t('updated {when}', 'actualizado {when}', {
+                        when: formatWhen(document.updatedAt),
+                      })
+                    : t('empty document', 'documento vacío')}
                   {!generating &&
                     document.headSha &&
                     review.headSha &&
                     document.headSha !== review.headSha && (
-                      <span className="badge badge-warn doc-stale-badge">outdated</span>
+                      <span className="badge badge-warn doc-stale-badge">
+                        {t('outdated', 'desactualizado')}
+                      </span>
                     )}
                 </span>
               </div>
@@ -1440,7 +1601,7 @@ export default function GithubReview({
                 type="button"
                 onClick={() => setTerminalOpen(false)}
               >
-                Close
+                {t('Close', 'Cerrar')}
               </button>
             </div>
           </div>
@@ -1453,7 +1614,7 @@ export default function GithubReview({
             />
           ) : (
             <p className="connection-empty pr-terminal-loading">
-              Loading review…
+              {t('Loading review…', 'Cargando revisión…')}
             </p>
           )}
         </div>

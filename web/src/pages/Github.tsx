@@ -13,6 +13,7 @@ import {
 import GithubReview from './GithubReview';
 import { readQueryCache, writeQueryCache } from '../lib/queryCache';
 import { profileStorageKey } from '../lib/profile';
+import { useI18n, type I18nContextValue } from '../lib/i18n';
 import { useUI } from '../ui';
 
 type Tab = 'pulls' | 'actions';
@@ -41,14 +42,44 @@ function runTone(run: GithubRun): string {
   return 'neutral';
 }
 
-function runLabel(run: GithubRun): string {
-  if (run.status !== 'completed') return run.status.replace('_', ' ');
-  return run.conclusion ?? 'completed';
+function runLabel(run: GithubRun, t: I18nContextValue['t']): string {
+  if (run.status !== 'completed') {
+    if (run.status === 'in_progress') return t('in progress', 'en progreso');
+    if (run.status === 'queued') return t('queued', 'en cola');
+    return run.status.replace('_', ' ');
+  }
+  if (run.conclusion === 'success') return t('success', 'éxito');
+  if (run.conclusion === 'failure') return t('failure', 'fallo');
+  if (run.conclusion === 'cancelled') return t('cancelled', 'cancelado');
+  if (run.conclusion === 'skipped') return t('skipped', 'omitido');
+  return run.conclusion ?? t('completed', 'completado');
 }
 
-function reviewLabel(decision: string | null): string {
+function reviewLabel(
+  decision: string | null,
+  t: I18nContextValue['t'],
+): string {
   if (!decision) return '—';
+  if (decision === 'APPROVED') return t('approved', 'aprobado');
+  if (decision === 'CHANGES_REQUESTED') {
+    return t('changes requested', 'cambios solicitados');
+  }
+  if (decision === 'REVIEW_REQUIRED') {
+    return t('review required', 'revisión requerida');
+  }
   return decision.toLowerCase().replace(/_/g, ' ');
+}
+
+function checksLabel(
+  state: string | null,
+  t: I18nContextValue['t'],
+): string {
+  if (!state) return t('no checks', 'sin comprobaciones');
+  if (state === 'SUCCESS') return t('success', 'éxito');
+  if (state === 'FAILURE') return t('failure', 'fallo');
+  if (state === 'ERROR') return t('error', 'error');
+  if (state === 'PENDING') return t('pending', 'pendiente');
+  return state.toLowerCase();
 }
 
 function isInactive(pr: GithubPullRequest): boolean {
@@ -56,21 +87,35 @@ function isInactive(pr: GithubPullRequest): boolean {
 }
 
 function SetupHelp({ error }: { error?: string }) {
+  const { t } = useI18n();
   return (
     <>
-      <Card title="GitHub token is missing">
+      <Card title={t('GitHub token is missing', 'Falta el token de GitHub')}>
         <p className="muted-block">
-          The dashboard uses the GitHub REST and GraphQL APIs with a read-only token. The token stays in the
-          backend; it is never sent to the browser. You do not need to install the <code>gh</code> CLI.
+          {t(
+            'The dashboard uses the GitHub REST and GraphQL APIs with a read-only token. The token stays in the backend; it is never sent to the browser. You do not need to install the',
+            'El panel usa las APIs REST y GraphQL de GitHub con un token de solo lectura. El token permanece en el backend; nunca se envía al navegador. No necesitas instalar el',
+          )}{' '}
+          <code>gh</code> {t('CLI.', 'CLI.')}
         </p>
         <p className="muted-block">
-          Open <strong>Settings → Integrations</strong>, add a GitHub account, and paste
-          the token and repositories there.
+          {t(
+            'Open',
+            'Abre',
+          )}{' '}
+          <strong>{t('Settings → Integrations', 'Ajustes → Integraciones')}</strong>
+          {t(
+            ', add a GitHub account, and paste the token and repositories there.',
+            ', añade una cuenta de GitHub y pega allí el token y los repositorios.',
+          )}
         </p>
         <p className="muted-block">
-          Create a <a className="inline-link" href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noreferrer">fine-grained token</a>{' '}
-          read-only token with Metadata, Contents, Issues, Pull requests, Actions, and Checks permissions on the
-          repos you want to see. Then reload this page.
+          {t('Create a', 'Crea un')}{' '}
+          <a className="inline-link" href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noreferrer">{t('fine-grained token', 'token de grano fino')}</a>{' '}
+          {t(
+            'read-only token with Metadata, Contents, Issues, Pull requests, Actions, and Checks permissions on the repos you want to see. Then reload this page.',
+            'de solo lectura con permisos Metadata, Contents, Issues, Pull requests, Actions y Checks en los repositorios que quieras ver. Después recarga esta página.',
+          )}
         </p>
       </Card>
       {error && <div className="alert mt">{error}</div>}
@@ -89,6 +134,7 @@ function PullRequestRow({
   onDelete: () => void;
   deleting: boolean;
 }) {
+  const { t } = useI18n();
   const inactive = isInactive(pr);
   return (
     <tr className={inactive ? 'is-inactive' : undefined}>
@@ -102,20 +148,32 @@ function PullRequestRow({
               disabled={inactive}
               title={
                 inactive
-                  ? 'Closed pull request with saved review data'
-                  : 'Open the review for this pull request'
+                  ? t(
+                      'Closed pull request with saved review data',
+                      'Pull request cerrado con datos de revisión guardados',
+                    )
+                  : t(
+                      'Open the review for this pull request',
+                      'Abrir la revisión de este pull request',
+                    )
               }
             >
               {pullRequestLabel(pr.repo, pr.number)}
             </button>
             <CopyLinkButton
               url={pr.url}
-              label={`Copy link to ${pullRequestLabel(pr.repo, pr.number)}`}
+              label={t('Copy link to {pr}', 'Copiar enlace a {pr}', {
+                pr: pullRequestLabel(pr.repo, pr.number),
+              })}
             />
-            {pr.isDraft && <span className="badge badge-neutral draft-badge">draft</span>}
+            {pr.isDraft && (
+              <span className="badge badge-neutral draft-badge">
+                {t('draft', 'borrador')}
+              </span>
+            )}
             {inactive && (
               <span className="badge badge-neutral archived-badge">
-                {pr.state === 'MERGED' ? 'merged' : 'closed'}
+                {pr.state === 'MERGED' ? t('merged', 'fusionado') : t('closed', 'cerrado')}
               </span>
             )}
           </span>
@@ -127,20 +185,24 @@ function PullRequestRow({
       <td className="mono dim">{pr.author}</td>
       <td>
         <span className={`badge badge-${checksTone(pr.checks)}`}>
-          {pr.checks ? pr.checks.toLowerCase() : 'no checks'}
+          {checksLabel(pr.checks, t)}
         </span>
       </td>
       <td>
         <div className="cell-stack review-review-cell">
           <span className={`badge badge-${reviewTone(pr.reviewDecision)}`}>
-            {reviewLabel(pr.reviewDecision)}
+            {reviewLabel(pr.reviewDecision, t)}
           </span>
           {pr.approvedBy?.length > 0 && (
             <span
               className="sub review-approvers"
-              title={`Approved by ${pr.approvedBy.join(', ')}`}
+              title={t('Approved by {names}', 'Aprobado por {names}', {
+                names: pr.approvedBy.join(', '),
+              })}
             >
-              approved by {pr.approvedBy.join(', ')}
+              {t('approved by {names}', 'aprobado por {names}', {
+                names: pr.approvedBy.join(', '),
+              })}
             </span>
           )}
         </div>
@@ -154,13 +216,21 @@ function PullRequestRow({
               type="button"
               onClick={onDelete}
               disabled={deleting}
-              title={`Delete the saved Basic, Guided and AI data for ${pullRequestLabel(pr.repo, pr.number)}`}
-              aria-label={`Delete saved review for ${pullRequestLabel(pr.repo, pr.number)}`}
+              title={t(
+                'Delete the saved Basic, Guided and AI data for {pr}',
+                'Eliminar los datos guardados de Básica, Guiada e IA de {pr}',
+                { pr: pullRequestLabel(pr.repo, pr.number) },
+              )}
+              aria-label={t(
+                'Delete saved review for {pr}',
+                'Eliminar la revisión guardada de {pr}',
+                { pr: pullRequestLabel(pr.repo, pr.number) },
+              )}
             >
               ×
             </button>
           ) : (
-            <a className="icon-link" href={pr.url} target="_blank" rel="noreferrer" aria-label="Open in GitHub">
+            <a className="icon-link" href={pr.url} target="_blank" rel="noreferrer" aria-label={t('Open in GitHub', 'Abrir en GitHub')}>
               ↗
             </a>
           )}
@@ -212,6 +282,7 @@ function clearStoredReview(): void {
 
 export default function Github() {
   const ui = useUI();
+  const { t, locale } = useI18n();
   const { accountId } = useIntegrationAccounts(
     'github',
     'xj-github-account',
@@ -259,12 +330,12 @@ export default function Github() {
         scopes: [],
         repos: [],
         rate: null,
-        error: err instanceof Error ? err.message : 'Could not query GitHub',
+        error: err instanceof Error ? err.message : t('Could not query GitHub', 'No se pudo consultar GitHub'),
       });
     } finally {
       if (!silent) setStatusLoading(false);
     }
-  }, [accountId]);
+  }, [accountId, t]);
 
   useEffect(() => {
     const cached = readQueryCache<GithubStatus>(
@@ -310,13 +381,13 @@ export default function Github() {
         setFatalError(null);
         setLastUpdated(new Date());
       } catch (err) {
-        setFatalError(err instanceof Error ? err.message : 'Could not read GitHub');
+        setFatalError(err instanceof Error ? err.message : t('Could not read GitHub', 'No se pudo leer GitHub'));
         void loadStatus(true);
       } finally {
         setLoading(false);
       }
     },
-    [accountId, reachable, loadStatus],
+    [accountId, reachable, loadStatus, t],
   );
 
   useEffect(() => {
@@ -396,9 +467,13 @@ export default function Github() {
 
   const deleteReview = async (pr: GithubPullRequest) => {
     const ok = await ui.confirm({
-      title: 'Delete saved review',
-      message: `Delete all Basic, Guided and AI data for ${pullRequestLabel(pr.repo, pr.number)}? This also removes its comments and saved OpenCode sessions.`,
-      confirmLabel: 'Delete',
+      title: t('Delete saved review', 'Eliminar revisión guardada'),
+      message: t(
+        'Delete all Basic, Guided and AI data for {pr}? This also removes its comments and saved OpenCode sessions.',
+        '¿Eliminar todos los datos de Básica, Guiada e IA de {pr}? Esto también elimina sus comentarios y las sesiones de OpenCode guardadas.',
+        { pr: pullRequestLabel(pr.repo, pr.number) },
+      ),
+      confirmLabel: t('Delete', 'Eliminar'),
       danger: true,
     });
     if (!ok) return;
@@ -414,10 +489,17 @@ export default function Github() {
         writeQueryCache(githubCacheKey('overview', accountId), next);
         return next;
       });
-      ui.toast(`Deleted saved review for ${pullRequestLabel(pr.repo, pr.number)}`, 'ok');
+      ui.toast(
+        t('Deleted saved review for {pr}', 'Revisión guardada eliminada de {pr}', {
+          pr: pullRequestLabel(pr.repo, pr.number),
+        }),
+        'ok',
+      );
     } catch (err) {
       ui.toast(
-        err instanceof Error ? err.message : 'Could not delete the saved review',
+        err instanceof Error
+          ? err.message
+          : t('Could not delete the saved review', 'No se pudo eliminar la revisión guardada'),
         'danger',
       );
     } finally {
@@ -445,10 +527,13 @@ export default function Github() {
         <PageHeader
           icon="git"
           title="Git"
-          subtitle="Open PRs and GitHub Actions without leaving the dashboard."
+          subtitle={t(
+            'Open PRs and GitHub Actions without leaving the dashboard.',
+            'Abre PRs y GitHub Actions sin salir del panel.',
+          )}
           actions={
             <>
-              <span className="pill pill-bad">no token</span>
+              <span className="pill pill-bad">{t('no token', 'sin token')}</span>
             </>
           }
         />
@@ -466,23 +551,41 @@ export default function Github() {
         title="Git"
         subtitle={
           status?.reachable
-            ? `@${status.login ?? '—'} · ${repos.length} repos · ${openPullRequests.length} open PRs${
-                archivedPullRequests.length > 0
-                  ? ` · ${archivedPullRequests.length} with saved reviews`
-                  : ''
-              }`
-            : 'Connecting to GitHub…'
+            ? t(
+                '@{login} · {repos} repos · {open} open PRs',
+                '@{login} · {repos} repos · {open} PRs abiertos',
+                {
+                  login: status.login ?? '—',
+                  repos: repos.length,
+                  open: openPullRequests.length,
+                },
+              ) +
+              (archivedPullRequests.length > 0
+                ? t(
+                    ' · {count} with saved reviews',
+                    ' · {count} con revisiones guardadas',
+                    { count: archivedPullRequests.length },
+                  )
+                : '')
+            : t('Connecting to GitHub…', 'Conectando con GitHub…')
         }
         actions={
           <>
             {rate && (
-              <span className="meta-info muted mono" title="API rate limit">
+              <span
+                className="meta-info muted mono"
+                title={t('API rate limit', 'Límite de peticiones de la API')}
+              >
                 API {rate.remaining}/{rate.limit}
               </span>
             )}
             {lastUpdated && (
               <span className="meta-info muted mono">
-                {loading ? 'updating…' : `updated ${lastUpdated.toLocaleTimeString('en-US')}`}
+                {loading
+                  ? t('updating…', 'actualizando…')
+                  : t('updated {time}', 'actualizado {time}', {
+                      time: lastUpdated.toLocaleTimeString(locale),
+                    })}
               </span>
             )}
             <button
@@ -493,10 +596,14 @@ export default function Github() {
               }}
               disabled={loading}
             >
-              Refresh
+              {t('Refresh', 'Actualizar')}
             </button>
             <span className={`pill ${status?.reachable ? 'pill-ok' : 'pill-bad'}`}>
-              {statusLoading ? 'connecting' : status?.reachable ? 'connected' : 'disconnected'}
+              {statusLoading
+                ? t('connecting', 'conectando')
+                : status?.reachable
+                  ? t('connected', 'conectado')
+                  : t('disconnected', 'desconectado')}
             </span>
           </>
         }
@@ -504,10 +611,12 @@ export default function Github() {
 
       {status?.configured && !status.reachable && (
         <div className="alert">
-          {status.error ?? 'Could not authenticate with GitHub.'}
+          {status.error ?? t('Could not authenticate with GitHub.', 'No se pudo autenticar con GitHub.')}
           <span className="alert-hint">
-            Check that the token has access to the repos and is not expired. Retrying automatically every 30
-            seconds.
+            {t(
+              'Check that the token has access to the repos and is not expired. Retrying automatically every 30 seconds.',
+              'Comprueba que el token tiene acceso a los repositorios y no ha caducado. Se reintentará automáticamente cada 30 segundos.',
+            )}
           </span>
         </div>
       )}
@@ -515,22 +624,28 @@ export default function Github() {
       {fatalError && <div className="alert">{fatalError}</div>}
 
       <div className="grid grid-4">
-        <Card title="To review">
+        <Card title={t('To review', 'Por revisar')}>
           <span className="big-number">{reviewCount}</span>
-          <span className="muted">PRs where you were asked to review</span>
+          <span className="muted">
+            {t('PRs where you were asked to review', 'PRs en los que te pidieron revisión')}
+          </span>
         </Card>
-        <Card title="My PRs">
+        <Card title={t('My PRs', 'Mis PRs')}>
           <span className="big-number">{mineCount}</span>
-          <span className="muted">opened by you</span>
+          <span className="muted">{t('opened by you', 'abiertos por ti')}</span>
         </Card>
-        <Card title="Failing checks">
+        <Card title={t('Failing checks', 'Comprobaciones fallidas')}>
           <span className="big-number">{failingChecks}</span>
-          <span className="muted">PRs with failing checks</span>
+          <span className="muted">
+            {t('PRs with failing checks', 'PRs con comprobaciones fallidas')}
+          </span>
         </Card>
         <Card title="Actions">
           <span className="big-number">{failedRuns}</span>
           <span className="muted">
-            failing · {activeRuns} in progress
+            {t('failing · {count} in progress', 'fallidos · {count} en curso', {
+              count: activeRuns,
+            })}
           </span>
         </Card>
       </div>
@@ -539,9 +654,9 @@ export default function Github() {
         <div className="toolbar-group">
           {repos.length > 0 && (
             <label className="field">
-              <span>Repo</span>
+              <span>{t('Repo', 'Repo')}</span>
               <select value={repo} onChange={(event) => setRepo(event.target.value)}>
-                <option value="">all</option>
+                <option value="">{t('all', 'todos')}</option>
                 {repos.map((item) => (
                   <option key={item} value={item}>
                     {item}
@@ -553,23 +668,27 @@ export default function Github() {
 
           {tab === 'actions' && (
             <label className="field">
-              <span>Show</span>
+              <span>{t('Show', 'Mostrar')}</span>
               <select
                 value={runFilter}
                 onChange={(event) => setRunFilter(event.target.value as RunFilter)}
               >
-                <option value="all">all</option>
-                <option value="failing">failing</option>
-                <option value="active">in progress</option>
+                <option value="all">{t('all', 'todos')}</option>
+                <option value="failing">{t('failing', 'fallidos')}</option>
+                <option value="active">{t('in progress', 'en curso')}</option>
               </select>
             </label>
           )}
 
           <label className="field grow">
-            <span>Search</span>
+            <span>{t('Search', 'Buscar')}</span>
             <input
               type="search"
-              placeholder={tab === 'pulls' ? 'title, repo, author…' : 'workflow, branch, event…'}
+              placeholder={
+                tab === 'pulls'
+                  ? t('title, repo, author…', 'título, repo, autor…')
+                  : t('workflow, branch, event…', 'workflow, rama, evento…')
+              }
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
@@ -584,7 +703,7 @@ export default function Github() {
             className={`tab${tab === item ? ' is-active' : ''}`}
             onClick={() => setTab(item)}
           >
-            {item === 'pulls' ? 'Pull requests' : 'Actions'}
+            {item === 'pulls' ? t('Pull requests', 'Pull requests') : t('Actions', 'Actions')}
             <span className="tab-count">{item === 'pulls' ? pullRequests.length : runs.length}</span>
           </button>
         ))}
@@ -599,10 +718,10 @@ export default function Github() {
             <thead>
               <tr>
                 <th>PR</th>
-                <th>Author</th>
-                <th>Checks</th>
-                <th>Review</th>
-                <th className="num">Updated</th>
+                <th>{t('Author', 'Autor')}</th>
+                <th>{t('Checks', 'Comprobaciones')}</th>
+                <th>{t('Review', 'Revisión')}</th>
+                <th className="num">{t('Updated', 'Actualizado')}</th>
                 <th />
               </tr>
             </thead>
@@ -623,7 +742,9 @@ export default function Github() {
           </table>
           {filteredPulls.length === 0 && !overview?.errors.pullRequests && (
             <p className="table-empty">
-              {loading ? 'Loading PRs…' : 'No matching PRs.'}
+              {loading
+                ? t('Loading PRs…', 'Cargando PRs…')
+                : t('No matching PRs.', 'No hay PRs coincidentes.')}
             </p>
           )}
         </div>
@@ -635,12 +756,12 @@ export default function Github() {
           <table className="table">
             <thead>
               <tr>
-                <th>Workflow</th>
-                <th>Repo</th>
-                <th>Branch</th>
-                <th>Event</th>
-                <th>Status</th>
-                <th className="num">Updated</th>
+                <th>{t('Workflow', 'Workflow')}</th>
+                <th>{t('Repo', 'Repo')}</th>
+                <th>{t('Branch', 'Rama')}</th>
+                <th>{t('Event', 'Evento')}</th>
+                <th>{t('Status', 'Estado')}</th>
+                <th className="num">{t('Updated', 'Actualizado')}</th>
                 <th />
               </tr>
             </thead>
@@ -659,13 +780,13 @@ export default function Github() {
                   <td className="mono dim">{run.branch}</td>
                   <td className="mono dim">{run.event}</td>
                   <td>
-                    <span className={`badge badge-${runTone(run)}`}>{runLabel(run)}</span>
+                    <span className={`badge badge-${runTone(run)}`}>{runLabel(run, t)}</span>
                   </td>
                   <td className="num mono dim">
                     {formatAge(Math.max(0, (Date.now() - new Date(run.updatedAt).getTime()) / 1000))}
                   </td>
                   <td className="actions-cell">
-                    <a className="icon-link" href={run.url} target="_blank" rel="noreferrer" aria-label="Open run">
+                    <a className="icon-link" href={run.url} target="_blank" rel="noreferrer" aria-label={t('Open run', 'Abrir ejecución')}>
                       ↗
                     </a>
                   </td>
@@ -676,12 +797,12 @@ export default function Github() {
           {filteredRuns.length === 0 && !overview?.errors.runs && (
             <p className="table-empty">
               {loading
-                ? 'Loading runs…'
+                ? t('Loading runs…', 'Cargando ejecuciones…')
                 : runFilter === 'failing'
-                  ? 'No failing runs.'
+                  ? t('No failing runs.', 'No hay ejecuciones fallidas.')
                   : runFilter === 'active'
-                    ? 'No runs in progress.'
-                    : 'No matching recent runs.'}
+                    ? t('No runs in progress.', 'No hay ejecuciones en curso.')
+                    : t('No matching recent runs.', 'No hay ejecuciones recientes coincidentes.')}
             </p>
           )}
         </div>

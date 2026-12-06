@@ -13,6 +13,7 @@ import {
   type JiraIssueDetail,
   type JiraOverview,
 } from '../lib/api';
+import { useI18n, type I18nContextValue } from '../lib/i18n';
 import { profileStorageKey } from '../lib/profile';
 import { storeReview } from './Github';
 import { IssueDetailPanel } from './Jira';
@@ -81,12 +82,15 @@ function todoStorageId(itemId: string, todoText: string): string {
   return `${itemId}::${todoText}`;
 }
 
-const STATE_META: Record<HomeTicketState, { label: string; tone: string }> = {
-  in_progress: { label: 'En progreso', tone: 'warn' },
-  implementation_done: { label: 'Implementación lista', tone: 'neutral' },
-  pr_draft: { label: 'PR en draft', tone: 'warn' },
-  pr_ready: { label: 'PR listo', tone: 'neutral' },
-  merged: { label: 'Mergeado', tone: 'ok' },
+const STATE_META: Record<HomeTicketState, { label: [string, string]; tone: string }> = {
+  in_progress: { label: ['In progress', 'En progreso'], tone: 'warn' },
+  implementation_done: {
+    label: ['Implementation ready', 'Implementación lista'],
+    tone: 'neutral',
+  },
+  pr_draft: { label: ['PR in draft', 'PR en draft'], tone: 'warn' },
+  pr_ready: { label: ['PR ready', 'PR listo'], tone: 'neutral' },
+  merged: { label: ['Merged', 'Mergeado'], tone: 'ok' },
 };
 
 function normalizeHomeTodo(text: string): string {
@@ -96,53 +100,64 @@ function normalizeHomeTodo(text: string): string {
   );
 }
 
-function todoKind(text: string): {
+function todoKind(
+  text: string,
+  t: I18nContextValue['t'],
+): {
   label: string;
   icon: IconName;
   tone: 'warn' | 'ok' | 'info' | 'neutral';
 } {
   const value = text.toLowerCase();
-  if (/^hacer deploy|^desplegar/.test(value)) {
-    return { label: 'Deploy', icon: 'terminal', tone: 'ok' };
+  if (/^hacer deploy|^desplegar|^deploy/.test(value)) {
+    return { label: t('Deploy', 'Deploy'), icon: 'terminal', tone: 'ok' };
   }
-  if (/comentarios/.test(value)) {
-    return { label: 'Comments', icon: 'eye', tone: 'neutral' };
+  if (/comentarios|comments/.test(value)) {
+    return { label: t('Comments', 'Comentarios'), icon: 'eye', tone: 'neutral' };
   }
-  if (/^implementar/.test(value)) {
-    return { label: 'Implement', icon: 'code', tone: 'neutral' };
+  if (/^implementar|^implement/.test(value)) {
+    return { label: t('Implement', 'Implementar'), icon: 'code', tone: 'neutral' };
   }
-  if (/^validar/.test(value)) {
-    return { label: 'Validate', icon: 'check', tone: 'ok' };
+  if (/^validar|^validate/.test(value)) {
+    return { label: t('Validate', 'Validar'), icon: 'check', tone: 'ok' };
   }
-  if (/^pedir review|^revisar/.test(value)) {
-    return { label: 'Review', icon: 'eye', tone: 'neutral' };
+  if (/^pedir review|^revisar|^ask for review|^review/.test(value)) {
+    return { label: t('Review', 'Revisar'), icon: 'eye', tone: 'neutral' };
   }
-  if (/^testear/.test(value)) {
-    return { label: 'Test', icon: 'check', tone: 'neutral' };
+  if (/^testear|^test/.test(value)) {
+    return { label: t('Test', 'Testear'), icon: 'check', tone: 'neutral' };
   }
-  if (/^investigar/.test(value)) {
-    return { label: 'Investigate', icon: 'search', tone: 'warn' };
+  if (/^investigar|^investigate/.test(value)) {
+    return { label: t('Investigate', 'Investigar'), icon: 'search', tone: 'warn' };
   }
   if (/ticket/.test(value)) {
-    return { label: 'Ticket', icon: 'jira', tone: 'warn' };
+    return { label: t('Ticket', 'Ticket'), icon: 'jira', tone: 'warn' };
   }
-  return { label: 'Task', icon: 'check', tone: 'neutral' };
+  return { label: t('Task', 'Tarea'), icon: 'check', tone: 'neutral' };
 }
 
-const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-const MONTHS = [
-  'Enero',
-  'Febrero',
-  'Marzo',
-  'Abril',
-  'Mayo',
-  'Junio',
-  'Julio',
-  'Agosto',
-  'Septiembre',
-  'Octubre',
-  'Noviembre',
-  'Diciembre',
+const WEEKDAYS: [string, string][] = [
+  ['Mon', 'Lun'],
+  ['Tue', 'Mar'],
+  ['Wed', 'Mié'],
+  ['Thu', 'Jue'],
+  ['Fri', 'Vie'],
+  ['Sat', 'Sáb'],
+  ['Sun', 'Dom'],
+];
+const MONTHS: [string, string][] = [
+  ['January', 'Enero'],
+  ['February', 'Febrero'],
+  ['March', 'Marzo'],
+  ['April', 'Abril'],
+  ['May', 'Mayo'],
+  ['June', 'Junio'],
+  ['July', 'Julio'],
+  ['August', 'Agosto'],
+  ['September', 'Septiembre'],
+  ['October', 'Octubre'],
+  ['November', 'Noviembre'],
+  ['December', 'Diciembre'],
 ];
 
 function dateKey(date: Date): string {
@@ -181,21 +196,27 @@ function isReviewStatus(issue: JiraIssue): boolean {
   return /review|deploy|release|staging|prod|qa|test|verify/i.test(issue.status);
 }
 
-function nextStep(issue: JiraIssue): string {
+function nextStep(issue: JiraIssue, t: I18nContextValue['t']): string {
   const status = issue.status.toLowerCase();
   if (/review|pr\b/.test(status)) {
-    return 'Pedir review y mergear el PR';
+    return t('Ask for review and merge the PR', 'Pedir review y mergear el PR');
   }
   if (/deploy|release|staging|prod/.test(status)) {
-    return 'Validar el deploy en el ambiente y cerrar';
+    return t(
+      'Validate the deploy in the environment and close it',
+      'Validar el deploy en el ambiente y cerrar',
+    );
   }
   if (/qa|test|verify/.test(status)) {
-    return 'Probar el cambio y moverlo a Done';
+    return t('Test the change and move it to Done', 'Probar el cambio y moverlo a Done');
   }
   if (issue.statusCategory === 'indeterminate') {
-    return 'Terminar el trabajo y pasarlo a review';
+    return t('Finish the work and move it to review', 'Terminar el trabajo y pasarlo a review');
   }
-  return 'Arrancar el trabajo y moverlo a In Progress';
+  return t(
+    'Start the work and move it to In Progress',
+    'Arrancar el trabajo y moverlo a In Progress',
+  );
 }
 
 function priorityRank(priority: string): number {
@@ -230,6 +251,7 @@ function isReadyItem(item: HomeItem): boolean {
 }
 
 export default function Overview() {
+  const { t, locale } = useI18n();
   const { accountId: jiraAccountId } = useIntegrationAccounts(
     'jira',
     'xj-jira-account',
@@ -274,7 +296,7 @@ export default function Overview() {
       setError(
         jiraResult.reason instanceof Error
           ? jiraResult.reason.message
-          : 'No se pudo consultar Jira',
+          : t('Could not query Jira', 'No se pudo consultar Jira'),
       );
     }
     if (analysisResult.status === 'fulfilled') {
@@ -298,7 +320,7 @@ export default function Overview() {
     }
     setLoading(false);
     setAnalyzing(false);
-  }, [jiraAccountId, githubAccountId]);
+  }, [jiraAccountId, githubAccountId, t]);
 
   const lastAccountsRef = useRef<string | null>(null);
   const accountsKey = `${jiraAccountId ?? ''}:${githubAccountId ?? ''}`;
@@ -351,7 +373,7 @@ export default function Overview() {
       const baseTodos =
         ticketAnalysis && ticketAnalysis.todos.length > 0
           ? ticketAnalysis.todos
-          : [nextStep(issue)];
+          : [nextStep(issue, t)];
       const todos = (
         ticketAnalysis?.jiraUpdate
           ? [
@@ -395,7 +417,7 @@ export default function Overview() {
       url: pr.url,
     }));
     return [...ticketItems, ...prItems];
-  }, [issues, analysisByKey, prAnalyses]);
+  }, [issues, analysisByKey, prAnalyses, t]);
 
   const counts = useMemo(() => {
     let tickets = 0;
@@ -626,8 +648,10 @@ export default function Overview() {
     const ms = Date.now() - new Date(savedAt).getTime();
     if (!Number.isFinite(ms) || ms < 0) return null;
     const secs = Math.round(ms / 1000);
-    return secs < 45 ? 'recién sincronizado' : `hace ${formatAge(secs)}`;
-  }, [savedAt]);
+    return secs < 45
+      ? t('just synced', 'recién sincronizado')
+      : t('{age} ago', 'hace {age}', { age: formatAge(secs) });
+  }, [savedAt, t]);
 
   const selectedDoneCount = selected
     ? selected.todos.filter((todo) => doneTodos.has(todoStorageId(selected.id, todo))).length
@@ -637,7 +661,7 @@ export default function Overview() {
     <>
       <PageHeader
         icon="home"
-        title="Home"
+        title={t('Home', 'Inicio')}
         actions={
           <>
             {savedAgeLabel && (
@@ -657,7 +681,7 @@ export default function Overview() {
                 height={13}
                 className={analyzing ? 'is-spinning' : undefined}
               />
-              {analyzing ? 'Analizando…' : 'Actualizar'}
+              {analyzing ? t('Analyzing…', 'Analizando…') : t('Refresh', 'Actualizar')}
             </button>
           </>
         }
@@ -667,7 +691,7 @@ export default function Overview() {
         <div className="alert">
           {error}{' '}
           <Link className="inline-link" to="/settings">
-            Revisar la configuración de Jira
+            {t('Review the Jira settings', 'Revisar la configuración de Jira')}
           </Link>
         </div>
       )}
@@ -678,14 +702,21 @@ export default function Overview() {
         ) : items.length === 0 ? (
           <EmptyState
             icon="check"
-            title="Camino en cero"
-            description="No tenés tickets asignados abiertos ni PRs pendientes en este perfil."
+            title={t('Clear path', 'Camino en cero')}
+            description={t(
+              'You have no open assigned tickets or pending PRs in this profile.',
+              'No tenés tickets asignados abiertos ni PRs pendientes en este perfil.',
+            )}
           />
         ) : (
           <div className="home-focus">
             <aside className="home-queue-panel">
               <div className="home-queue-controls">
-                <div className="home-filter-pills" role="tablist" aria-label="Filtrar pendientes">
+                <div
+                  className="home-filter-pills"
+                  role="tablist"
+                  aria-label={t('Filter pending items', 'Filtrar pendientes')}
+                >
                   <button
                     type="button"
                     role="tab"
@@ -693,7 +724,7 @@ export default function Overview() {
                     className={`home-filter-pill${filter === 'all' ? ' is-active' : ''}`}
                     onClick={() => setFilter('all')}
                   >
-                    Todos <span>{counts.all}</span>
+                    {t('All', 'Todos')} <span>{counts.all}</span>
                   </button>
                   <button
                     type="button"
@@ -702,7 +733,7 @@ export default function Overview() {
                     className={`home-filter-pill${filter === 'ticket' ? ' is-active' : ''}`}
                     onClick={() => setFilter('ticket')}
                   >
-                    Tickets <span>{counts.tickets}</span>
+                    {t('Tickets', 'Tickets')} <span>{counts.tickets}</span>
                   </button>
                   <button
                     type="button"
@@ -721,7 +752,7 @@ export default function Overview() {
                       className={`home-filter-pill${filter === 'ready' ? ' is-active' : ''}`}
                       onClick={() => setFilter('ready')}
                     >
-                      Listos <span>{counts.ready}</span>
+                      {t('Ready', 'Listos')} <span>{counts.ready}</span>
                     </button>
                   )}
                 </div>
@@ -732,15 +763,18 @@ export default function Overview() {
                     <input
                       value={queueQuery}
                       onChange={(event) => setQueueQuery(event.target.value)}
-                      placeholder="Filtrar por key o título…"
-                      aria-label="Filtrar ítems de Home"
+                      placeholder={t(
+                        'Filter by key or title…',
+                        'Filtrar por key o título…',
+                      )}
+                      aria-label={t('Filter Home items', 'Filtrar ítems de Inicio')}
                     />
                     {queueQuery && (
                       <button
                         type="button"
                         className="home-queue-clear"
                         onClick={() => setQueueQuery('')}
-                        aria-label="Limpiar filtro"
+                        aria-label={t('Clear filter', 'Limpiar filtro')}
                       >
                         <Icon name="x" width={11} height={11} />
                       </button>
@@ -778,7 +812,7 @@ export default function Overview() {
                         </span>
                         {stateMeta && (
                           <span className={`badge badge-${stateMeta.tone}`}>
-                            {stateMeta.label}
+                            {t(stateMeta.label[0], stateMeta.label[1])}
                           </span>
                         )}
                       </span>
@@ -796,15 +830,19 @@ export default function Overview() {
                         )}
                         <span className={`home-focus-count${allDone ? ' is-done' : ''}`}>
                           {allDone
-                            ? '✓ Al día'
-                            : `${remaining} pendiente${remaining === 1 ? '' : 's'}`}
+                            ? t('✓ Up to date', '✓ Al día')
+                            : remaining === 1
+                              ? t('{count} pending', '{count} pendiente', { count: remaining })
+                              : t('{count} pending', '{count} pendientes', { count: remaining })}
                         </span>
                       </span>
                     </button>
                   );
                 })}
                 {visibleItems.length === 0 && (
-                  <p className="home-queue-empty">Sin ítems para este filtro.</p>
+                  <p className="home-queue-empty">
+                    {t('No items for this filter.', 'Sin ítems para este filtro.')}
+                  </p>
                 )}
               </div>
             </aside>
@@ -821,8 +859,8 @@ export default function Overview() {
                           onClick={() => openSelectedTarget(selected)}
                           title={
                             selected.kind === 'ticket'
-                              ? 'Abrir detalle de Jira'
-                              : 'Abrir PR review'
+                              ? t('Open Jira issue detail', 'Abrir detalle de Jira')
+                              : t('Open PR review', 'Abrir PR review')
                           }
                         >
                           <Icon
@@ -835,7 +873,9 @@ export default function Overview() {
                         {selected.url && (
                           <CopyLinkButton
                             url={selected.url}
-                            label={`Copiar link de ${selected.key}`}
+                            label={t('Copy link to {key}', 'Copiar link de {key}', {
+                              key: selected.key,
+                            })}
                           />
                         )}
                       </div>
@@ -854,7 +894,10 @@ export default function Overview() {
                         <span
                           className={`badge badge-${STATE_META[selected.state].tone}`}
                         >
-                          {STATE_META[selected.state].label}
+                          {t(
+                            STATE_META[selected.state].label[0],
+                            STATE_META[selected.state].label[1],
+                          )}
                         </span>
                       )}
                       <button
@@ -862,7 +905,9 @@ export default function Overview() {
                         className="btn btn-sm"
                         onClick={() => openSelectedTarget(selected)}
                       >
-                        {selected.kind === 'ticket' ? 'Ver ticket' : 'Abrir review'}
+                        {selected.kind === 'ticket'
+                          ? t('View ticket', 'Ver ticket')
+                          : t('Open review', 'Abrir review')}
                         <Icon name="external" width={12} height={12} />
                       </button>
                     </div>
@@ -888,7 +933,10 @@ export default function Overview() {
                         />
                       </div>
                       <span className="home-progress-label">
-                        {selectedDoneCount}/{selected.todos.length} completados
+                        {t('{done}/{total} completed', '{done}/{total} completados', {
+                          done: selectedDoneCount,
+                          total: selected.todos.length,
+                        })}
                       </span>
                     </div>
                   )}
@@ -896,7 +944,7 @@ export default function Overview() {
                   {selected.todos.length > 0 ? (
                     <ol className="home-todo-grid">
                       {selected.todos.map((todo, index) => {
-                        const kind = todoKind(todo);
+                        const kind = todoKind(todo, t);
                         const isDone = doneTodos.has(todoStorageId(selected.id, todo));
                         return (
                           <li
@@ -920,10 +968,14 @@ export default function Overview() {
                                   toggleTodoDone(selected.id, todo);
                                 }}
                                 aria-label={
-                                  isDone ? 'Desmarcar pendiente' : 'Marcar como completado'
+                                  isDone
+                                    ? t('Mark as pending', 'Desmarcar pendiente')
+                                    : t('Mark as completed', 'Marcar como completado')
                                 }
                                 title={
-                                  isDone ? 'Desmarcar pendiente' : 'Marcar como completado'
+                                  isDone
+                                    ? t('Mark as pending', 'Desmarcar pendiente')
+                                    : t('Mark as completed', 'Marcar como completado')
                                 }
                               >
                                 {isDone ? '✓' : ''}
@@ -935,7 +987,9 @@ export default function Overview() {
                       })}
                     </ol>
                   ) : (
-                    <p className="home-focus-empty muted">No hay pendientes.</p>
+                    <p className="home-focus-empty muted">
+                      {t('Nothing pending.', 'No hay pendientes.')}
+                    </p>
                   )}
                 </>
               )}
@@ -958,11 +1012,11 @@ export default function Overview() {
                             ),
                           )
                         }
-                        aria-label="Mes"
+                        aria-label={t('Month', 'Mes')}
                       >
                         {MONTHS.map((month, index) => (
-                          <option key={month} value={index}>
-                            {month}
+                          <option key={month[0]} value={index}>
+                            {t(month[0], month[1])}
                           </option>
                         ))}
                       </select>
@@ -981,7 +1035,7 @@ export default function Overview() {
                             ),
                           )
                         }
-                        aria-label="Año"
+                        aria-label={t('Year', 'Año')}
                       >
                         {yearOptions.map((year) => (
                           <option key={year} value={year}>
@@ -1001,7 +1055,7 @@ export default function Overview() {
                           setCalendarMonth(new Date(now.getFullYear(), now.getMonth(), 1))
                         }
                       >
-                        Hoy
+                        {t('Today', 'Hoy')}
                       </button>
                     )}
                     <button
@@ -1016,7 +1070,7 @@ export default function Overview() {
                           ),
                         )
                       }
-                      aria-label="Mes anterior"
+                      aria-label={t('Previous month', 'Mes anterior')}
                     >
                       ‹
                     </button>
@@ -1032,7 +1086,7 @@ export default function Overview() {
                           ),
                         )
                       }
-                      aria-label="Mes siguiente"
+                      aria-label={t('Next month', 'Mes siguiente')}
                     >
                       ›
                     </button>
@@ -1040,8 +1094,8 @@ export default function Overview() {
                 </header>
                 <div className="home-calendar-grid">
                   {WEEKDAYS.map((day) => (
-                    <span key={day} className="home-calendar-weekday">
-                      {day}
+                    <span key={day[0]} className="home-calendar-weekday">
+                      {t(day[0], day[1])}
                     </span>
                   ))}
                   {calendarDays.map((date) => {
@@ -1057,7 +1111,7 @@ export default function Overview() {
                           className={`home-calendar-day is-due${
                             outside ? ' is-outside' : ''
                           }${key === todayKey ? ' is-today' : ''}`}
-                          title={`${due.join(', ')} vence`}
+                          title={t('{keys} due', '{keys} vence', { keys: due.join(', ') })}
                           onClick={() => {
                             if (selected?.id === firstDueKey) {
                               setJiraIssueKey(firstDueKey);
@@ -1085,7 +1139,7 @@ export default function Overview() {
                 </div>
                 <section className="home-events">
                   <div className="home-events-head">
-                    <h3>Upcoming events</h3>
+                    <h3>{t('Upcoming events', 'Próximos eventos')}</h3>
                     {upcomingEvents.length > 0 && (
                       <span className="tab-count">{upcomingEvents.length}</span>
                     )}
@@ -1098,11 +1152,11 @@ export default function Overview() {
                         const deltaDays = due ? daysBetween(todayKey, due) : null;
                         const dateBadge =
                           deltaDays === 0
-                            ? 'Hoy'
+                            ? t('Today', 'Hoy')
                             : deltaDays === 1
-                              ? 'Mañana'
+                              ? t('Tomorrow', 'Mañana')
                               : date
-                                ? date.toLocaleDateString('es', {
+                                ? date.toLocaleDateString(locale, {
                                     day: '2-digit',
                                     month: 'short',
                                   })
@@ -1133,7 +1187,9 @@ export default function Overview() {
                       })}
                     </ul>
                   ) : (
-                    <p className="home-events-empty">No upcoming events.</p>
+                    <p className="home-events-empty">
+                      {t('No upcoming events.', 'No hay próximos eventos.')}
+                    </p>
                   )}
                 </section>
               </section>

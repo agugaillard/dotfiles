@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Card, PageHeader } from '../components';
 import { useTheme } from '../theme';
 import { useUI } from '../ui';
+import { useI18n, type I18nContextValue } from '../lib/i18n';
 import { TerminalSession } from './Terminal';
 import {
   api,
@@ -39,12 +40,15 @@ function emptyStatus(error?: string): DockerStatus {
   };
 }
 
-function pastTense(action: ContainerAction | ComposeAction): string {
-  if (action === 'start') return 'started';
-  if (action === 'stop') return 'stopped';
-  if (action === 'restart') return 'restarted';
-  if (action === 'up') return 'started';
-  return 'stopped and removed';
+function pastTense(
+  action: ContainerAction | ComposeAction,
+  t: I18nContextValue['t'],
+): string {
+  if (action === 'start') return t('started', 'iniciado');
+  if (action === 'stop') return t('stopped', 'detenido');
+  if (action === 'restart') return t('restarted', 'reiniciado');
+  if (action === 'up') return t('started', 'iniciado');
+  return t('stopped and removed', 'detenido y eliminado');
 }
 
 function containerTone(container: DockerContainer): string {
@@ -139,15 +143,23 @@ function SelectAllCheckbox({
 }
 
 function SetupHelp({ error }: { error?: string }) {
+  const { t } = useI18n();
   return (
     <>
-      <Card title="Docker is not reachable">
+      <Card title={t('Docker is not reachable', 'No se puede acceder a Docker')}>
         <p className="muted-block">
-          The backend uses the Docker CLI. Make sure Docker is running, your user can access
-          the daemon socket, and the <code>docker</code> binary is on <code>PATH</code>.
+          {t(
+            'The backend uses the Docker CLI. Make sure Docker is running, your user can access the daemon socket, and the',
+            'El backend usa la CLI de Docker. Asegúrate de que Docker esté en ejecución, de que tu usuario pueda acceder al socket del daemon y de que el binario',
+          )}{' '}
+          <code>docker</code>{' '}
+          {t('binary is on', 'esté en')} <code>PATH</code>.
         </p>
         <p className="muted-block">
-          Then reload this page. Docker Compose is optional; containers still work without it.
+          {t(
+            'Then reload this page. Docker Compose is optional; containers still work without it.',
+            'Después recarga esta página. Docker Compose es opcional; los contenedores funcionan sin él.',
+          )}
         </p>
       </Card>
       {error && <div className="alert mt">{error}</div>}
@@ -165,16 +177,17 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 }
 
 function MountTable({ mounts }: { mounts: DockerMount[] }) {
-  if (mounts.length === 0) return <p className="muted">No mounts.</p>;
+  const { t } = useI18n();
+  if (mounts.length === 0) return <p className="muted">{t('No mounts.', 'Sin montajes.')}</p>;
   return (
     <div className="table-wrap">
       <table className="table">
         <thead>
           <tr>
-            <th>Type</th>
-            <th>Source</th>
-            <th>Destination</th>
-            <th>Mode</th>
+            <th>{t('Type', 'Tipo')}</th>
+            <th>{t('Source', 'Origen')}</th>
+            <th>{t('Destination', 'Destino')}</th>
+            <th>{t('Mode', 'Modo')}</th>
           </tr>
         </thead>
         <tbody>
@@ -195,6 +208,7 @@ function MountTable({ mounts }: { mounts: DockerMount[] }) {
 export default function DockerPage() {
   const ui = useUI();
   const { resolved } = useTheme();
+  const { t } = useI18n();
   const [status, setStatus] = useState<DockerStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [overview, setOverview] = useState<DockerOverview | null>(null);
@@ -227,7 +241,7 @@ export default function DockerPage() {
     try {
       setStatus(await api.docker.status());
     } catch (err) {
-      setStatus(emptyStatus(err instanceof Error ? err.message : 'Could not query Docker'));
+      setStatus(emptyStatus(err instanceof Error ? err.message : t('Could not query Docker', 'No se pudo consultar Docker')));
     } finally {
       if (!silent) setStatusLoading(false);
     }
@@ -242,7 +256,7 @@ export default function DockerPage() {
       setError(null);
       setLastUpdated(new Date());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not read Docker');
+      setError(err instanceof Error ? err.message : t('Could not read Docker', 'No se pudo leer Docker'));
       void loadStatus(true);
     } finally {
       setLoading(false);
@@ -311,7 +325,7 @@ export default function DockerPage() {
       setLogs(data.logs);
     } catch (err) {
       setLogs('');
-      setLogsError(err instanceof Error ? err.message : 'Could not read logs');
+      setLogsError(err instanceof Error ? err.message : t('Could not read logs', 'No se pudieron leer los logs'));
     } finally {
       setLogsLoading(false);
     }
@@ -339,19 +353,22 @@ export default function DockerPage() {
     try {
       await navigator.clipboard.writeText(logs);
       setCopied(true);
-      setNotice('Logs copied');
+      setNotice(t('Logs copied', 'Logs copiados'));
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
-      setError('Could not copy logs');
+      setError(t('Could not copy logs', 'No se pudieron copiar los logs'));
     }
   };
 
   const act = async (container: DockerContainer, action: ContainerAction) => {
     if (action === 'stop') {
       const ok = await ui.confirm({
-        title: `Stop ${container.name}?`,
-        message: 'The container will stop and its process will be killed.',
-        confirmLabel: 'Stop',
+        title: t('Stop {name}?', '¿Detener {name}?', { name: container.name }),
+        message: t(
+          'The container will stop and its process will be killed.',
+          'El contenedor se detendrá y su proceso se eliminará.',
+        ),
+        confirmLabel: t('Stop', 'Detener'),
         danger: true,
       });
       if (!ok) return;
@@ -360,10 +377,10 @@ export default function DockerPage() {
     setActing(key);
     try {
       await api.docker.action(container.id, action);
-      setNotice(`${container.name}: ${pastTense(action)}`);
+      setNotice(`${container.name}: ${pastTense(action, t)}`);
       await loadOverview();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Docker action failed');
+      setError(err instanceof Error ? err.message : t('Docker action failed', 'La acción de Docker falló'));
     } finally {
       setActing(null);
     }
@@ -372,23 +389,27 @@ export default function DockerPage() {
   const removeContainer = async (container: DockerContainer) => {
     const force = container.state === 'running';
     const ok = await ui.confirm({
-      title: `Delete ${container.name}?`,
+      title: t('Delete {name}?', '¿Eliminar {name}?', { name: container.name }),
       message: force
-        ? 'It is running and will be force-removed.'
-        : 'This cannot be undone.',
-      confirmLabel: 'Delete',
+        ? t('It is running and will be force-removed.', 'Está en ejecución y se eliminará a la fuerza.')
+        : t('This cannot be undone.', 'Esta acción no se puede deshacer.'),
+      confirmLabel: t('Delete', 'Eliminar'),
       danger: true,
     });
     if (!ok) return;
     setActing(`delete:${container.id}`);
     try {
       await api.docker.removeContainer(container.id, force);
-      setNotice(`${container.name}: deleted`);
+      setNotice(t('{name}: deleted', '{name}: eliminado', { name: container.name }));
       if (logContainer?.id === container.id) setLogContainer(null);
       if (shellContainer?.id === container.id) setShellContainer(null);
       await loadOverview();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete the container');
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not delete the container', 'No se pudo eliminar el contenedor'),
+      );
     } finally {
       setActing(null);
     }
@@ -399,21 +420,35 @@ export default function DockerPage() {
     const label = imageReference(image);
     const reference = imageReference(image);
     const ok = await ui.confirm({
-      title: `Delete ${label}?`,
+      title: t('Delete {name}?', '¿Eliminar {name}?', { name: label }),
       message: force
-        ? `It is used by ${image.containers} container(s) and will be force-removed.`
-        : 'This cannot be undone.',
-      confirmLabel: 'Delete',
+        ? image.containers === 1
+          ? t(
+              'It is used by {count} container and will be force-removed.',
+              'Lo usa {count} contenedor y se eliminará a la fuerza.',
+              { count: image.containers },
+            )
+          : t(
+              'It is used by {count} containers and will be force-removed.',
+              'Lo usan {count} contenedores y se eliminará a la fuerza.',
+              { count: image.containers },
+            )
+        : t('This cannot be undone.', 'Esta acción no se puede deshacer.'),
+      confirmLabel: t('Delete', 'Eliminar'),
       danger: true,
     });
     if (!ok) return;
     setActing(`image:${image.id}:${image.tag}`);
     try {
       await api.docker.removeImage(reference, force);
-      setNotice(`${label}: deleted`);
+      setNotice(t('{name}: deleted', '{name}: eliminado', { name: label }));
       await loadOverview();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete the image');
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not delete the image', 'No se pudo eliminar la imagen'),
+      );
     } finally {
       setActing(null);
     }
@@ -422,21 +457,38 @@ export default function DockerPage() {
   const removeVolume = async (volume: DockerVolume) => {
     const force = volume.containers > 0;
     const ok = await ui.confirm({
-      title: `Delete volume ${volume.name}?`,
+      title: t('Delete volume {name}?', '¿Eliminar el volumen {name}?', { name: volume.name }),
       message: force
-        ? `It is used by ${volume.containers} container(s) and will be force-removed.`
-        : 'This cannot be undone. The volume data will be deleted.',
-      confirmLabel: 'Delete',
+        ? volume.containers === 1
+          ? t(
+              'It is used by {count} container and will be force-removed.',
+              'Lo usa {count} contenedor y se eliminará a la fuerza.',
+              { count: volume.containers },
+            )
+          : t(
+              'It is used by {count} containers and will be force-removed.',
+              'Lo usan {count} contenedores y se eliminará a la fuerza.',
+              { count: volume.containers },
+            )
+        : t(
+            'This cannot be undone. The volume data will be deleted.',
+            'Esta acción no se puede deshacer. Los datos del volumen se eliminarán.',
+          ),
+      confirmLabel: t('Delete', 'Eliminar'),
       danger: true,
     });
     if (!ok) return;
     setActing(`volume:${volume.name}`);
     try {
       await api.docker.removeVolume(volume.name, force);
-      setNotice(`${volume.name}: deleted`);
+      setNotice(t('{name}: deleted', '{name}: eliminado', { name: volume.name }));
       await loadOverview();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete the volume');
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not delete the volume', 'No se pudo eliminar el volumen'),
+      );
     } finally {
       setActing(null);
     }
@@ -448,15 +500,23 @@ export default function DockerPage() {
     service?: string,
   ) => {
     if (action === 'stop' || action === 'down') {
+      const subject = service ? `${project.name} / ${service}` : project.name;
       const ok = await ui.confirm({
-        title: `${action === 'down' ? 'Bring down' : 'Stop'} ${project.name}${
-          service ? ` / ${service}` : ''
-        }?`,
+        title:
+          action === 'down'
+            ? t('Bring down {subject}?', '¿Bajar {subject}?', { subject })
+            : t('Stop {subject}?', '¿Detener {subject}?', { subject }),
         message:
           action === 'down'
-            ? 'Compose will stop and remove the project containers.'
-            : 'The selected containers will stop.',
-        confirmLabel: action === 'down' ? 'Bring down' : 'Stop',
+            ? t(
+                'Compose will stop and remove the project containers.',
+                'Compose detendrá y eliminará los contenedores del proyecto.',
+              )
+            : t(
+                'The selected containers will stop.',
+                'Los contenedores seleccionados se detendrán.',
+              ),
+        confirmLabel: action === 'down' ? t('Bring down', 'Bajar') : t('Stop', 'Detener'),
         danger: true,
       });
       if (!ok) return;
@@ -465,12 +525,13 @@ export default function DockerPage() {
     setActing(key);
     try {
       await api.docker.composeAction(project.name, action, service);
-      setNotice(
-        `${project.name}${service ? ` / ${service}` : ''}: ${pastTense(action)}`,
-      );
+      const subject = service ? `${project.name} / ${service}` : project.name;
+      setNotice(`${subject}: ${pastTense(action, t)}`);
       await loadOverview();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Compose action failed');
+      setError(
+        err instanceof Error ? err.message : t('Compose action failed', 'La acción de Compose falló'),
+      );
     } finally {
       setActing(null);
     }
@@ -634,19 +695,37 @@ export default function DockerPage() {
     const unusedVolumes = volumes.filter((volume) => volume.containers === 0).length;
     const message =
       action === 'pruneContainers'
-        ? `Remove ${stopped} stopped container(s)?`
+        ? stopped === 1
+          ? t('Remove {count} stopped container?', '¿Eliminar {count} contenedor detenido?', {
+              count: stopped,
+            })
+          : t('Remove {count} stopped containers?', '¿Eliminar {count} contenedores detenidos?', {
+              count: stopped,
+            })
         : action === 'pruneImages'
-          ? `Remove ${unused} unused image(s)?`
-          : `Remove ${unusedVolumes} unused volume(s)?`;
+          ? unused === 1
+            ? t('Remove {count} unused image?', '¿Eliminar {count} imagen sin usar?', {
+                count: unused,
+              })
+            : t('Remove {count} unused images?', '¿Eliminar {count} imágenes sin usar?', {
+                count: unused,
+              })
+          : unusedVolumes === 1
+            ? t('Remove {count} unused volume?', '¿Eliminar {count} volumen sin usar?', {
+                count: unusedVolumes,
+              })
+            : t('Remove {count} unused volumes?', '¿Eliminar {count} volúmenes sin usar?', {
+                count: unusedVolumes,
+              });
     const ok = await ui.confirm({
       title:
         action === 'pruneContainers'
-          ? 'Remove stopped containers?'
+          ? t('Remove stopped containers?', '¿Eliminar contenedores detenidos?')
           : action === 'pruneImages'
-            ? 'Prune unused images?'
-            : 'Prune unused volumes?',
+            ? t('Prune unused images?', '¿Limpiar imágenes sin usar?')
+            : t('Prune unused volumes?', '¿Limpiar volúmenes sin usar?'),
       message,
-      confirmLabel: 'Remove',
+      confirmLabel: t('Remove', 'Eliminar'),
       danger: true,
     });
     if (!ok) return;
@@ -654,12 +733,20 @@ export default function DockerPage() {
     try {
       const result = await api.docker.bulk(action);
       setNotice(
-        result.count > 0 ? `${result.count} item(s) removed` : 'Cleanup completed',
+        result.count > 0
+          ? result.count === 1
+            ? t('{count} item removed', '{count} elemento eliminado', { count: result.count })
+            : t('{count} items removed', '{count} elementos eliminados', { count: result.count })
+          : t('Cleanup completed', 'Limpieza completada'),
       );
       if (action === 'pruneContainers') setLogContainer(null);
       await loadOverview();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Bulk Docker action failed');
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Bulk Docker action failed', 'La acción masiva de Docker falló'),
+      );
     } finally {
       setActing(null);
     }
@@ -670,11 +757,21 @@ export default function DockerPage() {
     if (targets.length === 0) return;
     const force = targets.some((container) => container.state === 'running');
     const ok = await ui.confirm({
-      title: `Delete ${targets.length} container(s)?`,
+      title:
+        targets.length === 1
+          ? t('Delete {count} container?', '¿Eliminar {count} contenedor?', {
+              count: targets.length,
+            })
+          : t('Delete {count} containers?', '¿Eliminar {count} contenedores?', {
+              count: targets.length,
+            }),
       message: force
-        ? 'Running ones will be force-removed. This cannot be undone.'
-        : 'This cannot be undone.',
-      confirmLabel: 'Delete',
+        ? t(
+            'Running ones will be force-removed. This cannot be undone.',
+            'Los que están en ejecución se eliminarán a la fuerza. Esta acción no se puede deshacer.',
+          )
+        : t('This cannot be undone.', 'Esta acción no se puede deshacer.'),
+      confirmLabel: t('Delete', 'Eliminar'),
       danger: true,
     });
     if (!ok) return;
@@ -692,13 +789,31 @@ export default function DockerPage() {
       setSelectedContainers(new Set(failedIds));
       if (failed.length > 0) {
         const first = failed[0] as PromiseRejectedResult;
+        const reason =
+          first.reason instanceof Error ? first.reason.message : String(first.reason);
         setError(
-          `${failed.length} of ${targets.length} container(s) could not be deleted. ${
-            first.reason instanceof Error ? first.reason.message : String(first.reason)
-          }`,
+          targets.length === 1
+            ? t(
+                '{failed} of {total} container could not be deleted. {reason}',
+                '{failed} de {total} contenedor no se pudo eliminar. {reason}',
+                { failed: failed.length, total: targets.length, reason },
+              )
+            : t(
+                '{failed} of {total} containers could not be deleted. {reason}',
+                '{failed} de {total} contenedores no se pudieron eliminar. {reason}',
+                { failed: failed.length, total: targets.length, reason },
+              ),
         );
       } else {
-        setNotice(`${targets.length} container(s) deleted`);
+        setNotice(
+          targets.length === 1
+            ? t('{count} container deleted', '{count} contenedor eliminado', {
+                count: targets.length,
+              })
+            : t('{count} containers deleted', '{count} contenedores eliminados', {
+                count: targets.length,
+              }),
+        );
       }
       if (logContainer && targets.some((container) => container.id === logContainer.id)) {
         setLogContainer(null);
@@ -717,11 +832,24 @@ export default function DockerPage() {
     if (targets.length === 0) return;
     const force = targets.some((volume) => volume.containers > 0);
     const ok = await ui.confirm({
-      title: `Delete ${targets.length} volume(s)?`,
+      title:
+        targets.length === 1
+          ? t('Delete {count} volume?', '¿Eliminar {count} volumen?', {
+              count: targets.length,
+            })
+          : t('Delete {count} volumes?', '¿Eliminar {count} volúmenes?', {
+              count: targets.length,
+            }),
       message: force
-        ? 'Volumes in use will be force-removed. This cannot be undone.'
-        : 'This cannot be undone. The volume data will be deleted.',
-      confirmLabel: 'Delete',
+        ? t(
+            'Volumes in use will be force-removed. This cannot be undone.',
+            'Los volúmenes en uso se eliminarán a la fuerza. Esta acción no se puede deshacer.',
+          )
+        : t(
+            'This cannot be undone. The volume data will be deleted.',
+            'Esta acción no se puede deshacer. Los datos del volumen se eliminarán.',
+          ),
+      confirmLabel: t('Delete', 'Eliminar'),
       danger: true,
     });
     if (!ok) return;
@@ -737,13 +865,31 @@ export default function DockerPage() {
       setSelectedVolumes(new Set(failedNames));
       if (failed.length > 0) {
         const first = failed[0] as PromiseRejectedResult;
+        const reason =
+          first.reason instanceof Error ? first.reason.message : String(first.reason);
         setError(
-          `${failed.length} of ${targets.length} volume(s) could not be deleted. ${
-            first.reason instanceof Error ? first.reason.message : String(first.reason)
-          }`,
+          targets.length === 1
+            ? t(
+                '{failed} of {total} volume could not be deleted. {reason}',
+                '{failed} de {total} volumen no se pudo eliminar. {reason}',
+                { failed: failed.length, total: targets.length, reason },
+              )
+            : t(
+                '{failed} of {total} volumes could not be deleted. {reason}',
+                '{failed} de {total} volúmenes no se pudieron eliminar. {reason}',
+                { failed: failed.length, total: targets.length, reason },
+              ),
         );
       } else {
-        setNotice(`${targets.length} volume(s) deleted`);
+        setNotice(
+          targets.length === 1
+            ? t('{count} volume deleted', '{count} volumen eliminado', {
+                count: targets.length,
+              })
+            : t('{count} volumes deleted', '{count} volúmenes eliminados', {
+                count: targets.length,
+              }),
+        );
       }
       await loadOverview();
     } finally {
@@ -756,11 +902,21 @@ export default function DockerPage() {
     if (targets.length === 0) return;
     const force = targets.some((image) => image.containers > 0);
     const ok = await ui.confirm({
-      title: `Delete ${targets.length} image tag(s)?`,
+      title:
+        targets.length === 1
+          ? t('Delete {count} image tag?', '¿Eliminar {count} etiqueta de imagen?', {
+              count: targets.length,
+            })
+          : t('Delete {count} image tags?', '¿Eliminar {count} etiquetas de imagen?', {
+              count: targets.length,
+            }),
       message: force
-        ? 'Images in use will be force-removed. This cannot be undone.'
-        : 'This cannot be undone.',
-      confirmLabel: 'Delete',
+        ? t(
+            'Images in use will be force-removed. This cannot be undone.',
+            'Las imágenes en uso se eliminarán a la fuerza. Esta acción no se puede deshacer.',
+          )
+        : t('This cannot be undone.', 'Esta acción no se puede deshacer.'),
+      confirmLabel: t('Delete', 'Eliminar'),
       danger: true,
     });
     if (!ok) return;
@@ -776,13 +932,31 @@ export default function DockerPage() {
       setSelectedImages(new Set(failedKeys));
       if (failed.length > 0) {
         const first = failed[0] as PromiseRejectedResult;
+        const reason =
+          first.reason instanceof Error ? first.reason.message : String(first.reason);
         setError(
-          `${failed.length} of ${targets.length} image(s) could not be deleted. ${
-            first.reason instanceof Error ? first.reason.message : String(first.reason)
-          }`,
+          targets.length === 1
+            ? t(
+                '{failed} of {total} image could not be deleted. {reason}',
+                '{failed} de {total} imagen no se pudo eliminar. {reason}',
+                { failed: failed.length, total: targets.length, reason },
+              )
+            : t(
+                '{failed} of {total} images could not be deleted. {reason}',
+                '{failed} de {total} imágenes no se pudieron eliminar. {reason}',
+                { failed: failed.length, total: targets.length, reason },
+              ),
         );
       } else {
-        setNotice(`${targets.length} image tag(s) deleted`);
+        setNotice(
+          targets.length === 1
+            ? t('{count} image tag deleted', '{count} etiqueta de imagen eliminada', {
+                count: targets.length,
+              })
+            : t('{count} image tags deleted', '{count} etiquetas de imagen eliminadas', {
+                count: targets.length,
+              }),
+        );
       }
       await loadOverview();
     } finally {
@@ -796,8 +970,13 @@ export default function DockerPage() {
         <PageHeader
           icon="docker"
           title="Docker"
-          subtitle="Containers, Compose projects, logs, and stats."
-          actions={<span className="pill pill-bad">not available</span>}
+          subtitle={t(
+            'Containers, Compose projects, logs, and stats.',
+            'Contenedores, proyectos de Compose, logs y estadísticas.',
+          )}
+          actions={
+            <span className="pill pill-bad">{t('not available', 'no disponible')}</span>
+          }
         />
         <SetupHelp error={status.error} />
       </>
@@ -809,6 +988,10 @@ export default function DockerPage() {
   const containerCount = totals?.containers ?? status?.containers ?? 0;
   const projectCount = totals?.projects ?? projects.length;
   const unhealthy = totals?.unhealthy ?? 0;
+  const serviceCount = projects.reduce(
+    (sum, project) => sum + project.services.length,
+    0,
+  );
 
   return (
     <>
@@ -818,14 +1001,18 @@ export default function DockerPage() {
         subtitle={
           status?.available
             ? `Docker ${status.version ?? ''}${status.composeVersion ? ` · Compose ${status.composeVersion}` : ''}${status.context ? ` · ${status.context}` : ''}`
-            : 'Connecting to Docker…'
+            : t('Connecting to Docker…', 'Conectando con Docker…')
         }
         actions={
           <>
             {notice && <span className="pill pill-ok">{notice}</span>}
             {lastUpdated && (
               <span className="meta-info muted mono">
-                {loading ? 'updating…' : `updated ${lastUpdated.toLocaleTimeString('en-US')}`}
+                {loading
+                  ? t('updating…', 'actualizando…')
+                  : t('updated {time}', 'actualizado {time}', {
+                      time: lastUpdated.toLocaleTimeString('en-US'),
+                    })}
               </span>
             )}
             <button
@@ -837,10 +1024,14 @@ export default function DockerPage() {
               }}
               disabled={loading || statusLoading}
             >
-              Refresh
+              {t('Refresh', 'Actualizar')}
             </button>
             <span className={`pill ${status?.available ? 'pill-ok' : 'pill-bad'}`}>
-              {statusLoading ? 'connecting' : status?.available ? 'connected' : 'disconnected'}
+              {statusLoading
+                ? t('connecting', 'conectando')
+                : status?.available
+                  ? t('connected', 'conectado')
+                  : t('disconnected', 'desconectado')}
             </span>
           </>
         }
@@ -848,33 +1039,58 @@ export default function DockerPage() {
 
       {error && <div className="alert">{error}</div>}
       {overview?.errors.stats && (
-        <div className="alert alert-tight">Stats: {overview.errors.stats}</div>
+        <div className="alert alert-tight">
+          {t('Stats: {error}', 'Estadísticas: {error}', { error: overview.errors.stats })}
+        </div>
       )}
       {unhealthy > 0 && (
-        <div className="alert alert-tight">{unhealthy} container(s) reporting unhealthy.</div>
+        <div className="alert alert-tight">
+          {unhealthy === 1
+            ? t(
+                '{count} container reporting unhealthy.',
+                '{count} contenedor reporta un estado incorrecto.',
+                { count: unhealthy },
+              )
+            : t(
+                '{count} containers reporting unhealthy.',
+                '{count} contenedores reportan un estado incorrecto.',
+                { count: unhealthy },
+              )}
+        </div>
       )}
 
       <div className="grid grid-4">
-        <Card title="Containers" hint={status?.host}>
+        <Card title={t('Containers', 'Contenedores')} hint={status?.host}>
           <span className="big-number">{running}</span>
           <span className="muted">
-            running of {containerCount}
-            {totals ? ` · ${totals.stopped} stopped` : ''}
+            {t('running of {count}', 'en ejecución de {count}', { count: containerCount })}
+            {totals
+              ? ` · ${t('{count} stopped', '{count} detenidos', { count: totals.stopped })}`
+              : ''}
           </span>
         </Card>
-        <Card title="Compose" hint={status?.composeVersion ? 'available' : 'not installed'}>
+        <Card
+          title="Compose"
+          hint={
+            status?.composeVersion
+              ? t('available', 'disponible')
+              : t('not installed', 'no instalado')
+          }
+        >
           <span className="big-number">{projectCount}</span>
           <span className="muted">
-            {projects.reduce((sum, project) => sum + project.services.length, 0)} services
+            {serviceCount === 1
+              ? t('{count} service', '{count} servicio', { count: serviceCount })
+              : t('{count} services', '{count} servicios', { count: serviceCount })}
           </span>
         </Card>
-        <Card title="Images">
+        <Card title={t('Images', 'Imágenes')}>
           <span className="big-number">{totals?.images ?? status?.images ?? 0}</span>
-          <span className="muted">local images</span>
+          <span className="muted">{t('local images', 'imágenes locales')}</span>
         </Card>
-        <Card title="Volumes">
+        <Card title={t('Volumes', 'Volúmenes')}>
           <span className="big-number">{totals?.volumes ?? status?.volumes ?? 0}</span>
-          <span className="muted">local volumes</span>
+          <span className="muted">{t('local volumes', 'volúmenes locales')}</span>
         </Card>
       </div>
 
@@ -884,7 +1100,7 @@ export default function DockerPage() {
           type="button"
           onClick={() => setTab('containers')}
         >
-          Containers
+          {t('Containers', 'Contenedores')}
           <span className="tab-count">{filteredContainers.length}</span>
         </button>
         <button
@@ -900,7 +1116,7 @@ export default function DockerPage() {
           type="button"
           onClick={() => setTab('images')}
         >
-          Images
+          {t('Images', 'Imágenes')}
           <span className="tab-count">{filteredImages.length}</span>
         </button>
         <button
@@ -908,7 +1124,7 @@ export default function DockerPage() {
           type="button"
           onClick={() => setTab('volumes')}
         >
-          Volumes
+          {t('Volumes', 'Volúmenes')}
           <span className="tab-count">{filteredVolumes.length}</span>
         </button>
       </div>
@@ -916,10 +1132,13 @@ export default function DockerPage() {
       <div className="toolbar">
         <div className="toolbar-group">
           <label className="field grow">
-            <span>Search</span>
+            <span>{t('Search', 'Buscar')}</span>
             <input
               type="search"
-              placeholder="container, image, compose service, port…"
+              placeholder={t(
+                'container, image, compose service, port…',
+                'contenedor, imagen, servicio de compose, puerto…',
+              )}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
@@ -928,25 +1147,25 @@ export default function DockerPage() {
           {tab === 'containers' && (
             <>
               <label className="field">
-                <span>State</span>
+                <span>{t('State', 'Estado')}</span>
                 <select
                   value={stateFilter}
                   onChange={(event) => setStateFilter(event.target.value as StateFilter)}
                 >
-                  <option value="all">all</option>
-                  <option value="running">running</option>
-                  <option value="stopped">stopped</option>
+                  <option value="all">{t('all', 'todos')}</option>
+                  <option value="running">{t('running', 'en ejecución')}</option>
+                  <option value="stopped">{t('stopped', 'detenidos')}</option>
                 </select>
               </label>
 
               {projects.length > 0 && (
                 <label className="field">
-                  <span>Compose project</span>
+                  <span>{t('Compose project', 'Proyecto de Compose')}</span>
                   <select
                     value={projectFilter}
                     onChange={(event) => setProjectFilter(event.target.value)}
                   >
-                    <option value="">all</option>
+                    <option value="">{t('all', 'todos')}</option>
                     {projects.map((project) => (
                       <option key={project.name} value={project.name}>
                         {project.name}
@@ -968,7 +1187,7 @@ export default function DockerPage() {
                 onClick={() => void bulk('pruneContainers')}
                 disabled={Boolean(acting) || loading}
               >
-                Remove stopped
+                {t('Remove stopped', 'Eliminar detenidos')}
               </button>
               <button
                 className="btn btn-sm btn-danger"
@@ -976,7 +1195,7 @@ export default function DockerPage() {
                 onClick={() => void deleteSelectedContainers()}
                 disabled={Boolean(acting) || loading || selectedContainerTargets.length === 0}
               >
-                Delete selected
+                {t('Delete selected', 'Eliminar seleccionados')}
                 {selectedContainerTargets.length > 0
                   ? ` (${selectedContainerTargets.length})`
                   : ''}
@@ -991,7 +1210,7 @@ export default function DockerPage() {
                 onClick={() => void bulk('pruneImages')}
                 disabled={Boolean(acting) || loading}
               >
-                Prune unused
+                {t('Prune unused', 'Limpiar sin usar')}
               </button>
               <button
                 className="btn btn-sm btn-danger"
@@ -999,7 +1218,7 @@ export default function DockerPage() {
                 onClick={() => void deleteSelectedImages()}
                 disabled={Boolean(acting) || loading || selectedImageTargets.length === 0}
               >
-                Delete selected
+                {t('Delete selected', 'Eliminar seleccionados')}
                 {selectedImageTargets.length > 0
                   ? ` (${selectedImageTargets.length})`
                   : ''}
@@ -1014,7 +1233,7 @@ export default function DockerPage() {
                 onClick={() => void bulk('pruneVolumes')}
                 disabled={Boolean(acting) || loading}
               >
-                Prune unused
+                {t('Prune unused', 'Limpiar sin usar')}
               </button>
               <button
                 className="btn btn-sm btn-danger"
@@ -1022,7 +1241,7 @@ export default function DockerPage() {
                 onClick={() => void deleteSelectedVolumes()}
                 disabled={Boolean(acting) || loading || selectedVolumeTargets.length === 0}
               >
-                Delete selected
+                {t('Delete selected', 'Eliminar seleccionados')}
                 {selectedVolumeTargets.length > 0
                   ? ` (${selectedVolumeTargets.length})`
                   : ''}
@@ -1035,7 +1254,7 @@ export default function DockerPage() {
             onClick={() => void loadOverview()}
             disabled={loading || !status?.available}
           >
-            {loading ? 'Loading…' : 'Refresh'}
+            {loading ? t('Loading…', 'Cargando…') : t('Refresh', 'Actualizar')}
           </button>
         </div>
       </div>
@@ -1043,7 +1262,7 @@ export default function DockerPage() {
       {tab === 'containers' && (
         <div className="table-wrap">
           {statusLoading || (loading && !overview) ? (
-            <p className="table-empty">Loading containers…</p>
+            <p className="table-empty">{t('Loading containers…', 'Cargando contenedores…')}</p>
           ) : (
             <table className="table">
               <thead>
@@ -1053,17 +1272,17 @@ export default function DockerPage() {
                       checked={allContainersSelected}
                       indeterminate={!allContainersSelected && someContainersSelected}
                       onChange={toggleAllContainers}
-                      label="Select all containers"
+                      label={t('Select all containers', 'Seleccionar todos los contenedores')}
                       disabled={visibleContainerIds.length === 0}
                     />
                   </th>
-                  <th>Container</th>
-                  <th>Image</th>
-                  <th>State</th>
-                  <th>Ports</th>
+                  <th>{t('Container', 'Contenedor')}</th>
+                  <th>{t('Image', 'Imagen')}</th>
+                  <th>{t('State', 'Estado')}</th>
+                  <th>{t('Ports', 'Puertos')}</th>
                   <th className="num">CPU</th>
-                  <th className="num">Memory</th>
-                  <th className="num">Age</th>
+                  <th className="num">{t('Memory', 'Memoria')}</th>
+                  <th className="num">{t('Age', 'Antigüedad')}</th>
                   <th />
                 </tr>
               </thead>
@@ -1077,7 +1296,9 @@ export default function DockerPage() {
                           type="checkbox"
                           checked={selectedContainers.has(container.id)}
                           onChange={() => toggleContainer(container.id)}
-                          aria-label={`Select ${container.name}`}
+                          aria-label={t('Select {name}', 'Seleccionar {name}', {
+                            name: container.name,
+                          })}
                         />
                       </td>
                       <td>
@@ -1135,17 +1356,23 @@ export default function DockerPage() {
                               type="button"
                               title={
                                 terminalEnabled === false
-                                  ? 'Terminal is disabled on the backend'
-                                  : 'Open bash inside the container'
+                                  ? t(
+                                      'Terminal is disabled on the backend',
+                                      'La terminal está deshabilitada en el backend',
+                                    )
+                                  : t(
+                                      'Open bash inside the container',
+                                      'Abrir bash dentro del contenedor',
+                                    )
                               }
                               disabled={Boolean(acting) || terminalEnabled === false}
                               onClick={() => openShell(container)}
                             >
-                              Shell
+                              {t('Shell', 'Terminal')}
                             </button>
                           )}
                           <button className="link-btn" type="button" onClick={() => openContainer(container)}>
-                            Logs
+                            {t('Logs', 'Logs')}
                           </button>
                           {container.state === 'running' ? (
                             <>
@@ -1155,7 +1382,7 @@ export default function DockerPage() {
                                 disabled={Boolean(acting)}
                                 onClick={() => void act(container, 'restart')}
                               >
-                                Restart
+                                {t('Restart', 'Reiniciar')}
                               </button>
                               <button
                                 className="link-btn"
@@ -1163,7 +1390,7 @@ export default function DockerPage() {
                                 disabled={Boolean(acting)}
                                 onClick={() => void act(container, 'stop')}
                               >
-                                Stop
+                                {t('Stop', 'Detener')}
                               </button>
                             </>
                           ) : (
@@ -1173,7 +1400,7 @@ export default function DockerPage() {
                               disabled={Boolean(acting)}
                               onClick={() => void act(container, 'start')}
                             >
-                              Start
+                              {t('Start', 'Iniciar')}
                             </button>
                           )}
                           <button
@@ -1182,7 +1409,7 @@ export default function DockerPage() {
                             disabled={Boolean(acting)}
                             onClick={() => void removeContainer(container)}
                           >
-                            Delete
+                            {t('Delete', 'Eliminar')}
                           </button>
                         </div>
                       </td>
@@ -1193,7 +1420,12 @@ export default function DockerPage() {
             </table>
           )}
           {filteredContainers.length === 0 && !loading && !statusLoading && (
-            <p className="table-empty">No containers match the current filters.</p>
+            <p className="table-empty">
+              {t(
+                'No containers match the current filters.',
+                'Ningún contenedor coincide con los filtros actuales.',
+              )}
+            </p>
           )}
         </div>
       )}
@@ -1201,7 +1433,9 @@ export default function DockerPage() {
       {tab === 'images' && (
         <div className="table-wrap">
           {overview?.errors.images && (
-            <div className="alert alert-tight">Images: {overview.errors.images}</div>
+            <div className="alert alert-tight">
+              {t('Images: {error}', 'Imágenes: {error}', { error: overview.errors.images })}
+            </div>
           )}
           <table className="table">
             <thead>
@@ -1211,16 +1445,16 @@ export default function DockerPage() {
                     checked={allImagesSelected}
                     indeterminate={!allImagesSelected && someImagesSelected}
                     onChange={toggleAllImages}
-                    label="Select all images"
+                    label={t('Select all images', 'Seleccionar todas las imágenes')}
                     disabled={visibleImageKeys.length === 0}
                   />
                 </th>
-                <th>Repository</th>
-                <th>Tag</th>
+                <th>{t('Repository', 'Repositorio')}</th>
+                <th>{t('Tag', 'Etiqueta')}</th>
                 <th>ID</th>
-                <th>Size</th>
-                <th className="num">Containers</th>
-                <th>Created</th>
+                <th>{t('Size', 'Tamaño')}</th>
+                <th className="num">{t('Containers', 'Contenedores')}</th>
+                <th>{t('Created', 'Creado')}</th>
                 <th />
               </tr>
             </thead>
@@ -1232,11 +1466,15 @@ export default function DockerPage() {
                       type="checkbox"
                       checked={selectedImages.has(imageKey(image))}
                       onChange={() => toggleImage(imageKey(image))}
-                      aria-label={`Select ${imageReference(image)}`}
+                      aria-label={t('Select {name}', 'Seleccionar {name}', {
+                        name: imageReference(image),
+                      })}
                     />
                   </td>
                   <td className="mono strong">
-                    {image.repository === '<none>' ? '(dangling)' : image.repository}
+                    {image.repository === '<none>'
+                      ? t('(dangling)', '(sin etiqueta)')
+                      : image.repository}
                   </td>
                   <td className="mono dim">{image.tag === '<none>' ? '—' : image.tag}</td>
                   <td className="mono dim" title={image.digest ?? image.id}>
@@ -1253,7 +1491,7 @@ export default function DockerPage() {
                         disabled={Boolean(acting)}
                         onClick={() => void removeImage(image)}
                       >
-                        Delete
+                        {t('Delete', 'Eliminar')}
                       </button>
                     </div>
                   </td>
@@ -1262,7 +1500,12 @@ export default function DockerPage() {
             </tbody>
           </table>
           {filteredImages.length === 0 && !loading && (
-            <p className="table-empty">No images match the current filters.</p>
+            <p className="table-empty">
+              {t(
+                'No images match the current filters.',
+                'Ninguna imagen coincide con los filtros actuales.',
+              )}
+            </p>
           )}
         </div>
       )}
@@ -1270,7 +1513,9 @@ export default function DockerPage() {
       {tab === 'volumes' && (
         <div className="table-wrap">
           {overview?.errors.volumes && (
-            <div className="alert alert-tight">Volumes: {overview.errors.volumes}</div>
+            <div className="alert alert-tight">
+              {t('Volumes: {error}', 'Volúmenes: {error}', { error: overview.errors.volumes })}
+            </div>
           )}
           <table className="table">
             <thead>
@@ -1280,15 +1525,15 @@ export default function DockerPage() {
                     checked={allVolumesSelected}
                     indeterminate={!allVolumesSelected && someVolumesSelected}
                     onChange={toggleAllVolumes}
-                    label="Select all volumes"
+                    label={t('Select all volumes', 'Seleccionar todos los volúmenes')}
                     disabled={visibleVolumeNames.length === 0}
                   />
                 </th>
-                <th>Name</th>
+                <th>{t('Name', 'Nombre')}</th>
                 <th>Driver</th>
-                <th>Mountpoint</th>
-                <th className="num">Containers</th>
-                <th>Labels</th>
+                <th>{t('Mountpoint', 'Punto de montaje')}</th>
+                <th className="num">{t('Containers', 'Contenedores')}</th>
+                <th>{t('Labels', 'Etiquetas')}</th>
                 <th />
               </tr>
             </thead>
@@ -1300,7 +1545,9 @@ export default function DockerPage() {
                       type="checkbox"
                       checked={selectedVolumes.has(volume.name)}
                       onChange={() => toggleVolume(volume.name)}
-                      aria-label={`Select ${volume.name}`}
+                      aria-label={t('Select {name}', 'Seleccionar {name}', {
+                        name: volume.name,
+                      })}
                     />
                   </td>
                   <td className="mono strong">{volume.name}</td>
@@ -1322,7 +1569,7 @@ export default function DockerPage() {
                         disabled={Boolean(acting)}
                         onClick={() => void removeVolume(volume)}
                       >
-                        Delete
+                        {t('Delete', 'Eliminar')}
                       </button>
                     </div>
                   </td>
@@ -1331,7 +1578,12 @@ export default function DockerPage() {
             </tbody>
           </table>
           {filteredVolumes.length === 0 && !loading && (
-            <p className="table-empty">No volumes match the current filters.</p>
+            <p className="table-empty">
+              {t(
+                'No volumes match the current filters.',
+                'Ningún volumen coincide con los filtros actuales.',
+              )}
+            </p>
           )}
         </div>
       )}
@@ -1339,7 +1591,9 @@ export default function DockerPage() {
       {tab === 'compose' && (
         <div className="docker-projects">
           {filteredProjects.length === 0 && !loading && (
-            <p className="table-empty">No Compose projects found.</p>
+            <p className="table-empty">
+              {t('No Compose projects found.', 'No se encontraron proyectos de Compose.')}
+            </p>
           )}
 
           {filteredProjects.map((project) => (
@@ -1355,10 +1609,22 @@ export default function DockerPage() {
             >
               <div className="docker-project-meta">
                 <span className="mono dim" title={project.configFiles.join('\n')}>
-                  {project.workingDir ?? project.configFiles[0] ?? 'working directory unavailable'}
+                  {project.workingDir ??
+                    project.configFiles[0] ??
+                    t('working directory unavailable', 'directorio de trabajo no disponible')}
                 </span>
                 <span className="muted">
-                  {project.running}/{project.containers} containers
+                  {project.containers === 1
+                    ? t(
+                        '{running}/{total} container',
+                        '{running}/{total} contenedor',
+                        { running: project.running, total: project.containers },
+                      )
+                    : t(
+                        '{running}/{total} containers',
+                        '{running}/{total} contenedores',
+                        { running: project.running, total: project.containers },
+                      )}
                 </span>
               </div>
 
@@ -1369,7 +1635,7 @@ export default function DockerPage() {
                   disabled={Boolean(acting) || !status?.composeVersion}
                   onClick={() => void actProject(project, 'up')}
                 >
-                  Up
+                  {t('Up', 'Levantar')}
                 </button>
                 <button
                   className="btn btn-sm"
@@ -1377,7 +1643,7 @@ export default function DockerPage() {
                   disabled={Boolean(acting) || !status?.composeVersion || project.running === 0}
                   onClick={() => void actProject(project, 'restart')}
                 >
-                  Restart
+                  {t('Restart', 'Reiniciar')}
                 </button>
                 <button
                   className="btn btn-sm"
@@ -1385,7 +1651,7 @@ export default function DockerPage() {
                   disabled={Boolean(acting) || !status?.composeVersion || project.running === 0}
                   onClick={() => void actProject(project, 'stop')}
                 >
-                  Stop
+                  {t('Stop', 'Detener')}
                 </button>
                 <button
                   className="btn btn-sm btn-danger"
@@ -1393,7 +1659,7 @@ export default function DockerPage() {
                   disabled={Boolean(acting) || !status?.composeVersion}
                   onClick={() => void actProject(project, 'down')}
                 >
-                  Down
+                  {t('Down', 'Bajar')}
                 </button>
               </div>
 
@@ -1402,9 +1668,9 @@ export default function DockerPage() {
                   <table className="table">
                     <thead>
                       <tr>
-                        <th>Service</th>
-                        <th className="num">Containers</th>
-                        <th>State</th>
+                        <th>{t('Service', 'Servicio')}</th>
+                        <th className="num">{t('Containers', 'Contenedores')}</th>
+                        <th>{t('State', 'Estado')}</th>
                         <th />
                       </tr>
                     </thead>
@@ -1429,7 +1695,7 @@ export default function DockerPage() {
                                   disabled={Boolean(acting) || !status?.composeVersion}
                                   onClick={() => void actProject(project, 'start', service.name)}
                                 >
-                                  Start
+                                  {t('Start', 'Iniciar')}
                                 </button>
                               )}
                               {service.running > 0 && (
@@ -1440,7 +1706,7 @@ export default function DockerPage() {
                                     disabled={Boolean(acting) || !status?.composeVersion}
                                     onClick={() => void actProject(project, 'restart', service.name)}
                                   >
-                                    Restart
+                                    {t('Restart', 'Reiniciar')}
                                   </button>
                                   <button
                                     className="link-btn"
@@ -1448,7 +1714,7 @@ export default function DockerPage() {
                                     disabled={Boolean(acting) || !status?.composeVersion}
                                     onClick={() => void actProject(project, 'stop', service.name)}
                                   >
-                                    Stop
+                                    {t('Stop', 'Detener')}
                                   </button>
                                 </>
                               )}
@@ -1460,7 +1726,12 @@ export default function DockerPage() {
                   </table>
                 </div>
               ) : (
-                <p className="table-empty">No containers. Use Up to start the project.</p>
+                <p className="table-empty">
+                  {t(
+                    'No containers. Use Up to start the project.',
+                    'No hay contenedores. Usa Levantar para iniciar el proyecto.',
+                  )}
+                </p>
               )}
             </Card>
           ))}
@@ -1468,8 +1739,10 @@ export default function DockerPage() {
       )}
 
       <p className="terminal-hint">
-        Read-write through the Docker CLI. Containers and images can be deleted with
-        confirmation. Compose actions use the project files detected from container labels and{' '}
+        {t(
+          'Read-write through the Docker CLI. Containers and images can be deleted with confirmation. Compose actions use the project files detected from container labels and',
+          'Lectura y escritura mediante la CLI de Docker. Los contenedores y las imágenes se pueden eliminar con confirmación. Las acciones de Compose usan los archivos de proyecto detectados a partir de las etiquetas de los contenedores y',
+        )}{' '}
         <code>docker compose ls</code>.
       </p>
 
@@ -1488,7 +1761,7 @@ export default function DockerPage() {
                 className="icon-btn"
                 type="button"
                 onClick={() => setShellContainer(null)}
-                aria-label="Close"
+                aria-label={t('Close', 'Cerrar')}
               >
                 ✕
               </button>
@@ -1516,7 +1789,7 @@ export default function DockerPage() {
                   {logContainer.status} · {logContainer.image}
                 </p>
               </div>
-              <button className="icon-btn" type="button" onClick={() => setLogContainer(null)} aria-label="Close">
+              <button className="icon-btn" type="button" onClick={() => setLogContainer(null)} aria-label={t('Close', 'Cerrar')}>
                 ✕
               </button>
             </header>
@@ -1527,14 +1800,14 @@ export default function DockerPage() {
                 type="button"
                 onClick={() => setDetailTab('logs')}
               >
-                Logs
+                {t('Logs', 'Logs')}
               </button>
               <button
                 className={`tab${detailTab === 'details' ? ' is-active' : ''}`}
                 type="button"
                 onClick={() => setDetailTab('details')}
               >
-                Details
+                {t('Details', 'Detalles')}
               </button>
             </div>
 
@@ -1542,14 +1815,14 @@ export default function DockerPage() {
               <>
                 <div className="drawer-toolbar">
                   <label className="field docker-tail-field">
-                    <span>Lines</span>
+                    <span>{t('Lines', 'Líneas')}</span>
                     <select
                       value={logTail}
                       onChange={(event) => setLogTail(Number(event.target.value))}
                     >
                       {[100, 200, 500, 1000, 2000].map((value) => (
                         <option key={value} value={value}>
-                          last {value}
+                          {t('last {count}', 'últimas {count}', { count: value })}
                         </option>
                       ))}
                     </select>
@@ -1561,7 +1834,7 @@ export default function DockerPage() {
                       onClick={() => void loadLogs(logContainer, logTail)}
                       disabled={logsLoading}
                     >
-                      {logsLoading ? 'Loading…' : 'Refresh'}
+                      {logsLoading ? t('Loading…', 'Cargando…') : t('Refresh', 'Actualizar')}
                     </button>
                     <button
                       className="btn btn-ghost btn-sm"
@@ -1569,7 +1842,7 @@ export default function DockerPage() {
                       onClick={() => void copyLogs()}
                       disabled={!logs}
                     >
-                      {copied ? 'Copied' : 'Copy'}
+                      {copied ? t('Copied', 'Copiado') : t('Copy', 'Copiar')}
                     </button>
                   </div>
                 </div>
@@ -1578,7 +1851,9 @@ export default function DockerPage() {
                   <div className="alert alert-tight">{logsError}</div>
                 ) : (
                   <pre className="log-view">
-                    {logsLoading && !logs ? 'Loading logs…' : logs || 'No logs.'}
+                    {logsLoading && !logs
+                      ? t('Loading logs…', 'Cargando logs…')
+                      : logs || t('No logs.', 'Sin logs.')}
                   </pre>
                 )}
 
@@ -1586,13 +1861,15 @@ export default function DockerPage() {
                   <span className="image-line" title={logContainer.command}>
                     {logContainer.command}
                   </span>
-                  <span className="muted mono">last {logTail} lines</span>
+                  <span className="muted mono">
+                    {t('last {count} lines', 'últimas {count} líneas', { count: logTail })}
+                  </span>
                 </footer>
               </>
             ) : (
               <div className="docker-details">
                 <section>
-                  <h3>Environment</h3>
+                  <h3>{t('Environment', 'Entorno')}</h3>
                   {logContainer.env.length > 0 ? (
                     <div className="http-response-headers">
                       {logContainer.env.map((entry) => {
@@ -1601,12 +1878,12 @@ export default function DockerPage() {
                       })}
                     </div>
                   ) : (
-                    <p className="muted">No environment variables.</p>
+                    <p className="muted">{t('No environment variables.', 'Sin variables de entorno.')}</p>
                   )}
                 </section>
 
                 <section>
-                  <h3>Labels</h3>
+                  <h3>{t('Labels', 'Etiquetas')}</h3>
                   {Object.keys(logContainer.labels).length > 0 ? (
                     <div className="http-response-headers">
                       {Object.entries(logContainer.labels).map(([key, value]) => (
@@ -1614,12 +1891,12 @@ export default function DockerPage() {
                       ))}
                     </div>
                   ) : (
-                    <p className="muted">No labels.</p>
+                    <p className="muted">{t('No labels.', 'Sin etiquetas.')}</p>
                   )}
                 </section>
 
                 <section>
-                  <h3>Ports</h3>
+                  <h3>{t('Ports', 'Puertos')}</h3>
                   {logContainer.ports.length > 0 ? (
                     <div className="http-response-headers">
                       {logContainer.ports.map((port, index) => (
@@ -1627,17 +1904,17 @@ export default function DockerPage() {
                       ))}
                     </div>
                   ) : (
-                    <p className="muted">No published ports.</p>
+                    <p className="muted">{t('No published ports.', 'Sin puertos publicados.')}</p>
                   )}
                 </section>
 
                 <section>
-                  <h3>Mounts</h3>
+                  <h3>{t('Mounts', 'Montajes')}</h3>
                   <MountTable mounts={logContainer.mounts} />
                 </section>
 
                 <section>
-                  <h3>Networks</h3>
+                  <h3>{t('Networks', 'Redes')}</h3>
                   <p className="mono dim">
                     {logContainer.networks.length > 0 ? logContainer.networks.join(', ') : '—'}
                   </p>
@@ -1646,20 +1923,38 @@ export default function DockerPage() {
                 <section>
                   <h3>Compose</h3>
                   <div className="http-response-headers">
-                    <DetailRow label="project" value={logContainer.composeProject ?? ''} />
-                    <DetailRow label="service" value={logContainer.composeService ?? ''} />
-                    <DetailRow label="working dir" value={logContainer.composeWorkingDir ?? ''} />
-                    <DetailRow label="config files" value={logContainer.composeConfigFiles.join(', ')} />
+                    <DetailRow
+                      label={t('project', 'proyecto')}
+                      value={logContainer.composeProject ?? ''}
+                    />
+                    <DetailRow
+                      label={t('service', 'servicio')}
+                      value={logContainer.composeService ?? ''}
+                    />
+                    <DetailRow
+                      label={t('working dir', 'directorio de trabajo')}
+                      value={logContainer.composeWorkingDir ?? ''}
+                    />
+                    <DetailRow
+                      label={t('config files', 'archivos de configuración')}
+                      value={logContainer.composeConfigFiles.join(', ')}
+                    />
                   </div>
                 </section>
 
                 <section>
-                  <h3>Container</h3>
+                  <h3>{t('Container', 'Contenedor')}</h3>
                   <div className="http-response-headers">
-                    <DetailRow label="id" value={logContainer.id} />
-                    <DetailRow label="created" value={logContainer.createdAt} />
-                    <DetailRow label="started" value={logContainer.startedAt ?? ''} />
-                    <DetailRow label="finished" value={logContainer.finishedAt ?? ''} />
+                    <DetailRow label={t('id', 'id')} value={logContainer.id} />
+                    <DetailRow label={t('created', 'creado')} value={logContainer.createdAt} />
+                    <DetailRow
+                      label={t('started', 'iniciado')}
+                      value={logContainer.startedAt ?? ''}
+                    />
+                    <DetailRow
+                      label={t('finished', 'finalizado')}
+                      value={logContainer.finishedAt ?? ''}
+                    />
                   </div>
                 </section>
               </div>

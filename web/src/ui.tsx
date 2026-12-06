@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useI18n } from './lib/i18n';
 
 export type ToastTone = 'default' | 'ok' | 'danger';
 
@@ -54,6 +55,7 @@ type UIContextValue = {
 const UIContext = createContext<UIContextValue | null>(null);
 
 export function UIProvider({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [promptValue, setPromptValue] = useState('');
@@ -160,7 +162,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
                 )}
                 <div className="move-dialog-actions">
                   <button className="btn" type="button" onClick={closeDialog}>
-                    {dialog.options.cancelLabel ?? 'Cancel'}
+                    {dialog.options.cancelLabel ?? t('Cancel', 'Cancelar')}
                   </button>
                   <button
                     ref={confirmBtnRef}
@@ -171,7 +173,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
                       setDialog(null);
                     }}
                   >
-                    {dialog.options.confirmLabel ?? 'Confirm'}
+                    {dialog.options.confirmLabel ?? t('Confirm', 'Confirmar')}
                   </button>
                 </div>
               </div>
@@ -197,14 +199,14 @@ export function UIProvider({ children }: { children: ReactNode }) {
                 </label>
                 <div className="move-dialog-actions">
                   <button className="btn" type="button" onClick={closeDialog}>
-                    {dialog.options.cancelLabel ?? 'Cancel'}
+                    {dialog.options.cancelLabel ?? t('Cancel', 'Cancelar')}
                   </button>
                   <button
                     className="btn btn-primary"
                     type="submit"
                     disabled={!promptValue.trim()}
                   >
-                    {dialog.options.confirmLabel ?? 'Save'}
+                    {dialog.options.confirmLabel ?? t('Save', 'Guardar')}
                   </button>
                 </div>
               </form>

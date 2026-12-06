@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader, Skeleton } from '../components';
 import { Icon } from '../icons';
+import { LanguagePicker, useI18n, type I18nContextValue } from '../lib/i18n';
 import { ThemePicker } from '../theme';
 import { useUI } from '../ui';
 import { activateProfile, activeProfileId } from '../lib/profile';
@@ -124,12 +125,13 @@ const emptyRedisForm: RedisFormState = {
   readOnly: false,
 };
 
-function summary(connection: DbConnection): string {
-  if (connection.driver === 'sqlite') return connection.filePath ?? 'no file';
+function summary(connection: DbConnection, t: I18nContextValue['t']): string {
+  if (connection.driver === 'sqlite') return connection.filePath ?? t('no file', 'sin archivo');
   return `${connection.host ?? '—'}:${connection.port ?? '—'}/${connection.database ?? '—'}`;
 }
 
 function ProfilePicker() {
+  const { t } = useI18n();
   const [profiles, setProfiles] = useState<SettingsProfile[]>([]);
   const [newName, setNewName] = useState<string | null>(null);
   const [newIsWork, setNewIsWork] = useState(false);
@@ -172,7 +174,9 @@ function ProfilePicker() {
       link.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not export the profile');
+      setError(
+        err instanceof Error ? err.message : t('Could not export the profile', 'No se pudo exportar el perfil'),
+      );
     } finally {
       setTransferBusy(false);
     }
@@ -186,7 +190,9 @@ function ProfilePicker() {
       const created = await api.settings.profiles.import(payload);
       activateProfile(created.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not import the profile');
+      setError(
+        err instanceof Error ? err.message : t('Could not import the profile', 'No se pudo importar el perfil'),
+      );
     } finally {
       setTransferBusy(false);
       if (importInput.current) importInput.current.value = '';
@@ -202,7 +208,9 @@ function ProfilePicker() {
       setDeleteOpen(false);
       activateProfile(1);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete the profile');
+      setError(
+        err instanceof Error ? err.message : t('Could not delete the profile', 'No se pudo eliminar el perfil'),
+      );
     } finally {
       setSaving(false);
     }
@@ -251,7 +259,9 @@ function ProfilePicker() {
     try {
       activateProfile(id);
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Could not select the profile');
+      setError(
+        error instanceof Error ? error.message : t('Could not select the profile', 'No se pudo seleccionar el perfil'),
+      );
     }
   };
 
@@ -265,7 +275,9 @@ function ProfilePicker() {
       setNewName(null);
       select(profile.id);
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Could not create the profile');
+      setError(
+        error instanceof Error ? error.message : t('Could not create the profile', 'No se pudo crear el perfil'),
+      );
     } finally {
       setSaving(false);
     }
@@ -276,25 +288,31 @@ function ProfilePicker() {
   return (
     <section id="settings-profiles" className="settings-block">
       <div className="settings-block-head settings-block-head-row">
-        <h2>Profiles</h2>
+        <h2>{t('Profiles', 'Perfiles')}</h2>
         <div className="profile-head-actions">
           <button
             className="btn"
             type="button"
             disabled={!currentProfile || transferBusy}
-            title="Download this profile as JSON, including credentials"
+            title={t(
+              'Download this profile as JSON, including credentials',
+              'Descargar este perfil como JSON, incluidas las credenciales',
+            )}
             onClick={() => void exportProfile()}
           >
-            {transferBusy ? '…' : 'Export'}
+            {transferBusy ? '…' : t('Export', 'Exportar')}
           </button>
           <button
             className="btn"
             type="button"
             disabled={transferBusy}
-            title="Create a new profile from an exported JSON file"
+            title={t(
+              'Create a new profile from an exported JSON file',
+              'Crear un nuevo perfil a partir de un archivo JSON exportado',
+            )}
             onClick={() => importInput.current?.click()}
           >
-            Import
+            {t('Import', 'Importar')}
           </button>
           <input
             ref={importInput}
@@ -312,8 +330,8 @@ function ProfilePicker() {
             disabled={activeProfileId === 1 || profiles.length === 0 || newName !== null}
             title={
               activeProfileId === 1
-                ? 'The main profile cannot be deleted'
-                : 'Delete the active profile'
+                ? t('The main profile cannot be deleted', 'El perfil principal no se puede eliminar')
+                : t('Delete the active profile', 'Eliminar el perfil activo')
             }
             onClick={() => {
               setError(null);
@@ -321,7 +339,7 @@ function ProfilePicker() {
               setDeleteOpen(true);
             }}
           >
-            Delete profile
+            {t('Delete profile', 'Eliminar perfil')}
           </button>
           <button
             className="btn"
@@ -333,12 +351,12 @@ function ProfilePicker() {
               setNewIsWork(false);
             }}
           >
-            <Icon name="plus" /> New profile
+            <Icon name="plus" /> {t('New profile', 'Nuevo perfil')}
           </button>
         </div>
       </div>
       <label className="field">
-        <span>Active profile</span>
+        <span>{t('Active profile', 'Perfil activo')}</span>
         <select
           value={available ? String(activeProfileId) : ''}
           disabled={profiles.length === 0 || saving}
@@ -346,19 +364,23 @@ function ProfilePicker() {
         >
           {!available && (
             <option value="" disabled>
-              {profiles.length ? 'Select a profile' : error ? 'Profiles unavailable' : 'Loading profiles…'}
+              {profiles.length
+                ? t('Select a profile', 'Seleccioná un perfil')
+                : error
+                  ? t('Profiles unavailable', 'Perfiles no disponibles')
+                  : t('Loading profiles…', 'Cargando perfiles…')}
             </option>
           )}
           {profiles.map((profile) => (
             <option key={profile.id} value={profile.id}>
-              {profile.name} · {profile.isWork ? 'Trabajo' : 'Personal'}
+              {profile.name} · {profile.isWork ? t('Work', 'Trabajo') : t('Personal', 'Personal')}
             </option>
           ))}
         </select>
       </label>
       <div className="profile-color">
         <div className="profile-color-head">
-          <span className="profile-color-title">Color</span>
+          <span className="profile-color-title">{t('Color', 'Color')}</span>
         </div>
         <div className="profile-swatches">
           {PASTEL_COLORS.map((color) => (
@@ -374,7 +396,7 @@ function ProfilePicker() {
           ))}
           <label
             className={`profile-swatch-custom${customColor ? ' is-active' : ''}`}
-            title="Custom color"
+            title={t('Custom color', 'Color personalizado')}
             style={
               customColor && profileColor
                 ? { background: profileColor, borderStyle: 'solid' }
@@ -391,14 +413,14 @@ function ProfilePicker() {
         </div>
       </div>
       <label className="field profile-kind">
-        <span>Tipo de perfil</span>
+        <span>{t('Profile type', 'Tipo de perfil')}</span>
         <select
           value={currentProfile?.isWork ? 'work' : 'personal'}
           disabled={!currentProfile || saving}
           onChange={(event) => saveIsWork(event.target.value === 'work')}
         >
-          <option value="personal">Personal</option>
-          <option value="work">Trabajo</option>
+          <option value="personal">{t('Personal', 'Personal')}</option>
+          <option value="work">{t('Work', 'Trabajo')}</option>
         </select>
       </label>
       {newName !== null && (
@@ -410,7 +432,7 @@ function ProfilePicker() {
           }}
         >
           <label className="field">
-            <span>Profile name</span>
+            <span>{t('Profile name', 'Nombre del perfil')}</span>
             <input
               required
               maxLength={80}
@@ -419,21 +441,21 @@ function ProfilePicker() {
             />
           </label>
           <label className="field">
-            <span>Tipo</span>
+            <span>{t('Type', 'Tipo')}</span>
             <select
               value={newIsWork ? 'work' : 'personal'}
               onChange={(event) => setNewIsWork(event.target.value === 'work')}
             >
-              <option value="personal">Personal</option>
-              <option value="work">Trabajo</option>
+              <option value="personal">{t('Personal', 'Personal')}</option>
+              <option value="work">{t('Work', 'Trabajo')}</option>
             </select>
           </label>
           <div className="form-actions">
             <button className="btn" type="button" disabled={saving} onClick={() => setNewName(null)}>
-              Cancel
+              {t('Cancel', 'Cancelar')}
             </button>
             <button className="btn btn-primary" type="submit" disabled={saving || !newName.trim()}>
-              Create profile
+              {t('Create profile', 'Crear perfil')}
             </button>
           </div>
         </form>
@@ -450,11 +472,11 @@ function ProfilePicker() {
           <aside
             className="drawer confirm-dialog"
             onClick={(event) => event.stopPropagation()}
-            aria-label="Delete profile"
+            aria-label={t('Delete profile', 'Eliminar perfil')}
           >
             <header className="drawer-head">
               <div>
-                <h2>Delete profile</h2>
+                <h2>{t('Delete profile', 'Eliminar perfil')}</h2>
                 <p className="muted mono">{currentProfile.name}</p>
               </div>
               <button
@@ -462,7 +484,7 @@ function ProfilePicker() {
                 type="button"
                 onClick={() => setDeleteOpen(false)}
                 disabled={saving}
-                aria-label="Close"
+                aria-label={t('Close', 'Cerrar')}
               >
                 ✕
               </button>
@@ -470,11 +492,14 @@ function ProfilePicker() {
 
             <div className="confirm-body">
               <p>
-                This removes the profile and everything it owns: queries, folders, notes, HTTP
-                requests, connections, and accounts.
+                {t(
+                  'This removes the profile and everything it owns: queries, folders, notes, HTTP requests, connections, and accounts.',
+                  'Esto elimina el perfil y todo lo que le pertenece: queries, carpetas, notas, requests HTTP, conexiones y cuentas.',
+                )}
               </p>
               <p>
-                Type <code>{currentProfile.name}</code> to confirm:
+                {t('Type', 'Escribí')} <code>{currentProfile.name}</code>{' '}
+                {t('to confirm:', 'para confirmar:')}
               </p>
               <p className="mono strong confirm-key">{currentProfile.name}</p>
               <input
@@ -498,7 +523,7 @@ function ProfilePicker() {
                 disabled={saving}
                 onClick={() => setDeleteOpen(false)}
               >
-                Cancel
+                {t('Cancel', 'Cancelar')}
               </button>
               <button
                 className="btn btn-danger-solid"
@@ -506,7 +531,7 @@ function ProfilePicker() {
                 disabled={saving || deleteName.trim() !== currentProfile.name}
                 onClick={() => void removeProfile()}
               >
-                {saving ? 'Deleting…' : 'Delete profile'}
+                {saving ? t('Deleting…', 'Eliminando…') : t('Delete profile', 'Eliminar perfil')}
               </button>
             </footer>
           </aside>
@@ -518,6 +543,9 @@ function ProfilePicker() {
 
 export default function Settings() {
   const ui = useUI();
+  const { t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [connections, setConnections] = useState<DbConnection[]>([]);
   const [redisConnections, setRedisConnections] = useState<RedisConnection[]>([]);
   const [accounts, setAccounts] = useState<IntegrationAccount[]>([]);
@@ -553,7 +581,12 @@ export default function Settings() {
       .catch((err: unknown) => {
         setOpenCodeModels([]);
         setOpenCodeModelsError(
-          err instanceof Error ? err.message : 'Could not list OpenCode models',
+          err instanceof Error
+            ? err.message
+            : tRef.current(
+                'Could not list OpenCode models',
+                'No se pudieron listar los modelos de OpenCode',
+              ),
         );
       });
     try {
@@ -580,7 +613,11 @@ export default function Settings() {
       });
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load settings');
+      setError(
+        err instanceof Error
+          ? err.message
+          : tRef.current('Could not load settings', 'No se pudo cargar la configuración'),
+      );
     } finally {
       setLoading(false);
     }
@@ -647,15 +684,17 @@ export default function Settings() {
     try {
       if (form.id) {
         await api.settings.connections.update(form.id, input);
-        ui.toast('SQL connection updated', 'ok');
+        ui.toast(t('SQL connection updated', 'Conexión SQL actualizada'), 'ok');
       } else {
         await api.settings.connections.create(input);
-        ui.toast('SQL connection created', 'ok');
+        ui.toast(t('SQL connection created', 'Conexión SQL creada'), 'ok');
       }
       setForm(null);
       await load();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Could not save the connection');
+      setFormError(
+        err instanceof Error ? err.message : t('Could not save the connection', 'No se pudo guardar la conexión'),
+      );
     } finally {
       setSaving(false);
     }
@@ -663,18 +702,21 @@ export default function Settings() {
 
   const remove = async (connection: DbConnection) => {
     const ok = await ui.confirm({
-      title: 'Delete SQL connection',
-      message: `Delete "${connection.name}"?`,
-      confirmLabel: 'Delete',
+      title: t('Delete SQL connection', 'Eliminar conexión SQL'),
+      message: t('Delete "{name}"?', '¿Eliminar "{name}"?', { name: connection.name }),
+      confirmLabel: t('Delete', 'Eliminar'),
+      cancelLabel: t('Cancel', 'Cancelar'),
       danger: true,
     });
     if (!ok) return;
     try {
       await api.settings.connections.remove(connection.id);
       await load();
-      ui.toast(`Deleted "${connection.name}"`);
+      ui.toast(t('Deleted "{name}"', 'Se eliminó "{name}"', { name: connection.name }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete the connection');
+      setError(
+        err instanceof Error ? err.message : t('Could not delete the connection', 'No se pudo eliminar la conexión'),
+      );
     }
   };
 
@@ -717,15 +759,17 @@ export default function Settings() {
     try {
       if (redisForm.id) {
         await api.settings.redis.update(redisForm.id, input);
-        ui.toast('Redis connection updated', 'ok');
+        ui.toast(t('Redis connection updated', 'Conexión Redis actualizada'), 'ok');
       } else {
         await api.settings.redis.create(input);
-        ui.toast('Redis connection created', 'ok');
+        ui.toast(t('Redis connection created', 'Conexión Redis creada'), 'ok');
       }
       setRedisForm(null);
       await load();
     } catch (err) {
-      setRedisFormError(err instanceof Error ? err.message : 'Could not save Redis connection');
+      setRedisFormError(
+        err instanceof Error ? err.message : t('Could not save Redis connection', 'No se pudo guardar la conexión Redis'),
+      );
     } finally {
       setSavingRedis(false);
     }
@@ -735,7 +779,12 @@ export default function Settings() {
     if (!appForm) return;
     const port = Number(appForm.opencodePort);
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      setAppError('OpenCode port must be an integer between 1 and 65535.');
+      setAppError(
+        t(
+          'OpenCode port must be an integer between 1 and 65535.',
+          'El puerto de OpenCode debe ser un entero entre 1 y 65535.',
+        ),
+      );
       return;
     }
     setSavingApp(true);
@@ -764,9 +813,13 @@ export default function Settings() {
             }
           : current,
       );
-      ui.toast('Application settings saved', 'ok');
+      ui.toast(t('Application settings saved', 'Configuración de la aplicación guardada'), 'ok');
     } catch (err) {
-      setAppError(err instanceof Error ? err.message : 'Could not save application settings');
+      setAppError(
+        err instanceof Error
+          ? err.message
+          : t('Could not save application settings', 'No se pudo guardar la configuración de la aplicación'),
+      );
     } finally {
       setSavingApp(false);
     }
@@ -792,10 +845,12 @@ export default function Settings() {
             }
           : current,
       );
-      ui.toast('Review prompts saved', 'ok');
+      ui.toast(t('Review prompts saved', 'Prompts de revisión guardados'), 'ok');
     } catch (err) {
       setGitPromptsError(
-        err instanceof Error ? err.message : 'Could not save the review prompts',
+        err instanceof Error
+          ? err.message
+          : t('Could not save the review prompts', 'No se pudieron guardar los prompts de revisión'),
       );
     } finally {
       setSavingGitPrompts(false);
@@ -806,15 +861,15 @@ export default function Settings() {
     if (!appForm) return;
     const port = Number(appForm.opencodePort);
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      ui.toast('Enter a valid OpenCode port first', 'danger');
+      ui.toast(t('Enter a valid OpenCode port first', 'Primero ingresá un puerto de OpenCode válido'), 'danger');
       return;
     }
     const command = `opencode service set port ${port}\nopencode service start`;
     try {
       await navigator.clipboard.writeText(command);
-      ui.toast('OpenCode commands copied', 'ok');
+      ui.toast(t('OpenCode commands copied', 'Comandos de OpenCode copiados'), 'ok');
     } catch {
-      ui.toast('Could not copy the commands', 'danger');
+      ui.toast(t('Could not copy the commands', 'No se pudieron copiar los comandos'), 'danger');
     }
   };
 
@@ -885,19 +940,21 @@ export default function Settings() {
           name: accountForm.name,
           config,
         });
-        ui.toast('Account updated', 'ok');
+        ui.toast(t('Account updated', 'Cuenta actualizada'), 'ok');
       } else {
         await api.settings.accounts.create({
           kind: accountForm.kind,
           name: accountForm.name,
           config,
         });
-        ui.toast('Account created', 'ok');
+        ui.toast(t('Account created', 'Cuenta creada'), 'ok');
       }
       setAccountForm(null);
       await load();
     } catch (err) {
-      setAccountError(err instanceof Error ? err.message : 'Could not save the account');
+      setAccountError(
+        err instanceof Error ? err.message : t('Could not save the account', 'No se pudo guardar la cuenta'),
+      );
     } finally {
       setSavingAccount(false);
     }
@@ -905,35 +962,45 @@ export default function Settings() {
 
   const removeAccount = async (account: IntegrationAccount) => {
     const ok = await ui.confirm({
-      title: 'Delete integration account',
-      message: `Delete "${account.name}"? This does not delete any remote data.`,
-      confirmLabel: 'Delete',
+      title: t('Delete integration account', 'Eliminar cuenta de integración'),
+      message: t(
+        'Delete "{name}"? This does not delete any remote data.',
+        '¿Eliminar "{name}"? Esto no elimina ningún dato remoto.',
+        { name: account.name },
+      ),
+      confirmLabel: t('Delete', 'Eliminar'),
+      cancelLabel: t('Cancel', 'Cancelar'),
       danger: true,
     });
     if (!ok) return;
     try {
       await api.settings.accounts.remove(account.id);
       await load();
-      ui.toast(`Deleted "${account.name}"`);
+      ui.toast(t('Deleted "{name}"', 'Se eliminó "{name}"', { name: account.name }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete the account');
+      setError(
+        err instanceof Error ? err.message : t('Could not delete the account', 'No se pudo eliminar la cuenta'),
+      );
     }
   };
 
   const removeRedis = async (connection: RedisConnection) => {
     const ok = await ui.confirm({
-      title: 'Delete Redis connection',
-      message: `Delete "${connection.name}"?`,
-      confirmLabel: 'Delete',
+      title: t('Delete Redis connection', 'Eliminar conexión Redis'),
+      message: t('Delete "{name}"?', '¿Eliminar "{name}"?', { name: connection.name }),
+      confirmLabel: t('Delete', 'Eliminar'),
+      cancelLabel: t('Cancel', 'Cancelar'),
       danger: true,
     });
     if (!ok) return;
     try {
       await api.settings.redis.remove(connection.id);
       await load();
-      ui.toast(`Deleted "${connection.name}"`);
+      ui.toast(t('Deleted "{name}"', 'Se eliminó "{name}"', { name: connection.name }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete Redis connection');
+      setError(
+        err instanceof Error ? err.message : t('Could not delete Redis connection', 'No se pudo eliminar la conexión Redis'),
+      );
     }
   };
 
@@ -948,35 +1015,41 @@ export default function Settings() {
     searchTerms.every((term) => text.toLowerCase().includes(term));
   const accountText = (account: IntegrationAccount) =>
     `${account.kind} ${account.name} ${JSON.stringify(account.config)}`;
-  const showAppearance = matchesText('appearance theme system light dark browser');
+  const showAppearance = matchesText(
+    'appearance theme system light dark browser language apariencia tema idioma idioma interfaz claro oscuro',
+  );
   const showApplication = matchesText(
-    'application terminal aws profile region kubernetes kubeconfig context opencode port server home jira orca prompt',
+    'application terminal aws profile region kubernetes kubeconfig context opencode port server home jira orca prompt aplicación perfil región contexto servidor puerto',
   );
   const showGitPrompts = matchesText(
-    'git prompt prompts opencode review guided ai basic',
+    'git prompt prompts opencode review guided ai basic prompts revisión guiado básico ia',
   );
   const showGithub = matchesText(
-    'git github account accounts token repositories repos api graphql',
+    'git github account accounts token repositories repos api graphql cuenta cuentas token repositorios',
   );
   const showGit = showGitPrompts || showGithub;
   const showJira = matchesText(
-    'jira account base url email token api version',
+    'jira account base url email token api version cuenta correo versión',
   );
-  const showKubernetes = matchesText('kubernetes kubeconfig cluster context');
+  const showKubernetes = matchesText(
+    'kubernetes kubeconfig cluster context kubernetes clúster contexto',
+  );
   const showSql =
-    matchesText('sql connections postgres mysql sqlite host database password') ||
+    matchesText(
+      'sql connections postgres mysql sqlite host database password conexiones base datos contraseña',
+    ) ||
     connections.some((connection) =>
       matchesText(
         `${connection.name} ${connection.driver} ${connection.host ?? ''} ${connection.database ?? ''}`,
       ),
     );
   const showRedis =
-    matchesText('redis connections cache host port password tls') ||
+    matchesText('redis connections cache host port password tls conexiones caché puerto contraseña') ||
     redisConnections.some((connection) =>
       matchesText(`${connection.name} ${connection.host} ${connection.port}`),
     );
   const anySectionVisible =
-    matchesText('active profiles switch create new') ||
+    matchesText('active profiles switch create new perfiles activo cambiar crear nuevo') ||
     showAppearance ||
     showApplication ||
     showGit ||
@@ -1005,12 +1078,18 @@ export default function Settings() {
       >
         <div className="form-grid">
           <label className="field">
-            <span>Name</span>
+            <span>{t('Name', 'Nombre')}</span>
             <input
               required
               maxLength={80}
               value={accountForm.name}
-              placeholder={kind === 'github' ? 'Work GitHub' : kind === 'jira' ? 'Work Jira' : 'Production'}
+              placeholder={
+                kind === 'github'
+                  ? t('Work GitHub', 'GitHub de trabajo')
+                  : kind === 'jira'
+                    ? t('Work Jira', 'Jira de trabajo')
+                    : t('Production', 'Producción')
+              }
               onChange={(event) =>
                 setAccountForm({ ...accountForm, name: event.target.value })
               }
@@ -1020,7 +1099,7 @@ export default function Settings() {
           {kind === 'github' && (
             <>
               <label className="field full">
-                <span>Token</span>
+                <span>{t('Token', 'Token')}</span>
                 <input
                   required
                   value={accountForm.token}
@@ -1031,7 +1110,7 @@ export default function Settings() {
                 />
               </label>
               <label className="field full">
-                <span>Repositories (comma-separated)</span>
+                <span>{t('Repositories (comma-separated)', 'Repositorios (separados por comas)')}</span>
                 <input
                   value={accountForm.repos}
                   placeholder="owner/repo1, owner/repo2"
@@ -1046,7 +1125,7 @@ export default function Settings() {
           {kind === 'jira' && (
             <>
               <label className="field full">
-                <span>Base URL</span>
+                <span>{t('Base URL', 'URL base')}</span>
                 <input
                   required
                   value={accountForm.baseUrl}
@@ -1057,7 +1136,7 @@ export default function Settings() {
                 />
               </label>
               <label className="field">
-                <span>Email</span>
+                <span>{t('Email', 'Email')}</span>
                 <input
                   value={accountForm.email}
                   placeholder="you@yourcompany.com"
@@ -1067,7 +1146,7 @@ export default function Settings() {
                 />
               </label>
               <label className="field">
-                <span>API token</span>
+                <span>{t('API token', 'Token de API')}</span>
                 <input
                   required
                   value={accountForm.apiToken}
@@ -1077,32 +1156,39 @@ export default function Settings() {
                 />
               </label>
               <label className="field">
-                <span>API version</span>
+                <span>{t('API version', 'Versión de API')}</span>
                 <select
                   value={accountForm.apiVersion}
                   onChange={(event) =>
                     setAccountForm({ ...accountForm, apiVersion: event.target.value })
                   }
                 >
-                  <option value="3">3 (Cloud)</option>
-                  <option value="2">2 (Server/DC)</option>
+                  <option value="3">3 ({t('Cloud', 'Cloud')})</option>
+                  <option value="2">2 ({t('Server/DC', 'Server/DC')})</option>
                 </select>
               </label>
               <label className="field">
-                <span>Auth</span>
+                <span>{t('Auth', 'Autenticación')}</span>
                 <select
                   value={accountForm.authMode}
                   onChange={(event) =>
                     setAccountForm({ ...accountForm, authMode: event.target.value })
                   }
                 >
-                  <option value="auto">Auto</option>
-                  <option value="basic">Basic (email + token/password)</option>
-                  <option value="bearer">Bearer (Server/DC personal access token)</option>
+                  <option value="auto">{t('Auto', 'Automática')}</option>
+                  <option value="basic">
+                    {t('Basic (email + token/password)', 'Básica (email + token/contraseña)')}
+                  </option>
+                  <option value="bearer">
+                    {t(
+                      'Bearer (Server/DC personal access token)',
+                      'Bearer (token de acceso personal de Server/DC)',
+                    )}
+                  </option>
                 </select>
               </label>
               <label className="field full">
-                <span>Projects</span>
+                <span>{t('Projects', 'Proyectos')}</span>
                 <input
                   value={accountForm.projects}
                   placeholder="*"
@@ -1110,7 +1196,12 @@ export default function Settings() {
                     setAccountForm({ ...accountForm, projects: event.target.value })
                   }
                 />
-                <span className="muted">Comma-separated project keys. * or empty = all projects.</span>
+                <span className="muted">
+                  {t(
+                    'Comma-separated project keys. * or empty = all projects.',
+                    'Keys de proyecto separadas por comas. * o vacío = todos los proyectos.',
+                  )}
+                </span>
               </label>
             </>
           )}
@@ -1118,7 +1209,7 @@ export default function Settings() {
           {kind === 'k8s' && (
             <>
               <label className="field full">
-                <span>Kubeconfig path</span>
+                <span>{t('Kubeconfig path', 'Ruta del kubeconfig')}</span>
                 <input
                   value={accountForm.configPath}
                   placeholder="~/.kube/config"
@@ -1128,17 +1219,17 @@ export default function Settings() {
                 />
               </label>
               <label className="field full">
-                <span>Default context</span>
+                <span>{t('Default context', 'Contexto por defecto')}</span>
                 <input
                   value={accountForm.context}
-                  placeholder="my-context (optional)"
+                  placeholder={t('my-context (optional)', 'mi-contexto (opcional)')}
                   onChange={(event) =>
                     setAccountForm({ ...accountForm, context: event.target.value })
                   }
                 />
               </label>
               <label className="field">
-                <span>Refresh</span>
+                <span>{t('Refresh', 'Actualización')}</span>
                 <select
                   value={accountForm.refreshMode}
                   onChange={(event) =>
@@ -1146,13 +1237,13 @@ export default function Settings() {
                   }
                 >
                   <option value="aws-eks">AWS EKS (update-kubeconfig)</option>
-                  <option value="custom">Custom command</option>
-                  <option value="none">None</option>
+                  <option value="custom">{t('Custom command', 'Comando personalizado')}</option>
+                  <option value="none">{t('None', 'Ninguna')}</option>
                 </select>
               </label>
               {accountForm.refreshMode === 'custom' && (
                 <label className="field full">
-                  <span>Refresh command</span>
+                  <span>{t('Refresh command', 'Comando de actualización')}</span>
                   <input
                     value={accountForm.refreshCommand}
                     placeholder="aws eks update-kubeconfig --kubeconfig ... --name ..."
@@ -1161,7 +1252,11 @@ export default function Settings() {
                     }
                   />
                   <span className="muted">
-                    Runs with <code>/bin/sh -c</code> when you press Update kubeconfig.
+                    {t('Runs with', 'Se ejecuta con')} <code>/bin/sh -c</code>{' '}
+                    {t(
+                      'when you press Update kubeconfig.',
+                      'cuando presiones Actualizar kubeconfig.',
+                    )}
                   </span>
                 </label>
               )}
@@ -1173,10 +1268,14 @@ export default function Settings() {
 
         <div className="form-actions">
           <button className="btn" type="button" onClick={() => setAccountForm(null)}>
-            Cancel
+            {t('Cancel', 'Cancelar')}
           </button>
           <button className="btn btn-primary" type="submit" disabled={savingAccount}>
-            {savingAccount ? 'Saving…' : accountForm.id ? 'Save changes' : 'Create'}
+            {savingAccount
+              ? t('Saving…', 'Guardando…')
+              : accountForm.id
+                ? t('Save changes', 'Guardar cambios')
+                : t('Create', 'Crear')}
           </button>
         </div>
       </form>
@@ -1215,7 +1314,7 @@ export default function Settings() {
         {loading ? (
           <Skeleton lines={2} height={18} />
         ) : list.length === 0 && !formOpen ? (
-          <p className="connection-empty">None configured yet.</p>
+          <p className="connection-empty">{t('None configured yet.', 'Todavía no hay nada configurado.')}</p>
         ) : (
           <div className="connection-list">
             {list.map((account) => (
@@ -1229,7 +1328,15 @@ export default function Settings() {
                   </span>
                   <span className="connection-meta">
                     {account.kind === 'github'
-                      ? `${Array.isArray(account.config.repos) ? account.config.repos.length : 0} repo(s)`
+                      ? t(
+                          '{count} repo(s)',
+                          '{count} repo(s)',
+                          {
+                            count: Array.isArray(account.config.repos)
+                              ? account.config.repos.length
+                              : 0,
+                          },
+                        )
                       : account.kind === 'jira'
                         ? String(account.config.baseUrl ?? '—')
                         : [account.config.configPath, account.config.context]
@@ -1243,14 +1350,14 @@ export default function Settings() {
                     type="button"
                     onClick={() => openEditAccount(account)}
                   >
-                    Edit
+                    {t('Edit', 'Editar')}
                   </button>
                   <button
                     className="btn btn-sm btn-danger"
                     type="button"
                     onClick={() => void removeAccount(account)}
                   >
-                    Delete
+                    {t('Delete', 'Eliminar')}
                   </button>
                 </div>
               </div>
@@ -1281,27 +1388,39 @@ export default function Settings() {
       id: string;
       label: string;
       children?: { id: string; label: string }[];
-    }[] = [{ id: 'settings-profiles', label: 'Profiles' }];
-    if (showAppearance) items.push({ id: 'settings-appearance', label: 'Appearance' });
-    if (showApplication) items.push({ id: 'settings-application', label: 'Application' });
-    if (showSql) items.push({ id: 'settings-sql', label: 'SQL connections' });
-    if (showRedis) items.push({ id: 'settings-redis', label: 'Redis connections' });
+    }[] = [{ id: 'settings-profiles', label: t('Profiles', 'Perfiles') }];
+    if (showAppearance) {
+      items.push({ id: 'settings-appearance', label: t('Appearance', 'Apariencia') });
+    }
+    if (showApplication) {
+      items.push({ id: 'settings-application', label: t('Application', 'Aplicación') });
+    }
+    if (showSql) {
+      items.push({ id: 'settings-sql', label: t('SQL connections', 'Conexiones SQL') });
+    }
+    if (showRedis) {
+      items.push({ id: 'settings-redis', label: t('Redis connections', 'Conexiones Redis') });
+    }
     if (showGit || githubVisible) {
       const children: { id: string; label: string }[] = [];
       if (showGitPrompts) {
-        children.push({ id: 'settings-git-prompts', label: 'Review prompts' });
+        children.push({ id: 'settings-git-prompts', label: t('Review prompts', 'Prompts de revisión') });
       }
       if (githubVisible) {
-        children.push({ id: 'settings-github', label: 'GitHub accounts' });
+        children.push({ id: 'settings-github', label: t('GitHub accounts', 'Cuentas de GitHub') });
       }
       items.push({
         id: 'settings-git',
-        label: 'Git',
+        label: t('Git', 'Git'),
         children: children.length > 0 ? children : undefined,
       });
     }
-    if (jiraVisible) items.push({ id: 'settings-jira', label: 'Jira accounts' });
-    if (k8sVisible) items.push({ id: 'settings-k8s', label: 'Kubernetes kubeconfigs' });
+    if (jiraVisible) {
+      items.push({ id: 'settings-jira', label: t('Jira accounts', 'Cuentas de Jira') });
+    }
+    if (k8sVisible) {
+      items.push({ id: 'settings-k8s', label: t('Kubernetes kubeconfigs', 'Kubeconfigs de Kubernetes') });
+    }
     return items;
   }, [
     showAppearance,
@@ -1313,6 +1432,7 @@ export default function Settings() {
     githubVisible,
     jiraVisible,
     k8sVisible,
+    t,
   ]);
 
   const flatTocIds = useMemo(
@@ -1371,15 +1491,18 @@ export default function Settings() {
     <div className="settings-page">
       <PageHeader
         icon="settings"
-        title="Settings"
-        subtitle="Preferences and dashboard connections."
+        title={t('Settings', 'Configuración')}
+        subtitle={t(
+          'Preferences and dashboard connections.',
+          'Preferencias y conexiones del dashboard.',
+        )}
         actions={
           <div className="tree-filter-wrap settings-search">
             <Icon name="search" width={13} height={13} className="tree-filter-icon" />
             <input
               className="tree-filter-input"
               value={settingsSearch}
-              placeholder="Search settings…"
+              placeholder={t('Search settings…', 'Buscar en la configuración…')}
               onChange={(event) => setSettingsSearch(event.target.value)}
             />
           </div>
@@ -1391,25 +1514,47 @@ export default function Settings() {
           <ProfilePicker />
 
           {!anySectionVisible && (
-            <p className="connection-empty">No settings match “{settingsSearch.trim()}”.</p>
+            <p className="connection-empty">
+              {t('No settings match “{query}”.', 'Ninguna configuración coincide con “{query}”.', {
+                query: settingsSearch.trim(),
+              })}
+            </p>
           )}
 
           <section id="settings-appearance" className="settings-block" hidden={!showAppearance}>
             <div className="settings-block-head">
-              <h2>Appearance</h2>
-              <p>Choose how this profile looks in this browser.</p>
+              <h2>{t('Appearance', 'Apariencia')}</h2>
+              <p>
+                {t(
+                  'Choose how this profile looks in this browser.',
+                  'Elegí cómo se ve este perfil en este navegador.',
+                )}
+              </p>
             </div>
             <ThemePicker />
+            <div className="settings-subblock settings-language">
+              <div className="settings-block-head">
+                <h3>{t('Language', 'Idioma')}</h3>
+                <p>
+                  {t(
+                    'Choose the language used across the interface.',
+                    'Elegí el idioma que se usa en toda la interfaz.',
+                  )}
+                </p>
+              </div>
+              <LanguagePicker />
+            </div>
           </section>
 
           <section id="settings-application" className="settings-block" hidden={!showApplication}>
         <div className="settings-block-head settings-block-head-row">
           <div>
-            <h2>Application</h2>
+            <h2>{t('Application', 'Aplicación')}</h2>
             <p>
-              Terminal, AWS, Kubernetes, OpenCode server settings, and the Home
-              analysis prompt. The AWS page also lists the AWS profiles
-              discovered in ~/.aws.
+              {t(
+                'Terminal, AWS, Kubernetes, OpenCode server settings, and the Home analysis prompt. The AWS page also lists the AWS profiles discovered in ~/.aws.',
+                'Terminal, AWS, Kubernetes, configuración del servidor OpenCode y el prompt de análisis de Inicio. La página de AWS también lista los perfiles de AWS descubiertos en ~/.aws.',
+              )}
             </p>
           </div>
           <button
@@ -1418,7 +1563,9 @@ export default function Settings() {
             form="application-settings-form"
             disabled={savingApp || loading || !appForm}
           >
-            {savingApp ? 'Saving…' : 'Save application settings'}
+            {savingApp
+              ? t('Saving…', 'Guardando…')
+              : t('Save application settings', 'Guardar configuración de la aplicación')}
           </button>
         </div>
 
@@ -1435,7 +1582,7 @@ export default function Settings() {
           >
             <div className="form-grid">
               <label className="field">
-                <span>Terminal</span>
+                <span>{t('Terminal', 'Terminal')}</span>
                 <select
                   value={appForm.terminalEnabled}
                   onChange={(event) =>
@@ -1445,13 +1592,15 @@ export default function Settings() {
                     })
                   }
                 >
-                  <option value="auto">Auto (loopback only)</option>
-                  <option value="true">Enabled</option>
-                  <option value="false">Disabled</option>
+                  <option value="auto">
+                    {t('Auto (loopback only)', 'Automático (solo loopback)')}
+                  </option>
+                  <option value="true">{t('Enabled', 'Habilitado')}</option>
+                  <option value="false">{t('Disabled', 'Deshabilitado')}</option>
                 </select>
               </label>
               <label className="field">
-                <span>Default AWS region</span>
+                <span>{t('Default AWS region', 'Región de AWS por defecto')}</span>
                 <input
                   value={appForm.awsRegion}
                   placeholder="us-east-1"
@@ -1461,27 +1610,30 @@ export default function Settings() {
                 />
               </label>
               <label className="field full">
-                <span>Default kubeconfig path</span>
+                <span>{t('Default kubeconfig path', 'Ruta de kubeconfig por defecto')}</span>
                 <input
                   value={appForm.k8sConfigPath}
-                  placeholder="~/.kube/config (accounts override this)"
+                  placeholder={t(
+                    '~/.kube/config (accounts override this)',
+                    '~/.kube/config (las cuentas pueden sobrescribirlo)',
+                  )}
                   onChange={(event) =>
                     setAppForm({ ...appForm, k8sConfigPath: event.target.value })
                   }
                 />
               </label>
               <label className="field">
-                <span>Default Kubernetes context</span>
+                <span>{t('Default Kubernetes context', 'Contexto de Kubernetes por defecto')}</span>
                 <input
                   value={appForm.k8sContext}
-                  placeholder="optional"
+                  placeholder={t('optional', 'opcional')}
                   onChange={(event) =>
                     setAppForm({ ...appForm, k8sContext: event.target.value })
                   }
                 />
               </label>
               <label className="field">
-                <span>OpenCode server port</span>
+                <span>{t('OpenCode server port', 'Puerto del servidor OpenCode')}</span>
                 <input
                   type="number"
                   min={1}
@@ -1494,7 +1646,7 @@ export default function Settings() {
                 />
               </label>
               <label className="field full">
-                <span>Default model</span>
+                <span>{t('Default model', 'Modelo por defecto')}</span>
                 {opencodeModelsError ? (
                   <input
                     value={appForm.opencodeModel}
@@ -1510,11 +1662,12 @@ export default function Settings() {
                       setAppForm({ ...appForm, opencodeModel: event.target.value })
                     }
                   >
-                    <option value="">OpenCode default</option>
+                    <option value="">{t('OpenCode default', 'Valor por defecto de OpenCode')}</option>
                     {appForm.opencodeModel &&
                       !opencodeModels.includes(appForm.opencodeModel) && (
                         <option value={appForm.opencodeModel}>
-                          {appForm.opencodeModel} (not currently available)
+                          {appForm.opencodeModel}{' '}
+                          {t('(not currently available)', '(no disponible actualmente)')}
                         </option>
                       )}
                     {opencodeModels.map((model) => (
@@ -1526,12 +1679,13 @@ export default function Settings() {
                 )}
                 {opencodeModelsError && (
                   <span className="settings-field-hint">
-                    {opencodeModelsError}; enter provider/model manually.
+                    {opencodeModelsError};{' '}
+                    {t('enter provider/model manually.', 'ingresá provider/model manualmente.')}
                   </span>
                 )}
               </label>
               <label className="field full">
-                <span>Home analysis prompt</span>
+                <span>{t('Home analysis prompt', 'Prompt de análisis de Inicio')}</span>
                 <textarea
                   rows={10}
                   value={appForm.opencodeHomePrompt}
@@ -1543,22 +1697,25 @@ export default function Settings() {
                   }
                 />
                 <span className="settings-field-hint">
-                  The Jira ticket, Orca worktrees and linked pull requests are
-                  appended automatically; PRs may not have a Jira link. Must
-                  return JSON with `state`, `todos`, `reason`, and `jiraUpdate`.
+                  {t(
+                    'The Jira ticket, Orca worktrees and linked pull requests are appended automatically; PRs may not have a Jira link. Must return JSON with `state`, `todos`, `reason`, and `jiraUpdate`.',
+                    'El ticket de Jira, los worktrees de Orca y los pull requests vinculados se agregan automáticamente; puede que los PRs no tengan un link de Jira. Debe devolver JSON con `state`, `todos`, `reason` y `jiraUpdate`.',
+                  )}
                 </span>
               </label>
             </div>
 
             <div className="settings-port-note">
               <div className="settings-port-note-head">
-                <span>Pin the OpenCode service to this port</span>
+                <span>
+                  {t('Pin the OpenCode service to this port', 'Fijar el servicio OpenCode a este puerto')}
+                </span>
                 <button
                   className="btn btn-sm"
                   type="button"
                   onClick={() => void copyOpenCodePortCommand()}
                 >
-                  Copy commands
+                  {t('Copy commands', 'Copiar comandos')}
                 </button>
               </div>
               <pre className="settings-port-command">
@@ -1579,12 +1736,17 @@ export default function Settings() {
       <section id="settings-sql" className="settings-block" hidden={!showSql}>
         <div className="settings-block-head settings-block-head-row">
           <div>
-            <h2>SQL connections</h2>
-            <p>They are saved in the local configuration file. Passwords remain in that file.</p>
+            <h2>{t('SQL connections', 'Conexiones SQL')}</h2>
+            <p>
+              {t(
+                'They are saved in the local configuration file. Passwords remain in that file.',
+                'Se guardan en el archivo de configuración local. Las contraseñas permanecen en ese archivo.',
+              )}
+            </p>
           </div>
           {!form && (
             <button className="btn" type="button" onClick={openCreate}>
-              Add connection
+              {t('Add connection', 'Agregar conexión')}
             </button>
           )}
         </div>
@@ -1594,7 +1756,9 @@ export default function Settings() {
         {loading ? (
           <Skeleton lines={3} height={18} />
         ) : connections.length === 0 && !form ? (
-          <p className="connection-empty">No saved connections yet.</p>
+          <p className="connection-empty">
+            {t('No saved connections yet.', 'Todavía no hay conexiones guardadas.')}
+          </p>
         ) : (
           <div className="connection-list">
             {connections.map((connection) => (
@@ -1605,21 +1769,21 @@ export default function Settings() {
                     <span className="badge badge-neutral connection-driver">{connection.driver}</span>
                   </span>
                   <span className="connection-meta">
-                    {summary(connection)}
+                    {summary(connection, t)}
                     {connection.username ? ` · ${connection.username}` : ''}
-                    {connection.hasPassword ? ' · with password' : ''}
+                    {connection.hasPassword ? ` · ${t('with password', 'con contraseña')}` : ''}
                   </span>
                 </div>
                 <div className="connection-actions">
                   <button className="btn btn-sm" type="button" onClick={() => openEdit(connection)}>
-                    Edit
+                    {t('Edit', 'Editar')}
                   </button>
                   <button
                     className="btn btn-sm btn-danger"
                     type="button"
                     onClick={() => void remove(connection)}
                   >
-                    Delete
+                    {t('Delete', 'Eliminar')}
                   </button>
                 </div>
               </div>
@@ -1637,18 +1801,18 @@ export default function Settings() {
           >
             <div className="form-grid">
               <label className="field">
-                <span>Name</span>
+                <span>{t('Name', 'Nombre')}</span>
                 <input
                   required
                   maxLength={80}
                   value={form.name}
-                  placeholder="Production"
+                  placeholder={t('Production', 'Producción')}
                   onChange={(event) => setForm({ ...form, name: event.target.value })}
                 />
               </label>
 
               <label className="field">
-                <span>Driver</span>
+                <span>{t('Driver', 'Driver')}</span>
                 <select
                   value={form.driver}
                   onChange={(event) => changeDriver(event.target.value as DbDriver)}
@@ -1661,7 +1825,7 @@ export default function Settings() {
 
               {form.driver === 'sqlite' ? (
                 <label className="field full">
-                  <span>File</span>
+                  <span>{t('File', 'Archivo')}</span>
                   <input
                     required
                     value={form.filePath}
@@ -1672,7 +1836,7 @@ export default function Settings() {
               ) : (
                 <>
                   <label className="field">
-                    <span>Host</span>
+                    <span>{t('Host', 'Host')}</span>
                     <input
                       required
                       value={form.host}
@@ -1682,7 +1846,7 @@ export default function Settings() {
                   </label>
 
                   <label className="field">
-                    <span>Port</span>
+                    <span>{t('Port', 'Puerto')}</span>
                     <input
                       type="number"
                       min={1}
@@ -1693,7 +1857,7 @@ export default function Settings() {
                   </label>
 
                   <label className="field">
-                    <span>Database</span>
+                    <span>{t('Database', 'Base de datos')}</span>
                     <input
                       required
                       value={form.database}
@@ -1703,7 +1867,7 @@ export default function Settings() {
                   </label>
 
                   <label className="field">
-                    <span>Username</span>
+                    <span>{t('Username', 'Usuario')}</span>
                     <input
                       value={form.username}
                       placeholder="postgres"
@@ -1712,12 +1876,14 @@ export default function Settings() {
                   </label>
 
                   <label className="field">
-                    <span>Password</span>
+                    <span>{t('Password', 'Contraseña')}</span>
                     <input
                       type="password"
                       autoComplete="new-password"
                       value={form.password}
-                      placeholder={form.id ? 'Unchanged' : 'Optional'}
+                      placeholder={
+                        form.id ? t('Unchanged', 'Sin cambios') : t('Optional', 'Opcional')
+                      }
                       onChange={(event) => setForm({ ...form, password: event.target.value })}
                     />
                   </label>
@@ -1728,7 +1894,7 @@ export default function Settings() {
                       checked={form.ssl}
                       onChange={(event) => setForm({ ...form, ssl: event.target.checked })}
                     />
-                    Use SSL
+                    {t('Use SSL', 'Usar SSL')}
                   </label>
                 </>
               )}
@@ -1738,10 +1904,14 @@ export default function Settings() {
 
             <div className="form-actions">
               <button className="btn" type="button" onClick={() => setForm(null)}>
-                Cancel
+                {t('Cancel', 'Cancelar')}
               </button>
               <button className="btn btn-primary" type="submit" disabled={saving}>
-                {saving ? 'Saving…' : form.id ? 'Save changes' : 'Create connection'}
+                {saving
+                  ? t('Saving…', 'Guardando…')
+                  : form.id
+                    ? t('Save changes', 'Guardar cambios')
+                    : t('Create connection', 'Crear conexión')}
               </button>
             </div>
           </form>
@@ -1751,12 +1921,17 @@ export default function Settings() {
       <section id="settings-redis" className="settings-block" hidden={!showRedis}>
         <div className="settings-block-head settings-block-head-row">
           <div>
-            <h2>Redis connections</h2>
-            <p>Browse keys and run Redis commands. Mark sensitive instances as read-only.</p>
+            <h2>{t('Redis connections', 'Conexiones Redis')}</h2>
+            <p>
+              {t(
+                'Browse keys and run Redis commands. Mark sensitive instances as read-only.',
+                'Navegá claves y ejecutá comandos Redis. Marcá las instancias sensibles como solo lectura.',
+              )}
+            </p>
           </div>
           {!redisForm && (
             <button className="btn" type="button" onClick={openCreateRedis}>
-              Add Redis
+              {t('Add Redis', 'Agregar Redis')}
             </button>
           )}
         </div>
@@ -1764,7 +1939,9 @@ export default function Settings() {
         {loading ? (
           <Skeleton lines={2} height={18} />
         ) : redisConnections.length === 0 && !redisForm ? (
-          <p className="connection-empty">No saved Redis connections yet.</p>
+          <p className="connection-empty">
+            {t('No saved Redis connections yet.', 'Todavía no hay conexiones Redis guardadas.')}
+          </p>
         ) : (
           <div className="connection-list">
             {redisConnections.map((connection) => (
@@ -1779,32 +1956,34 @@ export default function Settings() {
                       <span className="badge badge-ok connection-driver">TLS</span>
                     )}
                     {connection.readOnly && (
-                      <span className="badge badge-warn connection-driver">read-only</span>
+                      <span className="badge badge-warn connection-driver">
+                        {t('read-only', 'solo lectura')}
+                      </span>
                     )}
                   </span>
                   <span className="connection-meta">
                     {connection.host}:{connection.port}
                     {connection.username ? ` · ${connection.username}` : ''}
-                    {connection.hasPassword ? ' · with password' : ''}
+                    {connection.hasPassword ? ` · ${t('with password', 'con contraseña')}` : ''}
                   </span>
                 </div>
                 <div className="connection-actions">
                   <Link className="btn btn-sm" to={`/redis?connection=${connection.id}`}>
-                    Open
+                    {t('Open', 'Abrir')}
                   </Link>
                   <button
                     className="btn btn-sm"
                     type="button"
                     onClick={() => openEditRedis(connection)}
                   >
-                    Edit
+                    {t('Edit', 'Editar')}
                   </button>
                   <button
                     className="btn btn-sm btn-danger"
                     type="button"
                     onClick={() => void removeRedis(connection)}
                   >
-                    Delete
+                    {t('Delete', 'Eliminar')}
                   </button>
                 </div>
               </div>
@@ -1822,18 +2001,18 @@ export default function Settings() {
           >
             <div className="form-grid">
               <label className="field">
-                <span>Name</span>
+                <span>{t('Name', 'Nombre')}</span>
                 <input
                   required
                   maxLength={80}
                   value={redisForm.name}
-                  placeholder="Local Redis"
+                  placeholder={t('Local Redis', 'Redis local')}
                   onChange={(event) => setRedisForm({ ...redisForm, name: event.target.value })}
                 />
               </label>
 
               <label className="field">
-                <span>Host</span>
+                <span>{t('Host', 'Host')}</span>
                 <input
                   required
                   value={redisForm.host}
@@ -1843,7 +2022,7 @@ export default function Settings() {
               </label>
 
               <label className="field">
-                <span>Port</span>
+                <span>{t('Port', 'Puerto')}</span>
                 <input
                   type="number"
                   min={1}
@@ -1854,7 +2033,7 @@ export default function Settings() {
               </label>
 
               <label className="field">
-                <span>Database index</span>
+                <span>{t('Database index', 'Índice de base de datos')}</span>
                 <input
                   type="number"
                   min={0}
@@ -1865,10 +2044,10 @@ export default function Settings() {
               </label>
 
               <label className="field">
-                <span>Username (ACL)</span>
+                <span>{t('Username (ACL)', 'Usuario (ACL)')}</span>
                 <input
                   value={redisForm.username}
-                  placeholder="Optional"
+                  placeholder={t('Optional', 'Opcional')}
                   onChange={(event) =>
                     setRedisForm({ ...redisForm, username: event.target.value })
                   }
@@ -1876,12 +2055,14 @@ export default function Settings() {
               </label>
 
               <label className="field">
-                <span>Password</span>
+                <span>{t('Password', 'Contraseña')}</span>
                 <input
                   type="password"
                   autoComplete="new-password"
                   value={redisForm.password}
-                  placeholder={redisForm.id ? 'Unchanged' : 'Optional'}
+                  placeholder={
+                    redisForm.id ? t('Unchanged', 'Sin cambios') : t('Optional', 'Opcional')
+                  }
                   onChange={(event) =>
                     setRedisForm({ ...redisForm, password: event.target.value })
                   }
@@ -1894,7 +2075,7 @@ export default function Settings() {
                   checked={redisForm.tls}
                   onChange={(event) => setRedisForm({ ...redisForm, tls: event.target.checked })}
                 />
-                Use TLS
+                {t('Use TLS', 'Usar TLS')}
               </label>
 
               <label className="check">
@@ -1905,7 +2086,7 @@ export default function Settings() {
                     setRedisForm({ ...redisForm, readOnly: event.target.checked })
                   }
                 />
-                Read-only (block write commands)
+                {t('Read-only (block write commands)', 'Solo lectura (bloquear comandos de escritura)')}
               </label>
             </div>
 
@@ -1913,10 +2094,14 @@ export default function Settings() {
 
             <div className="form-actions">
               <button className="btn" type="button" onClick={() => setRedisForm(null)}>
-                Cancel
+                {t('Cancel', 'Cancelar')}
               </button>
               <button className="btn btn-primary" type="submit" disabled={savingRedis}>
-                {savingRedis ? 'Saving…' : redisForm.id ? 'Save changes' : 'Create connection'}
+                {savingRedis
+                  ? t('Saving…', 'Guardando…')
+                  : redisForm.id
+                    ? t('Save changes', 'Guardar cambios')
+                    : t('Create connection', 'Crear conexión')}
               </button>
             </div>
           </form>
@@ -1925,17 +2110,24 @@ export default function Settings() {
 
       <section id="settings-git" className="settings-block" hidden={!(showGit || githubVisible)}>
         <div className="settings-block-head">
-          <h2>Git</h2>
-          <p>Pull request review prompts and GitHub accounts used by the dashboard.</p>
+          <h2>{t('Git', 'Git')}</h2>
+          <p>
+            {t(
+              'Pull request review prompts and GitHub accounts used by the dashboard.',
+              'Prompts de revisión de pull requests y cuentas de GitHub usadas por el dashboard.',
+            )}
+          </p>
         </div>
 
         <div id="settings-git-prompts" className="settings-subblock" hidden={!showGitPrompts}>
           <div className="settings-block-head settings-block-head-row">
             <div>
-              <h3>Review prompts</h3>
+              <h3>{t('Review prompts', 'Prompts de revisión')}</h3>
               <p>
-                Prompts for the Basic, Guided, and AI review tabs. The PR title,
-                description, and diff are appended automatically.
+                {t(
+                  'Prompts for the Basic, Guided, and AI review tabs. The PR title, description, and diff are appended automatically.',
+                  'Prompts para las pestañas de revisión Básica, Guiada e IA. El título, la descripción y el diff del PR se agregan automáticamente.',
+                )}
               </p>
             </div>
             <button
@@ -1944,7 +2136,7 @@ export default function Settings() {
               form="git-prompts-form"
               disabled={savingGitPrompts || loading || !appForm}
             >
-              {savingGitPrompts ? 'Saving…' : 'Save prompts'}
+              {savingGitPrompts ? t('Saving…', 'Guardando…') : t('Save prompts', 'Guardar prompts')}
             </button>
           </div>
 
@@ -1961,7 +2153,7 @@ export default function Settings() {
             >
               <div className="form-grid">
                 <label className="field full">
-                  <span>Basic prompt</span>
+                  <span>{t('Basic prompt', 'Prompt básico')}</span>
                   <textarea
                     rows={6}
                     value={appForm.opencodeBasicPrompt}
@@ -1970,11 +2162,14 @@ export default function Settings() {
                     }
                   />
                   <span className="settings-field-hint">
-                    Must return JSON with `summary`, `hideFiles`, and `hideHunks`.
+                    {t(
+                      'Must return JSON with `summary`, `hideFiles`, and `hideHunks`.',
+                      'Debe devolver JSON con `summary`, `hideFiles` y `hideHunks`.',
+                    )}
                   </span>
                 </label>
                 <label className="field full">
-                  <span>Guided prompt</span>
+                  <span>{t('Guided prompt', 'Prompt guiado')}</span>
                   <textarea
                     rows={6}
                     value={appForm.opencodeGuidePrompt}
@@ -1984,7 +2179,7 @@ export default function Settings() {
                   />
                 </label>
                 <label className="field full">
-                  <span>AI prompt</span>
+                  <span>{t('AI prompt', 'Prompt de IA')}</span>
                   <textarea
                     rows={6}
                     value={appForm.opencodeAiPrompt}
@@ -2003,9 +2198,12 @@ export default function Settings() {
         {renderAccountSection(
           'github',
           'settings-github',
-          'GitHub accounts',
-          'Tokens and repositories for GitHub. Each account has its own rate limit and permissions.',
-          'Add GitHub account',
+          t('GitHub accounts', 'Cuentas de GitHub'),
+          t(
+            'Tokens and repositories for GitHub. Each account has its own rate limit and permissions.',
+            'Tokens y repositorios para GitHub. Cada cuenta tiene su propio límite de uso y permisos.',
+          ),
+          t('Add GitHub account', 'Agregar cuenta de GitHub'),
           showGithub,
           true,
         )}
@@ -2014,25 +2212,33 @@ export default function Settings() {
       {renderAccountSection(
         'jira',
         'settings-jira',
-        'Jira accounts',
-        'Jira instances and credentials.',
-        'Add Jira account',
+        t('Jira accounts', 'Cuentas de Jira'),
+        t('Jira instances and credentials.', 'Instancias y credenciales de Jira.'),
+        t('Add Jira account', 'Agregar cuenta de Jira'),
         showJira,
       )}
 
       {renderAccountSection(
         'k8s',
         'settings-k8s',
-        'Kubernetes kubeconfigs',
-        'Kubeconfig files and optional default contexts. This is not an account: it points at a local .yml file.',
-        'Add kubeconfig',
+        t('Kubernetes kubeconfigs', 'Kubeconfigs de Kubernetes'),
+        t(
+          'Kubeconfig files and optional default contexts. This is not an account: it points at a local .yml file.',
+          'Archivos kubeconfig y contextos por defecto opcionales. Esto no es una cuenta: apunta a un archivo .yml local.',
+        ),
+        t('Add kubeconfig', 'Agregar kubeconfig'),
         showKubernetes,
       )}
         </div>
 
         {tocItems.length > 0 && (
-          <aside className="settings-toc" aria-label="On this page">
-            <strong className="settings-toc-title">On this page</strong>
+          <aside
+            className="settings-toc"
+            aria-label={t('On this page', 'En esta página')}
+          >
+            <strong className="settings-toc-title">
+              {t('On this page', 'En esta página')}
+            </strong>
             <hr className="settings-toc-divider" />
             <nav>
               <ul className="settings-toc-list">

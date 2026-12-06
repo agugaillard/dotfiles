@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { profileStorageKey } from '../lib/profile';
+import { useI18n } from '../lib/i18n';
 import { useSearchParams } from 'react-router-dom';
 import { EmptyState, PageHeader, Skeleton } from '../components';
 import { Icon } from '../icons';
@@ -194,6 +195,7 @@ const emptyEnvRow: HttpEnvVariable = { key: '', value: '', enabled: true, secret
 
 export default function Http() {
   const ui = useUI();
+  const { t } = useI18n();
   const [searchParams] = useSearchParams();
   const requestParam = searchParams.get('request');
   const [initialDraft] = useState<StoredDraft | null>(readDraft);
@@ -331,7 +333,7 @@ export default function Http() {
       })
       .catch((err: unknown) => {
         if (alive) {
-          setError(err instanceof Error ? err.message : 'Could not load requests');
+          setError(err instanceof Error ? err.message : t('Could not load requests', 'No se pudieron cargar las solicitudes'));
           setInitialized(true);
         }
       });
@@ -433,7 +435,7 @@ export default function Http() {
       setBody(JSON.stringify(JSON.parse(body), null, 2));
       setError(null);
     } catch {
-      setError('Body is not valid JSON.');
+      setError(t('Body is not valid JSON.', 'El cuerpo no es JSON válido.'));
     }
   };
 
@@ -441,9 +443,9 @@ export default function Http() {
     if (!result) return;
     try {
       await navigator.clipboard.writeText(prettyBody(result));
-      ui.toast('Response copied', 'ok');
+      ui.toast(t('Response copied', 'Respuesta copiada'), 'ok');
     } catch {
-      ui.toast('Could not copy response', 'danger');
+      ui.toast(t('Could not copy response', 'No se pudo copiar la respuesta'), 'danger');
     }
   };
 
@@ -462,24 +464,24 @@ export default function Http() {
       setCurlError(null);
       setCurlOpen(false);
       setCurlInput('');
-      ui.toast('cURL imported', 'ok');
+      ui.toast(t('cURL imported', 'cURL importado'), 'ok');
     } catch (err) {
-      setCurlError(err instanceof Error ? err.message : 'Could not parse the cURL command');
+      setCurlError(err instanceof Error ? err.message : t('Could not parse the cURL command', 'No se pudo analizar el comando cURL'));
     }
   };
 
   const copyCurl = async () => {
     if (!url.trim()) {
-      setError('Enter a URL before exporting to cURL.');
+      setError(t('Enter a URL before exporting to cURL.', 'Introduce una URL antes de exportar a cURL.'));
       return;
     }
     const command = buildCurlCommand(method, url, activeHeaders, body, activeEnv);
     try {
       await navigator.clipboard.writeText(command);
-      ui.toast('cURL command copied', 'ok');
+      ui.toast(t('cURL command copied', 'Comando cURL copiado'), 'ok');
       setError(null);
     } catch {
-      setError('Could not copy cURL command to clipboard.');
+      setError(t('Could not copy cURL command to clipboard.', 'No se pudo copiar el comando cURL al portapapeles.'));
     }
   };
 
@@ -494,7 +496,7 @@ export default function Http() {
 
   const send = async () => {
     if (!url.trim()) {
-      setError('Enter a URL.');
+      setError(t('Enter a URL.', 'Introduce una URL.'));
       return;
     }
     setSending(true);
@@ -512,7 +514,7 @@ export default function Http() {
       setResponseTab('body');
     } catch (err) {
       setResult(null);
-      setError(err instanceof Error ? err.message : 'Could not send the request');
+      setError(err instanceof Error ? err.message : t('Could not send the request', 'No se pudo enviar la solicitud'));
     } finally {
       setSending(false);
     }
@@ -520,7 +522,7 @@ export default function Http() {
 
   const save = async () => {
     if (!url.trim()) {
-      setError('Enter a URL before saving.');
+      setError(t('Enter a URL before saving.', 'Introduce una URL antes de guardar.'));
       return;
     }
     try {
@@ -544,10 +546,10 @@ export default function Http() {
           ? current.map((item) => (item.id === data.id ? summary : item))
           : [summary, ...current];
       });
-      ui.toast('Request saved', 'ok');
+      ui.toast(t('Request saved', 'Solicitud guardada'), 'ok');
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save the request');
+      setError(err instanceof Error ? err.message : t('Could not save the request', 'No se pudo guardar la solicitud'));
     }
   };
 
@@ -569,7 +571,7 @@ export default function Http() {
         variables: first.variables.length > 0 ? first.variables : [{ ...emptyEnvRow }],
       });
     } else {
-      setEnvForm({ id: null, name: 'Local', variables: [{ ...emptyEnvRow }] });
+      setEnvForm({ id: null, name: t('Local', 'Local'), variables: [{ ...emptyEnvRow }] });
     }
   };
 
@@ -604,9 +606,9 @@ export default function Http() {
         variables:
           savedEnv.variables.length > 0 ? savedEnv.variables : [{ ...emptyEnvRow }],
       });
-      ui.toast(`Environment "${savedEnv.name}" saved`, 'ok');
+      ui.toast(t('Environment "{name}" saved', 'Entorno "{name}" guardado', { name: savedEnv.name }), 'ok');
     } catch (err) {
-      setEnvError(err instanceof Error ? err.message : 'Could not save environment');
+      setEnvError(err instanceof Error ? err.message : t('Could not save environment', 'No se pudo guardar el entorno'));
     } finally {
       setSavingEnv(false);
     }
@@ -614,9 +616,9 @@ export default function Http() {
 
   const removeEnvironment = async (env: HttpEnvironment) => {
     const ok = await ui.confirm({
-      title: 'Delete environment',
-      message: `Delete "${env.name}" and all its variables?`,
-      confirmLabel: 'Delete',
+      title: t('Delete environment', 'Eliminar entorno'),
+      message: t('Delete "{name}" and all its variables?', '¿Eliminar "{name}" y todas sus variables?', { name: env.name }),
+      confirmLabel: t('Delete', 'Eliminar'),
       danger: true,
     });
     if (!ok) return;
@@ -637,18 +639,18 @@ export default function Http() {
       } else {
         setEnvForm({ id: null, name: '', variables: [{ ...emptyEnvRow }] });
       }
-      ui.toast('Environment deleted');
+      ui.toast(t('Environment deleted', 'Entorno eliminado'));
     } catch (err) {
-      setEnvError(err instanceof Error ? err.message : 'Could not delete environment');
+      setEnvError(err instanceof Error ? err.message : t('Could not delete environment', 'No se pudo eliminar el entorno'));
     }
   };
 
   const createFolder = async (parentId: number | null) => {
     const nameValue = await ui.prompt({
-      title: parentId ? 'New subfolder' : 'New folder',
-      label: 'Folder name',
-      placeholder: 'Auth',
-      confirmLabel: 'Create',
+      title: parentId ? t('New subfolder', 'Nueva subcarpeta') : t('New folder', 'Nueva carpeta'),
+      label: t('Folder name', 'Nombre de la carpeta'),
+      placeholder: t('Auth', 'Auth'),
+      confirmLabel: t('Create', 'Crear'),
     });
     if (!nameValue) return;
     try {
@@ -661,18 +663,18 @@ export default function Http() {
         return next;
       });
       setActiveFolderId(folder.id);
-      ui.toast(`Folder "${folder.name}" created`, 'ok');
+      ui.toast(t('Folder "{name}" created', 'Carpeta "{name}" creada', { name: folder.name }), 'ok');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not create the folder');
+      setError(err instanceof Error ? err.message : t('Could not create the folder', 'No se pudo crear la carpeta'));
     }
   };
 
   const renameFolder = async (folder: HttpFolder) => {
     const nameValue = await ui.prompt({
-      title: 'Rename folder',
-      label: 'New name',
+      title: t('Rename folder', 'Renombrar carpeta'),
+      label: t('New name', 'Nuevo nombre'),
       initialValue: folder.name,
-      confirmLabel: 'Rename',
+      confirmLabel: t('Rename', 'Renombrar'),
     });
     if (!nameValue || nameValue === folder.name) return;
     try {
@@ -680,17 +682,17 @@ export default function Http() {
       setFolders((current) =>
         current.map((item) => (item.id === folder.id ? updated : item)),
       );
-      ui.toast('Folder renamed', 'ok');
+      ui.toast(t('Folder renamed', 'Carpeta renombrada'), 'ok');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not rename the folder');
+      setError(err instanceof Error ? err.message : t('Could not rename the folder', 'No se pudo renombrar la carpeta'));
     }
   };
 
   const removeFolder = async (folder: HttpFolder) => {
     const ok = await ui.confirm({
-      title: 'Delete folder',
-      message: `Delete "${folder.name}" and all its requests?`,
-      confirmLabel: 'Delete',
+      title: t('Delete folder', 'Eliminar carpeta'),
+      message: t('Delete "{name}" and all its requests?', '¿Eliminar "{name}" y todas sus solicitudes?', { name: folder.name }),
+      confirmLabel: t('Delete', 'Eliminar'),
       danger: true,
     });
     if (!ok) return;
@@ -699,9 +701,9 @@ export default function Http() {
       setActiveFolderId(null);
       const list = await refreshLists();
       if (selectedId && !list.some((item) => item.id === selectedId)) newRequest(null);
-      ui.toast('Folder deleted');
+      ui.toast(t('Folder deleted', 'Carpeta eliminada'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete the folder');
+      setError(err instanceof Error ? err.message : t('Could not delete the folder', 'No se pudo eliminar la carpeta'));
     }
   };
 
@@ -720,9 +722,9 @@ export default function Http() {
         ...current,
       ]);
       await loadRequest(data.id);
-      ui.toast('Request duplicated', 'ok');
+      ui.toast(t('Request duplicated', 'Solicitud duplicada'), 'ok');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not duplicate the request');
+      setError(err instanceof Error ? err.message : t('Could not duplicate the request', 'No se pudo duplicar la solicitud'));
     }
   };
 
@@ -737,17 +739,17 @@ export default function Http() {
       });
       setActiveFolderId(copy.id);
       await refreshLists();
-      ui.toast('Folder duplicated', 'ok');
+      ui.toast(t('Folder duplicated', 'Carpeta duplicada'), 'ok');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not duplicate the folder');
+      setError(err instanceof Error ? err.message : t('Could not duplicate the folder', 'No se pudo duplicar la carpeta'));
     }
   };
 
   const remove = async (item: SavedHttpRequestSummary) => {
     const ok = await ui.confirm({
-      title: 'Delete request',
-      message: `Delete "${item.name}"?`,
-      confirmLabel: 'Delete',
+      title: t('Delete request', 'Eliminar solicitud'),
+      message: t('Delete "{name}"?', '¿Eliminar "{name}"?', { name: item.name }),
+      confirmLabel: t('Delete', 'Eliminar'),
       danger: true,
     });
     if (!ok) return;
@@ -759,9 +761,9 @@ export default function Http() {
         if (remaining[0]) await loadRequest(remaining[0].id);
         else newRequest(null);
       }
-      ui.toast('Request deleted');
+      ui.toast(t('Request deleted', 'Solicitud eliminada'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete the request');
+      setError(err instanceof Error ? err.message : t('Could not delete the request', 'No se pudo eliminar la solicitud'));
     }
   };
 
@@ -816,7 +818,7 @@ export default function Http() {
       <button
         className="http-saved-duplicate"
         type="button"
-        title="Duplicate request"
+        title={t('Duplicate request', 'Duplicar solicitud')}
         onClick={() => void duplicateRequest(item)}
       >
         <Icon name="copy" width={13} height={13} />
@@ -824,7 +826,7 @@ export default function Http() {
       <button
         className="http-saved-delete"
         type="button"
-        title="Delete request"
+        title={t('Delete request', 'Eliminar solicitud')}
         onClick={() => void remove(item)}
       >
         <Icon name="x" width={13} height={13} />
@@ -848,7 +850,7 @@ export default function Http() {
                   className="http-folder-toggle"
                   type="button"
                   onClick={() => toggleFolder(folder.id)}
-                  aria-label={isExpanded ? 'Collapse folder' : 'Expand folder'}
+                  aria-label={isExpanded ? t('Collapse folder', 'Contraer carpeta') : t('Expand folder', 'Expandir carpeta')}
                 >
                   <Icon name={isExpanded ? 'chevron-down' : 'chevron-right'} width={12} height={12} />
                 </button>
@@ -866,22 +868,22 @@ export default function Http() {
                 <span className="http-folder-actions">
                   <button
                     type="button"
-                    title="New subfolder"
+                    title={t('New subfolder', 'Nueva subcarpeta')}
                     onClick={() => void createFolder(folder.id)}
                   >
                     <Icon name="plus" width={12} height={12} />
                   </button>
                   <button
                     type="button"
-                    title="Duplicate folder"
+                    title={t('Duplicate folder', 'Duplicar carpeta')}
                     onClick={() => void duplicateFolder(folder)}
                   >
                     <Icon name="copy" width={12} height={12} />
                   </button>
-                  <button type="button" title="Rename" onClick={() => void renameFolder(folder)}>
+                  <button type="button" title={t('Rename', 'Renombrar')} onClick={() => void renameFolder(folder)}>
                     <Icon name="edit" width={12} height={12} />
                   </button>
-                  <button type="button" title="Delete" onClick={() => void removeFolder(folder)}>
+                  <button type="button" title={t('Delete', 'Eliminar')} onClick={() => void removeFolder(folder)}>
                     <Icon name="x" width={12} height={12} />
                   </button>
                 </span>
@@ -899,44 +901,47 @@ export default function Http() {
       <PageHeader
         icon="http"
         title="HTTP"
-        subtitle="Send requests, use {{variables}} per environment, and import/export cURL."
+        subtitle={t('Send requests, use {{variables}} per environment, and import/export cURL.', 'Envía solicitudes, usa {{variables}} por entorno e importa/exporta cURL.')}
         actions={
           <>
             <select
               className="http-env-select"
-              aria-label="HTTP environment"
-              title="Active environment"
+              aria-label={t('HTTP environment', 'Entorno HTTP')}
+              title={t('Active environment', 'Entorno activo')}
               value={selectedEnvId ?? ''}
               onChange={(event) => {
                 const value = event.target.value ? Number(event.target.value) : null;
                 setSelectedEnvId(value);
               }}
             >
-              <option value="">No environment</option>
+              <option value="">{t('No environment', 'Sin entorno')}</option>
               {environments.map((env) => (
                 <option key={env.id} value={env.id}>
-                  Env: {env.name} ({env.variables.filter((v) => v.enabled).length})
+                  {t('Env: {name} ({count})', 'Entorno: {name} ({count})', {
+                    name: env.name,
+                    count: env.variables.filter((v) => v.enabled).length,
+                  })}
                 </option>
               ))}
             </select>
             <button className="btn" type="button" onClick={openEnvModal}>
-              Environments
+              {t('Environments', 'Entornos')}
             </button>
             <button
               className={`btn btn-icon-label http-split-toggle${splitView ? ' is-active' : ''}`}
               type="button"
-              title={splitView ? 'Switch to stacked layout' : 'Switch to side-by-side split layout'}
+              title={splitView ? t('Switch to stacked layout', 'Cambiar a diseño apilado') : t('Switch to side-by-side split layout', 'Cambiar a diseño dividido en paralelo')}
               onClick={() => setSplitView((value) => !value)}
             >
               <Icon name="split" width={14} height={14} />
-              <span>{splitView ? 'Stacked' : 'Split'}</span>
+              <span>{splitView ? t('Stacked', 'Apilado') : t('Split', 'Dividido')}</span>
             </button>
             <button
               className="btn"
               type="button"
               onClick={() => setPanelCollapsed((value) => !value)}
             >
-              {panelCollapsed ? 'Show panel' : 'Hide panel'}
+              {panelCollapsed ? t('Show panel', 'Mostrar panel') : t('Hide panel', 'Ocultar panel')}
             </button>
           </>
         }
@@ -951,14 +956,14 @@ export default function Http() {
                 type="button"
                 onClick={() => newRequest(activeFolderId)}
               >
-                + Request
+                {t('+ Request', '+ Solicitud')}
               </button>
               <button
                 className="btn btn-sm"
                 type="button"
                 onClick={() => void createFolder(activeFolderId)}
               >
-                + Folder
+                {t('+ Folder', '+ Carpeta')}
               </button>
             </div>
             <div className="tree-filter-wrap">
@@ -966,7 +971,7 @@ export default function Http() {
               <input
                 className="tree-filter-input"
                 value={treeFilter}
-                placeholder="Filter requests…"
+                placeholder={t('Filter requests…', 'Filtrar solicitudes…')}
                 onChange={(event) => setTreeFilter(event.target.value)}
               />
             </div>
@@ -975,13 +980,13 @@ export default function Http() {
                 filteredSaved.length > 0 ? (
                   filteredSaved.map((item) => requestItem(item, 0))
                 ) : (
-                  <p className="http-empty">No matching requests.</p>
+                  <p className="http-empty">{t('No matching requests.', 'No hay solicitudes coincidentes.')}</p>
                 )
               ) : (
                 <>
                   {renderTree(null, 0)}
                   {saved.length === 0 && folders.length === 0 && (
-                    <p className="http-empty">No saved requests.</p>
+                    <p className="http-empty">{t('No saved requests.', 'No hay solicitudes guardadas.')}</p>
                   )}
                 </>
               )}
@@ -1009,7 +1014,7 @@ export default function Http() {
                 <input
                   className="http-url"
                   value={url}
-                  placeholder="https://api.example.com/endpoint or {{baseUrl}}/endpoint"
+                  placeholder={t('https://api.example.com/endpoint or {{baseUrl}}/endpoint', 'https://api.example.com/endpoint o {{baseUrl}}/endpoint')}
                   onChange={(event) => setUrl(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') {
@@ -1024,17 +1029,17 @@ export default function Http() {
                   onClick={() => void send()}
                   disabled={sending}
                 >
-                  {sending ? 'Sending…' : 'Send'}
+                  {sending ? t('Sending…', 'Enviando…') : t('Send', 'Enviar')}
                 </button>
               </div>
 
               {urlPreview && (
                 <div className="http-env-preview">
-                  <span className="dim">Resolved:</span>
+                  <span className="dim">{t('Resolved:', 'Resuelto:')}</span>
                   <code>{urlPreview.value}</code>
                   {urlPreview.missing.length > 0 && (
                     <span className="http-env-warn">
-                      Missing: {urlPreview.missing.map((v) => `{{${v}}}`).join(', ')}
+                      {t('Missing:', 'Faltan:')} {urlPreview.missing.map((v) => `{{${v}}}`).join(', ')}
                     </span>
                   )}
                 </div>
@@ -1045,20 +1050,20 @@ export default function Http() {
                   className="http-name"
                   value={name}
                   maxLength={200}
-                  placeholder="Name to save"
+                  placeholder={t('Name to save', 'Nombre para guardar')}
                   onChange={(event) => setName(event.target.value)}
                 />
                 <select
                   className="http-folder-select"
                   value={folderId ?? ''}
-                  title="Folder"
+                  title={t('Folder', 'Carpeta')}
                   onChange={(event) => {
                     const value = event.target.value ? Number(event.target.value) : null;
                     setFolderId(value);
                     setActiveFolderId(value);
                   }}
                 >
-                  <option value="">No folder</option>
+                  <option value="">{t('No folder', 'Sin carpeta')}</option>
                   {flattenedFolders.map(({ folder, depth }) => (
                     <option key={folder.id} value={folder.id}>
                       {'— '.repeat(depth)}
@@ -1069,24 +1074,24 @@ export default function Http() {
                 <button
                   className="btn btn-sm"
                   type="button"
-                  title="Import a request from a cURL command"
+                  title={t('Import a request from a cURL command', 'Importar una solicitud desde un comando cURL')}
                   onClick={() => {
                     setCurlError(null);
                     setCurlOpen(true);
                   }}
                 >
-                  Import cURL
+                  {t('Import cURL', 'Importar cURL')}
                 </button>
                 <button
                   className="btn btn-sm"
                   type="button"
-                  title="Copy request as cURL command"
+                  title={t('Copy request as cURL command', 'Copiar solicitud como comando cURL')}
                   onClick={() => void copyCurl()}
                 >
-                  Copy cURL
+                  {t('Copy cURL', 'Copiar cURL')}
                 </button>
                 <button className="btn btn-sm" type="button" onClick={() => void save()}>
-                  {selectedId ? 'Save changes' : 'Save'}
+                  {selectedId ? t('Save changes', 'Guardar cambios') : t('Save', 'Guardar')}
                 </button>
               </div>
 
@@ -1096,7 +1101,7 @@ export default function Http() {
                   type="button"
                   onClick={() => setRequestTab('headers')}
                 >
-                  Headers
+                  {t('Headers', 'Cabeceras')}
                   <span className="tab-count">{activeHeaders.length}</span>
                 </button>
                 <button
@@ -1104,7 +1109,7 @@ export default function Http() {
                   type="button"
                   onClick={() => setRequestTab('body')}
                 >
-                  Body
+                  {t('Body', 'Cuerpo')}
                 </button>
               </div>
 
@@ -1114,18 +1119,18 @@ export default function Http() {
                     <div className="http-header-row" key={index}>
                       <input
                         value={header.key}
-                        placeholder="Header"
+                        placeholder={t('Header', 'Cabecera')}
                         onChange={(event) => updateHeader(index, 'key', event.target.value)}
                       />
                       <input
                         value={header.value}
-                        placeholder="Value (supports {{var}})"
+                        placeholder={t('Value (supports {{var}})', 'Valor (admite {{var}})')}
                         onChange={(event) => updateHeader(index, 'value', event.target.value)}
                       />
                       <button
                         className="http-header-remove"
                         type="button"
-                        title="Remove header"
+                        title={t('Remove header', 'Eliminar cabecera')}
                         onClick={() =>
                           setHeaders((current) =>
                             current.length === 1
@@ -1143,17 +1148,17 @@ export default function Http() {
                     type="button"
                     onClick={() => setHeaders((current) => [...current, { key: '', value: '' }])}
                   >
-                    + Header
+                    {t('+ Header', '+ Cabecera')}
                   </button>
                 </div>
               ) : (
                 <>
                   <div className="http-body-toolbar">
                     <span className="sql-hint">
-                      Supports {'{{var}}'} interpolation · Ctrl+Enter to send
+                      {t('Supports {{var}} interpolation · Ctrl+Enter to send', 'Admite interpolación de {{var}} · Ctrl+Enter para enviar')}
                     </span>
                     <button className="btn btn-sm" type="button" onClick={formatBody}>
-                      Format JSON
+                      {t('Format JSON', 'Formatear JSON')}
                     </button>
                   </div>
                   <CodeEditor
@@ -1164,7 +1169,7 @@ export default function Http() {
                     onRun={() => void send()}
                     placeholderText={
                       method === 'GET' || method === 'HEAD'
-                        ? 'GET and HEAD do not send a body.'
+                        ? t('GET and HEAD do not send a body.', 'GET y HEAD no envían cuerpo.')
                         : '{"key": "value"}'
                     }
                   />
@@ -1174,7 +1179,7 @@ export default function Http() {
 
             <section className="http-card http-response">
               <div className="http-response-head">
-                <h2>Response</h2>
+                <h2>{t('Response', 'Respuesta')}</h2>
                 {result && (
                   <div className="http-response-meta">
                     <span className={`badge badge-${responseTone(result.status)}`}>
@@ -1183,7 +1188,7 @@ export default function Http() {
                     <span>{result.durationMs} ms</span>
                     <span>{result.size} bytes</span>
                     <button className="btn btn-sm" type="button" onClick={() => void copyBody()}>
-                      Copy
+                      {t('Copy', 'Copiar')}
                     </button>
                   </div>
                 )}
@@ -1201,21 +1206,21 @@ export default function Http() {
                       type="button"
                       onClick={() => setResponseTab('body')}
                     >
-                      Body
+                      {t('Body', 'Cuerpo')}
                     </button>
                     <button
                       className={`tab${responseTab === 'headers' ? ' is-active' : ''}`}
                       type="button"
                       onClick={() => setResponseTab('headers')}
                     >
-                      Headers
+                      {t('Headers', 'Cabeceras')}
                       <span className="tab-count">{result.headers.length}</span>
                     </button>
                   </div>
 
                   {responseTab === 'body' ? (
                     <>
-                      {result.truncated && <p className="sql-hint">Response truncated to 2 MB.</p>}
+                      {result.truncated && <p className="sql-hint">{t('Response truncated to 2 MB.', 'Respuesta truncada a 2 MB.')}</p>}
                       <pre className="http-response-body">{prettyBody(result)}</pre>
                     </>
                   ) : (
@@ -1232,8 +1237,8 @@ export default function Http() {
               ) : (
                 <EmptyState
                   icon="http"
-                  title="No response yet"
-                  description="Send a request to inspect status, headers, and formatted body."
+                  title={t('No response yet', 'Aún no hay respuesta')}
+                  description={t('Send a request to inspect status, headers, and formatted body.', 'Envía una solicitud para inspeccionar el estado, las cabeceras y el cuerpo formateado.')}
                 />
               )}
             </section>
@@ -1251,9 +1256,9 @@ export default function Http() {
           >
             <div className="move-dialog-head">
               <div className="move-dialog-title">
-                <strong>HTTP Environments</strong>
+                <strong>{t('HTTP Environments', 'Entornos HTTP')}</strong>
                 <span className="muted">
-                  Use <code>{'{{variable}}'}</code> in URL, headers, or body.
+                  {t('Use ', 'Usa ')}<code>{'{{variable}}'}</code>{t(' in URL, headers, or body.', ' en la URL, las cabeceras o el cuerpo.')}
                 </span>
               </div>
               <button
@@ -1261,7 +1266,7 @@ export default function Http() {
                 type="button"
                 onClick={() => setEnvModalOpen(false)}
               >
-                Close
+                {t('Close', 'Cerrar')}
               </button>
             </div>
 
@@ -1275,7 +1280,7 @@ export default function Http() {
                     setEnvError(null);
                   }}
                 >
-                  + Environment
+                  {t('+ Environment', '+ Entorno')}
                 </button>
                 <div className="env-list">
                   {environments.map((env) => (
@@ -1300,13 +1305,17 @@ export default function Http() {
                       >
                         <span className="http-saved-text">
                           <strong>{env.name}</strong>
-                          <small>{env.variables.length} var(s)</small>
+                          <small>
+                            {env.variables.length === 1
+                              ? t('1 var', '1 variable')
+                              : t('{count} vars', '{count} variables', { count: env.variables.length })}
+                          </small>
                         </span>
                       </button>
                       <button
                         type="button"
                         className="http-saved-delete"
-                        title="Delete environment"
+                        title={t('Delete environment', 'Eliminar entorno')}
                         onClick={() => void removeEnvironment(env)}
                       >
                         <Icon name="x" width={12} height={12} />
@@ -1325,12 +1334,12 @@ export default function Http() {
                   }}
                 >
                   <label className="field">
-                    <span>Environment name</span>
+                    <span>{t('Environment name', 'Nombre del entorno')}</span>
                     <input
                       required
                       maxLength={80}
                       value={envForm.name}
-                      placeholder="local / staging / prod"
+                      placeholder={t('local / staging / prod', 'local / staging / prod')}
                       onChange={(event) =>
                         setEnvForm({ ...envForm, name: event.target.value })
                       }
@@ -1339,10 +1348,10 @@ export default function Http() {
 
                   <div className="env-vars">
                     <div className="env-var-head">
-                      <span>On</span>
-                      <span>Variable</span>
-                      <span>Value</span>
-                      <span>Secret</span>
+                      <span>{t('On', 'Activo')}</span>
+                      <span>{t('Variable', 'Variable')}</span>
+                      <span>{t('Value', 'Valor')}</span>
+                      <span>{t('Secret', 'Secreto')}</span>
                       <span />
                     </div>
                     {envForm.variables.map((item, idx) => (
@@ -1350,7 +1359,7 @@ export default function Http() {
                         <input
                           type="checkbox"
                           checked={item.enabled}
-                          title="Enabled"
+                          title={t('Enabled', 'Activado')}
                           onChange={(event) =>
                             setEnvForm({
                               ...envForm,
@@ -1388,7 +1397,7 @@ export default function Http() {
                         <input
                           type="checkbox"
                           checked={item.secret}
-                          title="Mask in UI preview"
+                          title={t('Mask in UI preview', 'Ocultar en la vista previa')}
                           onChange={(event) =>
                             setEnvForm({
                               ...envForm,
@@ -1401,7 +1410,7 @@ export default function Http() {
                         <button
                           type="button"
                           className="http-header-remove"
-                          title="Remove variable"
+                          title={t('Remove variable', 'Eliminar variable')}
                           onClick={() =>
                             setEnvForm({
                               ...envForm,
@@ -1426,7 +1435,7 @@ export default function Http() {
                         })
                       }
                     >
-                      + Variable
+                      {t('+ Variable', '+ Variable')}
                     </button>
                   </div>
 
@@ -1439,10 +1448,10 @@ export default function Http() {
                       disabled={savingEnv}
                     >
                       {savingEnv
-                        ? 'Saving…'
+                        ? t('Saving…', 'Guardando…')
                         : envForm.id
-                          ? 'Save environment'
-                          : 'Create environment'}
+                          ? t('Save environment', 'Guardar entorno')
+                          : t('Create environment', 'Crear entorno')}
                     </button>
                   </div>
                 </form>
@@ -1458,13 +1467,13 @@ export default function Http() {
             className="move-dialog curl-import-dialog"
             role="dialog"
             aria-modal="true"
-            aria-label="Import cURL"
+            aria-label={t('Import cURL', 'Importar cURL')}
             onMouseDown={(event) => event.stopPropagation()}
           >
             <header className="move-dialog-head">
               <div className="move-dialog-title">
-                <strong>Import cURL</strong>
-                <span className="muted">Paste a curl command to load it into the editor.</span>
+                <strong>{t('Import cURL', 'Importar cURL')}</strong>
+                <span className="muted">{t('Paste a curl command to load it into the editor.', 'Pega un comando curl para cargarlo en el editor.')}</span>
               </div>
             </header>
             <div className="move-dialog-body">
@@ -1488,11 +1497,11 @@ export default function Http() {
             </div>
             <footer className="move-dialog-footer">
               <span className="muted">
-                Supports -X, -H, -d, --json, -u, -b, --url and line continuations.
+                {t('Supports -X, -H, -d, --json, -u, -b, --url and line continuations.', 'Admite -X, -H, -d, --json, -u, -b, --url y continuaciones de línea.')}
               </span>
               <div className="curl-import-actions">
                 <button className="btn" type="button" onClick={() => setCurlOpen(false)}>
-                  Cancel
+                  {t('Cancel', 'Cancelar')}
                 </button>
                 <button
                   className="btn btn-primary"
@@ -1500,7 +1509,7 @@ export default function Http() {
                   disabled={!curlInput.trim()}
                   onClick={importCurl}
                 >
-                  Import
+                  {t('Import', 'Importar')}
                 </button>
               </div>
             </footer>
@@ -1509,8 +1518,7 @@ export default function Http() {
       )}
 
       <p className="terminal-hint">
-        The backend resolves environment variables and makes the request. Only http/https, 30 s
-        timeout, and up to 2 MB of response.
+        {t('The backend resolves environment variables and makes the request. Only http/https, 30 s timeout, and up to 2 MB of response.', 'El backend resuelve las variables de entorno y realiza la solicitud. Solo http/https, tiempo de espera de 30 s y hasta 2 MB de respuesta.')}
       </p>
     </div>
   );

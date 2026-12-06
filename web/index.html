@@ -15,6 +15,14 @@
           var id = Number(localStorage.getItem('xj-active-profile'));
           var profileId = Number.isSafeInteger(id) && id > 0 ? id : 1;
           document.documentElement.dataset.profileId = String(profileId);
+          var lang = localStorage.getItem(
+            profileId === 1 ? 'xj-language' : 'xj-language:' + profileId
+          );
+          if (lang !== 'en' && lang !== 'es') {
+            var preferred = (navigator.language || 'en').toLowerCase();
+            lang = preferred.indexOf('es') === 0 ? 'es' : 'en';
+          }
+          document.documentElement.lang = lang;
           var accent = localStorage.getItem(profileId === 1 ? 'xj-accent' : 'xj-accent:' + profileId);
           if (/^#[0-9a-f]{6}$/i.test(accent || '')) {
             var r = parseInt(accent.slice(1, 3), 16);

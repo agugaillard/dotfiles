@@ -1,14 +1,18 @@
 import { useState, type ReactNode } from 'react';
 import { Icon, type IconName } from './icons';
+import { useI18n } from './lib/i18n';
 
 export function CopyLinkButton({
   url,
-  label = 'Copy link',
+  label,
 }: {
   url: string;
   label?: string;
 }) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
+  const labelText = label ?? t('Copy link', 'Copiar enlace');
+  const copiedText = copied ? t('Copied', 'Copiado') : labelText;
 
   const copy = async () => {
     try {
@@ -25,8 +29,8 @@ export function CopyLinkButton({
       className="icon-link copy-link-btn"
       type="button"
       onClick={() => void copy()}
-      title={copied ? 'Copied' : label}
-      aria-label={copied ? 'Copied' : label}
+      title={copiedText}
+      aria-label={copiedText}
     >
       <Icon name={copied ? 'check' : 'copy'} width={14} height={14} />
     </button>
@@ -110,8 +114,9 @@ export function Skeleton({
   lines?: number;
   height?: number;
 }) {
+  const { t } = useI18n();
   return (
-    <div className="skeleton-stack" aria-busy="true" aria-label="Loading">
+    <div className="skeleton-stack" aria-busy="true" aria-label={t('Loading', 'Cargando')}>
       {Array.from({ length: lines }, (_, index) => (
         <span
           key={index}

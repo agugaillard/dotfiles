@@ -3,6 +3,7 @@ import { useIntegrationAccounts } from '../accounts';
 import { PageHeader } from '../components';
 import { MarkdownPreview } from '../lib/markdown';
 import { readQueryCache, writeQueryCache } from '../lib/queryCache';
+import { useI18n, type I18nContextValue } from '../lib/i18n';
 import {
   api,
   formatAge,
@@ -67,6 +68,7 @@ export function IssueDetailPanel({
   onClose: () => void;
   onUpdated: (detail: JiraIssueDetail) => void;
 }) {
+  const { t } = useI18n();
   const [detail, setDetail] = useState<JiraIssueDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -98,7 +100,7 @@ export function IssueDetailPanel({
       })
       .catch((err: unknown) => {
         if (!alive) return;
-        setError(err instanceof Error ? err.message : 'Could not load the ticket');
+        setError(err instanceof Error ? err.message : t('Could not load the ticket', 'No se pudo cargar el ticket'));
         setLoading(false);
       });
     return () => {
@@ -140,9 +142,9 @@ export function IssueDetailPanel({
     if (!detail) return;
     try {
       await navigator.clipboard.writeText(ticketMarkdown(detail));
-      setNotice('Copied as Markdown');
+      setNotice(t('Copied as Markdown', 'Copiado como Markdown'));
     } catch {
-      setNotice('Could not copy to clipboard');
+      setNotice(t('Could not copy to clipboard', 'No se pudo copiar al portapapeles'));
     }
   };
 
@@ -164,7 +166,7 @@ export function IssueDetailPanel({
       else if (detail.estimateKind === 'points') {
         const parsed = Number(estimate);
         if (!Number.isFinite(parsed)) {
-          setError('Estimate must be a number.');
+          setError(t('Estimate must be a number.', 'La estimación debe ser un número.'));
           setSaving(false);
           return;
         }
@@ -187,10 +189,10 @@ export function IssueDetailPanel({
       setAssigneeId(updated.assigneeId ?? '');
       setEstimate(updated.estimate === null ? '' : String(updated.estimate));
       setSprintId(updated.sprint?.id ?? '');
-      setNotice('Saved');
+      setNotice(t('Saved', 'Guardado'));
       onUpdated(updated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update the ticket');
+      setError(err instanceof Error ? err.message : t('Could not update the ticket', 'No se pudo actualizar el ticket'));
     } finally {
       setSaving(false);
     }
@@ -217,10 +219,10 @@ export function IssueDetailPanel({
       );
       setDetail(updated);
       setEditingDescription(false);
-      setNotice('Description saved');
+      setNotice(t('Description saved', 'Descripción guardada'));
       onUpdated(updated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save the description');
+      setError(err instanceof Error ? err.message : t('Could not save the description', 'No se pudo guardar la descripción'));
     } finally {
       setSavingDescription(false);
     }
@@ -236,9 +238,9 @@ export function IssueDetailPanel({
       await api.jira.comment(issueKey, body, accountId ?? undefined);
       setCommentDraft('');
       setDetail(await api.jira.detail(issueKey, accountId ?? undefined));
-      setNotice('Comment added');
+      setNotice(t('Comment added', 'Comentario añadido'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not add the comment');
+      setError(err instanceof Error ? err.message : t('Could not add the comment', 'No se pudo añadir el comentario'));
     } finally {
       setSendingComment(false);
     }
@@ -267,7 +269,7 @@ export function IssueDetailPanel({
                 className={`badge badge-${statusTone(detail)} status-button`}
                 type="button"
                 onClick={() => setMoveOpen(true)}
-                title="Change ticket status"
+                title={t('Change ticket status', 'Cambiar el estado del ticket')}
               >
                 {detail.status} <span aria-hidden="true">▾</span>
               </button>
@@ -276,19 +278,19 @@ export function IssueDetailPanel({
               <button
                 className="icon-btn"
                 type="button"
-                title="Copy the ticket as Markdown"
-                aria-label="Copy the ticket as Markdown"
+                title={t('Copy the ticket as Markdown', 'Copiar el ticket como Markdown')}
+                aria-label={t('Copy the ticket as Markdown', 'Copiar el ticket como Markdown')}
                 onClick={() => void copyMarkdown()}
               >
                 ⧉
               </button>
             )}
             {detail && (
-              <a className="icon-link" href={detail.url} target="_blank" rel="noreferrer" aria-label="Open in Jira">
+              <a className="icon-link" href={detail.url} target="_blank" rel="noreferrer" aria-label={t('Open in Jira', 'Abrir en Jira')}>
                 ↗
               </a>
             )}
-            <button className="icon-btn" type="button" onClick={onClose} aria-label="Close">
+            <button className="icon-btn" type="button" onClick={onClose} aria-label={t('Close', 'Cerrar')}>
               ✕
             </button>
           </div>
@@ -297,39 +299,39 @@ export function IssueDetailPanel({
         <div className="jira-detail-body">
           {error && <div className="alert">{error}</div>}
           {loading ? (
-            <p className="connection-empty">Loading ticket…</p>
+            <p className="connection-empty">{t('Loading ticket…', 'Cargando ticket…')}</p>
           ) : detail ? (
             <>
               <div className="jira-detail-meta">
-                <div><span className="muted">Type</span><strong>{detail.type}</strong></div>
-                <div><span className="muted">Priority</span><strong>{detail.priority}</strong></div>
-                <div><span className="muted">Project</span><strong>{detail.project}</strong></div>
-                <div><span className="muted">Reporter</span><strong>{detail.reporter}</strong></div>
-                <div><span className="muted">Created</span><strong>{detail.created ? timeAgo(detail.created) : '—'}</strong></div>
-                <div><span className="muted">Updated</span><strong>{detail.updated ? timeAgo(detail.updated) : '—'}</strong></div>
+                <div><span className="muted">{t('Type', 'Tipo')}</span><strong>{detail.type}</strong></div>
+                <div><span className="muted">{t('Priority', 'Prioridad')}</span><strong>{detail.priority}</strong></div>
+                <div><span className="muted">{t('Project', 'Proyecto')}</span><strong>{detail.project}</strong></div>
+                <div><span className="muted">{t('Reporter', 'Informador')}</span><strong>{detail.reporter}</strong></div>
+                <div><span className="muted">{t('Created', 'Creado')}</span><strong>{detail.created ? timeAgo(detail.created) : '—'}</strong></div>
+                <div><span className="muted">{t('Updated', 'Actualizado')}</span><strong>{detail.updated ? timeAgo(detail.updated) : '—'}</strong></div>
               </div>
 
               <section className="jira-detail-section">
                 <div className="jira-detail-section-head">
-                  <h3>Planning</h3>
+                  <h3>{t('Planning', 'Planificación')}</h3>
                   <button
                     className="btn btn-primary btn-sm"
                     type="button"
                     disabled={!changed || saving}
                     onClick={() => void save()}
                   >
-                    {saving ? 'Saving…' : 'Save changes'}
+                    {saving ? t('Saving…', 'Guardando…') : t('Save changes', 'Guardar cambios')}
                   </button>
                 </div>
                 <div className="jira-detail-form">
                   <label className="field">
-                    <span>Assignee</span>
+                    <span>{t('Assignee', 'Asignado')}</span>
                     <select
                       value={assigneeId}
                       disabled={!detail.editable.assignee || saving}
                       onChange={(event) => setAssigneeId(event.target.value)}
                     >
-                      <option value="">Unassigned</option>
+                      <option value="">{t('Unassigned', 'Sin asignar')}</option>
                       {detail.assignees.map((user) => (
                         <option key={user.id} value={user.id}>
                           {user.name}
@@ -340,13 +342,13 @@ export function IssueDetailPanel({
                   </label>
 
                   <label className="field">
-                    <span>Sprint</span>
+                    <span>{t('Sprint', 'Sprint')}</span>
                     <select
                       value={sprintId}
                       disabled={!detail.editable.sprint || saving}
                       onChange={(event) => setSprintId(event.target.value)}
                     >
-                      <option value="">No sprint</option>
+                      <option value="">{t('No sprint', 'Sin sprint')}</option>
                       {detail.sprints.map((sprint) => (
                         <option key={sprint.id} value={sprint.id}>
                           {sprint.name}
@@ -359,10 +361,10 @@ export function IssueDetailPanel({
                   <label className="field">
                     <span>
                       {detail.estimateKind === 'points'
-                        ? 'Story points'
+                        ? t('Story points', 'Puntos de historia')
                         : detail.estimateKind === 'time'
-                          ? 'Original estimate'
-                          : 'Estimate'}
+                          ? t('Original estimate', 'Estimación original')
+                          : t('Estimate', 'Estimación')}
                     </span>
                     {detail.estimateKind ? (
                       <input
@@ -373,7 +375,7 @@ export function IssueDetailPanel({
                         onChange={(event) => setEstimate(event.target.value)}
                       />
                     ) : (
-                      <p className="muted">No estimate field configured.</p>
+                      <p className="muted">{t('No estimate field configured.', 'No hay un campo de estimación configurado.')}</p>
                     )}
                   </label>
                 </div>
@@ -381,10 +383,10 @@ export function IssueDetailPanel({
 
               <section className="jira-detail-section">
                 <div className="jira-detail-section-head">
-                  <h3>Description</h3>
+                  <h3>{t('Description', 'Descripción')}</h3>
                   {!editingDescription && (
                     <button className="link-btn" type="button" onClick={startDescriptionEdit}>
-                      Edit
+                      {t('Edit', 'Editar')}
                     </button>
                   )}
                 </div>
@@ -395,7 +397,7 @@ export function IssueDetailPanel({
                       rows={8}
                       autoFocus
                       value={descriptionDraft}
-                      placeholder="Ticket description (Markdown)"
+                      placeholder={t('Ticket description (Markdown)', 'Descripción del ticket (Markdown)')}
                       onChange={(event) => setDescriptionDraft(event.target.value)}
                     />
                     <div className="jira-detail-actions">
@@ -405,7 +407,7 @@ export function IssueDetailPanel({
                         disabled={savingDescription}
                         onClick={() => setEditingDescription(false)}
                       >
-                        Cancel
+                        {t('Cancel', 'Cancelar')}
                       </button>
                       <button
                         className="btn btn-sm btn-primary"
@@ -413,21 +415,21 @@ export function IssueDetailPanel({
                         disabled={savingDescription}
                         onClick={() => void saveDescription()}
                       >
-                        {savingDescription ? 'Saving…' : 'Save'}
+                        {savingDescription ? t('Saving…', 'Guardando…') : t('Save', 'Guardar')}
                       </button>
                     </div>
                   </>
                 ) : detail.description ? (
                   <MarkdownPreview content={detail.description} />
                 ) : (
-                  <p className="muted">No description.</p>
+                  <p className="muted">{t('No description.', 'Sin descripción.')}</p>
                 )}
               </section>
 
               <section className="jira-detail-section">
-                <h3>Comments ({detail.comments.length})</h3>
+                <h3>{t('Comments ({count})', 'Comentarios ({count})', { count: detail.comments.length })}</h3>
                 {detail.comments.length === 0 ? (
-                  <p className="muted">No comments.</p>
+                  <p className="muted">{t('No comments.', 'Sin comentarios.')}</p>
                 ) : (
                   <div className="jira-comments">
                     {detail.comments.map((comment) => (
@@ -448,7 +450,7 @@ export function IssueDetailPanel({
                     className="jira-textarea"
                     rows={3}
                     value={commentDraft}
-                    placeholder="Write a comment… (Markdown)"
+                    placeholder={t('Write a comment… (Markdown)', 'Escribe un comentario… (Markdown)')}
                     onChange={(event) => setCommentDraft(event.target.value)}
                   />
                   <div className="jira-detail-actions">
@@ -458,7 +460,7 @@ export function IssueDetailPanel({
                       disabled={sendingComment || !commentDraft.trim()}
                       onClick={() => void sendComment()}
                     >
-                      {sendingComment ? 'Sending…' : 'Comment'}
+                      {sendingComment ? t('Sending…', 'Enviando…') : t('Comment', 'Comentar')}
                     </button>
                   </div>
                 </div>
@@ -474,7 +476,9 @@ export function IssueDetailPanel({
             onClose={() => setMoveOpen(false)}
             onMoved={(key, transition) => {
               setMoveOpen(false);
-              setNotice(`Moved to ${transition.to.name}`);
+              setNotice(
+                t('Moved to {target}', 'Movido a {target}', { target: transition.to.name }),
+              );
               void api.jira
                 .detail(key, accountId ?? undefined)
                 .then((updated) => {
@@ -490,7 +494,7 @@ export function IssueDetailPanel({
                   setError(
                     err instanceof Error
                       ? err.message
-                      : 'Could not refresh the ticket',
+                      : t('Could not refresh the ticket', 'No se pudo actualizar el ticket'),
                   );
                 });
             }}
@@ -512,6 +516,7 @@ function MoveDialog({
   onClose: () => void;
   onMoved: (key: string, transition: JiraTransition) => void;
 }) {
+  const { t } = useI18n();
   const [transitions, setTransitions] = useState<JiraTransition[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -532,7 +537,7 @@ function MoveDialog({
       })
       .catch((err: unknown) => {
         if (!alive) return;
-        setError(err instanceof Error ? err.message : 'Could not load transitions');
+        setError(err instanceof Error ? err.message : t('Could not load transitions', 'No se pudieron cargar las transiciones'));
         setLoading(false);
       });
     return () => {
@@ -560,7 +565,7 @@ function MoveDialog({
       );
       onMoved(data.key, data.transition);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not move the issue');
+      setError(err instanceof Error ? err.message : t('Could not move the issue', 'No se pudo mover la incidencia'));
       setMoving(null);
     }
   };
@@ -599,7 +604,7 @@ function MoveDialog({
         className="move-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label={`Move ${issue.key}`}
+        aria-label={t('Move {key}', 'Mover {key}', { key: issue.key })}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="move-dialog-head">
@@ -613,11 +618,11 @@ function MoveDialog({
         <div className="move-dialog-body">
           {error && <div className="alert alert-tight">{error}</div>}
           {loading ? (
-            <p className="muted">Loading transitions…</p>
+            <p className="muted">{t('Loading transitions…', 'Cargando transiciones…')}</p>
           ) : selected ? (
             <form className="move-form" onSubmit={submit}>
               <p className="muted">
-                Move to <strong>{selected.to.name}</strong>
+                {t('Move to', 'Mover a')} <strong>{selected.to.name}</strong>
               </p>
               {selected.fields.map((field) => (
                 <label className="field" key={field.id}>
@@ -630,7 +635,7 @@ function MoveDialog({
                         setValues((current) => ({ ...current, [field.id]: event.target.value }))
                       }
                     >
-                      <option value="">Select…</option>
+                      <option value="">{t('Select…', 'Selecciona…')}</option>
                       {field.allowedValues.map((value) => (
                         <option key={value.id} value={value.id}>
                           {value.name}
@@ -656,10 +661,12 @@ function MoveDialog({
                   onClick={() => setSelected(null)}
                   disabled={Boolean(moving)}
                 >
-                  Back
+                  {t('Back', 'Atrás')}
                 </button>
                 <button className="btn btn-primary" type="submit" disabled={Boolean(moving)}>
-                  {moving ? 'Moving…' : `Move to ${selected.to.name}`}
+                  {moving
+                    ? t('Moving…', 'Moviendo…')
+                    : t('Move to {target}', 'Mover a {target}', { target: selected.to.name })}
                 </button>
               </div>
             </form>
@@ -684,15 +691,15 @@ function MoveDialog({
               ))}
             </div>
           ) : (
-            !error && <p className="muted">No transitions available.</p>
+            !error && <p className="muted">{t('No transitions available.', 'No hay transiciones disponibles.')}</p>
           )}
         </div>
 
         {!selected && (
           <footer className="move-dialog-footer">
-            <span className="muted">Transitions come from the Jira workflow.</span>
+            <span className="muted">{t('Transitions come from the Jira workflow.', 'Las transiciones provienen del flujo de trabajo de Jira.')}</span>
             <button className="btn" type="button" onClick={onClose} disabled={Boolean(moving)}>
-              Cancel
+              {t('Cancel', 'Cancelar')}
             </button>
           </footer>
         )}
@@ -701,21 +708,38 @@ function MoveDialog({
   );
 }
 
-function SetupHelp({ error }: { error?: string }) {
+function SetupHelp({
+  error,
+  t,
+}: {
+  error?: string;
+  t: I18nContextValue['t'];
+}) {
   return (
     <>
       <section className="settings-block">
         <div className="settings-block-head">
-          <h2>Jira is not configured</h2>
-          <p>Read-only except for moving issues between states. Credentials stay in the backend.</p>
+          <h2>{t('Jira is not configured', 'Jira no está configurado')}</h2>
+          <p>
+            {t(
+              'Read-only except for moving issues between states. Credentials stay in the backend.',
+              'Solo lectura excepto para mover incidencias entre estados. Las credenciales permanecen en el backend.',
+            )}
+          </p>
         </div>
         <p className="muted-block">
-          Open <strong>Settings → Integrations</strong>, add a Jira account, and fill
-          the base URL, email, token, API version, and optional project/JQL/field IDs there.
+          {t('Open ', 'Abre ')}
+          <strong>{t('Settings → Integrations', 'Ajustes → Integraciones')}</strong>
+          {t(
+            ', add a Jira account, and fill the base URL, email, token, API version, and optional project/JQL/field IDs there.',
+            ', añade una cuenta de Jira y completa allí la URL base, el correo, el token, la versión de la API y los IDs opcionales de proyecto/JQL/campos.',
+          )}
         </p>
         <p className="muted-block">
-          Generate the token at Atlassian Account → Security → API tokens. After saving it,
-          reload this page.
+          {t(
+            'Generate the token at Atlassian Account → Security → API tokens. After saving it, reload this page.',
+            'Genera el token en Atlassian Account → Security → API tokens. Después de guardarlo, recarga esta página.',
+          )}
         </p>
       </section>
       {error && <div className="alert mt">{error}</div>}
@@ -724,6 +748,7 @@ function SetupHelp({ error }: { error?: string }) {
 }
 
 export default function Jira() {
+  const { t, locale } = useI18n();
   const { accountId } = useIntegrationAccounts('jira', 'xj-jira-account');
   const initialStatus = readQueryCache<JiraStatus>(
     jiraCacheKey('status', accountId),
@@ -772,7 +797,7 @@ export default function Jira() {
         baseUrl: null,
         auth: null,
         projects: [],
-        error: err instanceof Error ? err.message : 'Could not query Jira',
+        error: err instanceof Error ? err.message : t('Could not query Jira', 'No se pudo consultar Jira'),
       });
     } finally {
       if (!silent) setStatusLoading(false);
@@ -796,7 +821,7 @@ export default function Jira() {
       setError(null);
       setLastUpdated(new Date());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not read Jira');
+      setError(err instanceof Error ? err.message : t('Could not read Jira', 'No se pudo leer Jira'));
       void loadStatus(true);
     } finally {
       setLoading(false);
@@ -878,7 +903,12 @@ export default function Jira() {
 
   const handleMoved = (key: string, transition: JiraTransition) => {
     setMoveIssue(null);
-    setMoveNotice(`${key} moved to ${transition.to.name}`);
+    setMoveNotice(
+      t('{key} moved to {target}', '{key} movido a {target}', {
+        key,
+        target: transition.to.name,
+      }),
+    );
     void loadOverview(true);
   };
 
@@ -888,14 +918,14 @@ export default function Jira() {
         <PageHeader
           icon="jira"
           title="Jira"
-          subtitle="Your assigned and reported issues."
+          subtitle={t('Your assigned and reported issues.', 'Tus incidencias asignadas e informadas.')}
           actions={
             <>
-              <span className="pill pill-bad">no credentials</span>
+              <span className="pill pill-bad">{t('no credentials', 'sin credenciales')}</span>
             </>
           }
         />
-        <SetupHelp error={status.error} />
+        <SetupHelp error={status.error} t={t} />
       </>
     );
   }
@@ -908,14 +938,18 @@ export default function Jira() {
         subtitle={
           status?.reachable
             ? `${status.name ?? '—'} · ${status.baseUrl ?? ''}`
-            : 'Connecting to Jira…'
+            : t('Connecting to Jira…', 'Conectando con Jira…')
         }
         actions={
           <>
             {moveNotice && <span className="scratchpad-status">{moveNotice}</span>}
             {lastUpdated && (
               <span className="meta-info muted mono">
-                {loading ? 'updating…' : `updated ${lastUpdated.toLocaleTimeString('en-US')}`}
+                {loading
+                  ? t('updating…', 'actualizando…')
+                  : t('updated {time}', 'actualizado {time}', {
+                      time: lastUpdated.toLocaleTimeString(locale),
+                    })}
               </span>
             )}
             <button
@@ -927,10 +961,14 @@ export default function Jira() {
               }}
               disabled={loading}
             >
-              Refresh
+              {t('Refresh', 'Actualizar')}
             </button>
             <span className={`pill ${status?.reachable ? 'pill-ok' : 'pill-bad'}`}>
-              {statusLoading ? 'connecting' : status?.reachable ? 'connected' : 'disconnected'}
+              {statusLoading
+                ? t('connecting', 'conectando')
+                : status?.reachable
+                  ? t('connected', 'conectado')
+                  : t('disconnected', 'desconectado')}
             </span>
           </>
         }
@@ -938,9 +976,12 @@ export default function Jira() {
 
       {status?.configured && !status.reachable && (
         <div className="alert">
-          {status.error ?? 'Could not authenticate with Jira.'}
+          {status.error ?? t('Could not authenticate with Jira.', 'No se pudo autenticar con Jira.')}
           <span className="alert-hint">
-            Check the URL, email, and token. Retrying automatically every 30 seconds.
+            {t(
+              'Check the URL, email, and token. Retrying automatically every 30 seconds.',
+              'Comprueba la URL, el correo y el token. Se reintentará automáticamente cada 30 segundos.',
+            )}
           </span>
         </div>
       )}
@@ -951,9 +992,9 @@ export default function Jira() {
         <div className="toolbar-group">
           {projects.length > 0 && (
             <label className="field">
-              <span>Project</span>
+              <span>{t('Project', 'Proyecto')}</span>
               <select value={project} onChange={(event) => setProject(event.target.value)}>
-                <option value="">all</option>
+                <option value="">{t('all', 'todos')}</option>
                 {projects.map((item) => (
                   <option key={item} value={item}>
                     {item}
@@ -963,10 +1004,10 @@ export default function Jira() {
             </label>
           )}
           <label className="field grow">
-            <span>Search</span>
+            <span>{t('Search', 'Buscar')}</span>
             <input
               type="search"
-              placeholder="key, title, status, assignee…"
+              placeholder={t('key, title, status, assignee…', 'clave, título, estado, asignado…')}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
@@ -981,7 +1022,7 @@ export default function Jira() {
             className={`tab${tab === item ? ' is-active' : ''}`}
             onClick={() => setTab(item)}
           >
-            {item === 'assigned' ? 'Assigned' : 'Reported'}
+            {item === 'assigned' ? t('Assigned', 'Asignadas') : t('Reported', 'Informadas')}
             <span className="tab-count">
               {item === 'assigned'
                 ? (overview?.assigned.length ?? 0)
@@ -996,13 +1037,13 @@ export default function Jira() {
         <table className="table">
           <thead>
             <tr>
-              <th>Ticket</th>
-              <th>Type</th>
-              <th>Status</th>
-              <th>Priority</th>
-              <th>Project</th>
-              {tab === 'reported' && <th>Assignee</th>}
-              <th className="num">Updated</th>
+              <th>{t('Ticket', 'Ticket')}</th>
+              <th>{t('Type', 'Tipo')}</th>
+              <th>{t('Status', 'Estado')}</th>
+              <th>{t('Priority', 'Prioridad')}</th>
+              <th>{t('Project', 'Proyecto')}</th>
+              {tab === 'reported' && <th>{t('Assignee', 'Asignado')}</th>}
+              <th className="num">{t('Updated', 'Actualizado')}</th>
               <th />
             </tr>
           </thead>
@@ -1019,7 +1060,7 @@ export default function Jira() {
                       >
                         {issue.key}
                       </a>
-                      {isOverdue(issue) && <span className="badge badge-bad draft-badge">overdue</span>}
+                      {isOverdue(issue) && <span className="badge badge-bad draft-badge">{t('overdue', 'vencida')}</span>}
                     </span>
                     <a
                       className="sub jira-title"
@@ -1036,7 +1077,7 @@ export default function Jira() {
                   <button
                     className={`badge badge-${statusTone(issue)} status-button`}
                     type="button"
-                    title="Move issue"
+                    title={t('Move issue', 'Mover incidencia')}
                     onClick={() => setMoveIssue(issue)}
                   >
                     {issue.status} <span aria-hidden="true">▾</span>
@@ -1057,9 +1098,9 @@ export default function Jira() {
                       type="button"
                       onClick={() => setDetailKey(issue.key)}
                     >
-                      Open
+                      {t('Open', 'Abrir')}
                     </button>
-                    <a className="icon-link" href={issue.url} target="_blank" rel="noreferrer" aria-label="Open in Jira">
+                    <a className="icon-link" href={issue.url} target="_blank" rel="noreferrer" aria-label={t('Open in Jira', 'Abrir en Jira')}>
                       ↗
                     </a>
                   </div>
@@ -1071,10 +1112,10 @@ export default function Jira() {
         {filtered.length === 0 && (
           <p className="table-empty">
             {loading
-              ? 'Loading issues…'
+              ? t('Loading issues…', 'Cargando incidencias…')
               : tab === 'assigned'
-                ? 'You have no open assigned issues. 🎉'
-                : 'No open reported issues.'}
+                ? t('You have no open assigned issues. 🎉', 'No tienes incidencias asignadas abiertas. 🎉')
+                : t('No open reported issues.', 'No tienes incidencias informadas abiertas.')}
           </p>
         )}
       </div>
@@ -1085,15 +1126,22 @@ export default function Jira() {
           accountId={accountId}
           onClose={() => setDetailKey(null)}
           onUpdated={(detail) => {
-            setMoveNotice(`${detail.key} updated`);
+            setMoveNotice(t('{key} updated', '{key} actualizado', { key: detail.key }));
             void loadOverview(true);
           }}
         />
       )}
 
       <p className="terminal-hint">
-        Read-only except for status transitions, estimate, sprint, and assignee.
-        {status?.projects.length ? ` Configured projects: ${status.projects.join(', ')}.` : ''}
+        {t(
+          'Read-only except for status transitions, estimate, sprint, and assignee.',
+          'Solo lectura excepto para las transiciones de estado, la estimación, el sprint y el asignado.',
+        )}
+        {status?.projects.length
+          ? t(' Configured projects: {projects}.', ' Proyectos configurados: {projects}.', {
+              projects: status.projects.join(', '),
+            })
+          : ''}
       </p>
 
       {moveIssue && (

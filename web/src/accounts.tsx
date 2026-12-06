@@ -5,6 +5,7 @@ import {
   type IntegrationKind,
 } from './lib/api';
 import { profileStorageKey } from './lib/profile';
+import { useI18n } from './lib/i18n';
 
 function readAccountId(storageKey: string): number | null {
   try {
@@ -62,22 +63,26 @@ export function AccountSelect({
   accounts,
   value,
   onChange,
-  label = 'Account',
+  label,
 }: {
   accounts: IntegrationAccount[];
   value: number | null;
   onChange: (id: number | null) => void;
   label?: string;
 }) {
+  const { t } = useI18n();
+  const labelText = label ?? t('Account', 'Cuenta');
   return (
     <select
       className="http-env-select"
-      aria-label={label}
-      title={label}
+      aria-label={labelText}
+      title={labelText}
       value={value ?? ''}
       onChange={(event) => onChange(event.target.value ? Number(event.target.value) : null)}
     >
-      {accounts.length === 0 && <option value="">No accounts configured</option>}
+      {accounts.length === 0 && (
+        <option value="">{t('No accounts configured', 'No hay cuentas configuradas')}</option>
+      )}
       {accounts.map((account) => (
         <option key={account.id} value={account.id}>
           {account.name}

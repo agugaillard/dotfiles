@@ -13,6 +13,7 @@ import OpenCodeChat from './OpenCodeChat';
 import StatusBar from './StatusBar';
 import { api, type SettingsProfile } from './lib/api';
 import { applyAccent, cacheAccent } from './lib/accent';
+import { useI18n } from './lib/i18n';
 import { activateProfile, activeProfileId, profileStorageKey } from './lib/profile';
 import { useTheme, type ThemeMode } from './theme';
 import Overview from './pages/Overview';
@@ -36,42 +37,47 @@ export const MOD_SYMBOL = IS_MAC ? '⌘' : 'Ctrl+';
 
 type NavItem = {
   to: string;
-  label: string;
+  label: [string, string];
   icon: IconName;
   end?: boolean;
   altShortcut?: string;
 };
 
 type NavGroup = {
-  title: string;
+  title: [string, string];
   items: NavItem[];
 };
 
 const navGroups: NavGroup[] = [
   {
-    title: 'Workspace',
+    title: ['Workspace', 'Espacio de trabajo'],
     items: [
-      { to: '/', label: 'Home', icon: 'home', end: true, altShortcut: '1' },
-      { to: '/tasks', label: 'Tasks', icon: 'check', altShortcut: '2' },
+      { to: '/', label: ['Home', 'Inicio'], icon: 'home', end: true, altShortcut: '1' },
+      { to: '/tasks', label: ['Tasks', 'Tareas'], icon: 'check', altShortcut: '2' },
     ],
   },
   {
-    title: 'Delivery',
+    title: ['Delivery', 'Entrega'],
     items: [
-      { to: '/github', label: 'Git', icon: 'git', altShortcut: '3' },
-      { to: '/jira', label: 'Jira', icon: 'jira', altShortcut: '4' },
-      { to: '/services', label: 'Services', icon: 'catalog', altShortcut: '5' },
+      { to: '/github', label: ['Git', 'Git'], icon: 'git', altShortcut: '3' },
+      { to: '/jira', label: ['Jira', 'Jira'], icon: 'jira', altShortcut: '4' },
+      { to: '/services', label: ['Services', 'Servicios'], icon: 'catalog', altShortcut: '5' },
     ],
   },
   {
-    title: 'Infrastructure & Data',
+    title: ['Infrastructure & Data', 'Infraestructura y datos'],
     items: [
-      { to: '/docker', label: 'Docker', icon: 'docker', altShortcut: '6' },
-      { to: '/kubernetes', label: 'Kubernetes', icon: 'kubernetes', altShortcut: '7' },
-      { to: '/aws', label: 'AWS', icon: 'aws', altShortcut: '8' },
-      { to: '/sql', label: 'SQL', icon: 'database', altShortcut: '9' },
-      { to: '/redis', label: 'Redis', icon: 'redis' },
-      { to: '/http', label: 'HTTP', icon: 'http' },
+      { to: '/docker', label: ['Docker', 'Docker'], icon: 'docker', altShortcut: '6' },
+      {
+        to: '/kubernetes',
+        label: ['Kubernetes', 'Kubernetes'],
+        icon: 'kubernetes',
+        altShortcut: '7',
+      },
+      { to: '/aws', label: ['AWS', 'AWS'], icon: 'aws', altShortcut: '8' },
+      { to: '/sql', label: ['SQL', 'SQL'], icon: 'database', altShortcut: '9' },
+      { to: '/redis', label: ['Redis', 'Redis'], icon: 'redis' },
+      { to: '/http', label: ['HTTP', 'HTTP'], icon: 'http' },
     ],
   },
 ];
@@ -92,12 +98,6 @@ function nextThemeMode(mode: ThemeMode): ThemeMode {
   return 'system';
 }
 
-function themeLabel(mode: ThemeMode): string {
-  if (mode === 'dark') return 'Dark';
-  if (mode === 'light') return 'Light';
-  return 'System';
-}
-
 function themeIcon(mode: ThemeMode): IconName {
   if (mode === 'dark') return 'moon';
   if (mode === 'light') return 'sun';
@@ -105,6 +105,8 @@ function themeIcon(mode: ThemeMode): IconName {
 }
 
 function ShortcutsModal({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -118,32 +120,59 @@ function ShortcutsModal({ onClose }: { onClose: () => void }) {
 
   const sections: { title: string; rows: { label: string; keys: string[] }[] }[] = [
     {
-      title: 'Global',
+      title: t('Global', 'Global'),
       rows: [
-        { label: 'Command palette & global search', keys: [`${MOD_SYMBOL}K`] },
-        { label: 'Toggle OpenCode AI assistant', keys: [`${MOD_SYMBOL}I`] },
-        { label: 'Collapse / expand sidebar', keys: [`${MOD_SYMBOL}B`] },
-        { label: 'Show keyboard shortcuts', keys: ['?'] },
+        {
+          label: t('Command palette & global search', 'Paleta de comandos y búsqueda global'),
+          keys: [`${MOD_SYMBOL}K`],
+        },
+        {
+          label: t('Toggle OpenCode AI assistant', 'Mostrar u ocultar el asistente OpenCode AI'),
+          keys: [`${MOD_SYMBOL}I`],
+        },
+        {
+          label: t('Collapse / expand sidebar', 'Contraer o expandir la barra lateral'),
+          keys: [`${MOD_SYMBOL}B`],
+        },
+        {
+          label: t('Show keyboard shortcuts', 'Mostrar atajos de teclado'),
+          keys: ['?'],
+        },
       ],
     },
     {
-      title: 'Navigation',
+      title: t('Navigation', 'Navegación'),
       rows: [
-        { label: 'Go to Home', keys: ['Alt', '1'] },
-        { label: 'Go to Tasks', keys: ['Alt', '2'] },
-        { label: 'Go to Git PRs & Actions', keys: ['Alt', '3'] },
-        { label: 'Go to Jira', keys: ['Alt', '4'] },
-        { label: 'Go to Service Catalog', keys: ['Alt', '5'] },
-        { label: 'Go to Docker', keys: ['Alt', '6'] },
+        { label: t('Go to Home', 'Ir a Inicio'), keys: ['Alt', '1'] },
+        { label: t('Go to Tasks', 'Ir a Tareas'), keys: ['Alt', '2'] },
+        { label: t('Go to Git PRs & Actions', 'Ir a PRs y Actions de Git'), keys: ['Alt', '3'] },
+        { label: t('Go to Jira', 'Ir a Jira'), keys: ['Alt', '4'] },
+        { label: t('Go to Service Catalog', 'Ir al catálogo de servicios'), keys: ['Alt', '5'] },
+        { label: t('Go to Docker', 'Ir a Docker'), keys: ['Alt', '6'] },
       ],
     },
     {
-      title: 'Home & Workbenches',
+      title: t('Home & Workbenches', 'Inicio y bancos de trabajo'),
       rows: [
-        { label: 'Navigate Home queue items', keys: ['J', '/', 'K'] },
-        { label: 'Open selected ticket or PR in Home', keys: ['Enter'] },
-        { label: 'Open embedded tmux drawer (PR Review / Task)', keys: ['Ctrl', '`'] },
-        { label: 'Run SQL query in editor', keys: [`${MOD_SYMBOL}Enter`] },
+        {
+          label: t('Navigate Home queue items', 'Navegar los ítems de la cola de Inicio'),
+          keys: ['J', '/', 'K'],
+        },
+        {
+          label: t('Open selected ticket or PR in Home', 'Abrir el ticket o PR seleccionado en Inicio'),
+          keys: ['Enter'],
+        },
+        {
+          label: t(
+            'Open embedded tmux drawer (PR Review / Task)',
+            'Abrir el panel tmux integrado (revisión de PR o tarea)',
+          ),
+          keys: ['Ctrl', '`'],
+        },
+        {
+          label: t('Run SQL query in editor', 'Ejecutar la consulta SQL del editor'),
+          keys: [`${MOD_SYMBOL}Enter`],
+        },
       ],
     },
   ];
@@ -154,19 +183,24 @@ function ShortcutsModal({ onClose }: { onClose: () => void }) {
         className="move-dialog shortcuts-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="Keyboard shortcuts"
+        aria-label={t('Keyboard shortcuts', 'Atajos de teclado')}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="move-dialog-head">
           <div className="move-dialog-title">
-            <strong>Keyboard shortcuts</strong>
-            <span className="muted">Navigate and operate xj without leaving the keyboard</span>
+            <strong>{t('Keyboard shortcuts', 'Atajos de teclado')}</strong>
+            <span className="muted">
+              {t(
+                'Navigate and operate xj without leaving the keyboard',
+                'Navegá y operá xj sin soltar el teclado',
+              )}
+            </span>
           </div>
           <button
             className="icon-btn"
             type="button"
             onClick={onClose}
-            aria-label="Close shortcuts"
+            aria-label={t('Close shortcuts', 'Cerrar atajos')}
           >
             <Icon name="x" width={14} height={14} />
           </button>
@@ -214,6 +248,7 @@ function Shell({
   onOpenShortcuts: () => void;
 }) {
   const { mode, setMode } = useTheme();
+  const { t } = useI18n();
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const profileWrapRef = useRef<HTMLDivElement>(null);
 
@@ -221,10 +256,13 @@ function Shell({
     profiles.find((profile) => profile.id === activeProfileId) ??
     profiles[0] ?? {
       id: activeProfileId,
-      name: 'Workspace',
+      name: t('Workspace', 'Espacio'),
       color: null,
       isWork: false,
     };
+
+  const themeName =
+    mode === 'dark' ? t('Dark', 'Oscuro') : mode === 'light' ? t('Light', 'Claro') : t('System', 'Sistema');
 
   useEffect(() => {
     if (!profileMenuOpen) return;
@@ -255,8 +293,10 @@ function Shell({
               onClick={() => setProfileMenuOpen((open) => !open)}
               title={
                 collapsed
-                  ? `${currentProfile.name} (${currentProfile.isWork ? 'Trabajo' : 'Personal'})`
-                  : 'Switch workspace profile'
+                  ? `${currentProfile.name} (${
+                      currentProfile.isWork ? t('Work', 'Trabajo') : t('Personal', 'Personal')
+                    })`
+                  : t('Switch workspace profile', 'Cambiar de perfil')
               }
             >
               <span
@@ -272,7 +312,7 @@ function Shell({
               <span className="sidebar-profile-meta">
                 <span className="sidebar-profile-name">{currentProfile.name}</span>
                 <span className="sidebar-profile-kind">
-                  {currentProfile.isWork ? 'Trabajo' : 'Personal'}
+                  {currentProfile.isWork ? t('Work', 'Trabajo') : t('Personal', 'Personal')}
                 </span>
               </span>
               <Icon
@@ -288,8 +328,10 @@ function Shell({
                 type="button"
                 className="icon-btn sidebar-collapse-btn"
                 onClick={onToggleCollapse}
-                title={`Collapse sidebar (${MOD_SYMBOL}B)`}
-                aria-label="Collapse sidebar"
+                title={t('Collapse sidebar ({shortcut})', 'Contraer barra lateral ({shortcut})', {
+                  shortcut: `${MOD_SYMBOL}B`,
+                })}
+                aria-label={t('Collapse sidebar', 'Contraer barra lateral')}
               >
                 <Icon name="sidebar" width={14} height={14} />
               </button>
@@ -297,7 +339,9 @@ function Shell({
 
             {profileMenuOpen && (
               <div className="sidebar-profile-popover" role="menu">
-                <div className="sidebar-profile-popover-head">Profiles</div>
+                <div className="sidebar-profile-popover-head">
+                  {t('Profiles', 'Perfiles')}
+                </div>
                 <div className="sidebar-profile-list">
                   {profiles.map((profile) => {
                     const active = profile.id === activeProfileId;
@@ -321,7 +365,9 @@ function Shell({
                         />
                         <span className="sidebar-profile-option-text">
                           <strong>{profile.name}</strong>
-                          <small>{profile.isWork ? 'Trabajo' : 'Personal'}</small>
+                          <small>
+                            {profile.isWork ? t('Work', 'Trabajo') : t('Personal', 'Personal')}
+                          </small>
                         </span>
                         {active && <span className="sidebar-profile-check">✓</span>}
                       </button>
@@ -335,7 +381,7 @@ function Shell({
                     onClick={() => setProfileMenuOpen(false)}
                   >
                     <Icon name="settings" width={13} height={13} />
-                    Manage profiles
+                    {t('Manage profiles', 'Administrar perfiles')}
                   </Link>
                 </div>
               </div>
@@ -346,19 +392,27 @@ function Shell({
             type="button"
             className="sidebar-search-btn"
             onClick={onOpenPalette}
-            title={`Search & commands (${MOD_SYMBOL}K)`}
+            title={t('Search & commands ({shortcut})', 'Búsqueda y comandos ({shortcut})', {
+              shortcut: `${MOD_SYMBOL}K`,
+            })}
           >
             <Icon name="search" width={14} height={14} />
-            <span className="sidebar-search-label">Search or jump…</span>
+            <span className="sidebar-search-label">
+              {t('Search or jump…', 'Buscar o saltar…')}
+            </span>
             <kbd className="sidebar-search-kbd">{MOD_SYMBOL}K</kbd>
           </button>
         </div>
 
-        <nav className="nav" aria-label="Main navigation">
-          {navGroups.map((group) => (
-            <div key={group.title} className="nav-group">
-              <div className="nav-group-label">{group.title}</div>
-              {group.items.map((item) => (
+        <nav className="nav" aria-label={t('Main navigation', 'Navegación principal')}>
+          {navGroups.map((group) => {
+            const groupTitle = t(group.title[0], group.title[1]);
+            return (
+            <div key={groupTitle} className="nav-group">
+              <div className="nav-group-label">{groupTitle}</div>
+              {group.items.map((item) => {
+                const itemLabel = t(item.label[0], item.label[1]);
+                return (
                 <NavLink
                   key={item.to}
                   to={item.to}
@@ -366,8 +420,8 @@ function Shell({
                   title={
                     collapsed
                       ? item.altShortcut
-                        ? `${item.label} (Alt+${item.altShortcut})`
-                        : item.label
+                        ? `${itemLabel} (Alt+${item.altShortcut})`
+                        : itemLabel
                       : undefined
                   }
                   className={({ isActive }) => `nav-link${isActive ? ' is-active' : ''}`}
@@ -375,23 +429,25 @@ function Shell({
                   <span className="nav-icon">
                     <Icon name={item.icon} />
                   </span>
-                  <span className="nav-text">{item.label}</span>
+                  <span className="nav-text">{itemLabel}</span>
                   {item.altShortcut && (
                     <span className="nav-shortcut" aria-hidden="true">
                       ⌥{item.altShortcut}
                     </span>
                   )}
                 </NavLink>
-              ))}
+                );
+              })}
             </div>
-          ))}
+            );
+          })}
         </nav>
 
         <div className="sidebar-bottom">
           <div className="sidebar-bottom-row">
             <NavLink
               to="/settings"
-              title={collapsed ? 'Settings' : undefined}
+              title={collapsed ? t('Settings', 'Configuración') : undefined}
               className={({ isActive }) =>
                 `nav-link sidebar-settings-link${isActive ? ' is-active' : ''}`
               }
@@ -399,7 +455,7 @@ function Shell({
               <span className="nav-icon">
                 <Icon name="settings" />
               </span>
-              <span className="nav-text">Settings</span>
+              <span className="nav-text">{t('Settings', 'Configuración')}</span>
             </NavLink>
 
             <div className="sidebar-utility-btns">
@@ -407,8 +463,10 @@ function Shell({
                 type="button"
                 className="icon-btn sidebar-util-btn"
                 onClick={() => setMode(nextThemeMode(mode))}
-                title={`Theme: ${themeLabel(mode)} (click to switch)`}
-                aria-label={`Theme: ${themeLabel(mode)}`}
+                title={t('Theme: {theme} (click to switch)', 'Tema: {theme} (clic para cambiar)', {
+                  theme: themeName,
+                })}
+                aria-label={t('Theme: {theme}', 'Tema: {theme}', { theme: themeName })}
               >
                 <Icon name={themeIcon(mode)} width={14} height={14} />
               </button>
@@ -417,8 +475,10 @@ function Shell({
                   type="button"
                   className="icon-btn sidebar-util-btn"
                   onClick={onToggleCollapse}
-                  title={`Expand sidebar (${MOD_SYMBOL}B)`}
-                  aria-label="Expand sidebar"
+                  title={t('Expand sidebar ({shortcut})', 'Expandir barra lateral ({shortcut})', {
+                    shortcut: `${MOD_SYMBOL}B`,
+                  })}
+                  aria-label={t('Expand sidebar', 'Expandir barra lateral')}
                 >
                   <Icon name="sidebar" width={14} height={14} />
                 </button>
@@ -427,8 +487,8 @@ function Shell({
                   type="button"
                   className="icon-btn sidebar-util-btn"
                   onClick={onOpenShortcuts}
-                  title="Keyboard shortcuts (?)"
-                  aria-label="Keyboard shortcuts"
+                  title={t('Keyboard shortcuts (?)', 'Atajos de teclado (?)')}
+                  aria-label={t('Keyboard shortcuts', 'Atajos de teclado')}
                 >
                   <Icon name="keyboard" width={14} height={14} />
                 </button>
@@ -445,6 +505,7 @@ function Shell({
 
 export default function App() {
   const navigate = useNavigate();
+  const { t } = useI18n();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -573,7 +634,7 @@ export default function App() {
         onOpenPalette={() => setPaletteOpen(true)}
         onOpenShortcuts={() => setShortcutsOpen(true)}
       >
-        <Suspense fallback={<p className="connection-empty">Loading…</p>}>
+        <Suspense fallback={<p className="connection-empty">{t('Loading…', 'Cargando…')}</p>}>
           <Routes>
             <Route path="/" element={<Overview />} />
             <Route path="/kubernetes" element={<Kubernetes />} />

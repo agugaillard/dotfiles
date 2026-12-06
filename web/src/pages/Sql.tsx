@@ -6,6 +6,7 @@ import { Icon } from '../icons';
 import CodeEditor, { type SqlCompletionSchema } from '../CodeEditor';
 import { format as formatSql } from 'sql-formatter';
 import { useUI } from '../ui';
+import { useI18n } from '../lib/i18n';
 import {
   api,
   type DbConnection,
@@ -38,6 +39,7 @@ function cellValue(value: unknown): string {
 
 export default function Sql() {
   const ui = useUI();
+  const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const [connections, setConnections] = useState<DbConnection[]>([]);
   const [configSchema, setConfigSchema] = useState<SqlSchema | null>(null);
@@ -89,7 +91,7 @@ export default function Sql() {
 
   const buildConfigSchema = (info: Awaited<ReturnType<typeof api.sql.config>>): SqlSchema => ({
     kind: 'sqlite',
-    label: 'Local configuration',
+    label: t('Local configuration', 'Configuración local'),
     path: info.path,
     readOnly: true,
     tables: info.tables,
@@ -106,7 +108,7 @@ export default function Sql() {
     setExpandedTables(new Set());
     try {
       if (key === 'config') {
-        if (!configSchema) throw new Error('Could not read the local configuration.');
+        if (!configSchema) throw new Error(t('Could not read the local configuration.', 'No se pudo leer la configuración local.'));
         setSchema(configSchema);
         setSelection('config');
         return;
@@ -117,7 +119,7 @@ export default function Sql() {
     } catch (err) {
       setSchema(null);
       setSelection(key);
-      setSchemaError(err instanceof Error ? err.message : 'Could not read the schema');
+      setSchemaError(err instanceof Error ? err.message : t('Could not read the schema', 'No se pudo leer el esquema'));
     } finally {
       setLoadingSchema(false);
     }
@@ -196,7 +198,9 @@ export default function Sql() {
               setSelection('config');
               setSchema(local);
               setSchemaError(
-                err instanceof Error ? err.message : 'Could not read the saved connection',
+                err instanceof Error
+                  ? err.message
+                  : t('Could not read the saved connection', 'No se pudo leer la conexión guardada'),
               );
             } finally {
               if (alive) setLoadingSchema(false);
@@ -219,7 +223,7 @@ export default function Sql() {
             if (!alive) return;
             setSelection('config');
             setSchema(local);
-            setSchemaError(err instanceof Error ? err.message : 'Could not read the connection');
+            setSchemaError(err instanceof Error ? err.message : t('Could not read the connection', 'No se pudo leer la conexión'));
           } finally {
             if (alive) {
               setLoadingSchema(false);
@@ -241,7 +245,7 @@ export default function Sql() {
         }
       } catch (err) {
         if (alive) {
-          setError(err instanceof Error ? err.message : 'Could not open the local database');
+          setError(err instanceof Error ? err.message : t('Could not open the local database', 'No se pudo abrir la base de datos local'));
           setLoadingSchema(false);
           setInitialized(true);
         }
@@ -289,7 +293,7 @@ export default function Sql() {
       setSql(formatSql(sql, { language: dialect }));
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not format the query');
+      setError(err instanceof Error ? err.message : t('Could not format the query', 'No se pudo formatear la consulta'));
     }
   };
 
@@ -308,7 +312,7 @@ export default function Sql() {
     } catch (err) {
       setResult(null);
       setEditingTable(null);
-      setError(err instanceof Error ? err.message : 'Could not run the query');
+      setError(err instanceof Error ? err.message : t('Could not run the query', 'No se pudo ejecutar la consulta'));
     } finally {
       setRunning(false);
     }
@@ -380,7 +384,7 @@ export default function Sql() {
           ? await api.sql.updateConfigRow(editingTable.name, key, changes)
           : await api.sql.updateRow(Number(selection), editingTable.name, key, changes);
       if (updated === 0) {
-        setError('No row matched that primary key.');
+        setError(t('No row matched that primary key.', 'Ninguna fila coincidió con esa clave primaria.'));
         return;
       }
       setResult({
@@ -390,9 +394,9 @@ export default function Sql() {
         ),
       });
       setEditingRow(null);
-      ui.toast(`Row saved in ${editingTable.name}`, 'ok');
+      ui.toast(t('Row saved in {name}', 'Fila guardada en {name}', { name: editingTable.name }), 'ok');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update the row');
+      setError(err instanceof Error ? err.message : t('Could not update the row', 'No se pudo actualizar la fila'));
     } finally {
       setSavingRow(false);
     }
@@ -409,7 +413,7 @@ export default function Sql() {
           ? await api.sql.deleteConfigRow(editingTable.name, key)
           : await api.sql.deleteRow(Number(selection), editingTable.name, key);
       if (deleted === 0) {
-        setError('No row matched that primary key.');
+        setError(t('No row matched that primary key.', 'Ninguna fila coincidió con esa clave primaria.'));
         return;
       }
       setResult((current) =>
@@ -419,9 +423,9 @@ export default function Sql() {
       );
       setDeleteTarget(null);
       setDeleteInput('');
-      ui.toast(`Row deleted from ${editingTable.name}`, 'ok');
+      ui.toast(t('Row deleted from {name}', 'Fila eliminada de {name}', { name: editingTable.name }), 'ok');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete the row');
+      setError(err instanceof Error ? err.message : t('Could not delete the row', 'No se pudo eliminar la fila'));
     } finally {
       setSavingRow(false);
     }
@@ -430,7 +434,7 @@ export default function Sql() {
   const copyColumnName = async (columnName: string) => {
     try {
       await navigator.clipboard.writeText(columnName);
-      ui.toast(`Copied "${columnName}"`, 'ok');
+      ui.toast(t('Copied "{name}"', 'Se copió "{name}"', { name: columnName }), 'ok');
     } catch {
       // clipboard unavailable
     }
@@ -464,7 +468,7 @@ export default function Sql() {
         connections.some((connection) => String(connection.id) === detail.connectionKey);
       await loadSchemaOnly(exists ? detail.connectionKey : 'config');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not open the query');
+      setError(err instanceof Error ? err.message : t('Could not open the query', 'No se pudo abrir la consulta'));
     }
   };
 
@@ -479,7 +483,7 @@ export default function Sql() {
 
   const saveQuery = async () => {
     if (!sql.trim()) {
-      setError('Write a query before saving.');
+      setError(t('Write a query before saving.', 'Escribe una consulta antes de guardar.'));
       return;
     }
     const payload = {
@@ -506,10 +510,10 @@ export default function Sql() {
           ? current.map((item) => (item.id === data.id ? summary : item))
           : [summary, ...current];
       });
-      ui.toast('Query saved', 'ok');
+      ui.toast(t('Query saved', 'Consulta guardada'), 'ok');
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save the query');
+      setError(err instanceof Error ? err.message : t('Could not save the query', 'No se pudo guardar la consulta'));
     }
   };
 
@@ -527,17 +531,19 @@ export default function Sql() {
         ...current,
       ]);
       await loadSavedQuery(data.id);
-      ui.toast('Query duplicated', 'ok');
+      ui.toast(t('Query duplicated', 'Consulta duplicada'), 'ok');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not duplicate the query');
+      setError(err instanceof Error ? err.message : t('Could not duplicate the query', 'No se pudo duplicar la consulta'));
     }
   };
 
   const removeQuery = async (query: SavedSqlQuerySummary) => {
     const ok = await ui.confirm({
-      title: 'Delete query',
-      message: `Delete "${query.name}"? This cannot be undone.`,
-      confirmLabel: 'Delete',
+      title: t('Delete query', 'Eliminar consulta'),
+      message: t('Delete "{name}"? This cannot be undone.', '¿Eliminar "{name}"? Esta acción no se puede deshacer.', {
+        name: query.name,
+      }),
+      confirmLabel: t('Delete', 'Eliminar'),
       danger: true,
     });
     if (!ok) return;
@@ -549,18 +555,18 @@ export default function Sql() {
         if (remaining[0]) await loadSavedQuery(remaining[0].id);
         else newQuery();
       }
-      ui.toast('Query deleted');
+      ui.toast(t('Query deleted', 'Consulta eliminada'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete the query');
+      setError(err instanceof Error ? err.message : t('Could not delete the query', 'No se pudo eliminar la consulta'));
     }
   };
 
   const createFolder = async (parentId: number | null) => {
     const name = await ui.prompt({
-      title: parentId ? 'New subfolder' : 'New folder',
-      label: 'Folder name',
-      placeholder: 'Analytics',
-      confirmLabel: 'Create',
+      title: parentId ? t('New subfolder', 'Nueva subcarpeta') : t('New folder', 'Nueva carpeta'),
+      label: t('Folder name', 'Nombre de la carpeta'),
+      placeholder: t('Analytics', 'Analítica'),
+      confirmLabel: t('Create', 'Crear'),
     });
     if (!name) return;
     try {
@@ -573,18 +579,18 @@ export default function Sql() {
         return next;
       });
       setActiveFolderId(folder.id);
-      ui.toast(`Folder "${folder.name}" created`, 'ok');
+      ui.toast(t('Folder "{name}" created', 'Carpeta "{name}" creada', { name: folder.name }), 'ok');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not create the folder');
+      setError(err instanceof Error ? err.message : t('Could not create the folder', 'No se pudo crear la carpeta'));
     }
   };
 
   const renameFolder = async (folder: SqlQueryFolder) => {
     const name = await ui.prompt({
-      title: 'Rename folder',
-      label: 'New name',
+      title: t('Rename folder', 'Renombrar carpeta'),
+      label: t('New name', 'Nuevo nombre'),
       initialValue: folder.name,
-      confirmLabel: 'Rename',
+      confirmLabel: t('Rename', 'Renombrar'),
     });
     if (!name || name === folder.name) return;
     try {
@@ -592,9 +598,9 @@ export default function Sql() {
       setQueryFolders((current) =>
         current.map((item) => (item.id === folder.id ? updated : item)),
       );
-      ui.toast('Folder renamed', 'ok');
+      ui.toast(t('Folder renamed', 'Carpeta renombrada'), 'ok');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not rename the folder');
+      setError(err instanceof Error ? err.message : t('Could not rename the folder', 'No se pudo renombrar la carpeta'));
     }
   };
 
@@ -603,17 +609,19 @@ export default function Sql() {
       const copy = await api.sql.folders.duplicate(folder.id);
       setActiveFolderId(copy.id);
       await refreshLists();
-      ui.toast('Folder duplicated', 'ok');
+      ui.toast(t('Folder duplicated', 'Carpeta duplicada'), 'ok');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not duplicate the folder');
+      setError(err instanceof Error ? err.message : t('Could not duplicate the folder', 'No se pudo duplicar la carpeta'));
     }
   };
 
   const removeFolder = async (folder: SqlQueryFolder) => {
     const ok = await ui.confirm({
-      title: 'Delete folder',
-      message: `Delete "${folder.name}" and all its saved queries?`,
-      confirmLabel: 'Delete',
+      title: t('Delete folder', 'Eliminar carpeta'),
+      message: t('Delete "{name}" and all its saved queries?', '¿Eliminar "{name}" y todas sus consultas guardadas?', {
+        name: folder.name,
+      }),
+      confirmLabel: t('Delete', 'Eliminar'),
       danger: true,
     });
     if (!ok) return;
@@ -622,9 +630,9 @@ export default function Sql() {
       setActiveFolderId(null);
       const list = await refreshLists();
       if (selectedQueryId && !list.some((item) => item.id === selectedQueryId)) newQuery();
-      ui.toast('Folder deleted');
+      ui.toast(t('Folder deleted', 'Carpeta eliminada'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete the folder');
+      setError(err instanceof Error ? err.message : t('Could not delete the folder', 'No se pudo eliminar la carpeta'));
     }
   };
 
@@ -659,8 +667,11 @@ export default function Sql() {
   }, [queryFolders]);
 
   const connectionLabel = (key: string) => {
-    if (key === 'config') return 'Local configuration';
-    return connections.find((connection) => String(connection.id) === key)?.name ?? 'Deleted connection';
+    if (key === 'config') return t('Local configuration', 'Configuración local');
+    return (
+      connections.find((connection) => String(connection.id) === key)?.name ??
+      t('Deleted connection', 'Conexión eliminada')
+    );
   };
 
   const normalizedFilter = treeFilter.trim().toLowerCase();
@@ -698,7 +709,7 @@ export default function Sql() {
       <button
         className="http-saved-duplicate"
         type="button"
-        title="Duplicate query"
+        title={t('Duplicate query', 'Duplicar consulta')}
         onClick={() => void duplicateQuery(query)}
       >
         <Icon name="copy" width={13} height={13} />
@@ -706,7 +717,7 @@ export default function Sql() {
       <button
         className="http-saved-delete"
         type="button"
-        title="Delete query"
+        title={t('Delete query', 'Eliminar consulta')}
         onClick={() => void removeQuery(query)}
       >
         <Icon name="x" width={13} height={13} />
@@ -730,7 +741,7 @@ export default function Sql() {
                   className="http-folder-toggle"
                   type="button"
                   onClick={() => toggleFolder(folder.id)}
-                  aria-label={isExpanded ? 'Collapse folder' : 'Expand folder'}
+                  aria-label={isExpanded ? t('Collapse folder', 'Contraer carpeta') : t('Expand folder', 'Expandir carpeta')}
                 >
                   <Icon name={isExpanded ? 'chevron-down' : 'chevron-right'} width={12} height={12} />
                 </button>
@@ -746,16 +757,16 @@ export default function Sql() {
                   <span>{folder.name}</span>
                 </button>
                 <span className="http-folder-actions">
-                  <button type="button" title="New subfolder" onClick={() => void createFolder(folder.id)}>
+                  <button type="button" title={t('New subfolder', 'Nueva subcarpeta')} onClick={() => void createFolder(folder.id)}>
                     <Icon name="plus" width={12} height={12} />
                   </button>
-                  <button type="button" title="Duplicate" onClick={() => void duplicateFolder(folder)}>
+                  <button type="button" title={t('Duplicate', 'Duplicar')} onClick={() => void duplicateFolder(folder)}>
                     <Icon name="copy" width={12} height={12} />
                   </button>
-                  <button type="button" title="Rename" onClick={() => void renameFolder(folder)}>
+                  <button type="button" title={t('Rename', 'Renombrar')} onClick={() => void renameFolder(folder)}>
                     <Icon name="edit" width={12} height={12} />
                   </button>
-                  <button type="button" title="Delete" onClick={() => void removeFolder(folder)}>
+                  <button type="button" title={t('Delete', 'Eliminar')} onClick={() => void removeFolder(folder)}>
                     <Icon name="x" width={12} height={12} />
                   </button>
                 </span>
@@ -773,14 +784,17 @@ export default function Sql() {
       <PageHeader
         icon="database"
         title="SQL"
-        subtitle="Read-only queries with schema-aware autocompletion."
+        subtitle={t(
+          'Read-only queries with schema-aware autocompletion.',
+          'Consultas de solo lectura con autocompletado basado en el esquema.',
+        )}
         actions={
           <button
             className="btn"
             type="button"
             onClick={() => setPanelCollapsed((value) => !value)}
           >
-            {panelCollapsed ? 'Show panel' : 'Hide panel'}
+            {panelCollapsed ? t('Show panel', 'Mostrar panel') : t('Hide panel', 'Ocultar panel')}
           </button>
         }
       />
@@ -794,14 +808,14 @@ export default function Sql() {
                 className={`panel-tab${panelTab === 'queries' ? ' is-active' : ''}`}
                 onClick={() => setPanelTab('queries')}
               >
-                Queries <span className="tab-count">{queries.length}</span>
+                {t('Queries', 'Consultas')} <span className="tab-count">{queries.length}</span>
               </button>
               <button
                 type="button"
                 className={`panel-tab${panelTab === 'schema' ? ' is-active' : ''}`}
                 onClick={() => setPanelTab('schema')}
               >
-                Schema <span className="tab-count">{schema?.tables.length ?? 0}</span>
+                {t('Schema', 'Esquema')} <span className="tab-count">{schema?.tables.length ?? 0}</span>
               </button>
             </div>
 
@@ -809,14 +823,14 @@ export default function Sql() {
               <>
                 <div className="http-list-head">
                   <button className="btn btn-sm" type="button" onClick={newQuery}>
-                    + Query
+                    + {t('Query', 'Consulta')}
                   </button>
                   <button
                     className="btn btn-sm"
                     type="button"
                     onClick={() => void createFolder(activeFolderId)}
                   >
-                    + Folder
+                    + {t('Folder', 'Carpeta')}
                   </button>
                 </div>
                 <div className="tree-filter-wrap">
@@ -824,7 +838,7 @@ export default function Sql() {
                   <input
                     className="tree-filter-input"
                     value={treeFilter}
-                    placeholder="Filter queries…"
+                    placeholder={t('Filter queries…', 'Filtrar consultas…')}
                     onChange={(event) => setTreeFilter(event.target.value)}
                   />
                 </div>
@@ -833,13 +847,13 @@ export default function Sql() {
                     filteredQueries.length > 0 ? (
                       filteredQueries.map((query) => queryItem(query, 0))
                     ) : (
-                      <p className="http-empty">No matching queries.</p>
+                      <p className="http-empty">{t('No matching queries.', 'No hay consultas coincidentes.')}</p>
                     )
                   ) : (
                     <>
                       {renderTree(null, 0)}
                       {queries.length === 0 && queryFolders.length === 0 && (
-                        <p className="http-empty">No saved queries.</p>
+                        <p className="http-empty">{t('No saved queries.', 'No hay consultas guardadas.')}</p>
                       )}
                     </>
                   )}
@@ -852,7 +866,7 @@ export default function Sql() {
                   <input
                     className="tree-filter-input"
                     value={schemaFilter}
-                    placeholder="Filter tables or columns…"
+                    placeholder={t('Filter tables or columns…', 'Filtrar tablas o columnas…')}
                     onChange={(event) => setSchemaFilter(event.target.value)}
                   />
                 </div>
@@ -863,7 +877,9 @@ export default function Sql() {
                     </div>
                   ) : filteredTables.length === 0 ? (
                     <p className="http-empty">
-                      {schema?.tables.length === 0 ? 'No visible tables.' : 'No matching tables.'}
+                      {schema?.tables.length === 0
+                        ? t('No visible tables.', 'No hay tablas visibles.')
+                        : t('No matching tables.', 'No hay tablas coincidentes.')}
                     </p>
                   ) : (
                     filteredTables.map((table) => {
@@ -876,7 +892,7 @@ export default function Sql() {
                               type="button"
                               className="http-folder-toggle"
                               onClick={() => toggleTable(table.name)}
-                              aria-label={isExpanded ? 'Collapse columns' : 'Expand columns'}
+                              aria-label={isExpanded ? t('Collapse columns', 'Contraer columnas') : t('Expand columns', 'Expandir columnas')}
                             >
                               <Icon
                                 name={isExpanded ? 'chevron-down' : 'chevron-right'}
@@ -887,7 +903,9 @@ export default function Sql() {
                             <button
                               type="button"
                               className="schema-table-btn"
-                              title={`Run SELECT * FROM ${table.name}`}
+                              title={t('Run SELECT * FROM {table}', 'Ejecutar SELECT * FROM {table}', {
+                                table: table.name,
+                              })}
                               onClick={() => openTable(table)}
                             >
                               <Icon name="table" width={13} height={13} />
@@ -904,7 +922,7 @@ export default function Sql() {
                                   key={column.name}
                                   type="button"
                                   className="schema-column-row"
-                                  title="Click to copy column name"
+                                  title={t('Click to copy column name', 'Haz clic para copiar el nombre de la columna')}
                                   onClick={() => void copyColumnName(column.name)}
                                 >
                                   <span className="mono">{column.name}</span>
@@ -928,12 +946,12 @@ export default function Sql() {
             <div className="sql-connection-bar">
               <select
                 className="sql-connection-inline"
-                aria-label="SQL connection"
+                aria-label={t('SQL connection', 'Conexión SQL')}
                 value={selection}
                 disabled={loadingSchema}
                 onChange={(event) => void selectConnection(event.target.value)}
               >
-                <option value="config">Local configuration (SQLite)</option>
+                <option value="config">{t('Local configuration (SQLite)', 'Configuración local (SQLite)')}</option>
                 {connections.map((connection) => (
                   <option key={connection.id} value={connection.id}>
                     {connection.name} · {connection.driver}
@@ -942,10 +960,21 @@ export default function Sql() {
               </select>
               <span className="sql-connection-detail">
                 {schema
-                  ? `${schema.tables.length} table(s) · ${schema.path ?? schema.label}`
+                  ? t(
+                      '{count} {tables} · {path}',
+                      '{count} {tables} · {path}',
+                      {
+                        count: schema.tables.length,
+                        tables:
+                          schema.tables.length === 1
+                            ? t('table', 'tabla')
+                            : t('tables', 'tablas'),
+                        path: schema.path ?? schema.label,
+                      },
+                    )
                   : loadingSchema
-                    ? 'Reading schema…'
-                    : 'Not connected'}
+                    ? t('Reading schema…', 'Leyendo el esquema…')
+                    : t('Not connected', 'Sin conexión')}
               </span>
               <div className="sql-editor-tools">
                 <button
@@ -956,10 +985,10 @@ export default function Sql() {
                     setPanelTab('schema');
                   }}
                 >
-                  Browse schema
+                  {t('Browse schema', 'Explorar esquema')}
                 </button>
                 <Link className="btn btn-sm" to="/settings">
-                  Connections
+                  {t('Connections', 'Conexiones')}
                 </Link>
               </div>
             </div>
@@ -971,20 +1000,20 @@ export default function Sql() {
                 className="http-name"
                 value={queryName}
                 maxLength={200}
-                placeholder="Query name to save"
+                placeholder={t('Query name to save', 'Nombre de la consulta a guardar')}
                 onChange={(event) => setQueryName(event.target.value)}
               />
               <select
                 className="http-folder-select"
                 value={queryFolderId ?? ''}
-                title="Folder"
+                title={t('Folder', 'Carpeta')}
                 onChange={(event) => {
                   const value = event.target.value ? Number(event.target.value) : null;
                   setQueryFolderId(value);
                   setActiveFolderId(value);
                 }}
               >
-                <option value="">No folder</option>
+                <option value="">{t('No folder', 'Sin carpeta')}</option>
                 {flattenedFolders.map(({ folder, depth }) => (
                   <option key={folder.id} value={folder.id}>
                     {'— '.repeat(depth)}
@@ -993,10 +1022,10 @@ export default function Sql() {
                 ))}
               </select>
               <button className="btn btn-sm" type="button" onClick={formatQuery}>
-                Format
+                {t('Format', 'Formatear')}
               </button>
               <button className="btn btn-sm" type="button" onClick={() => void saveQuery()}>
-                {selectedQueryId ? 'Save changes' : 'Save'}
+                {selectedQueryId ? t('Save changes', 'Guardar cambios') : t('Save', 'Guardar')}
               </button>
             </div>
 
@@ -1010,18 +1039,18 @@ export default function Sql() {
             />
             <div className="sql-actions">
               <span className="sql-hint sql-actions-hint">
-                Ctrl+Space autocomplete · Ctrl+Enter to run
+                {t('Ctrl+Space autocomplete · Ctrl+Enter to run', 'Ctrl+Space autocompletar · Ctrl+Enter para ejecutar')}
               </span>
               <div className="sql-actions-right">
                 <label className="field sql-limit">
                   <select
-                    aria-label="Row limit"
+                    aria-label={t('Row limit', 'Límite de filas')}
                     value={limit}
                     onChange={(event) => setLimit(Number(event.target.value))}
                   >
                     {LIMITS.map((value) => (
                       <option key={value} value={value}>
-                        {value} rows
+                        {t('{count} rows', '{count} filas', { count: value })}
                       </option>
                     ))}
                   </select>
@@ -1032,7 +1061,7 @@ export default function Sql() {
                   onClick={() => void run()}
                   disabled={running}
                 >
-                  {running ? 'Running…' : 'Run'}
+                  {running ? t('Running…', 'Ejecutando…') : t('Run', 'Ejecutar')}
                 </button>
               </div>
             </div>
@@ -1042,17 +1071,25 @@ export default function Sql() {
 
           <section className="sql-result">
             <div className="sql-result-head">
-              <h2>Result</h2>
+              <h2>{t('Result', 'Resultado')}</h2>
               {result && (
                 <span className="sql-hint">
-                  {result.rows.length} row(s) · {result.elapsedMs} ms
+                  {t('{count} {rows} · {ms} ms', '{count} {rows} · {ms} ms', {
+                    count: result.rows.length,
+                    rows: result.rows.length === 1 ? t('row', 'fila') : t('rows', 'filas'),
+                    ms: result.elapsedMs,
+                  })}
                   {editable && (
                     <span className="sql-editable-hint">
                       {' '}
-                      · editable: {editingTable?.name} (pk: {(editingTable?.primaryKey ?? []).join(', ')})
+                      ·{' '}
+                      {t('editable: {name} (pk: {pk})', 'editable: {name} (pk: {pk})', {
+                        name: editingTable?.name ?? '',
+                        pk: (editingTable?.primaryKey ?? []).join(', '),
+                      })}
                     </span>
                   )}
-                  {result.truncated ? ' · truncated' : ''}
+                  {result.truncated ? ` ${t('· truncated', '· truncado')}` : ''}
                 </span>
               )}
             </div>
@@ -1140,7 +1177,7 @@ export default function Sql() {
                                     disabled={savingRow}
                                     onClick={() => void saveRow()}
                                   >
-                                    {savingRow ? 'Saving…' : 'Save'}
+                                    {savingRow ? t('Saving…', 'Guardando…') : t('Save', 'Guardar')}
                                   </button>
                                   <button
                                     className="btn btn-sm"
@@ -1148,7 +1185,7 @@ export default function Sql() {
                                     disabled={savingRow}
                                     onClick={() => setEditingRow(null)}
                                   >
-                                    Cancel
+                                    {t('Cancel', 'Cancelar')}
                                   </button>
                                 </>
                               ) : (
@@ -1159,7 +1196,7 @@ export default function Sql() {
                                     disabled={editingRow !== null}
                                     onClick={() => startRowEdit(index, row)}
                                   >
-                                    Edit
+                                    {t('Edit', 'Editar')}
                                   </button>
                                   <button
                                     className="btn btn-sm btn-danger"
@@ -1171,7 +1208,7 @@ export default function Sql() {
                                       setDeleteTarget({ index, row });
                                     }}
                                   >
-                                    Delete
+                                    {t('Delete', 'Eliminar')}
                                   </button>
                                 </>
                               )}
@@ -1183,25 +1220,30 @@ export default function Sql() {
                   </tbody>
                 </table>
                 {result.rows.length === 0 && (
-                  <p className="table-empty">The query returned no rows.</p>
+                  <p className="table-empty">{t('The query returned no rows.', 'La consulta no devolvió filas.')}</p>
                 )}
               </div>
             ) : (
               <EmptyState
                 icon="database"
-                title="No query results yet"
-                description="Write a SELECT query or open the Schema tab on the left to browse tables."
+                title={t('No query results yet', 'Aún no hay resultados de consulta')}
+                description={t(
+                  'Write a SELECT query or open the Schema tab on the left to browse tables.',
+                  'Escribe una consulta SELECT o abre la pestaña Esquema a la izquierda para explorar las tablas.',
+                )}
               />
             )}
           </section>
 
           <p className="terminal-hint">
-            Queries run read-only. Opening a table with a primary key adds Edit and Delete
-            actions to each row; deleting asks you to type the row key first. Sensitive columns
-            in the configuration file are shown as{' '}
-            <code>[hidden]</code>. Manage connections in{' '}
+            {t(
+              'Queries run read-only. Opening a table with a primary key adds Edit and Delete actions to each row; deleting asks you to type the row key first. Sensitive columns in the configuration file are shown as',
+              'Las consultas se ejecutan en solo lectura. Abrir una tabla con clave primaria añade las acciones Editar y Eliminar a cada fila; al eliminar se te pide escribir la clave de la fila primero. Las columnas sensibles del archivo de configuración se muestran como',
+            )}{' '}
+            <code>[hidden]</code>
+            {t('. Manage connections in', '. Gestiona las conexiones en')}{' '}
             <Link className="inline-link" to="/settings">
-              Settings
+              {t('Settings', 'Configuración')}
             </Link>
             .
           </p>
@@ -1216,11 +1258,11 @@ export default function Sql() {
               <aside
                 className="drawer confirm-dialog"
                 onClick={(event) => event.stopPropagation()}
-                aria-label="Confirm row delete"
+                aria-label={t('Confirm row delete', 'Confirmar eliminación de fila')}
               >
                 <header className="drawer-head">
                   <div>
-                    <h2>Delete row</h2>
+                    <h2>{t('Delete row', 'Eliminar fila')}</h2>
                     <p className="muted mono">{editingTable.name}</p>
                   </div>
                   <button
@@ -1228,17 +1270,18 @@ export default function Sql() {
                     type="button"
                     onClick={() => setDeleteTarget(null)}
                     disabled={savingRow}
-                    aria-label="Close"
+                    aria-label={t('Close', 'Cerrar')}
                   >
                     ✕
                   </button>
                 </header>
 
                 <div className="confirm-body">
-                  <p>This deletes the row permanently.</p>
+                  <p>{t('This deletes the row permanently.', 'Esto elimina la fila de forma permanente.')}</p>
                   <p>
-                    Type the key <code>{(editingTable.primaryKey ?? []).join(', ')}</code> to
-                    confirm:
+                    {t('Type the key', 'Escribe la clave')}{' '}
+                    <code>{(editingTable.primaryKey ?? []).join(', ')}</code>{' '}
+                    {t('to confirm:', 'para confirmar:')}
                   </p>
                   <p className="mono strong confirm-key">{deleteKeyLabel}</p>
                   <input
@@ -1262,7 +1305,7 @@ export default function Sql() {
                     disabled={savingRow}
                     onClick={() => setDeleteTarget(null)}
                   >
-                    Cancel
+                    {t('Cancel', 'Cancelar')}
                   </button>
                   <button
                     className="btn btn-danger-solid"
@@ -1270,7 +1313,7 @@ export default function Sql() {
                     disabled={savingRow || deleteInput.trim() !== deleteKeyLabel}
                     onClick={() => void confirmDelete()}
                   >
-                    {savingRow ? 'Deleting…' : 'Delete row'}
+                    {savingRow ? t('Deleting…', 'Eliminando…') : t('Delete row', 'Eliminar fila')}
                   </button>
                 </footer>
               </aside>

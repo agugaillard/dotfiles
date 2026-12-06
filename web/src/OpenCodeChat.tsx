@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MOD_SYMBOL } from './App';
 import { Icon } from './icons';
 import { api } from './lib/api';
+import { useI18n } from './lib/i18n';
 import { MarkdownPreview } from './lib/markdown';
 import { profileStorageKey } from './lib/profile';
 
@@ -17,10 +18,19 @@ type ChatMessage = {
 const SESSION_KEY = profileStorageKey('xj-opencode-chat-session');
 const MESSAGES_KEY = profileStorageKey('xj-opencode-chat-messages');
 
-const STARTER_PROMPTS = [
-  'Resumí qué necesito destrabar hoy según mis repos y servicios.',
-  'Ayudame a armar una query SQL o comando curl de diagnóstico.',
-  'Explicame causas comunes para un fallo de pod o healthcheck.',
+const STARTER_PROMPTS: [string, string][] = [
+  [
+    'Summarize what I need to unblock today based on my repos and services.',
+    'Resumí qué necesito destrabar hoy según mis repos y servicios.',
+  ],
+  [
+    'Help me put together a diagnostic SQL query or curl command.',
+    'Ayudame a armar una query SQL o comando curl de diagnóstico.',
+  ],
+  [
+    'Explain common causes for a pod or healthcheck failure.',
+    'Explicame causas comunes para un fallo de pod o healthcheck.',
+  ],
 ];
 
 function readSession(): string | null {
@@ -89,6 +99,7 @@ export default function OpenCodeChat({
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
+  const { t } = useI18n();
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen ?? internalOpen;
   const setOpen = (next: boolean) => {
@@ -155,7 +166,7 @@ export default function OpenCodeChat({
       }
       const answer =
         [result.text, result.error].filter(Boolean).join('\n\n') ||
-        'OpenCode no devolvió respuesta.';
+        t('OpenCode did not return a response.', 'OpenCode no devolvió respuesta.');
       setMessages((current) => [
         ...current,
         {
@@ -174,7 +185,7 @@ export default function OpenCodeChat({
           text:
             err instanceof Error
               ? err.message
-              : 'No se pudo contactar a OpenCode.',
+              : t('Could not reach OpenCode.', 'No se pudo contactar a OpenCode.'),
           error: true,
         },
       ]);
@@ -206,7 +217,10 @@ export default function OpenCodeChat({
   return (
     <>
       {open ? (
-        <aside className="opencode-sidebar" aria-label="Chat con OpenCode">
+        <aside
+          className="opencode-sidebar"
+          aria-label={t('Chat with OpenCode', 'Chat con OpenCode')}
+        >
           <header className="opencode-chat-head">
             <div className="opencode-chat-title-wrap">
               <span className="opencode-chat-badge">
@@ -214,8 +228,11 @@ export default function OpenCodeChat({
               </span>
               <span className="opencode-chat-title">OpenCode</span>
               {sessionId && (
-                <span className="opencode-session-pill" title={`Session ${sessionId}`}>
-                  active
+                <span
+                  className="opencode-session-pill"
+                  title={t('Session {sessionId}', 'Sesión {sessionId}', { sessionId })}
+                >
+                  {t('active', 'activa')}
                 </span>
               )}
             </div>
@@ -224,8 +241,8 @@ export default function OpenCodeChat({
                 className="icon-btn"
                 type="button"
                 onClick={reset}
-                title="Nueva conversación"
-                aria-label="Nueva conversación"
+                title={t('New conversation', 'Nueva conversación')}
+                aria-label={t('New conversation', 'Nueva conversación')}
               >
                 <Icon name="plus" width={14} height={14} />
               </button>
@@ -233,8 +250,10 @@ export default function OpenCodeChat({
                 className="icon-btn"
                 type="button"
                 onClick={() => setOpen(false)}
-                title={`Cerrar (${MOD_SYMBOL}I / Esc)`}
-                aria-label="Cerrar"
+                title={t('Close ({shortcut} / Esc)', 'Cerrar ({shortcut} / Esc)', {
+                  shortcut: `${MOD_SYMBOL}I`,
+                })}
+                aria-label={t('Close', 'Cerrar')}
               >
                 <Icon name="x" width={14} height={14} />
               </button>
@@ -247,17 +266,22 @@ export default function OpenCodeChat({
                 <span className="opencode-empty-icon">
                   <Icon name="sparkles" width={20} height={20} />
                 </span>
-                <strong>OpenCode Assistant</strong>
-                <p>Consultá sobre tu código, PRs, queries o infraestructura sin salir del dashboard.</p>
+                <strong>{t('OpenCode Assistant', 'Asistente OpenCode')}</strong>
+                <p>
+                  {t(
+                    'Ask about your code, PRs, queries, or infrastructure without leaving the dashboard.',
+                    'Consultá sobre tu código, PRs, queries o infraestructura sin salir del dashboard.',
+                  )}
+                </p>
                 <div className="opencode-starters">
-                  {STARTER_PROMPTS.map((prompt) => (
+                  {STARTER_PROMPTS.map(([promptEn, promptEs]) => (
                     <button
-                      key={prompt}
+                      key={promptEs}
                       type="button"
                       className="opencode-starter-chip"
-                      onClick={() => void sendText(prompt)}
+                      onClick={() => void sendText(t(promptEn, promptEs))}
                     >
-                      {prompt}
+                      {t(promptEn, promptEs)}
                     </button>
                   ))}
                 </div>
@@ -277,8 +301,8 @@ export default function OpenCodeChat({
                       type="button"
                       className="opencode-copy-btn"
                       onClick={() => void copyMessage(message)}
-                      title="Copiar respuesta"
-                      aria-label="Copiar respuesta"
+                      title={t('Copy response', 'Copiar respuesta')}
+                      aria-label={t('Copy response', 'Copiar respuesta')}
                     >
                       <Icon
                         name={copiedId === message.id ? 'check' : 'copy'}
@@ -293,7 +317,10 @@ export default function OpenCodeChat({
               </div>
             ))}
             {sending && (
-              <div className="opencode-typing" aria-label="OpenCode respondiendo">
+              <div
+                className="opencode-typing"
+                aria-label={t('OpenCode is responding', 'OpenCode respondiendo')}
+              >
                 <span />
                 <span />
                 <span />
@@ -312,7 +339,10 @@ export default function OpenCodeChat({
               ref={inputRef}
               rows={2}
               value={draft}
-              placeholder="Preguntale a OpenCode… (Enter envía · Shift+Enter salta línea)"
+              placeholder={t(
+                'Ask OpenCode… (Enter sends · Shift+Enter adds a line break)',
+                'Preguntale a OpenCode… (Enter envía · Shift+Enter salta línea)',
+              )}
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && !event.shiftKey) {
@@ -326,7 +356,7 @@ export default function OpenCodeChat({
               type="submit"
               disabled={sending || !draft.trim()}
             >
-              Enviar
+              {t('Send', 'Enviar')}
             </button>
           </form>
         </aside>
@@ -335,8 +365,10 @@ export default function OpenCodeChat({
           className={`opencode-fab${messages.length > 0 ? ' has-session' : ''}`}
           type="button"
           onClick={() => setOpen(true)}
-          title={`Abrir OpenCode AI (${MOD_SYMBOL}I)`}
-          aria-label="Abrir chat con OpenCode"
+          title={t('Open OpenCode AI ({shortcut})', 'Abrir OpenCode AI ({shortcut})', {
+            shortcut: `${MOD_SYMBOL}I`,
+          })}
+          aria-label={t('Open chat with OpenCode', 'Abrir chat con OpenCode')}
         >
           <Icon name="sparkles" width={15} height={15} />
           <span>OpenCode</span>

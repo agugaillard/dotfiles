@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EmptyState, PageHeader, Skeleton } from '../components';
 import { useUI } from '../ui';
+import { useI18n, type I18nContextValue } from '../lib/i18n';
 import {
   api,
   formatBytes,
@@ -31,8 +32,8 @@ type ConsoleEntry = {
   elapsedMs: number | null;
 };
 
-function formatTtl(ttl: number): string {
-  if (ttl === -1) return 'no expiry';
+function formatTtl(ttl: number, t: I18nContextValue['t']): string {
+  if (ttl === -1) return t('no expiry', 'sin caducidad');
   if (ttl < 0) return '—';
   return formatDuration(ttl);
 }
@@ -73,6 +74,7 @@ function formatCommandOutput(value: unknown, indent = ''): string {
 
 export default function Redis() {
   const ui = useUI();
+  const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const [connections, setConnections] = useState<RedisConnection[]>([]);
   const [loadingConnections, setLoadingConnections] = useState(true);
@@ -116,12 +118,12 @@ export default function Redis() {
           return [...current, ...res.keys.filter((item) => !seen.has(item.key))];
         });
       } catch (err) {
-        setInfoError(err instanceof Error ? err.message : 'Could not scan keys');
+        setInfoError(err instanceof Error ? err.message : t('Could not scan keys', 'No se pudieron escanear las claves'));
       } finally {
         setScanning(false);
       }
     },
-    [],
+    [t],
   );
 
   const inspectKey = useCallback(async (connectionId: number, key: string) => {
@@ -133,11 +135,11 @@ export default function Redis() {
       setKeyDetail(detail);
     } catch (err) {
       setKeyDetail(null);
-      setKeyError(err instanceof Error ? err.message : 'Could not load key value');
+      setKeyError(err instanceof Error ? err.message : t('Could not load key value', 'No se pudo cargar el valor de la clave'));
     } finally {
       setLoadingKey(false);
     }
-  }, []);
+  }, [t]);
 
   const loadConnection = useCallback(
     async (connectionId: number, matchPattern = '*') => {
@@ -155,12 +157,12 @@ export default function Redis() {
         await scanKeys(connectionId, matchPattern, '0', false);
       } catch (err) {
         setInfo(null);
-        setInfoError(err instanceof Error ? err.message : 'Could not connect to Redis');
+        setInfoError(err instanceof Error ? err.message : t('Could not connect to Redis', 'No se pudo conectar a Redis'));
       } finally {
         setLoadingInfo(false);
       }
     },
-    [scanKeys],
+    [scanKeys, t],
   );
 
   useEffect(() => {
@@ -182,7 +184,7 @@ export default function Redis() {
       })
       .catch((err: unknown) => {
         if (alive) {
-          setInfoError(err instanceof Error ? err.message : 'Could not load Redis connections');
+          setInfoError(err instanceof Error ? err.message : t('Could not load Redis connections', 'No se pudieron cargar las conexiones de Redis'));
           setLoadingConnections(false);
         }
       });
@@ -216,9 +218,9 @@ export default function Redis() {
         : JSON.stringify(keyDetail.value, null, 2);
     try {
       await navigator.clipboard.writeText(text);
-      ui.toast('Value copied', 'ok');
+      ui.toast(t('Value copied', 'Valor copiado'), 'ok');
     } catch {
-      ui.toast('Could not copy value', 'danger');
+      ui.toast(t('Could not copy value', 'No se pudo copiar el valor'), 'danger');
     }
   };
 
@@ -229,9 +231,12 @@ export default function Redis() {
     const firstToken = trimmed.split(/\s+/, 1)[0]?.toUpperCase() ?? '';
     if (DESTRUCTIVE_COMMANDS.has(firstToken)) {
       const ok = await ui.confirm({
-        title: `Run ${firstToken}?`,
-        message: `You are about to execute "${trimmed}" on "${activeConnection?.name ?? 'Redis'}".`,
-        confirmLabel: `Run ${firstToken}`,
+        title: t('Run {command}?', '¿Ejecutar {command}?', { command: firstToken }),
+        message: t('You are about to execute "{command}" on "{connection}".', 'Vas a ejecutar "{command}" en "{connection}".', {
+          command: trimmed,
+          connection: activeConnection?.name ?? 'Redis',
+        }),
+        confirmLabel: t('Run {command}', 'Ejecutar {command}', { command: firstToken }),
         danger: true,
       });
       if (!ok) return;
@@ -266,7 +271,7 @@ export default function Redis() {
         }
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Command failed';
+      const message = err instanceof Error ? err.message : t('Command failed', 'El comando falló');
       setConsoleLog((current) => [
         {
           id: nextEntryId.current++,
@@ -307,16 +312,20 @@ export default function Redis() {
       <PageHeader
         icon="redis"
         title="Redis"
-        subtitle="Key browser, value inspector, and command console."
+        subtitle={t('Key browser, value inspector, and command console.', 'Explorador de claves, inspector de valores y consola de comandos.')}
         actions={
           <>
             {activeConnection?.readOnly && (
-              <span className="badge badge-warn">Read-only</span>
+              <span className="badge badge-warn">{t('Read-only', 'Solo lectura')}</span>
             )}
-            {info && <span className="pill pill-ok">Connected · {info.latencyMs} ms</span>}
-            {infoError && !info && <span className="pill pill-bad">Disconnected</span>}
+            {info && (
+              <span className="pill pill-ok">
+                {t('Connected · {latency} ms', 'Conectado · {latency} ms', { latency: info.latencyMs })}
+              </span>
+            )}
+            {infoError && !info && <span className="pill pill-bad">{t('Disconnected', 'Desconectado')}</span>}
             <Link className="btn" to="/settings">
-              Manage connections
+              {t('Manage connections', 'Gestionar conexiones')}
             </Link>
             {selectedConnectionId && (
               <button
@@ -325,7 +334,7 @@ export default function Redis() {
                 disabled={loadingInfo || scanning}
                 onClick={() => void loadConnection(selectedConnectionId, pattern)}
               >
-                Refresh
+                {t('Refresh', 'Actualizar')}
               </button>
             )}
           </>
@@ -339,11 +348,11 @@ export default function Redis() {
       ) : connections.length === 0 ? (
         <EmptyState
           icon="redis"
-          title="No Redis connections configured"
-          description="Add a local, staging, or production Redis connection in Settings to browse keys, inspect values, and run commands."
+          title={t('No Redis connections configured', 'No hay conexiones de Redis configuradas')}
+          description={t('Add a local, staging, or production Redis connection in Settings to browse keys, inspect values, and run commands.', 'Añade una conexión de Redis local, de staging o de producción en Ajustes para explorar claves, inspeccionar valores y ejecutar comandos.')}
           action={
             <Link className="btn btn-primary" to="/settings">
-              Add Redis connection
+              {t('Add Redis connection', 'Añadir conexión de Redis')}
             </Link>
           }
         />
@@ -352,7 +361,7 @@ export default function Redis() {
           <div className="toolbar">
             <div className="toolbar-group">
               <label className="field">
-                <span>Connection</span>
+                <span>{t('Connection', 'Conexión')}</span>
                 <select
                   value={selectedConnectionId ?? ''}
                   onChange={(event) => {
@@ -365,7 +374,7 @@ export default function Redis() {
                   {connections.map((conn) => (
                     <option key={conn.id} value={conn.id}>
                       {conn.name} ({conn.host}:{conn.port}/{conn.db})
-                      {conn.readOnly ? ' · read-only' : ''}
+                      {conn.readOnly ? ` · ${t('read-only', 'solo lectura')}` : ''}
                     </option>
                   ))}
                 </select>
@@ -381,10 +390,10 @@ export default function Redis() {
                 }}
               >
                 <label className="field grow">
-                  <span>Key pattern (SCAN MATCH)</span>
+                  <span>{t('Key pattern (SCAN MATCH)', 'Patrón de claves (SCAN MATCH)')}</span>
                   <input
                     value={pattern}
-                    placeholder="* or user:*"
+                    placeholder={t('* or user:*', '* o user:*')}
                     onChange={(event) => setPattern(event.target.value)}
                   />
                 </label>
@@ -393,7 +402,7 @@ export default function Redis() {
                   type="submit"
                   disabled={scanning || !selectedConnectionId}
                 >
-                  {scanning ? 'Scanning…' : 'Scan'}
+                  {scanning ? t('Scanning…', 'Escaneando…') : t('Scan', 'Escanear')}
                 </button>
               </form>
             </div>
@@ -403,16 +412,16 @@ export default function Redis() {
 
           <section className="http-card redis-console mt">
             <div className="redis-panel-head">
-              <h2>Command Console</h2>
+              <h2>{t('Command Console', 'Consola de comandos')}</h2>
               <div className="redis-inspector-actions">
-                <span className="sql-hint">↑↓ history · quotes supported</span>
+                <span className="sql-hint">{t('↑↓ history · quotes supported', '↑↓ historial · comillas admitidas')}</span>
                 {consoleLog.length > 0 && (
                   <button
                     className="btn btn-sm"
                     type="button"
                     onClick={() => setConsoleLog([])}
                   >
-                    Clear
+                    {t('Clear', 'Limpiar')}
                   </button>
                 )}
               </div>
@@ -441,7 +450,7 @@ export default function Redis() {
                 type="submit"
                 disabled={!selectedConnectionId || runningCommand || !commandInput.trim()}
               >
-                {runningCommand ? 'Running…' : 'Run'}
+                {runningCommand ? t('Running…', 'Ejecutando…') : t('Run', 'Ejecutar')}
               </button>
             </form>
 
@@ -462,13 +471,13 @@ export default function Redis() {
                           onClick={async () => {
                             try {
                               await navigator.clipboard.writeText(entry.output);
-                              ui.toast('Output copied', 'ok');
+                              ui.toast(t('Output copied', 'Salida copiada'), 'ok');
                             } catch {
                               // clipboard unavailable
                             }
                           }}
                         >
-                          Copy
+                          {t('Copy', 'Copiar')}
                         </button>
                       </div>
                     </div>
@@ -482,11 +491,11 @@ export default function Redis() {
           <div className="redis-layout mt">
             <section className="http-card redis-keys-panel">
               <div className="redis-panel-head">
-                <h2>Keys</h2>
+                <h2>{t('Keys', 'Claves')}</h2>
                 <span className="sql-hint">
-                  {keys.length} loaded
+                  {t('{count} loaded', '{count} cargadas', { count: keys.length })}
                   {scanElapsedMs !== null ? ` · ${scanElapsedMs} ms` : ''}
-                  {cursor !== '0' ? ' · more available' : ''}
+                  {cursor !== '0' ? t(' · more available', ' · hay más disponibles') : ''}
                 </span>
               </div>
 
@@ -506,11 +515,15 @@ export default function Redis() {
                     <span className="redis-key-name" title={item.key}>
                       {item.key}
                     </span>
-                    <span className="redis-key-ttl">{formatTtl(item.ttl)}</span>
+                    <span className="redis-key-ttl">{formatTtl(item.ttl, t)}</span>
                   </button>
                 ))}
                 {!scanning && keys.length === 0 && (
-                  <p className="http-empty">No keys matched “{pattern || '*'}”.</p>
+                  <p className="http-empty">
+                    {t('No keys matched “{pattern}”.', 'Ninguna clave coincide con “{pattern}”.', {
+                      pattern: pattern || '*',
+                    })}
+                  </p>
                 )}
               </div>
 
@@ -522,7 +535,7 @@ export default function Redis() {
                     disabled={scanning}
                     onClick={() => void scanKeys(selectedConnectionId, pattern, cursor, true)}
                   >
-                    {scanning ? 'Loading…' : 'Load more keys'}
+                    {scanning ? t('Loading…', 'Cargando…') : t('Load more keys', 'Cargar más claves')}
                   </button>
                 </div>
               )}
@@ -531,16 +544,22 @@ export default function Redis() {
             <section className="http-card redis-inspector">
               <div className="http-response-head">
                 <div className="redis-inspector-title">
-                  <h2>{selectedKey ?? 'Inspector'}</h2>
+                  <h2>{selectedKey ?? t('Inspector', 'Inspector')}</h2>
                   {keyDetail && (
                     <div className="http-response-meta">
                       <span className={`badge badge-${TYPE_TONE[keyDetail.type] ?? 'neutral'}`}>
                         {keyDetail.type}
                       </span>
-                      <span>TTL: {formatTtl(keyDetail.ttl)}</span>
-                      {keyDetail.length !== null && <span>size: {keyDetail.length}</span>}
+                      <span>
+                        {t('TTL: {ttl}', 'TTL: {ttl}', { ttl: formatTtl(keyDetail.ttl, t) })}
+                      </span>
+                      {keyDetail.length !== null && (
+                        <span>{t('size: {size}', 'tamaño: {size}', { size: keyDetail.length })}</span>
+                      )}
                       {keyDetail.memoryBytes !== null && (
-                        <span>mem: {formatBytes(keyDetail.memoryBytes)}</span>
+                        <span>
+                          {t('mem: {size}', 'mem: {size}', { size: formatBytes(keyDetail.memoryBytes) })}
+                        </span>
                       )}
                     </div>
                   )}
@@ -552,14 +571,14 @@ export default function Redis() {
                       type="button"
                       onClick={() => void inspectKey(selectedConnectionId, selectedKey)}
                     >
-                      Reload
+                      {t('Reload', 'Recargar')}
                     </button>
                     <button
                       className="btn btn-sm"
                       type="button"
                       onClick={() => void copyDetailValue()}
                     >
-                      Copy
+                      {t('Copy', 'Copiar')}
                     </button>
                   </div>
                 )}
@@ -574,13 +593,13 @@ export default function Redis() {
               ) : !keyDetail ? (
                 <EmptyState
                   icon="redis"
-                  title="No key selected"
-                  description="Pick a key from the left list to inspect its type, TTL, and value."
+                  title={t('No key selected', 'No hay ninguna clave seleccionada')}
+                  description={t('Pick a key from the left list to inspect its type, TTL, and value.', 'Selecciona una clave de la lista de la izquierda para inspeccionar su tipo, TTL y valor.')}
                 />
               ) : (
                 <div className="redis-value-wrap">
                   {keyDetail.truncated && (
-                    <p className="sql-hint">Value truncated for display.</p>
+                    <p className="sql-hint">{t('Value truncated for display.', 'Valor truncado para su visualización.')}</p>
                   )}
 
                   {keyDetail.type === 'string' && typeof keyDetail.value === 'string' && (
@@ -592,8 +611,8 @@ export default function Redis() {
                       <table className="table">
                         <thead>
                           <tr>
-                            <th>Field</th>
-                            <th>Value</th>
+                            <th>{t('Field', 'Campo')}</th>
+                            <th>{t('Value', 'Valor')}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -615,7 +634,7 @@ export default function Redis() {
                           <thead>
                             <tr>
                               <th>#</th>
-                              <th>Value</th>
+                              <th>{t('Value', 'Valor')}</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -635,8 +654,8 @@ export default function Redis() {
                       <table className="table">
                         <thead>
                           <tr>
-                            <th>Member</th>
-                            <th>Score</th>
+                            <th>{t('Member', 'Miembro')}</th>
+                            <th>{t('Score', 'Puntuación')}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -689,10 +708,10 @@ export default function Redis() {
       )}
 
       <p className="terminal-hint">
-        Key scanning uses non-blocking <code>SCAN</code>. You can enable read-only mode per
-        connection in{' '}
+        {t('Key scanning uses non-blocking ', 'El escaneo de claves usa ')}<code>SCAN</code>
+        {t('. You can enable read-only mode per connection in ', '. Puedes activar el modo de solo lectura por conexión en ')}
         <Link className="inline-link" to="/settings">
-          Settings
+          {t('Settings', 'Ajustes')}
         </Link>
         .
       </p>

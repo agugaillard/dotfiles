@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { highlightedCode } from './highlight';
+import { useI18n } from './i18n';
 
 function renderInline(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
@@ -52,8 +53,14 @@ function renderInline(text: string): ReactNode[] {
 }
 
 export function MarkdownPreview({ content }: { content: string }) {
+  const { t } = useI18n();
+
   if (!content.trim()) {
-    return <p className="connection-empty">Nothing to preview yet.</p>;
+    return (
+      <p className="connection-empty">
+        {t('Nothing to preview yet.', 'Todavía no hay nada para previsualizar.')}
+      </p>
+    );
   }
 
   const lines = content.replace(/\r\n/g, '\n').split('\n');

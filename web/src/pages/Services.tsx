@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { EmptyState, PageHeader, Skeleton } from '../components';
 import { Icon } from '../icons';
+import { useI18n, type I18nContextValue } from '../lib/i18n';
 import { useUI } from '../ui';
 import {
   api,
@@ -78,15 +79,18 @@ function vscodeHref(localPath: string): string {
   return `vscode://file${normalized.startsWith('/') ? '' : '/'}${encoded}`;
 }
 
-function serviceLinks(service: ServiceCatalogItem): { label: string; url: string }[] {
+function serviceLinks(
+  service: ServiceCatalogItem,
+  t: I18nContextValue['t'],
+): { label: string; url: string }[] {
   const list: { label: string; url: string }[] = [];
-  if (service.prodUrl) list.push({ label: 'Prod', url: service.prodUrl });
-  if (service.stagingUrl) list.push({ label: 'Staging', url: service.stagingUrl });
-  if (service.repoUrl) list.push({ label: 'Repo', url: service.repoUrl });
-  if (service.docsUrl) list.push({ label: 'Docs', url: service.docsUrl });
-  if (service.logsUrl) list.push({ label: 'Logs', url: service.logsUrl });
-  if (service.metricsUrl) list.push({ label: 'Metrics', url: service.metricsUrl });
-  if (service.alertsUrl) list.push({ label: 'Alerts', url: service.alertsUrl });
+  if (service.prodUrl) list.push({ label: t('Prod', 'Prod'), url: service.prodUrl });
+  if (service.stagingUrl) list.push({ label: t('Staging', 'Staging'), url: service.stagingUrl });
+  if (service.repoUrl) list.push({ label: t('Repo', 'Repo'), url: service.repoUrl });
+  if (service.docsUrl) list.push({ label: t('Docs', 'Docs'), url: service.docsUrl });
+  if (service.logsUrl) list.push({ label: t('Logs', 'Logs'), url: service.logsUrl });
+  if (service.metricsUrl) list.push({ label: t('Metrics', 'Métricas'), url: service.metricsUrl });
+  if (service.alertsUrl) list.push({ label: t('Alerts', 'Alertas'), url: service.alertsUrl });
   return list;
 }
 
@@ -115,6 +119,7 @@ function toServiceInput(
 }
 
 export default function Services() {
+  const { t } = useI18n();
   const ui = useUI();
   const [searchParams, setSearchParams] = useSearchParams();
   const [services, setServices] = useState<ServiceCatalogItem[]>([]);
@@ -139,11 +144,11 @@ export default function Services() {
       setServices(list);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load services');
+      setError(err instanceof Error ? err.message : t('Could not load services', 'No se pudieron cargar los servicios'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void load();
@@ -192,9 +197,9 @@ export default function Services() {
   const copyText = async (label: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      ui.toast(`Copied ${label}`, 'ok');
+      ui.toast(t('Copied {label}', 'Copiado: {label}', { label }), 'ok');
     } catch {
-      ui.toast('Could not copy to clipboard', 'danger');
+      ui.toast(t('Could not copy to clipboard', 'No se pudo copiar al portapapeles'), 'danger');
     }
   };
 
@@ -250,9 +255,14 @@ export default function Services() {
       await load();
       setSelectedId(saved.id);
       setSearchParams({ id: String(saved.id) }, { replace: true });
-      ui.toast(form.id ? `Updated "${saved.name}"` : `Added "${saved.name}"`, 'ok');
+      ui.toast(
+        form.id
+          ? t('Updated "{name}"', 'Actualizado "{name}"', { name: saved.name })
+          : t('Added "{name}"', 'Añadido "{name}"', { name: saved.name }),
+        'ok',
+      );
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Could not save service');
+      setFormError(err instanceof Error ? err.message : t('Could not save service', 'No se pudo guardar el servicio'));
     } finally {
       setSaving(false);
     }
@@ -260,9 +270,13 @@ export default function Services() {
 
   const removeService = async (item: ServiceCatalogItem) => {
     const ok = await ui.confirm({
-      title: 'Delete service',
-      message: `Delete "${item.name}" from your service catalog?`,
-      confirmLabel: 'Delete',
+      title: t('Delete service', 'Eliminar servicio'),
+      message: t(
+        'Delete "{name}" from your service catalog?',
+        '¿Eliminar "{name}" del catálogo de servicios?',
+        { name: item.name },
+      ),
+      confirmLabel: t('Delete', 'Eliminar'),
       danger: true,
     });
     if (!ok) return;
@@ -273,9 +287,9 @@ export default function Services() {
         setSearchParams({}, { replace: true });
       }
       await load();
-      ui.toast(`Deleted "${item.name}"`);
+      ui.toast(t('Deleted "{name}"', 'Eliminado "{name}"', { name: item.name }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete service');
+      setError(err instanceof Error ? err.message : t('Could not delete service', 'No se pudo eliminar el servicio'));
     }
   };
 
@@ -306,7 +320,7 @@ export default function Services() {
         key={dashboardService.id}
         task={serviceTask}
         onBack={() => setDashboardService(null)}
-        backLabel="Services"
+        backLabel={t('Services', 'Servicios')}
         showTaskActions={false}
         onPersistDashboards={async (dashboards) => {
           const updated = await api.services.update(
@@ -329,11 +343,14 @@ export default function Services() {
     <div className="services-page">
       <PageHeader
         icon="catalog"
-        title="Service Catalog"
-        subtitle="Your repos, links, local paths, and frequent runbook commands in one place."
+        title={t('Service Catalog', 'Catálogo de servicios')}
+        subtitle={t(
+          'Your repos, links, local paths, and frequent runbook commands in one place.',
+          'Tus repos, enlaces, rutas locales y comandos de runbook frecuentes en un solo lugar.',
+        )}
         actions={
           <button className="btn btn-primary" type="button" onClick={openCreate}>
-            + Service
+            {t('+ Service', '+ Servicio')}
           </button>
         }
       />
@@ -343,18 +360,18 @@ export default function Services() {
       <div className="toolbar">
         <div className="toolbar-group">
           <label className="field grow">
-            <span>Search</span>
+            <span>{t('Search', 'Buscar')}</span>
             <input
               value={search}
-              placeholder="Filter by name, owner, tag, or path…"
+              placeholder={t('Filter by name, owner, tag, or path…', 'Filtrar por nombre, responsable, etiqueta o ruta…')}
               onChange={(event) => setSearch(event.target.value)}
             />
           </label>
           {allTags.length > 0 && (
             <label className="field">
-              <span>Tag</span>
+              <span>{t('Tag', 'Etiqueta')}</span>
               <select value={activeTag} onChange={(event) => setActiveTag(event.target.value)}>
-                <option value="">All tags</option>
+                <option value="">{t('All tags', 'Todas las etiquetas')}</option>
                 {allTags.map((tag) => (
                   <option key={tag} value={tag}>
                     {tag}
@@ -365,7 +382,10 @@ export default function Services() {
           )}
         </div>
         <span className="sql-hint">
-          {filtered.length} of {services.length} service(s)
+          {t('{shown} of {total} service(s)', '{shown} de {total} servicio(s)', {
+            shown: filtered.length,
+            total: services.length,
+          })}
         </span>
       </div>
 
@@ -385,11 +405,14 @@ export default function Services() {
         <div className="mt">
           <EmptyState
             icon="catalog"
-            title="No services in your catalog yet"
-            description="Add your repositories, production/staging URLs, observability links, local paths for VS Code, and frequent runbook commands."
+            title={t('No services in your catalog yet', 'Aún no hay servicios en tu catálogo')}
+            description={t(
+              'Add your repositories, production/staging URLs, observability links, local paths for VS Code, and frequent runbook commands.',
+              'Añade tus repositorios, URLs de producción/staging, enlaces de observabilidad, rutas locales para VS Code y comandos de runbook frecuentes.',
+            )}
             action={
               <button className="btn btn-primary" type="button" onClick={openCreate}>
-                + Add your first service
+                {t('+ Add your first service', '+ Añade tu primer servicio')}
               </button>
             }
           />
@@ -398,8 +421,8 @@ export default function Services() {
         <div className="mt">
           <EmptyState
             icon="search"
-            title="No matching services"
-            description="Try clearing your search or tag filter."
+            title={t('No matching services', 'No hay servicios coincidentes')}
+            description={t('Try clearing your search or tag filter.', 'Prueba a borrar la búsqueda o el filtro de etiquetas.')}
             action={
               <button
                 className="btn"
@@ -409,7 +432,7 @@ export default function Services() {
                   setActiveTag('');
                 }}
               >
-                Clear filters
+                {t('Clear filters', 'Borrar filtros')}
               </button>
             }
           />
@@ -417,7 +440,7 @@ export default function Services() {
       ) : (
         <div className="service-grid mt">
           {filtered.map((item) => {
-            const links = serviceLinks(item);
+            const links = serviceLinks(item, t);
             return (
               <article
                 key={item.id}
@@ -443,10 +466,10 @@ export default function Services() {
                       type="button"
                       onClick={() => openDashboard(item)}
                     >
-                      Dashboard
+                      {t('Dashboard', 'Panel')}
                     </button>
                     <button className="btn btn-sm" type="button" onClick={() => openEdit(item)}>
-                      Edit
+                      {t('Edit', 'Editar')}
                     </button>
                   </div>
                 </div>
@@ -494,9 +517,9 @@ export default function Services() {
                       <button
                         className="btn btn-sm"
                         type="button"
-                        onClick={() => void copyText('path', item.localPath)}
+                        onClick={() => void copyText(t('path', 'ruta'), item.localPath)}
                       >
-                        Copy path
+                        {t('Copy path', 'Copiar ruta')}
                       </button>
                     </div>
                   </div>
@@ -513,9 +536,9 @@ export default function Services() {
                           <button
                             className="btn btn-sm"
                             type="button"
-                            onClick={() => void copyText(cmd.label || 'command', cmd.command)}
+                            onClick={() => void copyText(cmd.label || t('command', 'comando'), cmd.command)}
                           >
-                            Copy
+                            {t('Copy', 'Copiar')}
                           </button>
                         </div>
                       );
@@ -529,7 +552,9 @@ export default function Services() {
                           setSearchParams({ id: String(item.id) }, { replace: true });
                         }}
                       >
-                        +{item.commands.length - 2} more command(s) / runbook
+                        {t('+{count} more command(s) / runbook', '+{count} comando(s) / runbook más', {
+                          count: item.commands.length - 2,
+                        })}
                       </button>
                     )}
                   </div>
@@ -565,17 +590,17 @@ export default function Services() {
                   type="button"
                   onClick={() => openDashboard(selected)}
                 >
-                  Dashboard
+                  {t('Dashboard', 'Panel')}
                 </button>
                 <button className="btn btn-sm" type="button" onClick={() => openEdit(selected)}>
-                  Edit
+                  {t('Edit', 'Editar')}
                 </button>
                 <button
                   className="btn btn-sm btn-danger"
                   type="button"
                   onClick={() => void removeService(selected)}
                 >
-                  Delete
+                  {t('Delete', 'Eliminar')}
                 </button>
                 <button
                   className="btn btn-sm"
@@ -585,7 +610,7 @@ export default function Services() {
                     setSearchParams({}, { replace: true });
                   }}
                 >
-                  Close
+                  {t('Close', 'Cerrar')}
                 </button>
               </div>
             </div>
@@ -593,41 +618,41 @@ export default function Services() {
             <div className="move-dialog-body service-detail-body">
               <dl className="kv">
                 <div>
-                  <dt>Owner / Team</dt>
+                  <dt>{t('Owner / Team', 'Responsable / Equipo')}</dt>
                   <dd>{selected.owner || '—'}</dd>
                 </div>
                 <div>
-                  <dt>Environment</dt>
+                  <dt>{t('Environment', 'Entorno')}</dt>
                   <dd>{selected.environment || '—'}</dd>
                 </div>
               </dl>
 
               {selected.localPath && (
                 <div className="service-detail-section">
-                  <h3>Local workspace</h3>
+                  <h3>{t('Local workspace', 'Espacio de trabajo local')}</h3>
                   <div className="service-local-row">
                     <code>{selected.localPath}</code>
                     <div className="service-local-actions">
                       <a className="btn btn-sm" href={vscodeHref(selected.localPath)}>
-                        Open in VS Code
+                        {t('Open in VS Code', 'Abrir en VS Code')}
                       </a>
                       <button
                         className="btn btn-sm"
                         type="button"
-                        onClick={() => void copyText('path', selected.localPath)}
+                        onClick={() => void copyText(t('path', 'ruta'), selected.localPath)}
                       >
-                        Copy
+                        {t('Copy', 'Copiar')}
                       </button>
                     </div>
                   </div>
                 </div>
               )}
 
-              {serviceLinks(selected).length > 0 && (
+              {serviceLinks(selected, t).length > 0 && (
                 <div className="service-detail-section">
-                  <h3>Links</h3>
+                  <h3>{t('Links', 'Enlaces')}</h3>
                   <div className="service-links">
-                    {serviceLinks(selected).map((link) => (
+                    {serviceLinks(selected, t).map((link) => (
                       <a
                         key={link.label}
                         className="service-link-chip"
@@ -644,7 +669,7 @@ export default function Services() {
 
               {selected.commands.length > 0 && (
                 <div className="service-detail-section">
-                  <h3>Frequent commands</h3>
+                  <h3>{t('Frequent commands', 'Comandos frecuentes')}</h3>
                   <div className="service-commands-preview">
                     {selected.commands.map((cmd, idx) => {
                       const key = `detail-cmd-${idx}`;
@@ -655,9 +680,9 @@ export default function Services() {
                           <button
                             className="btn btn-sm"
                             type="button"
-                            onClick={() => void copyText(cmd.label || 'command', cmd.command)}
+                            onClick={() => void copyText(cmd.label || t('command', 'comando'), cmd.command)}
                           >
-                            Copy
+                            {t('Copy', 'Copiar')}
                           </button>
                         </div>
                       );
@@ -668,7 +693,7 @@ export default function Services() {
 
               {selected.notes && (
                 <div className="service-detail-section">
-                  <h3>Runbook / Notes</h3>
+                  <h3>{t('Runbook / Notes', 'Runbook / Notas')}</h3>
                   <pre className="http-response-body">{selected.notes}</pre>
                 </div>
               )}
@@ -687,11 +712,15 @@ export default function Services() {
           >
             <div className="move-dialog-head">
               <div className="move-dialog-title">
-                <strong>{form.id ? `Edit ${form.name}` : 'New service'}</strong>
-                <span className="muted">Saved locally in SQLite.</span>
+                <strong>
+                  {form.id
+                    ? t('Edit {name}', 'Editar {name}', { name: form.name })
+                    : t('New service', 'Nuevo servicio')}
+                </strong>
+                <span className="muted">{t('Saved locally in SQLite.', 'Guardado localmente en SQLite.')}</span>
               </div>
               <button className="btn btn-sm" type="button" onClick={() => setForm(null)}>
-                Close
+                {t('Close', 'Cerrar')}
               </button>
             </div>
 
@@ -704,7 +733,7 @@ export default function Services() {
             >
               <div className="form-grid">
                 <label className="field">
-                  <span>Name *</span>
+                  <span>{t('Name *', 'Nombre *')}</span>
                   <input
                     required
                     maxLength={120}
@@ -715,7 +744,7 @@ export default function Services() {
                 </label>
 
                 <label className="field">
-                  <span>Owner / Team</span>
+                  <span>{t('Owner / Team', 'Responsable / Equipo')}</span>
                   <input
                     maxLength={120}
                     value={form.owner}
@@ -725,17 +754,17 @@ export default function Services() {
                 </label>
 
                 <label className="field full">
-                  <span>Description</span>
+                  <span>{t('Description', 'Descripción')}</span>
                   <input
                     maxLength={400}
                     value={form.description}
-                    placeholder="Handles checkout and Stripe webhooks"
+                    placeholder={t('Handles checkout and Stripe webhooks', 'Gestiona el checkout y los webhooks de Stripe')}
                     onChange={(event) => setForm({ ...form, description: event.target.value })}
                   />
                 </label>
 
                 <label className="field">
-                  <span>Local path (for VS Code)</span>
+                  <span>{t('Local path (for VS Code)', 'Ruta local (para VS Code)')}</span>
                   <input
                     value={form.localPath}
                     placeholder="/home/user/projects/payments-api"
@@ -744,7 +773,7 @@ export default function Services() {
                 </label>
 
                 <label className="field">
-                  <span>Tags (comma-separated)</span>
+                  <span>{t('Tags (comma-separated)', 'Etiquetas (separadas por comas)')}</span>
                   <input
                     value={form.tagsText}
                     placeholder="backend, node, critical"
@@ -753,7 +782,7 @@ export default function Services() {
                 </label>
 
                 <label className="field">
-                  <span>Repository URL</span>
+                  <span>{t('Repository URL', 'URL del repositorio')}</span>
                   <input
                     value={form.repoUrl}
                     placeholder="https://github.com/org/payments-api"
@@ -762,7 +791,7 @@ export default function Services() {
                 </label>
 
                 <label className="field">
-                  <span>Environment / Runtime</span>
+                  <span>{t('Environment / Runtime', 'Entorno / Runtime')}</span>
                   <input
                     value={form.environment}
                     placeholder="EKS · us-east-1"
@@ -771,7 +800,7 @@ export default function Services() {
                 </label>
 
                 <label className="field">
-                  <span>Production URL</span>
+                  <span>{t('Production URL', 'URL de producción')}</span>
                   <input
                     value={form.prodUrl}
                     placeholder="https://api.example.com"
@@ -780,7 +809,7 @@ export default function Services() {
                 </label>
 
                 <label className="field">
-                  <span>Staging URL</span>
+                  <span>{t('Staging URL', 'URL de staging')}</span>
                   <input
                     value={form.stagingUrl}
                     placeholder="https://staging.api.example.com"
@@ -789,7 +818,7 @@ export default function Services() {
                 </label>
 
                 <label className="field">
-                  <span>Docs / Swagger URL</span>
+                  <span>{t('Docs / Swagger URL', 'URL de docs / Swagger')}</span>
                   <input
                     value={form.docsUrl}
                     placeholder="https://api.example.com/docs"
@@ -798,7 +827,7 @@ export default function Services() {
                 </label>
 
                 <label className="field">
-                  <span>Logs / Sentry URL</span>
+                  <span>{t('Logs / Sentry URL', 'URL de logs / Sentry')}</span>
                   <input
                     value={form.logsUrl}
                     placeholder="https://sentry.io/..."
@@ -807,7 +836,7 @@ export default function Services() {
                 </label>
 
                 <label className="field">
-                  <span>Metrics / Grafana URL</span>
+                  <span>{t('Metrics / Grafana URL', 'URL de métricas / Grafana')}</span>
                   <input
                     value={form.metricsUrl}
                     placeholder="https://grafana.internal/..."
@@ -816,7 +845,7 @@ export default function Services() {
                 </label>
 
                 <label className="field">
-                  <span>Alerts / PagerDuty URL</span>
+                  <span>{t('Alerts / PagerDuty URL', 'URL de alertas / PagerDuty')}</span>
                   <input
                     value={form.alertsUrl}
                     placeholder="https://alerts.internal/..."
@@ -826,13 +855,13 @@ export default function Services() {
               </div>
 
               <div className="service-detail-section">
-                <h3>Frequent commands</h3>
+                <h3>{t('Frequent commands', 'Comandos frecuentes')}</h3>
                 <div className="http-headers">
                   {form.commands.map((cmd, idx) => (
                     <div className="http-header-row" key={idx}>
                       <input
                         value={cmd.label}
-                        placeholder="Label (e.g. Tail logs)"
+                        placeholder={t('Label (e.g. Tail logs)', 'Etiqueta (p. ej. Tail logs)')}
                         onChange={(event) => updateCommand(idx, 'label', event.target.value)}
                       />
                       <input
@@ -843,7 +872,7 @@ export default function Services() {
                       <button
                         className="http-header-remove"
                         type="button"
-                        title="Remove command"
+                        title={t('Remove command', 'Eliminar comando')}
                         onClick={() =>
                           setForm({
                             ...form,
@@ -868,18 +897,18 @@ export default function Services() {
                       })
                     }
                   >
-                    + Command
+                    {t('+ Command', '+ Comando')}
                   </button>
                 </div>
               </div>
 
               <label className="field">
-                <span>Runbook / Notes</span>
+                <span>{t('Runbook / Notes', 'Runbook / Notas')}</span>
                 <textarea
                   className="service-notes-input"
                   rows={4}
                   value={form.notes}
-                  placeholder="Deployment notes, gotchas, debugging steps…"
+                  placeholder={t('Deployment notes, gotchas, debugging steps…', 'Notas de despliegue, advertencias, pasos de depuración…')}
                   onChange={(event) => setForm({ ...form, notes: event.target.value })}
                 />
               </label>
@@ -888,10 +917,14 @@ export default function Services() {
 
               <div className="move-dialog-actions">
                 <button className="btn" type="button" onClick={() => setForm(null)}>
-                  Cancel
+                  {t('Cancel', 'Cancelar')}
                 </button>
                 <button className="btn btn-primary" type="submit" disabled={saving}>
-                  {saving ? 'Saving…' : form.id ? 'Save changes' : 'Create service'}
+                  {saving
+                    ? t('Saving…', 'Guardando…')
+                    : form.id
+                      ? t('Save changes', 'Guardar cambios')
+                      : t('Create service', 'Crear servicio')}
                 </button>
               </div>
             </form>

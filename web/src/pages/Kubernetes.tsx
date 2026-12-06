@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AccountSelect, useIntegrationAccounts } from '../accounts';
 import { Card, PageHeader } from '../components';
+import { useI18n } from '../lib/i18n';
 import { useUI } from '../ui';
 import {
   api,
@@ -32,22 +33,37 @@ function isoAge(value: string): string {
 }
 
 function SetupHelp() {
+  const { t } = useI18n();
   return (
-    <Card title="kubeconfig is missing">
+    <Card title={t('kubeconfig is missing', 'Falta el kubeconfig')}>
       <p className="muted-block">
-        The dashboard reads the cluster with <code>@kubernetes/client-node</code>, so it does not need{' '}
-        <code>kubectl</code> installed. Add a Kubernetes kubeconfig in{' '}
-        <strong>Settings → Integrations</strong> with its kubeconfig path and optional
-        context, or set a default kubeconfig in <strong>Settings → Application</strong>.
+        {t('The dashboard reads the cluster with ', 'El panel lee el clúster con ')}
+        <code>@kubernetes/client-node</code>
+        {t(', so it does not need ', ', así que no necesita ')}
+        <code>kubectl</code>
+        {t(
+          ' installed. Add a Kubernetes kubeconfig in ',
+          ' instalado. Agregá un kubeconfig de Kubernetes en ',
+        )}
+        <strong>{t('Settings → Integrations', 'Configuración → Integraciones')}</strong>
+        {t(
+          ' with its kubeconfig path and optional context, or set a default kubeconfig in ',
+          ' con su ruta de kubeconfig y un contexto opcional, o configurá un kubeconfig por defecto en ',
+        )}
+        <strong>{t('Settings → Application', 'Configuración → Aplicación')}</strong>.
       </p>
       <p className="muted-block">
-        Then reload this page. Cluster browsing is read-only; tunnels and log recordings are handled locally.
+        {t(
+          'Then reload this page. Cluster browsing is read-only; tunnels and log recordings are handled locally.',
+          'Después recargá esta página. La navegación del clúster es de solo lectura; los túneles y las grabaciones de logs se manejan localmente.',
+        )}
       </p>
     </Card>
   );
 }
 
 export default function Kubernetes() {
+  const { t } = useI18n();
   const ui = useUI();
   const { accounts, accountId, setAccountId } = useIntegrationAccounts('k8s', 'xj-k8s-account');
   const [status, setStatus] = useState<KubeStatus | null>(null);
@@ -105,9 +121,11 @@ export default function Kubernetes() {
       );
       setTunnelsError(null);
     } catch (err) {
-      setTunnelsError(err instanceof Error ? err.message : 'Could not load tunnels');
+      setTunnelsError(
+        err instanceof Error ? err.message : t('Could not load tunnels', 'No se pudieron cargar los túneles'),
+      );
     }
-  }, [accountId]);
+  }, [accountId, t]);
 
   useEffect(() => {
     void loadAux();
@@ -139,12 +157,12 @@ export default function Kubernetes() {
         version: null,
         refreshMode: 'none',
         contexts: [],
-        error: err instanceof Error ? err.message : 'Could not query the API',
+        error: err instanceof Error ? err.message : t('Could not query the API', 'No se pudo consultar la API'),
       });
     } finally {
       if (!silent) setStatusLoading(false);
     }
-  }, [accountId]);
+  }, [accountId, t]);
 
   useEffect(() => {
     void loadStatus();
@@ -188,7 +206,9 @@ export default function Kubernetes() {
     } else if (failures.length === 2) {
       const first = failures[0]?.[1] as PromiseRejectedResult;
       setDataError(
-        first.reason instanceof Error ? first.reason.message : 'Could not read the cluster',
+        first.reason instanceof Error
+          ? first.reason.message
+          : t('Could not read the cluster', 'No se pudo leer el clúster'),
       );
       setDataWarning(null);
       // If the cluster stopped responding, update the connection status.
@@ -206,7 +226,7 @@ export default function Kubernetes() {
 
     setLastUpdated(new Date());
     setDataLoading(false);
-  }, [accountId, context, namespace, reachable, loadStatus]);
+  }, [accountId, context, namespace, reachable, loadStatus, t]);
 
   const refreshKubeconfig = useCallback(async () => {
     setKubeconfigBusy(true);
@@ -219,12 +239,12 @@ export default function Kubernetes() {
       setKubeconfigNotice({
         ok: false,
         command: '',
-        output: err instanceof Error ? err.message : 'Could not update the kubeconfig',
+        output: err instanceof Error ? err.message : t('Could not update the kubeconfig', 'No se pudo actualizar el kubeconfig'),
       });
     } finally {
       setKubeconfigBusy(false);
     }
-  }, [accountId, context, loadStatus]);
+  }, [accountId, context, loadStatus, t]);
 
   useEffect(() => {
     if (!detailPod) return;
@@ -238,21 +258,23 @@ export default function Kubernetes() {
       })
       .catch((err: unknown) => {
         if (alive) {
-          setManifestError(err instanceof Error ? err.message : 'Could not read the manifest');
+          setManifestError(
+            err instanceof Error ? err.message : t('Could not read the manifest', 'No se pudo leer el manifiesto'),
+          );
         }
       });
     return () => {
       alive = false;
     };
-  }, [detailPod, context, accountId]);
+  }, [detailPod, context, accountId, t]);
 
   const copyManifest = async () => {
     if (!manifest) return;
     try {
       await navigator.clipboard.writeText(manifest);
-      ui.toast('Manifest copied');
+      ui.toast(t('Manifest copied', 'Manifest copiado'));
     } catch {
-      ui.toast('Could not copy the manifest', 'danger');
+      ui.toast(t('Could not copy the manifest', 'No se pudo copiar el manifest'), 'danger');
     }
   };
 
@@ -292,11 +314,13 @@ export default function Kubernetes() {
       setLogsError(null);
     } catch (err) {
       setLogs('');
-      setLogsError(err instanceof Error ? err.message : 'Could not read the logs');
+      setLogsError(
+        err instanceof Error ? err.message : t('Could not read the logs', 'No se pudieron leer los logs'),
+      );
     } finally {
       setLogsLoading(false);
     }
-  }, [accountId, context, logPod, logContainer]);
+  }, [accountId, context, logPod, logContainer, t]);
 
   useEffect(() => {
     if (logPod) void loadLogs();
@@ -358,10 +382,10 @@ export default function Kubernetes() {
     const safeContext = (context || 'context').replace(/[^A-Za-z0-9_.-]+/g, '_');
     const defaultPath = `data/logs/k8s/${safeContext}/${logPod.namespace}/${logPod.name}_${logContainer}.log`;
     const filePath = await ui.prompt({
-      title: 'Record logs to file',
-      label: 'File path',
+      title: t('Record logs to file', 'Grabar logs a archivo'),
+      label: t('File path', 'Ruta del archivo'),
       initialValue: defaultPath,
-      confirmLabel: 'Start recording',
+      confirmLabel: t('Start recording', 'Iniciar grabación'),
     });
     if (filePath === null) return;
     try {
@@ -374,9 +398,12 @@ export default function Kubernetes() {
         filePath,
       });
       setRecordings((current) => [recording, ...current]);
-      ui.toast(`Recording logs to ${recording.filePath}`, 'ok');
+      ui.toast(t('Recording logs to {path}', 'Grabando logs en {path}', { path: recording.filePath }), 'ok');
     } catch (err) {
-      ui.toast(err instanceof Error ? err.message : 'Could not start recording', 'danger');
+      ui.toast(
+        err instanceof Error ? err.message : t('Could not start recording', 'No se pudo iniciar la grabación'),
+        'danger',
+      );
     }
   };
 
@@ -386,9 +413,12 @@ export default function Kubernetes() {
       setRecordings((current) =>
         current.map((item) => (item.id === recording.id ? result.recording : item)),
       );
-      ui.toast('Log recording stopped', 'ok');
+      ui.toast(t('Log recording stopped', 'Grabación de logs detenida'), 'ok');
     } catch (err) {
-      ui.toast(err instanceof Error ? err.message : 'Could not stop recording', 'danger');
+      ui.toast(
+        err instanceof Error ? err.message : t('Could not stop recording', 'No se pudo detener la grabación'),
+        'danger',
+      );
     }
   };
 
@@ -398,7 +428,9 @@ export default function Kubernetes() {
     const remotePort = Number(tunnelForm.remotePort);
     const localPort = Number(tunnelForm.localPort || 0);
     if (!namespaceValue || !target || !Number.isInteger(remotePort) || remotePort < 1) {
-      setTunnelsError('Enter a namespace, target, and target port.');
+      setTunnelsError(
+        t('Enter a namespace, target, and target port.', 'Ingresá un namespace, un destino y un puerto de destino.'),
+      );
       return;
     }
     setTunnelBusy('start');
@@ -415,12 +447,18 @@ export default function Kubernetes() {
       });
       setTunnels((current) => [...current, tunnel]);
       ui.toast(
-        `Forwarding 127.0.0.1:${tunnel.localPort} to ${tunnel.target}:${tunnel.remotePort}`,
+        t('Forwarding 127.0.0.1:{localPort} to {target}:{remotePort}', 'Redirigiendo 127.0.0.1:{localPort} a {target}:{remotePort}', {
+          localPort: tunnel.localPort,
+          target: tunnel.target,
+          remotePort: tunnel.remotePort,
+        }),
         'ok',
       );
       setTunnelForm((current) => ({ ...current, target: '' }));
     } catch (err) {
-      setTunnelsError(err instanceof Error ? err.message : 'Could not start tunnel');
+      setTunnelsError(
+        err instanceof Error ? err.message : t('Could not start tunnel', 'No se pudo iniciar el túnel'),
+      );
     } finally {
       setTunnelBusy(null);
     }
@@ -428,9 +466,14 @@ export default function Kubernetes() {
 
   const stopForward = async (tunnel: KubeTunnel) => {
     const ok = await ui.confirm({
-      title: `Stop tunnel to ${tunnel.target}:${tunnel.remotePort}?`,
-      message: `Local port 127.0.0.1:${tunnel.localPort} will be closed.`,
-      confirmLabel: 'Stop tunnel',
+      title: t('Stop tunnel to {target}:{port}?', '¿Detener el túnel a {target}:{port}?', {
+        target: tunnel.target,
+        port: tunnel.remotePort,
+      }),
+      message: t('Local port 127.0.0.1:{port} will be closed.', 'Se cerrará el puerto local 127.0.0.1:{port}.', {
+        port: tunnel.localPort,
+      }),
+      confirmLabel: t('Stop tunnel', 'Detener túnel'),
       danger: true,
     });
     if (!ok) return;
@@ -438,9 +481,12 @@ export default function Kubernetes() {
     try {
       await api.k8s.tunnels.stop(tunnel.id);
       setTunnels((current) => current.filter((item) => item.id !== tunnel.id));
-      ui.toast('Tunnel stopped', 'ok');
+      ui.toast(t('Tunnel stopped', 'Túnel detenido'), 'ok');
     } catch (err) {
-      ui.toast(err instanceof Error ? err.message : 'Could not stop tunnel', 'danger');
+      ui.toast(
+        err instanceof Error ? err.message : t('Could not stop tunnel', 'No se pudo detener el túnel'),
+        'danger',
+      );
     } finally {
       setTunnelBusy(null);
     }
@@ -504,16 +550,19 @@ export default function Kubernetes() {
         <PageHeader
           icon="kubernetes"
           title="Kubernetes"
-          subtitle="List pods, deployments, and logs without leaving the dashboard."
+          subtitle={t(
+            'List pods, deployments, and logs without leaving the dashboard.',
+            'Listá pods, deployments y logs sin salir del panel.',
+          )}
           actions={
             <>
               <AccountSelect
                 accounts={accounts}
                 value={accountId}
                 onChange={setAccountId}
-                label="Kubeconfig"
+                label={t('Kubeconfig', 'Kubeconfig')}
               />
-              <span className="pill pill-bad">no kubeconfig</span>
+              <span className="pill pill-bad">{t('no kubeconfig', 'sin kubeconfig')}</span>
             </>
           }
         />
@@ -531,7 +580,7 @@ export default function Kubernetes() {
         subtitle={
           status?.reachable
             ? `${status.context}${status.cluster ? ` · ${status.cluster}` : ''}${status.version ? ` · ${status.version}` : ''}`
-            : 'Connecting to the cluster…'
+            : t('Connecting to the cluster…', 'Conectando al clúster…')
         }
         actions={
           <>
@@ -539,11 +588,15 @@ export default function Kubernetes() {
                 accounts={accounts}
                 value={accountId}
                 onChange={setAccountId}
-                label="Kubeconfig"
+                label={t('Kubeconfig', 'Kubeconfig')}
               />
             {lastUpdated && (
               <span className="meta-info muted mono">
-                {dataLoading ? 'updating…' : `updated ${lastUpdated.toLocaleTimeString('en-US')}`}
+                {dataLoading
+                  ? t('updating…', 'actualizando…')
+                  : t('updated {time}', 'actualizado {time}', {
+                      time: lastUpdated.toLocaleTimeString('en-US'),
+                    })}
               </span>
             )}
             {status?.refreshMode !== 'none' && (
@@ -554,18 +607,25 @@ export default function Kubernetes() {
                 disabled={kubeconfigBusy}
                 title={
                   status?.refreshMode === 'custom'
-                    ? 'Run the configured refresh command'
-                    : 'aws eks update-kubeconfig (like the dia/dcp aliases)'
+                    ? t('Run the configured refresh command', 'Ejecutar el comando de actualización configurado')
+                    : t(
+                        'aws eks update-kubeconfig (like the dia/dcp aliases)',
+                        'aws eks update-kubeconfig (como los alias dia/dcp)',
+                      )
                 }
               >
-                {kubeconfigBusy ? 'Updating…' : 'Update kubeconfig'}
+                {kubeconfigBusy ? t('Updating…', 'Actualizando…') : t('Update kubeconfig', 'Actualizar kubeconfig')}
               </button>
             )}
             <button className="btn" onClick={() => void loadStatus(context)} disabled={statusLoading}>
-              Reconnect
+              {t('Reconnect', 'Reconectar')}
             </button>
             <span className={`pill ${status?.reachable ? 'pill-ok' : 'pill-bad'}`}>
-              {statusLoading ? 'connecting' : status?.reachable ? 'connected' : 'disconnected'}
+              {statusLoading
+                ? t('connecting', 'conectando')
+                : status?.reachable
+                  ? t('connected', 'conectado')
+                  : t('disconnected', 'desconectado')}
             </span>
           </>
         }
@@ -573,10 +633,17 @@ export default function Kubernetes() {
 
       {status?.configured && !status.reachable && (
         <div className="alert">
-          {status.error ?? 'Could not talk to the cluster.'}
+          {status.error ?? t('Could not talk to the cluster.', 'No se pudo comunicar con el clúster.')}
           <span className="alert-hint">
-            Check that the context <code>{status.context}</code> is reachable from this machine. Retrying
-            automatically every 15 seconds.
+            {t(
+              'Check that the context ',
+              'Verificá que el contexto ',
+            )}
+            <code>{status.context}</code>
+            {t(
+              ' is reachable from this machine. Retrying automatically every 15 seconds.',
+              ' sea accesible desde esta máquina. Se reintenta automáticamente cada 15 segundos.',
+            )}
           </span>
           {status.refreshMode !== 'none' && (
             <button
@@ -585,7 +652,7 @@ export default function Kubernetes() {
               disabled={kubeconfigBusy}
               onClick={() => void refreshKubeconfig()}
             >
-              {kubeconfigBusy ? 'Updating…' : 'Update kubeconfig'}
+              {kubeconfigBusy ? t('Updating…', 'Actualizando…') : t('Update kubeconfig', 'Actualizar kubeconfig')}
             </button>
           )}
         </div>
@@ -593,9 +660,12 @@ export default function Kubernetes() {
 
       {kubeconfigNotice && !kubeconfigNotice.ok && (
         <div className="alert">
-          Could not update the kubeconfig.
+          {t('Could not update the kubeconfig.', 'No se pudo actualizar el kubeconfig.')}
           <span className="alert-hint">
-            Si el error es de credenciales, renová la sesión de AWS en la página AWS.
+            {t(
+              'If the error is about credentials, renew the AWS session on the AWS page.',
+              'Si el error es de credenciales, renová la sesión de AWS en la página AWS.',
+            )}
           </span>
           <pre className="saml-log-output">
             {kubeconfigNotice.command}
@@ -605,22 +675,27 @@ export default function Kubernetes() {
         </div>
       )}
 
-      {kubeconfigNotice?.ok && <div className="alert alert-tight">Kubeconfig actualizado.</div>}
+      {kubeconfigNotice?.ok && (
+        <div className="alert alert-tight">
+          {t('Kubeconfig updated.', 'Kubeconfig actualizado.')}
+        </div>
+      )}
 
       {dataError && (
         <div className="alert">
           {dataError}
           <span className="alert-hint">
-            It may be a permissions issue with the context <code>{context}</code>.
+            {t('It may be a permissions issue with the context ', 'Puede ser un problema de permisos con el contexto ')}
+            <code>{context}</code>.
           </span>
         </div>
       )}
 
       {dataWarning && (
         <div className="alert alert-tight">
-          Partial data. {dataWarning}
+          {t('Partial data.', 'Datos parciales.')} {dataWarning}
           <span className="alert-hint">
-            The rest of the page loaded normally.
+            {t('The rest of the page loaded normally.', 'El resto de la página se cargó normalmente.')}
           </span>
         </div>
       )}
@@ -629,7 +704,7 @@ export default function Kubernetes() {
         <div className="toolbar-group">
           {status && status.contexts.length > 1 && (
             <label className="field">
-              <span>Context</span>
+              <span>{t('Context', 'Contexto')}</span>
               <select
                 value={context}
                 onChange={(event) => {
@@ -650,9 +725,9 @@ export default function Kubernetes() {
           )}
 
           <label className="field">
-            <span>Namespace</span>
+            <span>{t('Namespace', 'Namespace')}</span>
             <select value={namespace} onChange={(event) => setNamespace(event.target.value)}>
-              <option value="">all</option>
+              <option value="">{t('all', 'todos')}</option>
               {namespaces.map((ns) => (
                 <option key={ns} value={ns}>
                   {ns}
@@ -662,10 +737,10 @@ export default function Kubernetes() {
           </label>
 
           <label className="field grow">
-            <span>Search</span>
+            <span>{t('Search', 'Buscar')}</span>
             <input
               type="search"
-              placeholder="pod, deployment, image, node…"
+              placeholder={t('pod, deployment, image, node…', 'pod, deployment, imagen, nodo…')}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
@@ -673,7 +748,7 @@ export default function Kubernetes() {
         </div>
 
         <button className="btn btn-ghost" onClick={() => void loadData()} disabled={dataLoading || !reachable}>
-          {dataLoading ? 'Loading…' : 'Refresh'}
+          {dataLoading ? t('Loading…', 'Cargando…') : t('Refresh', 'Actualizar')}
         </button>
       </div>
 
@@ -684,7 +759,11 @@ export default function Kubernetes() {
             className={`tab${tab === item ? ' is-active' : ''}`}
             onClick={() => setTab(item)}
           >
-            {item === 'pods' ? 'Pods' : item === 'deployments' ? 'Deployments' : 'Tunnels'}
+            {item === 'pods'
+              ? t('Pods', 'Pods')
+              : item === 'deployments'
+                ? t('Deployments', 'Deployments')
+                : t('Tunnels', 'Túneles')}
             <span className="tab-count">
               {item === 'pods'
                 ? pods.length
@@ -711,13 +790,13 @@ export default function Kubernetes() {
             </colgroup>
             <thead>
               <tr>
-                <th>Name</th>
-                <th className="kube-ns-cell">Namespace</th>
-                <th>Status</th>
-                <th>Ready</th>
-                <th className="num">Restarts</th>
-                <th>Image</th>
-                <th className="num">Age</th>
+                <th>{t('Name', 'Nombre')}</th>
+                <th className="kube-ns-cell">{t('Namespace', 'Namespace')}</th>
+                <th>{t('Status', 'Estado')}</th>
+                <th>{t('Ready', 'Listos')}</th>
+                <th className="num">{t('Restarts', 'Reinicios')}</th>
+                <th>{t('Image', 'Imagen')}</th>
+                <th className="num">{t('Age', 'Antigüedad')}</th>
                 <th />
               </tr>
             </thead>
@@ -751,10 +830,10 @@ export default function Kubernetes() {
                   <td className="actions-cell">
                     <div className="kube-row-actions">
                       <button className="link-btn" onClick={() => openLogs(pod)}>
-                        logs
+                        {t('logs', 'logs')}
                       </button>
                       <button className="link-btn" onClick={() => openTunnelForPod(pod)}>
-                        forward
+                        {t('forward', 'redirigir')}
                       </button>
                     </div>
                   </td>
@@ -763,7 +842,9 @@ export default function Kubernetes() {
             </tbody>
           </table>
           {filteredPods.length === 0 && (
-            <p className="table-empty">{dataLoading ? 'Loading pods…' : 'No matching pods.'}</p>
+            <p className="table-empty">
+              {dataLoading ? t('Loading pods…', 'Cargando pods…') : t('No matching pods.', 'No hay pods que coincidan.')}
+            </p>
           )}
         </div>
       )}
@@ -782,13 +863,13 @@ export default function Kubernetes() {
             </colgroup>
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Namespace</th>
-                <th>Ready</th>
-                <th className="num">Updated</th>
-                <th className="num">Available</th>
-                <th>Images</th>
-                <th className="num">Age</th>
+                <th>{t('Name', 'Nombre')}</th>
+                <th>{t('Namespace', 'Namespace')}</th>
+                <th>{t('Ready', 'Listos')}</th>
+                <th className="num">{t('Updated', 'Actualizados')}</th>
+                <th className="num">{t('Available', 'Disponibles')}</th>
+                <th>{t('Images', 'Imágenes')}</th>
+                <th className="num">{t('Age', 'Antigüedad')}</th>
               </tr>
             </thead>
             <tbody>
@@ -813,7 +894,11 @@ export default function Kubernetes() {
             </tbody>
           </table>
           {filteredDeployments.length === 0 && (
-            <p className="table-empty">{dataLoading ? 'Loading deployments…' : 'No matching deployments.'}</p>
+            <p className="table-empty">
+              {dataLoading
+                ? t('Loading deployments…', 'Cargando deployments…')
+                : t('No matching deployments.', 'No hay deployments que coincidan.')}
+            </p>
           )}
         </div>
       )}
@@ -822,10 +907,10 @@ export default function Kubernetes() {
         <div className="kube-tunnels">
           {tunnelsError && <div className="alert">{tunnelsError}</div>}
 
-          <Card title="New port forward">
+          <Card title={t('New port forward', 'Nuevo port forward')}>
             <div className="kube-tunnel-form">
               <label className="field">
-                <span>Target</span>
+                <span>{t('Target', 'Destino')}</span>
                 <select
                   value={tunnelForm.kind}
                   onChange={(event) =>
@@ -836,14 +921,14 @@ export default function Kubernetes() {
                     }))
                   }
                 >
-                  <option value="pod">Pod</option>
-                  <option value="service">Service</option>
-                  <option value="deployment">Deployment</option>
+                  <option value="pod">{t('Pod', 'Pod')}</option>
+                  <option value="service">{t('Service', 'Service')}</option>
+                  <option value="deployment">{t('Deployment', 'Deployment')}</option>
                 </select>
               </label>
 
               <label className="field">
-                <span>Namespace</span>
+                <span>{t('Namespace', 'Namespace')}</span>
                 <input
                   list="kube-tunnel-namespaces"
                   value={tunnelForm.namespace}
@@ -860,12 +945,14 @@ export default function Kubernetes() {
               </label>
 
               <label className="field">
-                <span>Name</span>
+                <span>{t('Name', 'Nombre')}</span>
                 <input
                   list="kube-tunnel-targets"
                   value={tunnelForm.target}
                   placeholder={
-                    tunnelForm.kind === 'service' ? 'my-service' : 'my-pod'
+                    tunnelForm.kind === 'service'
+                      ? t('my-service', 'mi-servicio')
+                      : t('my-pod', 'mi-pod')
                   }
                   onChange={(event) =>
                     setTunnelForm((current) => ({ ...current, target: event.target.value }))
@@ -879,7 +966,7 @@ export default function Kubernetes() {
               </label>
 
               <label className="field">
-                <span>Target port</span>
+                <span>{t('Target port', 'Puerto de destino')}</span>
                 <input
                   type="number"
                   min={1}
@@ -892,13 +979,13 @@ export default function Kubernetes() {
               </label>
 
               <label className="field">
-                <span>Local port</span>
+                <span>{t('Local port', 'Puerto local')}</span>
                 <input
                   type="number"
                   min={0}
                   max={65535}
                   value={tunnelForm.localPort}
-                  title="0 picks a free port"
+                  title={t('0 picks a free port', '0 elige un puerto libre')}
                   onChange={(event) =>
                     setTunnelForm((current) => ({ ...current, localPort: event.target.value }))
                   }
@@ -911,18 +998,21 @@ export default function Kubernetes() {
                 onClick={() => void startForward()}
                 disabled={tunnelBusy === 'start'}
               >
-                {tunnelBusy === 'start' ? 'Starting…' : 'Start tunnel'}
+                {tunnelBusy === 'start' ? t('Starting…', 'Iniciando…') : t('Start tunnel', 'Iniciar túnel')}
               </button>
             </div>
             <p className="sql-hint">
-              Binds only to <code>127.0.0.1</code>. Use local port <code>0</code> to pick a free
-              port automatically.
+              {t('Binds only to ', 'Se vincula solo a ')}
+              <code>127.0.0.1</code>
+              {t('. Use local port ', '. Usá el puerto local ')}
+              <code>0</code>
+              {t(' to pick a free port automatically.', ' para elegir un puerto libre automáticamente.')}
             </p>
           </Card>
 
-          <Card title="Active tunnels">
+          <Card title={t('Active tunnels', 'Túneles activos')}>
             {tunnels.length === 0 ? (
-              <p className="connection-empty">No active tunnels.</p>
+              <p className="connection-empty">{t('No active tunnels.', 'No hay túneles activos.')}</p>
             ) : (
               <div className="table-wrap">
                 <table className="table table-fixed">
@@ -937,12 +1027,12 @@ export default function Kubernetes() {
                   </colgroup>
                   <thead>
                     <tr>
-                      <th>Local</th>
-                      <th>Target</th>
-                      <th>Namespace</th>
-                      <th>Status</th>
-                      <th className="num">Clients</th>
-                      <th className="num">Age</th>
+                      <th>{t('Local', 'Local')}</th>
+                      <th>{t('Target', 'Destino')}</th>
+                      <th>{t('Namespace', 'Namespace')}</th>
+                      <th>{t('Status', 'Estado')}</th>
+                      <th className="num">{t('Clients', 'Clientes')}</th>
+                      <th className="num">{t('Age', 'Antigüedad')}</th>
                       <th />
                     </tr>
                   </thead>
@@ -977,7 +1067,7 @@ export default function Kubernetes() {
                             disabled={Boolean(tunnelBusy)}
                             onClick={() => void stopForward(tunnel)}
                           >
-                            Stop
+                            {t('Stop', 'Detener')}
                           </button>
                         </td>
                       </tr>
@@ -988,21 +1078,22 @@ export default function Kubernetes() {
             )}
           </Card>
 
-          <Card title="Log recordings">
+          <Card title={t('Log recordings', 'Grabaciones de logs')}>
             {recordings.length === 0 ? (
               <p className="connection-empty">
-                Open a pod's logs and use <strong>Record to file</strong>.
+                {t("Open a pod's logs and use ", 'Abrí los logs de un pod y usá ')}
+                <strong>{t('Record to file', 'Grabar a archivo')}</strong>.
               </p>
             ) : (
               <div className="table-wrap">
                 <table className="table">
                   <thead>
                     <tr>
-                      <th>Pod</th>
-                      <th>File</th>
-                      <th>Status</th>
-                      <th className="num">Bytes</th>
-                      <th className="num">Started</th>
+                      <th>{t('Pod', 'Pod')}</th>
+                      <th>{t('File', 'Archivo')}</th>
+                      <th>{t('Status', 'Estado')}</th>
+                      <th className="num">{t('Bytes', 'Bytes')}</th>
+                      <th className="num">{t('Started', 'Iniciada')}</th>
                       <th />
                     </tr>
                   </thead>
@@ -1043,7 +1134,7 @@ export default function Kubernetes() {
                               type="button"
                               onClick={() => void stopRecording(recording)}
                             >
-                              Stop
+                              {t('Stop', 'Detener')}
                             </button>
                           )}
                         </td>
@@ -1062,13 +1153,13 @@ export default function Kubernetes() {
           <aside
             className="drawer kube-pod-drawer"
             onClick={(event) => event.stopPropagation()}
-            aria-label={`${detailPod.name} details`}
+            aria-label={t('{name} details', 'Detalles de {name}', { name: detailPod.name })}
           >
             <header className="drawer-head">
               <div>
                 <h2 className="mono">{detailPod.name}</h2>
                 <p className="muted">
-                  {detailPod.namespace} · {detailPod.node ?? 'no node'}
+                  {detailPod.namespace} · {detailPod.node ?? t('no node', 'sin nodo')}
                 </p>
               </div>
               <div className="jira-detail-head-actions">
@@ -1077,7 +1168,7 @@ export default function Kubernetes() {
                   className="icon-btn"
                   type="button"
                   onClick={() => setDetailPod(null)}
-                  aria-label="Close"
+                  aria-label={t('Close', 'Cerrar')}
                 >
                   ✕
                 </button>
@@ -1091,7 +1182,7 @@ export default function Kubernetes() {
                 disabled={!manifest}
                 onClick={() => void copyManifest()}
               >
-                Copy YAML
+                {t('Copy YAML', 'Copiar YAML')}
               </button>
               <button
                 className="btn btn-sm"
@@ -1101,7 +1192,7 @@ export default function Kubernetes() {
                   setDetailPod(null);
                 }}
               >
-                View logs
+                {t('View logs', 'Ver logs')}
               </button>
               <button
                 className="btn btn-sm"
@@ -1111,14 +1202,14 @@ export default function Kubernetes() {
                   setDetailPod(null);
                 }}
               >
-                Port forward
+                {t('Port forward', 'Port forward')}
               </button>
             </div>
 
             <div className="jira-detail-body kube-manifest-body">
               {manifestError && <div className="alert">{manifestError}</div>}
               {!manifest && !manifestError && (
-                <p className="connection-empty">Loading manifest…</p>
+                <p className="connection-empty">{t('Loading manifest…', 'Cargando manifiesto…')}</p>
               )}
               {manifest && <pre className="k8s-manifest">{manifest}</pre>}
             </div>
@@ -1133,10 +1224,15 @@ export default function Kubernetes() {
               <div>
                 <h2 className="mono">{logPod.name}</h2>
                 <p className="muted">
-                  {logPod.namespace} · {logPod.status} · {logPod.ready} ready
+                  {logPod.namespace} · {logPod.status} ·{' '}
+                  {t('{ready} ready', '{ready} listos', { ready: logPod.ready })}
                 </p>
               </div>
-              <button className="icon-btn" onClick={() => setLogPod(null)} aria-label="Close">
+              <button
+                className="icon-btn"
+                onClick={() => setLogPod(null)}
+                aria-label={t('Close', 'Cerrar')}
+              >
                 ✕
               </button>
             </header>
@@ -1151,14 +1247,16 @@ export default function Kubernetes() {
                   ))}
                 </select>
               ) : (
-                <span className="mono dim">{logPod.containers[0]?.name ?? 'container'}</span>
+                <span className="mono dim">
+                  {logPod.containers[0]?.name ?? t('container', 'contenedor')}
+                </span>
               )}
               <div className="drawer-actions">
                 <button className="btn btn-ghost btn-sm" onClick={() => void loadLogs()} disabled={logsLoading}>
-                  {logsLoading ? 'Loading…' : 'Refresh'}
+                  {logsLoading ? t('Loading…', 'Cargando…') : t('Refresh', 'Actualizar')}
                 </button>
                 <button className="btn btn-ghost btn-sm" onClick={() => void copyLogs()} disabled={!logs}>
-                  {copied ? 'Copied' : 'Copy'}
+                  {copied ? t('Copied', 'Copiado') : t('Copy', 'Copiar')}
                 </button>
                 {activeRecording ? (
                   <button
@@ -1166,7 +1264,7 @@ export default function Kubernetes() {
                     type="button"
                     onClick={() => void stopRecording(activeRecording)}
                   >
-                    Stop recording
+                    {t('Stop recording', 'Detener grabación')}
                   </button>
                 ) : (
                   <button
@@ -1174,7 +1272,7 @@ export default function Kubernetes() {
                     type="button"
                     onClick={() => void startRecording()}
                   >
-                    Record to file
+                    {t('Record to file', 'Grabar a archivo')}
                   </button>
                 )}
               </div>
@@ -1182,21 +1280,25 @@ export default function Kubernetes() {
 
             {activeRecording && (
               <p className="sql-hint kube-recording-hint" title={activeRecording.filePath}>
-                Recording to {activeRecording.filePath}
+                {t('Recording to {path}', 'Grabando en {path}', { path: activeRecording.filePath })}
               </p>
             )}
 
             {logsError ? (
               <div className="alert alert-tight">{logsError}</div>
             ) : (
-              <pre className="log-view">{logsLoading && !logs ? 'Loading logs…' : logs || 'No logs.'}</pre>
+              <pre className="log-view">
+                {logsLoading && !logs
+                  ? t('Loading logs…', 'Cargando logs…')
+                  : logs || t('No logs.', 'Sin logs.')}
+              </pre>
             )}
 
             <footer className="drawer-foot">
               <span className="image-line" title={logPod.containers[0]?.image}>
                 {logPod.containers[0]?.image ?? ''}
               </span>
-              <span className="muted mono">last 200 lines</span>
+              <span className="muted mono">{t('last 200 lines', 'últimas 200 líneas')}</span>
             </footer>
           </aside>
         </div>
