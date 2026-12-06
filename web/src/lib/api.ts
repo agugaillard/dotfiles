@@ -29,17 +29,28 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   headers.set('X-XJ-Profile', String(activeProfileId));
   const res = await fetch(url, { ...init, headers });
-  if (!res.ok) {
-    let detail = `${res.status} ${res.statusText}`;
+  const text = await res.text();
+  let body: unknown = null;
+  if (text.trim()) {
     try {
-      const body = (await res.json()) as { error?: string };
-      if (body.error) detail = body.error;
+      body = JSON.parse(text) as unknown;
     } catch {
-      // response without JSON
+      const html = text.trimStart().startsWith('<');
+      throw new Error(
+        html
+          ? `The API returned HTML instead of JSON (HTTP ${res.status}). Restart the backend so it serves the latest routes.`
+          : `Could not parse the API response (HTTP ${res.status}).`,
+      );
     }
+  }
+  if (!res.ok) {
+    const detail =
+      body && typeof body === 'object' && typeof (body as { error?: unknown }).error === 'string'
+        ? String((body as { error: string }).error)
+        : `${res.status} ${res.statusText}`;
     throw new Error(detail);
   }
-  return (await res.json()) as T;
+  return body as T;
 }
 
 async function getJson<T>(url: string): Promise<T> {
