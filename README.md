@@ -606,7 +606,9 @@ status. Runs are recorded in `automation_runs` with trigger (`manual` or
 `schedule`), status, output/error, timestamps, and duration.
 
 Schedules support daily, weekdays, weekly, monthly, or a custom five-field cron
-expression. The server checks every 30 seconds in the host's local time and
+expression. Cron supports `*`, lists, ranges, steps, month names (`JAN`–`DEC`),
+weekday names (`SUN`–`SAT`), and aliases such as `@daily`, `@hourly`, and
+`@weekly`. The server checks every 30 seconds in the host's local time and
 claims each scheduled minute once, so a restart does not duplicate a run.
 
 - **Prompt** runs through OpenCode with the profile's default model.

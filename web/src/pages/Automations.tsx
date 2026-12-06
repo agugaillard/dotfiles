@@ -799,8 +799,8 @@ export default function Automations() {
                     />
                     <span className="settings-field-hint">
                       {t(
-                        'Five fields: minute, hour, day of month, month, and weekday.',
-                        'Cinco campos: minuto, hora, día del mes, mes y día de la semana.',
+                        '5 fields: minute hour day month weekday. Example: 0 9 * * 1-5 (Mon–Fri at 09:00).',
+                        '5 campos: minuto hora día mes día-semana. Ejemplo: 0 9 * * 1-5 (lun–vie a las 09:00).',
                       )}
                     </span>
                   </label>
