@@ -29,6 +29,7 @@ const RedisPage = lazy(() => import('./pages/Redis'));
 const Http = lazy(() => import('./pages/Http'));
 const ServicesPage = lazy(() => import('./pages/Services'));
 const TasksPage = lazy(() => import('./pages/Tasks'));
+const AutomationsPage = lazy(() => import('./pages/Automations'));
 
 const SIDEBAR_KEY = profileStorageKey('xj-sidebar-collapsed');
 const IS_MAC =
@@ -54,6 +55,11 @@ const navGroups: NavGroup[] = [
     items: [
       { to: '/', label: ['Home', 'Inicio'], icon: 'home', end: true, altShortcut: '1' },
       { to: '/tasks', label: ['Tasks', 'Tareas'], icon: 'check', altShortcut: '2' },
+      {
+        to: '/automations',
+        label: ['Automations', 'Automatizaciones'],
+        icon: 'clock',
+      },
     ],
   },
   {
@@ -593,6 +599,7 @@ export default function App() {
             <Route path="/http" element={<Http />} />
             <Route path="/services" element={<ServicesPage />} />
             <Route path="/tasks" element={<TasksPage />} />
+            <Route path="/automations" element={<AutomationsPage />} />
             <Route path="/docker" element={<DockerPage />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />

@@ -179,6 +179,13 @@ export default function CommandPalette({
         'boards workspace blocks tableros bloques',
       ),
       go(
+        '/automations',
+        t('Automations', 'Automatizaciones'),
+        'clock',
+        undefined,
+        'schedules cron jobs tareas programadas automatizaciones',
+      ),
+      go(
         '/github',
         t('Git · PRs & Actions', 'Git · PRs y Actions'),
         'git',
