@@ -2890,6 +2890,13 @@ button.row-link {
   padding-left: 2px;
 }
 
+.settings-toc .settings-search {
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 0;
+  border-bottom: 0;
+}
+
 .settings-toc-title {
   display: block;
   font-size: 12px;
@@ -2955,7 +2962,22 @@ button.row-link {
   }
 
   .settings-toc {
+    order: -1;
+    position: static;
+    display: block;
+    max-height: none;
+    overflow: visible;
+    padding-left: 0;
+  }
+
+  .settings-toc-title,
+  .settings-toc-divider,
+  .settings-toc nav {
     display: none;
+  }
+
+  .settings-toc .settings-search {
+    margin-bottom: 4px;
   }
 }
 

@@ -1496,17 +1496,6 @@ export default function Settings() {
           'Preferences and dashboard connections.',
           'Preferencias y conexiones del dashboard.',
         )}
-        actions={
-          <div className="tree-filter-wrap settings-search">
-            <Icon name="search" width={13} height={13} className="tree-filter-icon" />
-            <input
-              className="tree-filter-input"
-              value={settingsSearch}
-              placeholder={t('Search settings…', 'Buscar en la configuración…')}
-              onChange={(event) => setSettingsSearch(event.target.value)}
-            />
-          </div>
-        }
       />
 
       <div className="settings-layout">
@@ -2231,51 +2220,62 @@ export default function Settings() {
       )}
         </div>
 
-        {tocItems.length > 0 && (
-          <aside
-            className="settings-toc"
-            aria-label={t('On this page', 'En esta página')}
-          >
-            <strong className="settings-toc-title">
-              {t('On this page', 'En esta página')}
-            </strong>
-            <hr className="settings-toc-divider" />
-            <nav>
-              <ul className="settings-toc-list">
-                {tocItems.map((item) => (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      className={`settings-toc-link${
-                        activeTocId === item.id ? ' is-active' : ''
-                      }`}
-                      onClick={() => jumpToSection(item.id)}
-                    >
-                      {item.label}
-                    </button>
-                    {item.children && item.children.length > 0 && (
-                      <ul className="settings-toc-sublist">
-                        {item.children.map((child) => (
-                          <li key={child.id}>
-                            <button
-                              type="button"
-                              className={`settings-toc-link is-sub${
-                                activeTocId === child.id ? ' is-active' : ''
-                              }`}
-                              onClick={() => jumpToSection(child.id)}
-                            >
-                              {child.label}
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          </aside>
-        )}
+        <aside
+          className="settings-toc"
+          aria-label={t('Settings search and sections', 'Búsqueda y secciones de configuración')}
+        >
+          <div className="tree-filter-wrap settings-search">
+            <Icon name="search" width={13} height={13} className="tree-filter-icon" />
+            <input
+              className="tree-filter-input"
+              value={settingsSearch}
+              placeholder={t('Search settings…', 'Buscar en la configuración…')}
+              onChange={(event) => setSettingsSearch(event.target.value)}
+            />
+          </div>
+          {tocItems.length > 0 && (
+            <>
+              <strong className="settings-toc-title">
+                {t('On this page', 'En esta página')}
+              </strong>
+              <hr className="settings-toc-divider" />
+              <nav>
+                <ul className="settings-toc-list">
+                  {tocItems.map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        className={`settings-toc-link${
+                          activeTocId === item.id ? ' is-active' : ''
+                        }`}
+                        onClick={() => jumpToSection(item.id)}
+                      >
+                        {item.label}
+                      </button>
+                      {item.children && item.children.length > 0 && (
+                        <ul className="settings-toc-sublist">
+                          {item.children.map((child) => (
+                            <li key={child.id}>
+                              <button
+                                type="button"
+                                className={`settings-toc-link is-sub${
+                                  activeTocId === child.id ? ' is-active' : ''
+                                }`}
+                                onClick={() => jumpToSection(child.id)}
+                              >
+                                {child.label}
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            </>
+          )}
+        </aside>
       </div>
     </div>
   );
