@@ -580,6 +580,7 @@ code {
   }
 
   .sidebar.is-collapsed .sidebar-utility-btns {
+    order: -1;
     flex-direction: column;
     width: 100%;
   }
