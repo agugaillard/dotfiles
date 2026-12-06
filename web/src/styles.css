@@ -3053,6 +3053,12 @@ button.row-link {
   flex-shrink: 0;
 }
 
+.connection-actions .connection-delete:hover {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
 .connection-empty {
   margin: 0;
   padding: 18px;

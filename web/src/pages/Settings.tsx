@@ -1346,18 +1346,22 @@ export default function Settings() {
                 </div>
                 <div className="connection-actions">
                   <button
-                    className="btn btn-sm"
+                    className="icon-btn"
                     type="button"
+                    title={t('Edit', 'Editar')}
+                    aria-label={t('Edit', 'Editar')}
                     onClick={() => openEditAccount(account)}
                   >
-                    {t('Edit', 'Editar')}
+                    <Icon name="edit" width={14} height={14} />
                   </button>
                   <button
-                    className="btn btn-sm btn-danger"
+                    className="icon-btn connection-delete"
                     type="button"
+                    title={t('Delete', 'Eliminar')}
+                    aria-label={t('Delete', 'Eliminar')}
                     onClick={() => void removeAccount(account)}
                   >
-                    {t('Delete', 'Eliminar')}
+                    <Icon name="x" width={14} height={14} />
                   </button>
                 </div>
               </div>
@@ -1764,15 +1768,23 @@ export default function Settings() {
                   </span>
                 </div>
                 <div className="connection-actions">
-                  <button className="btn btn-sm" type="button" onClick={() => openEdit(connection)}>
-                    {t('Edit', 'Editar')}
+                  <button
+                    className="icon-btn"
+                    type="button"
+                    title={t('Edit', 'Editar')}
+                    aria-label={t('Edit', 'Editar')}
+                    onClick={() => openEdit(connection)}
+                  >
+                    <Icon name="edit" width={14} height={14} />
                   </button>
                   <button
-                    className="btn btn-sm btn-danger"
+                    className="icon-btn connection-delete"
                     type="button"
+                    title={t('Delete', 'Eliminar')}
+                    aria-label={t('Delete', 'Eliminar')}
                     onClick={() => void remove(connection)}
                   >
-                    {t('Delete', 'Eliminar')}
+                    <Icon name="x" width={14} height={14} />
                   </button>
                 </div>
               </div>
@@ -1961,18 +1973,22 @@ export default function Settings() {
                     {t('Open', 'Abrir')}
                   </Link>
                   <button
-                    className="btn btn-sm"
+                    className="icon-btn"
                     type="button"
+                    title={t('Edit', 'Editar')}
+                    aria-label={t('Edit', 'Editar')}
                     onClick={() => openEditRedis(connection)}
                   >
-                    {t('Edit', 'Editar')}
+                    <Icon name="edit" width={14} height={14} />
                   </button>
                   <button
-                    className="btn btn-sm btn-danger"
+                    className="icon-btn connection-delete"
                     type="button"
+                    title={t('Delete', 'Eliminar')}
+                    aria-label={t('Delete', 'Eliminar')}
                     onClick={() => void removeRedis(connection)}
                   >
-                    {t('Delete', 'Eliminar')}
+                    <Icon name="x" width={14} height={14} />
                   </button>
                 </div>
               </div>
