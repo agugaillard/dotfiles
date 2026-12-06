@@ -2897,6 +2897,10 @@ button.row-link {
   border-bottom: 0;
 }
 
+.settings-toc .settings-search .tree-filter-icon {
+  left: 9px;
+}
+
 .settings-toc-title {
   display: block;
   font-size: 12px;
