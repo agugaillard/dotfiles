@@ -2859,7 +2859,7 @@ button.row-link {
 
 .settings-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 216px;
+  grid-template-columns: 216px minmax(0, 1fr);
   gap: 28px;
   align-items: start;
 }
@@ -2883,6 +2883,7 @@ button.row-link {
 }
 
 .settings-toc {
+  order: -1;
   position: sticky;
   top: 20px;
   max-height: calc(100vh - 76px);
