@@ -83,7 +83,6 @@ export default function Automations() {
     () => readAutomations() ?? demoAutomations(t),
   );
   const [filter, setFilter] = useState<AutomationFilter>('all');
-  const [search, setSearch] = useState('');
   const [form, setForm] = useState<FormState | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -103,18 +102,16 @@ export default function Automations() {
     return { total: automations.length, active, paused, failing };
   }, [automations]);
 
-  const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return automations.filter((automation) => {
-      if (filter === 'active' && !automation.enabled) return false;
-      if (filter === 'paused' && automation.enabled) return false;
-      if (filter === 'failing' && automation.lastStatus !== 'error') return false;
-      if (!query) return true;
-      return `${automation.name} ${automation.description} ${automation.target}`
-        .toLowerCase()
-        .includes(query);
-    });
-  }, [automations, filter, search]);
+  const filtered = useMemo(
+    () =>
+      automations.filter((automation) => {
+        if (filter === 'active' && !automation.enabled) return false;
+        if (filter === 'paused' && automation.enabled) return false;
+        if (filter === 'failing' && automation.lastStatus !== 'error') return false;
+        return true;
+      }),
+    [automations, filter],
+  );
 
   const openCreate = () => {
     setForm({ ...emptyForm, schedule: { ...emptySchedule } });
@@ -250,49 +247,6 @@ export default function Automations() {
         }
       />
 
-      <div className="automation-stats">
-        <div className="automation-stat">
-          <span className="automation-stat-label">{t('Total', 'Total')}</span>
-          <strong className="automation-stat-value">{stats.total}</strong>
-        </div>
-        <div className="automation-stat">
-          <span className="automation-stat-label">{t('Active', 'Activas')}</span>
-          <strong className="automation-stat-value is-ok">{stats.active}</strong>
-        </div>
-        <div className="automation-stat">
-          <span className="automation-stat-label">{t('Paused', 'Pausadas')}</span>
-          <strong className="automation-stat-value">{stats.paused}</strong>
-        </div>
-        <div className="automation-stat">
-          <span className="automation-stat-label">{t('Failing', 'Con fallas')}</span>
-          <strong className={`automation-stat-value${stats.failing ? ' is-bad' : ''}`}>
-            {stats.failing}
-          </strong>
-        </div>
-      </div>
-
-      <div className="toolbar automation-toolbar">
-        <div className="toolbar-group">
-          <label className="field grow">
-            <span>{t('Search', 'Buscar')}</span>
-            <input
-              value={search}
-              placeholder={t(
-                'Filter by name or target…',
-                'Filtrar por nombre o destino…',
-              )}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </label>
-        </div>
-        <span className="sql-hint">
-          {t('{shown} of {total} automation(s)', '{shown} de {total} automatización(es)', {
-            shown: filtered.length,
-            total: automations.length,
-          })}
-        </span>
-      </div>
-
       <div className="tabs" role="tablist" aria-label={t('Automation filters', 'Filtros de automatizaciones')}>
         <button
           type="button"
@@ -347,10 +301,7 @@ export default function Automations() {
                     'Create a scheduled prompt, command, or HTTP request and keep it running from here.',
                     'Creá un prompt, comando o request HTTP programado y mantenelo funcionando desde acá.',
                   )
-                : t(
-                    'Try another filter or clear the search.',
-                    'Probá otro filtro o limpiá la búsqueda.',
-                  )
+                : t('Try another filter.', 'Probá otro filtro.')
             }
             action={
               automations.length === 0 ? (

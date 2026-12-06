@@ -9094,51 +9094,6 @@ body.opencode-chat-open .shell {
 
 /* Automations --------------------------------------------------------- */
 
-.automation-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  margin-bottom: 16px;
-}
-
-.automation-stat {
-  padding: 13px 15px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-panel);
-}
-
-.automation-stat-label {
-  display: block;
-  color: var(--text-dim);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.automation-stat-value {
-  display: block;
-  margin-top: 3px;
-  color: var(--text);
-  font-size: 22px;
-  font-weight: 650;
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-}
-
-.automation-stat-value.is-ok {
-  color: var(--ok-text);
-}
-
-.automation-stat-value.is-bad {
-  color: var(--danger-text);
-}
-
-.automation-toolbar {
-  margin-bottom: 0;
-}
-
 .automation-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
@@ -9356,10 +9311,6 @@ body.opencode-chat-open .shell {
 }
 
 @media (max-width: 760px) {
-  .automation-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .automation-grid {
     grid-template-columns: 1fr;
   }
