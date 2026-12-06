@@ -94,15 +94,11 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 function nextThemeMode(mode: ThemeMode): ThemeMode {
-  if (mode === 'system') return 'dark';
-  if (mode === 'dark') return 'light';
-  return 'system';
+  return mode === 'dark' ? 'light' : 'dark';
 }
 
 function themeIcon(mode: ThemeMode): IconName {
-  if (mode === 'dark') return 'moon';
-  if (mode === 'light') return 'sun';
-  return 'system';
+  return mode === 'dark' ? 'moon' : 'sun';
 }
 
 function ShortcutsModal({ onClose }: { onClose: () => void }) {
@@ -262,8 +258,7 @@ function Shell({
       isWork: false,
     };
 
-  const themeName =
-    mode === 'dark' ? t('Dark', 'Oscuro') : mode === 'light' ? t('Light', 'Claro') : t('System', 'Sistema');
+  const themeName = mode === 'dark' ? t('Dark', 'Oscuro') : t('Light', 'Claro');
 
   useEffect(() => {
     if (!profileMenuOpen) return;

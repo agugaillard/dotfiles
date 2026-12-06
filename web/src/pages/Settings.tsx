@@ -1016,7 +1016,7 @@ export default function Settings() {
   const accountText = (account: IntegrationAccount) =>
     `${account.kind} ${account.name} ${JSON.stringify(account.config)}`;
   const showAppearance = matchesText(
-    'appearance theme system light dark browser language apariencia tema idioma idioma interfaz claro oscuro',
+    'appearance theme light dark browser language apariencia tema idioma idioma interfaz claro oscuro',
   );
   const showApplication = matchesText(
     'application terminal aws profile region kubernetes kubeconfig context opencode port server home jira orca prompt aplicación perfil región contexto servidor puerto',

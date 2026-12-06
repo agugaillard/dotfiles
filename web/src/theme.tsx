@@ -9,7 +9,7 @@ import { Icon, type IconName } from './icons';
 import { useI18n } from './lib/i18n';
 import { profileStorageKey } from './lib/profile';
 
-export type ThemeMode = 'system' | 'light' | 'dark';
+export type ThemeMode = 'light' | 'dark';
 
 const STORAGE_KEY = profileStorageKey('xj-theme');
 
@@ -19,15 +19,6 @@ const OPTIONS: {
   label: [string, string];
   description: [string, string];
 }[] = [
-  {
-    mode: 'system',
-    icon: 'system',
-    label: ['System', 'Sistema'],
-    description: [
-      'Syncs automatically with your OS appearance.',
-      'Se sincroniza automáticamente con la apariencia del sistema.',
-    ],
-  },
   {
     mode: 'light',
     icon: 'sun',
@@ -48,14 +39,19 @@ const OPTIONS: {
   },
 ];
 
+function systemMode(): 'light' | 'dark' {
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
 function storedMode(): ThemeMode {
   try {
     const value = localStorage.getItem(STORAGE_KEY);
-    if (value === 'light' || value === 'dark' || value === 'system') return value;
+    if (value === 'light' || value === 'dark') return value;
   } catch {
     // no localStorage
   }
-  return 'system';
+  // Profiles saved with the old "System" option start from the OS appearance.
+  return systemMode();
 }
 
 type ThemeContextValue = {
@@ -75,25 +71,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [resolved, setResolved] = useState<'light' | 'dark'>(currentResolved);
 
   useEffect(() => {
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-
-    const apply = () => {
-      const next = mode === 'system' ? (media.matches ? 'dark' : 'light') : mode;
-      document.documentElement.dataset.theme = next;
-      document.documentElement.style.colorScheme = next;
-      setResolved(next);
-      try {
-        localStorage.setItem(STORAGE_KEY, mode);
-      } catch {
-        // no localStorage
-      }
-    };
-
-    apply();
-    if (mode !== 'system') return;
-
-    media.addEventListener('change', apply);
-    return () => media.removeEventListener('change', apply);
+    document.documentElement.dataset.theme = mode;
+    document.documentElement.style.colorScheme = mode;
+    setResolved(mode);
+    try {
+      localStorage.setItem(STORAGE_KEY, mode);
+    } catch {
+      // no localStorage
+    }
   }, [mode]);
 
   return (
@@ -113,7 +98,7 @@ export function ThemePicker() {
 
   return (
     <div
-      className="theme-options"
+      className="theme-options is-two"
       role="radiogroup"
       aria-label={t('Interface theme', 'Tema de la interfaz')}
     >

@@ -8,7 +8,7 @@ Personal dashboard: a single place for the things I check every day
 - **Server**: Express + TypeScript (`tsx` in development)
 - **Web**: Vite + React + TypeScript + React Router
 - **Terminal**: `@xterm/xterm` + `node-pty` over WebSocket.
-- Minimalist Notion-style interface with Inter and JetBrains Mono, light/dark/system themes, and a
+- Minimalist Notion-style interface with Inter and JetBrains Mono, light and dark themes, and a
   dark mode built on neutral grays. The sidebar is collapsible (icons only) with
   `Ctrl+B` (or `Cmd+B`), and the preference is saved in the browser.
 - **Configuration**: local SQLite (`data/xj.sqlite`) with `node:sqlite`. SQL
@@ -637,9 +637,10 @@ The overview queries open issues with `assignee = currentUser()` and
 `/settings` brings the preferences together:
 
 - **Profiles**: create a profile and switch the active dashboard profile.
-- **Appearance**: system, light, or dark theme, and the interface language
+- **Appearance**: light or dark theme, and the interface language
   (English or Spanish). The browser remembers both for each profile and applies
-  the theme before the first render.
+  the theme before the first render. Profiles that used the old System option
+  start from the operating system appearance.
 - **SQL connections**: create, edit, and delete connections saved in SQLite.
   The password is not returned; when editing, leaving it empty keeps the current
   one.

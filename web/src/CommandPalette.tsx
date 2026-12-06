@@ -361,18 +361,6 @@ export default function CommandPalette({
         },
       },
       {
-        id: 'theme-system',
-        category: 'Workspace & Theme',
-        label: t('Use System Theme', 'Usar tema del sistema'),
-        hint: mode === 'system' ? t('Current', 'Actual') : t('Theme', 'Tema'),
-        searchText: 'use system theme appearance auto os tema sistema',
-        icon: 'system',
-        run: () => {
-          setMode('system');
-          onClose();
-        },
-      },
-      {
         id: 'reload',
         category: 'Workspace & Theme',
         label: t('Reload Dashboard', 'Recargar el dashboard'),
