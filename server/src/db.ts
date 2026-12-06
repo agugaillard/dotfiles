@@ -9,6 +9,13 @@ import { isValidCron } from './cron.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '../..');
 
+try {
+  // Optional local overrides, for example XJ_DB_PATH when running a worktree.
+  process.loadEnvFile(path.join(projectRoot, '.env'));
+} catch {
+  // no local .env file
+}
+
 function expandHome(value: string): string {
   return value.startsWith('~') ? path.join(os.homedir(), value.slice(1)) : value;
 }

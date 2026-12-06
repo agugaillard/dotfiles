@@ -97,7 +97,9 @@ the database can be opened, so it is not editable from Settings.
 Everything, including every profile, lives in one SQLite file: `data/xj.sqlite`
 (git-ignored) with `node:sqlite`. Each row carries `profile_id`, so profiles
 share the file and separate their data; the profile list itself is global.
-When `XJ_DB_PATH` is set it supplies that file. Files under
+When `XJ_DB_PATH` is set it supplies that file. It can also be placed in a
+git-ignored `.env` at the repo root; when running a worktree, point it at the
+main checkout's database to keep profiles and integration accounts. Files under
 `data/xj.sqlite.profiles/` from the previous layout are imported on start and
 renamed to `*.imported`.
 
@@ -119,6 +121,8 @@ Tables:
   tool; they are shown in Settings and never sent anywhere else.
 - `redis_connections`: Redis connection configs (host, port, DB index, ACL username, password, TLS).
 - `service_catalog`: personal catalog of services/repos, URLs, local paths, tags, frequent commands, and runbook notes.
+- `automations`: scheduled prompts, commands, and HTTP requests.
+- `automation_runs`: run history with trigger, status, output/error, timings, and duration.
 
 Endpoints:
 
