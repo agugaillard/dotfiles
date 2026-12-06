@@ -95,6 +95,10 @@ export default function Automations() {
   const [filter, setFilter] = useState<AutomationFilter>('all');
   const [form, setForm] = useState<FormState | null>(null);
   const [saving, setSaving] = useState(false);
+  const [cronPrompt, setCronPrompt] = useState('');
+  const [cronExplanation, setCronExplanation] = useState('');
+  const [cronError, setCronError] = useState<string | null>(null);
+  const [cronGenerating, setCronGenerating] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -151,11 +155,17 @@ export default function Automations() {
 
   const openCreate = () => {
     setFormError(null);
+    setCronPrompt('');
+    setCronExplanation('');
+    setCronError(null);
     setForm({ ...emptyForm, schedule: { ...emptySchedule } });
   };
 
   const openEdit = (automation: Automation) => {
     setFormError(null);
+    setCronPrompt('');
+    setCronExplanation('');
+    setCronError(null);
     setForm({
       id: automation.id,
       name: automation.name,
@@ -171,6 +181,42 @@ export default function Automations() {
     if (!saving) {
       setForm(null);
       setFormError(null);
+      setCronPrompt('');
+      setCronExplanation('');
+      setCronError(null);
+    }
+  };
+
+  const generateCronFromPrompt = async () => {
+    const prompt = cronPrompt.trim();
+    if (!form || !prompt) return;
+    setCronGenerating(true);
+    setCronError(null);
+    setCronExplanation('');
+    try {
+      const result = await api.automations.generateCron(prompt);
+      setForm((current) =>
+        current
+          ? {
+              ...current,
+              schedule: {
+                ...current.schedule,
+                preset: 'custom',
+                cron: result.cron,
+              },
+            }
+          : current,
+      );
+      setCronExplanation(result.explanation);
+      ui.toast(t('Cron generated', 'Cron generado'), 'ok');
+    } catch (err) {
+      setCronError(
+        err instanceof Error
+          ? err.message
+          : t('Could not generate the cron', 'No se pudo generar el cron'),
+      );
+    } finally {
+      setCronGenerating(false);
     }
   };
 
@@ -805,6 +851,61 @@ export default function Automations() {
                     </span>
                   </label>
                 )}
+
+                <div className="field full automation-cron-generator">
+                  <span>
+                    {t(
+                      'Generate cron from a description',
+                      'Generar cron desde una descripción',
+                    )}
+                  </span>
+                  <div className="automation-cron-row">
+                    <input
+                      value={cronPrompt}
+                      placeholder={t(
+                        'Weekdays at 9am, except holidays',
+                        'Días hábiles a las 9, salvo feriados',
+                      )}
+                      onChange={(event) => setCronPrompt(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault();
+                          void generateCronFromPrompt();
+                        }
+                      }}
+                    />
+                    <button
+                      className="btn"
+                      type="button"
+                      disabled={cronGenerating || !cronPrompt.trim()}
+                      onClick={() => void generateCronFromPrompt()}
+                    >
+                      <Icon
+                        name={cronGenerating ? 'refresh' : 'sparkles'}
+                        width={13}
+                        height={13}
+                        className={cronGenerating ? 'is-spinning' : undefined}
+                      />
+                      {cronGenerating
+                        ? t('Generating…', 'Generando…')
+                        : t('Generate cron', 'Generar cron')}
+                    </button>
+                  </div>
+                  <span className="settings-field-hint">
+                    {t(
+                      'OpenCode converts the description into a five-field cron. The internal session is deleted afterwards.',
+                      'OpenCode convierte la descripción en un cron de 5 campos. La sesión interna se borra después.',
+                    )}
+                  </span>
+                  {cronExplanation && (
+                    <span className="automation-cron-explanation">
+                      {cronExplanation}
+                    </span>
+                  )}
+                  {cronError && (
+                    <div className="alert alert-tight">{cronError}</div>
+                  )}
+                </div>
 
                 <label className="field full">
                   <span>{targetLabel}</span>

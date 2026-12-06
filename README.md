@@ -618,10 +618,16 @@ claims each scheduled minute once, so a restart does not duplicate a run.
 The UI can trigger a run immediately and edits are persisted through the API.
 There are no seeded automations: the list starts empty.
 
+The editor can also generate a cron from a natural-language description. The UI
+sends it to `POST /api/automations/cron`, which runs OpenCode once with a
+strict JSON contract and deletes that internal OpenCode session afterwards so it
+does not appear in the assistant history.
+
 - `GET/POST /api/automations`
 - `PATCH/DELETE /api/automations/:id`
 - `POST /api/automations/:id/run`
 - `GET /api/automations/:id/runs`
+- `POST /api/automations/cron`
 
 Commands run on the server with the same local trust as the terminal page. Do
 not store untrusted user input in a command automation.

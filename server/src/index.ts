@@ -138,6 +138,7 @@ import {
 } from './db.js';
 import {
   checkAutomationSchedules,
+  generateCron,
   runAutomation,
   startAutomationScheduler,
 } from './automations.js';
@@ -563,6 +564,12 @@ function automationId(req: Request): number {
 
 app.get('/api/automations', (_req, res) =>
   settingsRoute(res, () => listAutomations()),
+);
+
+app.post('/api/automations/cron', (req, res) =>
+  settingsRoute(res, () =>
+    generateCron((req.body ?? {}).prompt),
+  ),
 );
 
 app.post('/api/automations', (req, res) =>

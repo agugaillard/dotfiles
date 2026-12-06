@@ -1090,6 +1090,11 @@ export type AutomationRunResult = {
   run: AutomationRun;
 };
 
+export type CronGeneration = {
+  cron: string;
+  explanation: string;
+};
+
 export type TaskTerminal = {
   cwd: string | null;
   window: string;
@@ -1735,6 +1740,8 @@ export const api = {
       sendJson<AutomationRunResult>(`/api/automations/${id}/run`, 'POST', {}),
     runs: (id: number) =>
       getJson<AutomationRun[]>(`/api/automations/${id}/runs`),
+    generateCron: (prompt: string) =>
+      sendJson<CronGeneration>('/api/automations/cron', 'POST', { prompt }),
   },
   scratchpad: {
     list: () => getJson<ScratchpadNote[]>('/api/scratchpad/notes'),

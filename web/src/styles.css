@@ -9387,3 +9387,22 @@ body.opencode-chat-open .shell {
   max-height: 320px;
   overflow: auto;
 }
+
+.automation-cron-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.automation-cron-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.automation-cron-explanation {
+  display: block;
+  margin-top: 5px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}

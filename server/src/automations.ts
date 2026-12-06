@@ -15,9 +15,9 @@ import {
   type AutomationSchedule,
   type AutomationWeekday,
 } from './db.js';
-import { cronMatches } from './cron.js';
+import { cronMatches, isValidCron } from './cron.js';
 import { sendHttpRequest } from './http.js';
-import { runOpenCode } from './opencode.js';
+import { deleteOpenCodeSession, runOpenCode } from './opencode.js';
 import { runTaskSnippet } from './task-runner.js';
 
 const WEEKDAY_NUMBERS: Record<AutomationWeekday, number> = {
@@ -55,6 +55,83 @@ function minuteKey(date: Date): string {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function parseCronResponse(text: string): {
+  cron: string;
+  explanation: string;
+} {
+  const cleaned = text
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  let parsed: unknown = null;
+  try {
+    parsed = JSON.parse(cleaned) as unknown;
+  } catch {
+    const match = cleaned.match(
+      new RegExp('((?:[0-9*/?,A-Za-z-]+\\s+){4}[0-9*/?,A-Za-z-]+)'),
+    );
+    const cron = match?.[1]?.trim() ?? '';
+    if (cron && isValidCron(cron)) return { cron, explanation: '' };
+    throw new ConfigError(
+      'OpenCode did not return a valid cron expression.',
+      502,
+    );
+  }
+  const raw =
+    parsed && typeof parsed === 'object'
+      ? (parsed as Record<string, unknown>)
+      : {};
+  const cron = typeof raw.cron === 'string' ? raw.cron.trim() : '';
+  if (!cron || !isValidCron(cron)) {
+    throw new ConfigError('OpenCode returned an invalid cron expression.', 502);
+  }
+  return {
+    cron,
+    explanation:
+      typeof raw.explanation === 'string' ? raw.explanation.trim() : '',
+  };
+}
+
+export async function generateCron(description: unknown): Promise<{
+  cron: string;
+  explanation: string;
+}> {
+  const prompt =
+    typeof description === 'string' ? description.trim() : '';
+  if (!prompt) throw new ConfigError('Describe the schedule first.');
+  if (prompt.length > 2_000) {
+    throw new ConfigError('The schedule description is too long.');
+  }
+  const now = new Date();
+  const system = [
+    'You convert a natural-language schedule into one cron expression.',
+    'Return only JSON, with no Markdown and no extra text:',
+    '{"cron":"<expression>","explanation":"<one short sentence>"}',
+    'Use exactly five cron fields: minute hour day-of-month month day-of-week.',
+    'Do not include seconds. Use 0-6 for Sunday-Saturday, or names like MON-FRI.',
+    'Use the server local timezone. Prefer the simplest expression that matches the description.',
+    `Current local date and time: ${now.toString()}.`,
+    `Schedule to convert: ${prompt}`,
+  ].join('\n');
+
+  let sessionId: string | null = null;
+  try {
+    const result = await runOpenCode({
+      prompt: system,
+      title: 'Cron generator',
+    });
+    sessionId = result.sessionId;
+    if (result.error) {
+      throw new ConfigError(result.error, 502);
+    }
+    return parseCronResponse(result.text);
+  } finally {
+    // Keep the internal generator out of the OpenCode session history.
+    if (sessionId) await deleteOpenCodeSession(sessionId);
+  }
 }
 
 export async function runAutomation(
