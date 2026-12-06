@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { MOD_SYMBOL } from './App';
 import { Icon } from './icons';
 import { api } from './lib/api';
 import { MarkdownPreview } from './lib/markdown';
@@ -15,6 +16,12 @@ type ChatMessage = {
 
 const SESSION_KEY = profileStorageKey('xj-opencode-chat-session');
 const MESSAGES_KEY = profileStorageKey('xj-opencode-chat-messages');
+
+const STARTER_PROMPTS = [
+  'Resumí qué necesito destrabar hoy según mis repos y servicios.',
+  'Ayudame a armar una query SQL o comando curl de diagnóstico.',
+  'Explicame causas comunes para un fallo de pod o healthcheck.',
+];
 
 function readSession(): string | null {
   try {
@@ -75,11 +82,24 @@ function writeMessages(messages: ChatMessage[]): void {
   }
 }
 
-export default function OpenCodeChat() {
-  const [open, setOpen] = useState(false);
+export default function OpenCodeChat({
+  open: controlledOpen,
+  onOpenChange,
+}: {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = (next: boolean) => {
+    if (onOpenChange) onOpenChange(next);
+    else setInternalOpen(next);
+  };
+
   const [messages, setMessages] = useState<ChatMessage[]>(() => readMessages());
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [copiedId, setCopiedId] = useState<number | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(() => readSession());
   const nextId = useRef(messages.length + 1);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -116,10 +136,10 @@ export default function OpenCodeChat() {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [open]);
+  });
 
-  const send = async () => {
-    const text = draft.trim();
+  const sendText = async (rawText: string) => {
+    const text = rawText.trim();
     if (!text || sending) return;
     setMessages((current) => [
       ...current,
@@ -163,6 +183,16 @@ export default function OpenCodeChat() {
     }
   };
 
+  const copyMessage = async (message: ChatMessage) => {
+    try {
+      await navigator.clipboard.writeText(message.text);
+      setCopiedId(message.id);
+      window.setTimeout(() => setCopiedId((curr) => (curr === message.id ? null : curr)), 1500);
+    } catch {
+      // ignore clipboard restrictions
+    }
+  };
+
   const reset = () => {
     setMessages([]);
     setDraft('');
@@ -178,10 +208,17 @@ export default function OpenCodeChat() {
       {open ? (
         <aside className="opencode-sidebar" aria-label="Chat con OpenCode">
           <header className="opencode-chat-head">
-            <span className="opencode-chat-title">
-              <Icon name="terminal" width={15} height={15} />
-              OpenCode
-            </span>
+            <div className="opencode-chat-title-wrap">
+              <span className="opencode-chat-badge">
+                <Icon name="sparkles" width={13} height={13} />
+              </span>
+              <span className="opencode-chat-title">OpenCode</span>
+              {sessionId && (
+                <span className="opencode-session-pill" title={`Session ${sessionId}`}>
+                  active
+                </span>
+              )}
+            </div>
             <div className="opencode-chat-actions">
               <button
                 className="icon-btn"
@@ -196,7 +233,7 @@ export default function OpenCodeChat() {
                 className="icon-btn"
                 type="button"
                 onClick={() => setOpen(false)}
-                title="Cerrar"
+                title={`Cerrar (${MOD_SYMBOL}I / Esc)`}
                 aria-label="Cerrar"
               >
                 <Icon name="x" width={14} height={14} />
@@ -206,9 +243,25 @@ export default function OpenCodeChat() {
 
           <div className="opencode-chat-messages" ref={listRef}>
             {messages.length === 0 && (
-              <p className="opencode-chat-empty">
-                Preguntale algo a OpenCode sobre el proyecto.
-              </p>
+              <div className="opencode-chat-empty">
+                <span className="opencode-empty-icon">
+                  <Icon name="sparkles" width={20} height={20} />
+                </span>
+                <strong>OpenCode Assistant</strong>
+                <p>Consultá sobre tu código, PRs, queries o infraestructura sin salir del dashboard.</p>
+                <div className="opencode-starters">
+                  {STARTER_PROMPTS.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      className="opencode-starter-chip"
+                      onClick={() => void sendText(prompt)}
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
             {messages.map((message) => (
               <div
@@ -218,7 +271,22 @@ export default function OpenCodeChat() {
                 }`}
               >
                 {message.role === 'assistant' && !message.error ? (
-                  <MarkdownPreview content={message.text} />
+                  <>
+                    <MarkdownPreview content={message.text} />
+                    <button
+                      type="button"
+                      className="opencode-copy-btn"
+                      onClick={() => void copyMessage(message)}
+                      title="Copiar respuesta"
+                      aria-label="Copiar respuesta"
+                    >
+                      <Icon
+                        name={copiedId === message.id ? 'check' : 'copy'}
+                        width={12}
+                        height={12}
+                      />
+                    </button>
+                  </>
                 ) : (
                   <p>{message.text}</p>
                 )}
@@ -237,24 +305,24 @@ export default function OpenCodeChat() {
             className="opencode-chat-input"
             onSubmit={(event) => {
               event.preventDefault();
-              void send();
+              void sendText(draft);
             }}
           >
             <textarea
               ref={inputRef}
               rows={2}
               value={draft}
-              placeholder="Preguntale a OpenCode… (Enter para enviar)"
+              placeholder="Preguntale a OpenCode… (Enter envía · Shift+Enter salta línea)"
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && !event.shiftKey) {
                   event.preventDefault();
-                  void send();
+                  void sendText(draft);
                 }
               }}
             />
             <button
-              className="btn btn-primary"
+              className="btn btn-primary opencode-send-btn"
               type="submit"
               disabled={sending || !draft.trim()}
             >
@@ -264,14 +332,15 @@ export default function OpenCodeChat() {
         </aside>
       ) : (
         <button
-          className="opencode-sidebar-toggle"
+          className={`opencode-fab${messages.length > 0 ? ' has-session' : ''}`}
           type="button"
           onClick={() => setOpen(true)}
-          title="Chat con OpenCode"
+          title={`Abrir OpenCode AI (${MOD_SYMBOL}I)`}
           aria-label="Abrir chat con OpenCode"
         >
-          <Icon name="terminal" width={16} height={16} />
+          <Icon name="sparkles" width={15} height={15} />
           <span>OpenCode</span>
+          <kbd className="opencode-fab-kbd">{MOD_SYMBOL}I</kbd>
         </button>
       )}
     </>

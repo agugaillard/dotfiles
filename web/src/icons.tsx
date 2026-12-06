@@ -32,7 +32,15 @@ export type IconName =
   | 'eye'
   | 'code'
   | 'table'
-  | 'orca';
+  | 'orca'
+  | 'sparkles'
+  | 'sidebar'
+  | 'refresh'
+  | 'external'
+  | 'keyboard'
+  | 'calendar'
+  | 'briefcase'
+  | 'user';
 
 type IconProps = SVGProps<SVGSVGElement> & { name: IconName };
 
@@ -271,6 +279,70 @@ export function Icon({ name, ...props }: IconProps) {
       return (
         <svg {...stroke} fill="currentColor" stroke="none">
           <path d="M11.571 11.513H0a5.218 5.218 0 0 0 5.232 5.215h2.13v2.057A5.215 5.215 0 0 0 12.575 24V12.518a1.005 1.005 0 0 0-1.005-1.005zm5.723-5.756H5.736a5.215 5.215 0 0 0 5.215 5.214h2.129v2.058a5.218 5.218 0 0 0 5.215 5.214V6.758a1.001 1.001 0 0 0-1.001-1.001zM23.013 0H11.455a5.215 5.215 0 0 0 5.215 5.215h2.129v2.057A5.215 5.215 0 0 0 24 12.483V1.005A1.001 1.001 0 0 0 23.013 0Z" />
+        </svg>
+      );
+    case 'orca':
+      return (
+        <svg {...stroke}>
+          <path d="M4 16c1.5-5 5.5-8 11-8 3 0 5 1.5 5 4 0 3.5-3.5 6-8 6-3.5 0-6-1-8-2Z" />
+          <path d="M11 8V5l3 3" />
+          <circle cx="15.5" cy="11.5" r="0.8" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case 'sparkles':
+      return (
+        <svg {...stroke}>
+          <path d="M12 3l1.8 4.6L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.9L12 3Z" />
+          <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z" />
+        </svg>
+      );
+    case 'sidebar':
+      return (
+        <svg {...stroke}>
+          <rect x="3" y="4" width="18" height="16" rx="2.5" />
+          <path d="M9 4v16" />
+        </svg>
+      );
+    case 'refresh':
+      return (
+        <svg {...stroke}>
+          <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" />
+          <path d="M21 3v5h-5" />
+        </svg>
+      );
+    case 'external':
+      return (
+        <svg {...stroke}>
+          <path d="M7 17 17 7" />
+          <path d="M8 7h9v9" />
+        </svg>
+      );
+    case 'keyboard':
+      return (
+        <svg {...stroke}>
+          <rect x="2" y="5" width="20" height="14" rx="2.5" />
+          <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M9 15h6" />
+        </svg>
+      );
+    case 'calendar':
+      return (
+        <svg {...stroke}>
+          <rect x="3" y="4" width="18" height="17" rx="2.5" />
+          <path d="M8 2v4M16 2v4M3 9h18" />
+        </svg>
+      );
+    case 'briefcase':
+      return (
+        <svg {...stroke}>
+          <rect x="3" y="7" width="18" height="13" rx="2" />
+          <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+        </svg>
+      );
+    case 'user':
+      return (
+        <svg {...stroke}>
+          <circle cx="12" cy="8" r="3.5" />
+          <path d="M5 20a7 7 0 0 1 14 0" />
         </svg>
       );
   }

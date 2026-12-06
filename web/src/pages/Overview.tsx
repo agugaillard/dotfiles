@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useIntegrationAccounts } from '../accounts';
-import { EmptyState, PageHeader, Skeleton } from '../components';
+import { CopyLinkButton, EmptyState, PageHeader, Skeleton } from '../components';
 import { Icon, type IconName } from '../icons';
 import {
   api,
+  formatAge,
   pullRequestLabel,
   type HomeAnalysis,
   type HomeTicketState,
@@ -17,6 +18,9 @@ import { storeReview } from './Github';
 import { IssueDetailPanel } from './Jira';
 
 const HOME_SNAPSHOT_KEY = profileStorageKey('xj-home-snapshot-v2');
+const HOME_DONE_TODOS_KEY = profileStorageKey('xj-home-done-todos');
+
+type HomeFilter = 'all' | 'ticket' | 'pr' | 'ready';
 
 type HomeSnapshot = {
   overview: JiraOverview;
@@ -52,6 +56,31 @@ function writeHomeSnapshot(snapshot: HomeSnapshot): void {
   }
 }
 
+function readDoneTodos(): Set<string> {
+  try {
+    const raw = localStorage.getItem(HOME_DONE_TODOS_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((item): item is string => typeof item === 'string'))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function writeDoneTodos(done: Set<string>): void {
+  try {
+    localStorage.setItem(HOME_DONE_TODOS_KEY, JSON.stringify([...done].slice(-400)));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+function todoStorageId(itemId: string, todoText: string): string {
+  return `${itemId}::${todoText}`;
+}
+
 const STATE_META: Record<HomeTicketState, { label: string; tone: string }> = {
   in_progress: { label: 'En progreso', tone: 'warn' },
   implementation_done: { label: 'Implementación lista', tone: 'neutral' },
@@ -70,7 +99,7 @@ function normalizeHomeTodo(text: string): string {
 function todoKind(text: string): {
   label: string;
   icon: IconName;
-  tone: 'warn' | 'ok' | 'neutral';
+  tone: 'warn' | 'ok' | 'info' | 'neutral';
 } {
   const value = text.toLowerCase();
   if (/^hacer deploy|^desplegar/.test(value)) {
@@ -83,7 +112,7 @@ function todoKind(text: string): {
     return { label: 'Implement', icon: 'code', tone: 'neutral' };
   }
   if (/^validar/.test(value)) {
-    return { label: 'Validate', icon: 'check', tone: 'neutral' };
+    return { label: 'Validate', icon: 'check', tone: 'ok' };
   }
   if (/^pedir review|^revisar/.test(value)) {
     return { label: 'Review', icon: 'eye', tone: 'neutral' };
@@ -122,6 +151,12 @@ function dateKey(date: Date): string {
   ).padStart(2, '0')}`;
 }
 
+function daysBetween(fromKey: string, toKey: string): number {
+  const a = new Date(`${fromKey}T00:00:00`).getTime();
+  const b = new Date(`${toKey}T00:00:00`).getTime();
+  return Math.round((b - a) / 86_400_000);
+}
+
 type HomeItem = {
   id: string;
   kind: 'ticket' | 'pr';
@@ -146,14 +181,10 @@ function isReviewStatus(issue: JiraIssue): boolean {
   return /review|deploy|release|staging|prod|qa|test|verify/i.test(issue.status);
 }
 
-/**
- * A rough "what is missing to close this ticket" hint derived from the current
- * workflow status. This is a proof of concept, not a prescriptive workflow.
- */
 function nextStep(issue: JiraIssue): string {
   const status = issue.status.toLowerCase();
   if (/review|pr\b/.test(status)) {
-    return 'Conseguir aprobación y mergear el PR';
+    return 'Pedir review y mergear el PR';
   }
   if (/deploy|release|staging|prod/.test(status)) {
     return 'Validar el deploy en el ambiente y cerrar';
@@ -190,6 +221,14 @@ function compareIssues(a: JiraIssue, b: JiraIssue): number {
   );
 }
 
+function isReadyItem(item: HomeItem): boolean {
+  return (
+    item.state === 'pr_ready' ||
+    item.state === 'merged' ||
+    item.state === 'implementation_done'
+  );
+}
+
 export default function Overview() {
   const { accountId: jiraAccountId } = useIntegrationAccounts(
     'jira',
@@ -207,49 +246,59 @@ export default function Overview() {
   const [analysis, setAnalysis] = useState<HomeAnalysis | null>(
     () => initialSnapshot?.analysis ?? null,
   );
+  const [savedAt, setSavedAt] = useState<string | null>(
+    () => initialSnapshot?.savedAt ?? null,
+  );
+  const [doneTodos, setDoneTodos] = useState<Set<string>>(() => readDoneTodos());
+  const [filter, setFilter] = useState<HomeFilter>('all');
+  const [queueQuery, setQueueQuery] = useState('');
   const [jiraIssueKey, setJiraIssueKey] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(() => initialSnapshot === null);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(
-    async () => {
-      // Fetch Jira and the analysis together so cards and checklist items are
-      // applied in one pass instead of appearing in two phases.
-      setAnalyzing(true);
-      const [jiraResult, analysisResult] = await Promise.allSettled([
-        api.jira.overview(jiraAccountId ?? undefined),
-        api.home.analyze(
-          {},
-          { jira: jiraAccountId ?? undefined, github: githubAccountId ?? undefined },
-        ),
-      ]);
-      if (jiraResult.status === 'fulfilled') {
-        setOverview(jiraResult.value);
-        setError(jiraResult.value.errors.assigned ?? null);
-      } else {
-        setError(
-          jiraResult.reason instanceof Error
-            ? jiraResult.reason.message
-            : 'No se pudo consultar Jira',
-        );
+  const load = useCallback(async () => {
+    setAnalyzing(true);
+    const [jiraResult, analysisResult] = await Promise.allSettled([
+      api.jira.overview(jiraAccountId ?? undefined),
+      api.home.analyze(
+        {},
+        { jira: jiraAccountId ?? undefined, github: githubAccountId ?? undefined },
+      ),
+    ]);
+    if (jiraResult.status === 'fulfilled') {
+      setOverview(jiraResult.value);
+      setError(jiraResult.value.errors.assigned ?? null);
+    } else {
+      setError(
+        jiraResult.reason instanceof Error
+          ? jiraResult.reason.message
+          : 'No se pudo consultar Jira',
+      );
+    }
+    if (analysisResult.status === 'fulfilled') {
+      setAnalysis(analysisResult.value);
+      if (
+        analysisResult.value.jiraError &&
+        jiraResult.status === 'fulfilled' &&
+        !jiraResult.value.errors.assigned
+      ) {
+        setError(analysisResult.value.jiraError);
       }
-      if (analysisResult.status === 'fulfilled') {
-        setAnalysis(analysisResult.value);
-        if (
-          analysisResult.value.jiraError &&
-          jiraResult.status === 'fulfilled' &&
-          !jiraResult.value.errors.assigned
-        ) {
-          setError(analysisResult.value.jiraError);
-        }
-      }
-      setLoading(false);
-      setAnalyzing(false);
-    },
-    [jiraAccountId, githubAccountId],
-  );
+    }
+    if (jiraResult.status === 'fulfilled' && analysisResult.status === 'fulfilled') {
+      const now = new Date().toISOString();
+      setSavedAt(now);
+      writeHomeSnapshot({
+        overview: jiraResult.value,
+        analysis: analysisResult.value,
+        savedAt: now,
+      });
+    }
+    setLoading(false);
+    setAnalyzing(false);
+  }, [jiraAccountId, githubAccountId]);
 
   const lastAccountsRef = useRef<string | null>(null);
   const accountsKey = `${jiraAccountId ?? ''}:${githubAccountId ?? ''}`;
@@ -262,12 +311,24 @@ export default function Overview() {
 
   useEffect(() => {
     if (!overview || !analysis) return;
+    const stamp = savedAt ?? new Date().toISOString();
     writeHomeSnapshot({
       overview,
       analysis,
-      savedAt: new Date().toISOString(),
+      savedAt: stamp,
     });
-  }, [overview, analysis]);
+  }, [overview, analysis, savedAt]);
+
+  const toggleTodoDone = (itemId: string, todo: string) => {
+    const key = todoStorageId(itemId, todo);
+    setDoneTodos((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      writeDoneTodos(next);
+      return next;
+    });
+  };
 
   const issues = useMemo(
     () => [...(overview?.assigned ?? [])].sort(compareIssues),
@@ -310,7 +371,7 @@ export default function Overview() {
         todos,
         reason: ticketAnalysis?.reason ?? null,
         issueKey: issue.key,
-        url: null,
+        url: issue.url ?? null,
       };
     });
     const prItems: HomeItem[] = prAnalyses.map((pr) => ({
@@ -336,20 +397,135 @@ export default function Overview() {
     return [...ticketItems, ...prItems];
   }, [issues, analysisByKey, prAnalyses]);
 
-  useEffect(() => {
-    setSelectedId((current) =>
-      current && items.some((item) => item.id === current)
-        ? current
-        : (items[0]?.id ?? null),
-    );
+  const counts = useMemo(() => {
+    let tickets = 0;
+    let prs = 0;
+    let ready = 0;
+    for (const item of items) {
+      if (item.kind === 'ticket') tickets += 1;
+      else prs += 1;
+      if (isReadyItem(item)) ready += 1;
+    }
+    return { all: items.length, tickets, prs, ready };
   }, [items]);
 
-  const selected =
-    items.find((item) => item.id === selectedId) ?? items[0] ?? null;
+  const visibleItems = useMemo(() => {
+    const q = queueQuery.trim().toLowerCase();
+    return items.filter((item) => {
+      if (filter === 'ticket' && item.kind !== 'ticket') return false;
+      if (filter === 'pr' && item.kind !== 'pr') return false;
+      if (filter === 'ready' && !isReadyItem(item)) return false;
+      if (!q) return true;
+      return `${item.key} ${item.title} ${item.status ?? ''}`.toLowerCase().includes(q);
+    });
+  }, [items, filter, queueQuery]);
 
-  const [calendarMonth, setCalendarMonth] = useState(
-    () => new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+  useEffect(() => {
+    setSelectedId((current) =>
+      current && visibleItems.some((item) => item.id === current)
+        ? current
+        : (visibleItems[0]?.id ?? items[0]?.id ?? null),
+    );
+  }, [visibleItems, items]);
+
+  const selected =
+    visibleItems.find((item) => item.id === selectedId) ??
+    items.find((item) => item.id === selectedId) ??
+    visibleItems[0] ??
+    items[0] ??
+    null;
+
+  const openPr = useCallback(
+    (url: string) => {
+      const match = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/i.exec(url);
+      if (!match) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      const repo = `${match[1]}/${match[2]}`;
+      const number = Number(match[3]);
+      storeReview({
+        id: `${repo}#${number}`,
+        number,
+        title: pullRequestLabel(repo, number),
+        url,
+        repo,
+        author: '—',
+        isDraft: false,
+        reviewDecision: null,
+        approvedBy: [],
+        checks: null,
+        state: 'OPEN',
+        merged: false,
+        updatedAt: new Date().toISOString(),
+      });
+      navigate('/github');
+    },
+    [navigate],
   );
+
+  const openSelectedTarget = useCallback(
+    (target: HomeItem | null) => {
+      if (!target) return;
+      if (target.kind === 'ticket' && target.issueKey) {
+        setJiraIssueKey(target.issueKey);
+      } else if (target.url) {
+        openPr(target.url);
+      }
+    },
+    [openPr],
+  );
+
+  // J/K + Enter keyboard navigation for Home focus queue
+  useEffect(() => {
+    if (jiraIssueKey || visibleItems.length === 0) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (
+        document.querySelector('.palette-backdrop') ||
+        document.querySelector('.modal-backdrop')
+      ) {
+        return;
+      }
+      const el = event.target;
+      if (
+        el instanceof HTMLElement &&
+        (el.isContentEditable ||
+          el.tagName === 'INPUT' ||
+          el.tagName === 'TEXTAREA' ||
+          el.tagName === 'SELECT')
+      ) {
+        return;
+      }
+
+      const key = event.key.toLowerCase();
+      if (key === 'j' || key === 'k') {
+        event.preventDefault();
+        const delta = key === 'j' ? 1 : -1;
+        const currentIndex = visibleItems.findIndex((item) => item.id === selected?.id);
+        const nextIndex =
+          currentIndex < 0
+            ? 0
+            : (currentIndex + delta + visibleItems.length) % visibleItems.length;
+        const nextItem = visibleItems[nextIndex];
+        if (nextItem) setSelectedId(nextItem.id);
+      } else if (event.key === 'Enter' && selected && !(el instanceof HTMLButtonElement)) {
+        event.preventDefault();
+        openSelectedTarget(selected);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [jiraIssueKey, visibleItems, selected, openSelectedTarget]);
+
+  const now = new Date();
+  const [calendarMonth, setCalendarMonth] = useState(
+    () => new Date(now.getFullYear(), now.getMonth(), 1),
+  );
+  const isCurrentMonth =
+    calendarMonth.getFullYear() === now.getFullYear() &&
+    calendarMonth.getMonth() === now.getMonth();
+
   const dueByDate = useMemo(() => {
     const map = new Map<string, string[]>();
     for (const issue of issues) {
@@ -359,6 +535,7 @@ export default function Overview() {
     }
     return map;
   }, [issues]);
+
   const calendarDays = useMemo(() => {
     const first = new Date(
       calendarMonth.getFullYear(),
@@ -374,14 +551,16 @@ export default function Overview() {
       return date;
     });
   }, [calendarMonth]);
+
   const yearOptions = useMemo(() => {
     const current = new Date().getFullYear();
-    const selected = calendarMonth.getFullYear();
-    const start = Math.min(current - 5, selected);
-    const end = Math.max(current + 5, selected);
+    const selYear = calendarMonth.getFullYear();
+    const start = Math.min(current - 5, selYear);
+    const end = Math.max(current + 5, selYear);
     return Array.from({ length: end - start + 1 }, (_, index) => start + index);
   }, [calendarMonth]);
-  const todayKey = dateKey(new Date());
+
+  const todayKey = dateKey(now);
   const upcomingEvents = useMemo(
     () =>
       issues
@@ -393,32 +572,6 @@ export default function Overview() {
         .slice(0, 6),
     [issues, todayKey],
   );
-
-  const openPr = (url: string) => {
-    const match = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/i.exec(url);
-    if (!match) {
-      window.open(url, '_blank', 'noopener,noreferrer');
-      return;
-    }
-    const repo = `${match[1]}/${match[2]}`;
-    const number = Number(match[3]);
-    storeReview({
-      id: `${repo}#${number}`,
-      number,
-      title: pullRequestLabel(repo, number),
-      url,
-      repo,
-      author: '—',
-      isDraft: false,
-      reviewDecision: null,
-      approvedBy: [],
-      checks: null,
-      state: 'OPEN',
-      merged: false,
-      updatedAt: new Date().toISOString(),
-    });
-    navigate('/github');
-  };
 
   const handleIssueUpdated = (detail: JiraIssueDetail) => {
     setOverview((current) =>
@@ -467,20 +620,46 @@ export default function Overview() {
         // keep the current analysis if the refresh fails
       });
   };
+
+  const savedAgeLabel = useMemo(() => {
+    if (!savedAt) return null;
+    const ms = Date.now() - new Date(savedAt).getTime();
+    if (!Number.isFinite(ms) || ms < 0) return null;
+    const secs = Math.round(ms / 1000);
+    return secs < 45 ? 'recién sincronizado' : `hace ${formatAge(secs)}`;
+  }, [savedAt]);
+
+  const selectedDoneCount = selected
+    ? selected.todos.filter((todo) => doneTodos.has(todoStorageId(selected.id, todo))).length
+    : 0;
+
   return (
     <>
       <PageHeader
         icon="home"
         title="Home"
         actions={
-          <button
-            className="btn"
-            type="button"
-            onClick={() => void load()}
-            disabled={analyzing}
-          >
-            {analyzing ? 'Analizando…' : 'Actualizar'}
-          </button>
+          <>
+            {savedAgeLabel && (
+              <span className="home-sync-stamp" title={savedAt ?? undefined}>
+                {savedAgeLabel}
+              </span>
+            )}
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={() => void load()}
+              disabled={analyzing}
+            >
+              <Icon
+                name="refresh"
+                width={13}
+                height={13}
+                className={analyzing ? 'is-spinning' : undefined}
+              />
+              {analyzing ? 'Analizando…' : 'Actualizar'}
+            </button>
+          </>
         }
       />
 
@@ -499,82 +678,170 @@ export default function Overview() {
         ) : items.length === 0 ? (
           <EmptyState
             icon="check"
-            title="No hay nada pendiente"
-            description="No tenés tickets abiertos ni PRs pendientes."
+            title="Camino en cero"
+            description="No tenés tickets asignados abiertos ni PRs pendientes en este perfil."
           />
         ) : (
           <div className="home-focus">
-            <aside className="home-focus-list">
-              {items.map((item) => {
-                const stateMeta = item.state ? STATE_META[item.state] : null;
-                return (
+            <aside className="home-queue-panel">
+              <div className="home-queue-controls">
+                <div className="home-filter-pills" role="tablist" aria-label="Filtrar pendientes">
                   <button
-                    key={item.id}
                     type="button"
-                    className={`home-focus-item${
-                      selected?.id === item.id ? ' is-active' : ''
-                    }`}
-                    onClick={() => setSelectedId(item.id)}
+                    role="tab"
+                    aria-selected={filter === 'all'}
+                    className={`home-filter-pill${filter === 'all' ? ' is-active' : ''}`}
+                    onClick={() => setFilter('all')}
                   >
-                    <span className="home-focus-item-top">
-                      <span className="home-focus-key mono">{item.key}</span>
-                      {stateMeta && (
-                        <span className={`badge badge-${stateMeta.tone}`}>
-                          {stateMeta.label}
-                        </span>
-                      )}
-                    </span>
-                    <span className="home-focus-summary" title={item.title}>
-                      {item.title}
-                    </span>
-                    <span className="home-focus-meta">
-                      {item.kind === 'ticket' && item.status && item.tone && (
-                        <span className={`badge badge-${item.tone}`}>
-                          {item.status}
-                        </span>
-                      )}
-                      {item.kind === 'pr' && (
-                        <span className="badge badge-neutral">PR</span>
-                      )}
-                      <span className="muted">
-                        {item.todos.length} pendiente
-                        {item.todos.length === 1 ? '' : 's'}
-                      </span>
-                    </span>
+                    Todos <span>{counts.all}</span>
                   </button>
-                );
-              })}
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={filter === 'ticket'}
+                    className={`home-filter-pill${filter === 'ticket' ? ' is-active' : ''}`}
+                    onClick={() => setFilter('ticket')}
+                  >
+                    Tickets <span>{counts.tickets}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={filter === 'pr'}
+                    className={`home-filter-pill${filter === 'pr' ? ' is-active' : ''}`}
+                    onClick={() => setFilter('pr')}
+                  >
+                    PRs <span>{counts.prs}</span>
+                  </button>
+                  {counts.ready > 0 && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={filter === 'ready'}
+                      className={`home-filter-pill${filter === 'ready' ? ' is-active' : ''}`}
+                      onClick={() => setFilter('ready')}
+                    >
+                      Listos <span>{counts.ready}</span>
+                    </button>
+                  )}
+                </div>
+
+                {items.length > 3 && (
+                  <div className="home-queue-search">
+                    <Icon name="search" width={13} height={13} />
+                    <input
+                      value={queueQuery}
+                      onChange={(event) => setQueueQuery(event.target.value)}
+                      placeholder="Filtrar por key o título…"
+                      aria-label="Filtrar ítems de Home"
+                    />
+                    {queueQuery && (
+                      <button
+                        type="button"
+                        className="home-queue-clear"
+                        onClick={() => setQueueQuery('')}
+                        aria-label="Limpiar filtro"
+                      >
+                        <Icon name="x" width={11} height={11} />
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="home-focus-list">
+                {visibleItems.map((item) => {
+                  const stateMeta = item.state ? STATE_META[item.state] : null;
+                  const itemDone = item.todos.filter((todo) =>
+                    doneTodos.has(todoStorageId(item.id, todo)),
+                  ).length;
+                  const remaining = Math.max(0, item.todos.length - itemDone);
+                  const allDone = item.todos.length > 0 && remaining === 0;
+
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`home-focus-item${
+                        selected?.id === item.id ? ' is-active' : ''
+                      }${allDone ? ' is-complete' : ''}`}
+                      onClick={() => setSelectedId(item.id)}
+                    >
+                      <span className="home-focus-item-top">
+                        <span className="home-focus-key mono">
+                          <Icon
+                            name={item.kind === 'ticket' ? 'jira' : 'git'}
+                            width={11}
+                            height={11}
+                          />
+                          {item.key}
+                        </span>
+                        {stateMeta && (
+                          <span className={`badge badge-${stateMeta.tone}`}>
+                            {stateMeta.label}
+                          </span>
+                        )}
+                      </span>
+                      <span className="home-focus-summary" title={item.title}>
+                        {item.title}
+                      </span>
+                      <span className="home-focus-meta">
+                        {item.kind === 'ticket' && item.status && item.tone && (
+                          <span className={`badge badge-${item.tone}`}>
+                            {item.status}
+                          </span>
+                        )}
+                        {item.kind === 'pr' && (
+                          <span className="badge badge-neutral">PR</span>
+                        )}
+                        <span className={`home-focus-count${allDone ? ' is-done' : ''}`}>
+                          {allDone
+                            ? '✓ Al día'
+                            : `${remaining} pendiente${remaining === 1 ? '' : 's'}`}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+                {visibleItems.length === 0 && (
+                  <p className="home-queue-empty">Sin ítems para este filtro.</p>
+                )}
+              </div>
             </aside>
+
             <section className="home-focus-detail">
               {selected && (
                 <>
                   <div className="home-focus-detail-head">
-                    <div>
-                      <button
-                        className="home-focus-detail-key"
-                        type="button"
-                        onClick={() => {
-                          if (selected.kind === 'ticket' && selected.issueKey) {
-                            setJiraIssueKey(selected.issueKey);
-                          } else if (selected.url) {
-                            openPr(selected.url);
+                    <div className="home-focus-detail-title-group">
+                      <div className="home-focus-detail-key-row">
+                        <button
+                          className="home-focus-detail-key"
+                          type="button"
+                          onClick={() => openSelectedTarget(selected)}
+                          title={
+                            selected.kind === 'ticket'
+                              ? 'Abrir detalle de Jira'
+                              : 'Abrir PR review'
                           }
-                        }}
-                        title={
-                          selected.kind === 'ticket'
-                            ? 'Abrir en Jira'
-                            : 'Abrir la review'
-                        }
-                      >
-                        <Icon
-                          name={selected.kind === 'ticket' ? 'jira' : 'git'}
-                          width={13}
-                          height={13}
-                        />
-                        {selected.key}
-                      </button>
+                        >
+                          <Icon
+                            name={selected.kind === 'ticket' ? 'jira' : 'git'}
+                            width={13}
+                            height={13}
+                          />
+                          {selected.key}
+                        </button>
+                        {selected.url && (
+                          <CopyLinkButton
+                            url={selected.url}
+                            label={`Copiar link de ${selected.key}`}
+                          />
+                        )}
+                      </div>
                       <h2>{selected.title}</h2>
                     </div>
+
                     <div className="home-focus-detail-tags">
                       {selected.kind === 'ticket' &&
                         selected.status &&
@@ -586,21 +853,56 @@ export default function Overview() {
                       {selected.state && (
                         <span
                           className={`badge badge-${STATE_META[selected.state].tone}`}
-                          title={selected.reason ?? undefined}
                         >
                           {STATE_META[selected.state].label}
                         </span>
                       )}
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => openSelectedTarget(selected)}
+                      >
+                        {selected.kind === 'ticket' ? 'Ver ticket' : 'Abrir review'}
+                        <Icon name="external" width={12} height={12} />
+                      </button>
                     </div>
                   </div>
+
+                  {selected.reason && (
+                    <div className="home-focus-reason">
+                      <Icon name="sparkles" width={13} height={13} />
+                      <span>{selected.reason}</span>
+                    </div>
+                  )}
+
+                  {selected.todos.length > 0 && (
+                    <div className="home-progress-row">
+                      <div className="home-progress-track">
+                        <div
+                          className="home-progress-fill"
+                          style={{
+                            width: `${Math.round(
+                              (selectedDoneCount / selected.todos.length) * 100,
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                      <span className="home-progress-label">
+                        {selectedDoneCount}/{selected.todos.length} completados
+                      </span>
+                    </div>
+                  )}
+
                   {selected.todos.length > 0 ? (
                     <ol className="home-todo-grid">
                       {selected.todos.map((todo, index) => {
                         const kind = todoKind(todo);
+                        const isDone = doneTodos.has(todoStorageId(selected.id, todo));
                         return (
                           <li
                             key={`${selected.id}-${index}`}
-                            className="home-todo-card"
+                            className={`home-todo-card${isDone ? ' is-done' : ''}`}
+                            onClick={() => toggleTodoDone(selected.id, todo)}
                           >
                             <div className="home-todo-card-head">
                               <span className={`home-todo-icon is-${kind.tone}`}>
@@ -610,6 +912,22 @@ export default function Overview() {
                               <span className="home-todo-step">
                                 {String(index + 1).padStart(2, '0')}
                               </span>
+                              <button
+                                type="button"
+                                className={`home-todo-check${isDone ? ' is-checked' : ''}`}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  toggleTodoDone(selected.id, todo);
+                                }}
+                                aria-label={
+                                  isDone ? 'Desmarcar pendiente' : 'Marcar como completado'
+                                }
+                                title={
+                                  isDone ? 'Desmarcar pendiente' : 'Marcar como completado'
+                                }
+                              >
+                                {isDone ? '✓' : ''}
+                              </button>
                             </div>
                             <p className="home-todo-card-text">{todo}</p>
                           </li>
@@ -621,9 +939,10 @@ export default function Overview() {
                   )}
                 </>
               )}
-              </section>
-              <div className="home-focus-right">
-                <section className="home-calendar">
+            </section>
+
+            <div className="home-focus-right">
+              <section className="home-calendar">
                 <header className="home-calendar-head">
                   <div className="home-calendar-controls">
                     <span className="home-calendar-field">
@@ -674,6 +993,17 @@ export default function Overview() {
                     </span>
                   </div>
                   <div className="home-calendar-nav">
+                    {!isCurrentMonth && (
+                      <button
+                        type="button"
+                        className="home-calendar-today-btn"
+                        onClick={() =>
+                          setCalendarMonth(new Date(now.getFullYear(), now.getMonth(), 1))
+                        }
+                      >
+                        Hoy
+                      </button>
+                    )}
                     <button
                       className="icon-btn"
                       type="button"
@@ -718,15 +1048,35 @@ export default function Overview() {
                     const key = dateKey(date);
                     const due = dueByDate.get(key);
                     const outside = date.getMonth() !== calendarMonth.getMonth();
+                    const firstDueKey = due?.[0];
+                    if (firstDueKey) {
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          className={`home-calendar-day is-due${
+                            outside ? ' is-outside' : ''
+                          }${key === todayKey ? ' is-today' : ''}`}
+                          title={`${due.join(', ')} vence`}
+                          onClick={() => {
+                            if (selected?.id === firstDueKey) {
+                              setJiraIssueKey(firstDueKey);
+                            } else {
+                              setFilter('all');
+                              setSelectedId(firstDueKey);
+                            }
+                          }}
+                        >
+                          {date.getDate()}
+                        </button>
+                      );
+                    }
                     return (
                       <span
                         key={key}
                         className={`home-calendar-day${
                           outside ? ' is-outside' : ''
-                        }${key === todayKey ? ' is-today' : ''}${
-                          due ? ' is-due' : ''
-                        }`}
-                        title={due ? `${due.join(', ')} vence` : undefined}
+                        }${key === todayKey ? ' is-today' : ''}`}
                       >
                         {date.getDate()}
                       </span>
@@ -734,23 +1084,37 @@ export default function Overview() {
                   })}
                 </div>
                 <section className="home-events">
-                  <h3>Upcoming events</h3>
+                  <div className="home-events-head">
+                    <h3>Upcoming events</h3>
+                    {upcomingEvents.length > 0 && (
+                      <span className="tab-count">{upcomingEvents.length}</span>
+                    )}
+                  </div>
                   {upcomingEvents.length > 0 ? (
                     <ul className="home-events-list">
                       {upcomingEvents.map((event) => {
                         const due = event.due?.slice(0, 10) ?? '';
                         const date = due ? new Date(`${due}T00:00:00`) : null;
+                        const deltaDays = due ? daysBetween(todayKey, due) : null;
+                        const dateBadge =
+                          deltaDays === 0
+                            ? 'Hoy'
+                            : deltaDays === 1
+                              ? 'Mañana'
+                              : date
+                                ? date.toLocaleDateString('es', {
+                                    day: '2-digit',
+                                    month: 'short',
+                                  })
+                                : '—';
                         return (
                           <li key={event.key} className="home-event">
-                            <span className="home-event-date">
-                              {due === todayKey
-                                ? 'Hoy'
-                                : date
-                                  ? date.toLocaleDateString('es', {
-                                      day: '2-digit',
-                                      month: 'short',
-                                    })
-                                  : '—'}
+                            <span
+                              className={`home-event-date${
+                                deltaDays !== null && deltaDays <= 2 ? ' is-soon' : ''
+                              }`}
+                            >
+                              {dateBadge}
                             </span>
                             <span className="home-event-body">
                               <button
@@ -773,7 +1137,7 @@ export default function Overview() {
                   )}
                 </section>
               </section>
-              </div>
+            </div>
           </div>
         )}
       </div>

@@ -8,9 +8,11 @@ import {
 } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useIntegrationAccounts } from '../accounts';
+import { EmptyState, PageHeader, Skeleton } from '../components';
 import { Icon, type IconName } from '../icons';
 import {
   api,
+  formatAge,
   pullRequestLabel,
   type GithubPullRequest,
   type JiraIssue,
@@ -2215,6 +2217,9 @@ export default function Tasks() {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
   const [services, setServices] = useState<ServiceCatalogItem[]>([]);
+  const [search, setSearch] = useState('');
+  const [serviceFilter, setServiceFilter] = useState<number | null>(null);
+  const [listJiraKey, setListJiraKey] = useState<string | null>(null);
   const [createForm, setCreateForm] = useState<{
     title: string;
     serviceId: string;
@@ -2222,6 +2227,7 @@ export default function Tasks() {
   const [selectedId, setSelectedId] = useState<number | null>(() =>
     readSelectedTask(),
   );
+  const jiraAccount = useIntegrationAccounts('jira', 'xj-jira-account');
 
   const load = useCallback(async () => {
     try {
@@ -2354,30 +2360,133 @@ export default function Tasks() {
     );
   }
 
+  const serviceById = new Map(services.map((service) => [service.id, service] as const));
+  const usedServices = services.filter((service) =>
+    tasks.some((task) => task.serviceId === service.id),
+  );
+
+  const q = search.trim().toLowerCase();
+  const filteredTasks = tasks.filter((task) => {
+    if (serviceFilter !== null && task.serviceId !== serviceFilter) return false;
+    if (!q) return true;
+    const serviceName = task.serviceId ? (serviceById.get(task.serviceId)?.name ?? '') : '';
+    const haystack = [
+      task.title,
+      serviceName,
+      ...task.jiraTickets,
+      ...task.prs,
+    ]
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(q);
+  });
+
   return (
     <div className="tasks-page">
-      <div className="tasks-toolbar">
-        <button
-          className="btn tasks-add"
-          type="button"
-          onClick={createTask}
-          disabled={creating}
-          title="New task"
-          aria-label="New task"
-        >
-          <Icon name="plus" width={16} height={16} />
-        </button>
-      </div>
+      <PageHeader
+        icon="check"
+        title="Tasks"
+        subtitle="Dedicated investigation and delivery workspaces linked to services, Jira issues, and PRs."
+        actions={
+          <button
+            className="btn btn-primary"
+            type="button"
+            onClick={createTask}
+            disabled={creating}
+          >
+            <Icon name="plus" width={15} height={15} />
+            New task
+          </button>
+        }
+      />
 
       {error && <div className="alert">{error}</div>}
 
+      {tasks.length > 0 && (
+        <div className="tasks-filter-bar">
+          <div className="tasks-search-wrap">
+            <Icon name="search" width={14} height={14} />
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Filter tasks by title, service, Jira key, or PR…"
+              aria-label="Filter tasks"
+            />
+            {search && (
+              <button
+                type="button"
+                className="home-queue-clear"
+                onClick={() => setSearch('')}
+                aria-label="Clear search"
+              >
+                <Icon name="x" width={11} height={11} />
+              </button>
+            )}
+          </div>
+
+          {usedServices.length > 1 && (
+            <div className="tasks-service-pills">
+              <button
+                type="button"
+                className={`home-filter-pill${serviceFilter === null ? ' is-active' : ''}`}
+                onClick={() => setServiceFilter(null)}
+              >
+                All
+              </button>
+              {usedServices.map((service) => (
+                <button
+                  key={service.id}
+                  type="button"
+                  className={`home-filter-pill${
+                    serviceFilter === service.id ? ' is-active' : ''
+                  }`}
+                  onClick={() =>
+                    setServiceFilter((curr) => (curr === service.id ? null : service.id))
+                  }
+                >
+                  {service.name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <span className="tasks-count-label">
+            {filteredTasks.length} of {tasks.length} task{tasks.length === 1 ? '' : 's'}
+          </span>
+        </div>
+      )}
+
       {loading ? (
-        <p className="connection-empty">Cargando…</p>
+        <Skeleton lines={5} />
       ) : tasks.length === 0 ? (
-        <p className="connection-empty">No tasks yet.</p>
+        <EmptyState
+          icon="check"
+          title="No task workspaces yet"
+          description="Create a task to assemble executable SQL queries, HTTP calls, bash snippets, and Markdown notes around a ticket or PR."
+          action={
+            <button className="btn btn-primary" type="button" onClick={createTask}>
+              <Icon name="plus" width={14} height={14} /> Create first task
+            </button>
+          }
+        />
+      ) : filteredTasks.length === 0 ? (
+        <EmptyState
+          icon="search"
+          title="No matching tasks"
+          description="Try clearing the search query or service filter."
+        />
       ) : (
         <ul className="tasks-list">
-          {tasks.map((task) => {
+          {filteredTasks.map((task) => {
+            const service = task.serviceId ? serviceById.get(task.serviceId) : null;
+            const totalBlocks = task.dashboards.reduce(
+              (sum, dashboard) => sum + dashboard.blocks.length,
+              0,
+            );
+            const ageSecs = Math.max(
+              0,
+              Math.round((Date.now() - new Date(task.updatedAt).getTime()) / 1000),
+            );
             return (
               <li key={task.id} className="task-row">
                 <div className="task-row-body">
@@ -2389,26 +2498,92 @@ export default function Tasks() {
                       setSelectedId(task.id);
                     }}
                   >
-                    <span className="task-title">{task.title}</span>
+                    <div className="task-title-line">
+                      <span className="task-title">{task.title}</span>
+                      {service && (
+                        <span className="badge badge-neutral task-service-badge">
+                          <Icon name="catalog" width={11} height={11} />
+                          {service.name}
+                        </span>
+                      )}
+                    </div>
+                    <div className="task-row-telemetry">
+                      <span>
+                        {task.dashboards.length} dashboard
+                        {task.dashboards.length === 1 ? '' : 's'}
+                      </span>
+                      <span>·</span>
+                      <span>
+                        {totalBlocks} card{totalBlocks === 1 ? '' : 's'}
+                      </span>
+                      {Number.isFinite(ageSecs) && (
+                        <>
+                          <span>·</span>
+                          <span>updated {formatAge(ageSecs)} ago</span>
+                        </>
+                      )}
+                    </div>
                   </button>
-                  <TaskPullRequests
-                    prs={task.prs}
-                    accountId={githubAccount.accountId}
-                    onOpen={openPr}
-                  />
+
+                  {(task.jiraTickets.length > 0 || task.prs.length > 0) && (
+                    <div className="task-row-links">
+                      {task.jiraTickets.map((ticketKey) => (
+                        <button
+                          key={ticketKey}
+                          type="button"
+                          className="task-assoc-chip"
+                          onClick={() => setListJiraKey(ticketKey)}
+                        >
+                          <Icon name="jira" width={11} height={11} />
+                          <span>{ticketKey}</span>
+                        </button>
+                      ))}
+                      <TaskPullRequests
+                        prs={task.prs}
+                        accountId={githubAccount.accountId}
+                        onOpen={openPr}
+                      />
+                    </div>
+                  )}
                 </div>
-                <button
-                  className="link-btn task-delete"
-                  type="button"
-                  onClick={() => void removeTask(task)}
-                  disabled={busyId === task.id}
-                >
-                  Delete
-                </button>
+
+                <div className="task-row-right">
+                  <button
+                    className="btn btn-sm btn-ghost task-open-cta"
+                    type="button"
+                    onClick={() => {
+                      storeSelectedTask(task.id);
+                      setSelectedId(task.id);
+                    }}
+                  >
+                    Open →
+                  </button>
+                  <button
+                    className="link-btn task-delete"
+                    type="button"
+                    onClick={() => void removeTask(task)}
+                    disabled={busyId === task.id}
+                    title="Delete task"
+                  >
+                    Delete
+                  </button>
+                </div>
               </li>
             );
           })}
         </ul>
+      )}
+
+      {listJiraKey && (
+        <IssueDetailPanel
+          key={listJiraKey}
+          issueKey={listJiraKey}
+          accountId={jiraAccount.accountId}
+          onClose={() => setListJiraKey(null)}
+          onUpdated={() => {
+            // issue status updated
+          }}
+        />
       )}
 
       {createForm && (

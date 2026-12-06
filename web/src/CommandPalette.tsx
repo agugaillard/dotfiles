@@ -1,37 +1,110 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { MOD_SYMBOL } from './App';
 import { Icon, type IconName } from './icons';
-import { api, type GlobalSearchIndex } from './lib/api';
+import {
+  api,
+  pullRequestLabel,
+  type GlobalSearchIndex,
+  type HomeAnalysis,
+  type JiraOverview,
+  type SettingsProfile,
+  type Task,
+} from './lib/api';
+import { activateProfile, activeProfileId, profileStorageKey } from './lib/profile';
+import { storeReview } from './pages/Github';
 import { useTheme } from './theme';
+
+type CommandCategory =
+  | 'Recent'
+  | 'Tasks'
+  | 'Tickets & PRs'
+  | 'Services'
+  | 'Data & APIs'
+  | 'Navigation'
+  | 'Workspace & Theme';
 
 type Command = {
   id: string;
+  category: CommandCategory;
   label: string;
   subtitle?: string;
   hint: string;
+  shortcut?: string;
   searchText: string;
   icon: IconName;
+  trackRecent?: boolean;
   run: () => void;
 };
+
+const RECENT_KEY = profileStorageKey('xj-palette-recent');
+
+function readRecentIds(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string').slice(0, 5)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function recordRecentId(id: string): void {
+  try {
+    const next = [id, ...readRecentIds().filter((item) => item !== id)].slice(0, 5);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+type CachedHomeSnapshot = {
+  overview?: JiraOverview;
+  analysis?: HomeAnalysis;
+};
+
+function readCachedHome(): CachedHomeSnapshot | null {
+  try {
+    const raw = localStorage.getItem(profileStorageKey('xj-home-snapshot-v2'));
+    if (!raw) return null;
+    return JSON.parse(raw) as CachedHomeSnapshot;
+  } catch {
+    return null;
+  }
+}
 
 export default function CommandPalette({
   open,
   onClose,
+  onToggleSidebar,
+  onToggleChat,
+  onOpenShortcuts,
+  profiles = [],
 }: {
   open: boolean;
   onClose: () => void;
+  onToggleSidebar?: () => void;
+  onToggleChat?: () => void;
+  onOpenShortcuts?: () => void;
+  profiles?: SettingsProfile[];
 }) {
   const navigate = useNavigate();
   const { mode, setMode } = useTheme();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [index, setIndex] = useState<GlobalSearchIndex | null>(null);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [recentIds, setRecentIds] = useState<string[]>(() => readRecentIds());
   const inputRef = useRef<HTMLInputElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
     if (!open) return;
+    setRecentIds(readRecentIds());
     let alive = true;
     api
       .search()
@@ -41,17 +114,34 @@ export default function CommandPalette({
       .catch(() => {
         // fallback to static commands if backend is unreachable
       });
+    api.tasks
+      .list()
+      .then((list) => {
+        if (alive) setTasks(list);
+      })
+      .catch(() => {
+        // optional
+      });
     return () => {
       alive = false;
     };
   }, [open]);
 
   const staticCommands = useMemo<Command[]>(() => {
-    const go = (path: string, label: string, icon: IconName, hint = 'Go to'): Command => ({
+    const go = (
+      path: string,
+      label: string,
+      icon: IconName,
+      shortcut?: string,
+      keywords = '',
+    ): Command => ({
       id: `nav-${path}`,
+      category: 'Navigation',
       label,
-      hint,
-      searchText: `${label} ${hint} ${path}`.toLowerCase(),
+      hint: 'Section',
+      shortcut,
+      trackRecent: true,
+      searchText: `${label} ${path} ${keywords} go to navigate`.toLowerCase(),
       icon,
       run: () => {
         navigate(path);
@@ -59,47 +149,93 @@ export default function CommandPalette({
       },
     });
 
-    return [
-      go('/', 'Go to Home', 'home'),
-      go('/terminal', 'Go to Terminal', 'terminal'),
-      go('/docker', 'Go to Docker', 'docker'),
-      go('/github', 'Go to Git', 'git'),
-      go('/jira', 'Go to Jira', 'jira'),
-      go('/kubernetes', 'Go to Kubernetes', 'kubernetes'),
-      go('/aws', 'Go to AWS', 'aws'),
-      go('/sql', 'Go to SQL', 'database'),
-      go('/redis', 'Go to Redis', 'redis'),
-      go('/http', 'Go to HTTP', 'http'),
-      go('/services', 'Go to Service Catalog', 'catalog'),
-      go('/tasks', 'Go to Tasks', 'check'),
-      go('/settings', 'Go to Settings', 'settings'),
-      {
-        id: 'theme-system',
-        label: 'Use system theme',
-        hint: mode === 'system' ? 'Theme · current' : 'Theme',
-        searchText: 'use system theme appearance',
-        icon: 'system',
+    const commands: Command[] = [
+      go('/', 'Home', 'home', '⌥1', 'overview tickets focus calendar'),
+      go('/tasks', 'Tasks & Dashboards', 'check', '⌥2', 'boards workspace blocks'),
+      go('/github', 'Git · PRs & Actions', 'git', '⌥3', 'pull requests review ci'),
+      go('/jira', 'Jira Issues', 'jira', '⌥4', 'sprint backlog assigned'),
+      go('/services', 'Service Catalog', 'catalog', '⌥5', 'repos runbooks links'),
+      go('/docker', 'Docker Containers', 'docker', '⌥6', 'compose images volumes'),
+      go('/kubernetes', 'Kubernetes Cluster', 'kubernetes', '⌥7', 'pods deployments tunnels k8s'),
+      go('/aws', 'AWS Cloud', 'aws', '⌥8', 'ec2 lambda s3 cloudwatch'),
+      go('/sql', 'SQL Workbench', 'database', '⌥9', 'postgres mysql sqlite query'),
+      go('/redis', 'Redis Inspector', 'redis', undefined, 'cache keys ttl console'),
+      go('/http', 'HTTP Client', 'http', undefined, 'rest api curl environments'),
+      go('/settings', 'Settings & Connections', 'settings', undefined, 'profiles tokens prompts'),
+    ];
+
+    if (onToggleChat) {
+      commands.push({
+        id: 'action-opencode',
+        category: 'Workspace & Theme',
+        label: 'Toggle OpenCode AI Assistant',
+        hint: 'AI Chat',
+        shortcut: `${MOD_SYMBOL}I`,
+        searchText: 'opencode ai chat assistant ask prompt',
+        icon: 'sparkles',
         run: () => {
-          setMode('system');
+          onClose();
+          onToggleChat();
+        },
+      });
+    }
+
+    if (onToggleSidebar) {
+      commands.push({
+        id: 'action-sidebar',
+        category: 'Workspace & Theme',
+        label: 'Toggle Sidebar Collapse',
+        hint: 'Layout',
+        shortcut: `${MOD_SYMBOL}B`,
+        searchText: 'toggle sidebar collapse expand navigation layout',
+        icon: 'sidebar',
+        run: () => {
+          onToggleSidebar();
           onClose();
         },
-      },
-      {
-        id: 'theme-light',
-        label: 'Use light theme',
-        hint: mode === 'light' ? 'Theme · current' : 'Theme',
-        searchText: 'use light theme appearance',
-        icon: 'sun',
+      });
+    }
+
+    if (onOpenShortcuts) {
+      commands.push({
+        id: 'action-shortcuts',
+        category: 'Workspace & Theme',
+        label: 'Keyboard Shortcuts Reference',
+        hint: 'Help',
+        shortcut: '?',
+        searchText: 'keyboard shortcuts hotkeys help cheatsheet',
+        icon: 'keyboard',
         run: () => {
-          setMode('light');
           onClose();
+          onOpenShortcuts();
         },
-      },
+      });
+    }
+
+    for (const profile of profiles) {
+      if (profile.id === activeProfileId) continue;
+      commands.push({
+        id: `profile-${profile.id}`,
+        category: 'Workspace & Theme',
+        label: `Switch profile to ${profile.name}`,
+        subtitle: profile.isWork ? 'Trabajo' : 'Personal',
+        hint: 'Profile',
+        searchText: `switch profile ${profile.name} ${profile.isWork ? 'trabajo work' : 'personal'}`.toLowerCase(),
+        icon: profile.isWork ? 'briefcase' : 'user',
+        run: () => {
+          onClose();
+          activateProfile(profile.id);
+        },
+      });
+    }
+
+    commands.push(
       {
         id: 'theme-dark',
-        label: 'Use dark theme',
-        hint: mode === 'dark' ? 'Theme · current' : 'Theme',
-        searchText: 'use dark theme appearance',
+        category: 'Workspace & Theme',
+        label: 'Use Dark Theme',
+        hint: mode === 'dark' ? 'Current' : 'Theme',
+        searchText: 'use dark theme appearance carbon night',
         icon: 'moon',
         run: () => {
           setMode('dark');
@@ -107,27 +243,132 @@ export default function CommandPalette({
         },
       },
       {
+        id: 'theme-light',
+        category: 'Workspace & Theme',
+        label: 'Use Light Theme',
+        hint: mode === 'light' ? 'Current' : 'Theme',
+        searchText: 'use light theme appearance alabaster day',
+        icon: 'sun',
+        run: () => {
+          setMode('light');
+          onClose();
+        },
+      },
+      {
+        id: 'theme-system',
+        category: 'Workspace & Theme',
+        label: 'Use System Theme',
+        hint: mode === 'system' ? 'Current' : 'Theme',
+        searchText: 'use system theme appearance auto os',
+        icon: 'system',
+        run: () => {
+          setMode('system');
+          onClose();
+        },
+      },
+      {
         id: 'reload',
-        label: 'Reload dashboard',
+        category: 'Workspace & Theme',
+        label: 'Reload Dashboard',
         hint: 'Action',
         searchText: 'reload refresh dashboard action',
-        icon: 'system',
+        icon: 'refresh',
         run: () => window.location.reload(),
       },
-    ];
-  }, [navigate, onClose, setMode, mode]);
+    );
+
+    return commands;
+  }, [navigate, onClose, setMode, mode, onToggleChat, onToggleSidebar, onOpenShortcuts, profiles]);
 
   const dynamicCommands = useMemo<Command[]>(() => {
-    if (!index) return [];
     const list: Command[] = [];
 
+    for (const task of tasks) {
+      const assoc = [...task.jiraTickets, ...task.prs].join(' · ');
+      list.push({
+        id: `task-${task.id}`,
+        category: 'Tasks',
+        label: task.title,
+        subtitle: assoc || undefined,
+        hint: 'Task',
+        trackRecent: true,
+        searchText: `${task.title} ${task.jiraTickets.join(' ')} ${task.prs.join(' ')} task dashboard`.toLowerCase(),
+        icon: 'check',
+        run: () => {
+          try {
+            sessionStorage.setItem(profileStorageKey('xj-tasks-selected'), String(task.id));
+          } catch {
+            // ignore
+          }
+          navigate('/tasks');
+          onClose();
+        },
+      });
+    }
+
+    const cachedHome = open ? readCachedHome() : null;
+    for (const issue of cachedHome?.overview?.assigned ?? []) {
+      list.push({
+        id: `jira-issue-${issue.key}`,
+        category: 'Tickets & PRs',
+        label: `${issue.key} · ${issue.summary}`,
+        subtitle: `${issue.status} · ${issue.priority}`,
+        hint: 'Jira',
+        trackRecent: true,
+        searchText: `${issue.key} ${issue.summary} ${issue.status} jira ticket issue`.toLowerCase(),
+        icon: 'jira',
+        run: () => {
+          navigate('/jira');
+          onClose();
+        },
+      });
+    }
+
+    for (const pr of cachedHome?.analysis?.pullRequests ?? []) {
+      const label = pullRequestLabel(pr.repo, pr.number);
+      list.push({
+        id: `pr-${pr.repo}-${pr.number}`,
+        category: 'Tickets & PRs',
+        label: `${label} · ${pr.title}`,
+        subtitle: pr.repo,
+        hint: 'PR Review',
+        trackRecent: true,
+        searchText: `${label} ${pr.title} ${pr.repo} pr pull request review github`.toLowerCase(),
+        icon: 'git',
+        run: () => {
+          storeReview({
+            id: `${pr.repo}#${pr.number}`,
+            number: pr.number,
+            title: pr.title,
+            url: pr.url,
+            repo: pr.repo,
+            author: '—',
+            isDraft: false,
+            reviewDecision: null,
+            approvedBy: [],
+            checks: null,
+            state: 'OPEN',
+            merged: false,
+            updatedAt: new Date().toISOString(),
+          });
+          navigate('/github');
+          onClose();
+        },
+      });
+    }
+
+    if (!index) return list;
+
     for (const service of index.services) {
-      const subtitle = [service.owner, ...service.tags].filter(Boolean).join(' · ') || service.description;
+      const subtitle =
+        [service.owner, ...service.tags].filter(Boolean).join(' · ') || service.description;
       list.push({
         id: `service-${service.id}`,
+        category: 'Services',
         label: service.name,
         subtitle: subtitle || undefined,
         hint: 'Service',
+        trackRecent: true,
         searchText: [
           service.name,
           service.description,
@@ -149,9 +390,11 @@ export default function CommandPalette({
     for (const req of index.httpRequests) {
       list.push({
         id: `http-${req.id}`,
+        category: 'Data & APIs',
         label: `${req.method} ${req.name}`,
         subtitle: req.url,
         hint: 'HTTP',
+        trackRecent: true,
         searchText: `${req.method} ${req.name} ${req.url} http request`.toLowerCase(),
         icon: 'http',
         run: () => {
@@ -164,8 +407,10 @@ export default function CommandPalette({
     for (const item of index.sqlQueries) {
       list.push({
         id: `sql-query-${item.id}`,
+        category: 'Data & APIs',
         label: item.name,
         hint: 'SQL Query',
+        trackRecent: true,
         searchText: `${item.name} sql query`.toLowerCase(),
         icon: 'database',
         run: () => {
@@ -178,9 +423,11 @@ export default function CommandPalette({
     for (const conn of index.sqlConnections) {
       list.push({
         id: `sql-conn-${conn.id}`,
+        category: 'Data & APIs',
         label: conn.name,
         subtitle: conn.driver,
         hint: 'SQL DB',
+        trackRecent: true,
         searchText: `${conn.name} ${conn.driver} sql connection database`.toLowerCase(),
         icon: 'database',
         run: () => {
@@ -193,9 +440,11 @@ export default function CommandPalette({
     for (const conn of index.redisConnections) {
       list.push({
         id: `redis-conn-${conn.id}`,
+        category: 'Data & APIs',
         label: conn.name,
         subtitle: `${conn.host}:${conn.port}/db${conn.db}`,
         hint: 'Redis',
+        trackRecent: true,
         searchText: `${conn.name} ${conn.host} redis cache`.toLowerCase(),
         icon: 'redis',
         run: () => {
@@ -206,21 +455,33 @@ export default function CommandPalette({
     }
 
     return list;
-  }, [index, navigate, onClose]);
+  }, [index, tasks, open, navigate, onClose]);
+
+  const allCommands = useMemo(
+    () => [...dynamicCommands, ...staticCommands],
+    [dynamicCommands, staticCommands],
+  );
 
   const normalized = query.trim().toLowerCase();
-  const filtered = useMemo(() => {
+  const filtered = useMemo<Command[]>(() => {
     if (!normalized) {
-      return [...staticCommands, ...dynamicCommands.slice(0, 12)];
+      const byId = new Map(allCommands.map((cmd) => [cmd.id, cmd] as const));
+      const recents: Command[] = recentIds
+        .map((id) => byId.get(id))
+        .filter((cmd): cmd is Command => Boolean(cmd))
+        .map((cmd) => ({ ...cmd, category: 'Recent' }));
+      const recentSet = new Set(recents.map((cmd) => cmd.id));
+      const rest = [
+        ...staticCommands.filter((cmd) => !recentSet.has(cmd.id)),
+        ...dynamicCommands.filter((cmd) => !recentSet.has(cmd.id)).slice(0, 14),
+      ];
+      return [...recents, ...rest];
     }
-    const tokens = normalized.split(/\s+/).filter(Boolean);
-    const matches = (cmd: Command) =>
-      tokens.every((token) => cmd.searchText.includes(token));
 
-    const staticMatches = staticCommands.filter(matches);
-    const dynamicMatches = dynamicCommands.filter(matches);
-    return [...dynamicMatches, ...staticMatches].slice(0, 40);
-  }, [staticCommands, dynamicCommands, normalized]);
+    const tokens = normalized.split(/\s+/).filter(Boolean);
+    const matches = (cmd: Command) => tokens.every((token) => cmd.searchText.includes(token));
+    return allCommands.filter(matches).slice(0, 45);
+  }, [allCommands, staticCommands, dynamicCommands, normalized, recentIds]);
 
   useEffect(() => {
     if (!open) return;
@@ -262,6 +523,13 @@ export default function CommandPalette({
     setActive((current) => (current + delta + filtered.length) % filtered.length);
   };
 
+  const executeCommand = (command: Command) => {
+    if (command.trackRecent) {
+      recordRecentId(command.id);
+    }
+    command.run();
+  };
+
   return (
     <div className="palette-backdrop" onMouseDown={onClose}>
       <div
@@ -276,7 +544,7 @@ export default function CommandPalette({
           <input
             ref={inputRef}
             className="palette-input"
-            placeholder="Search sections, services, notes, HTTP requests, SQL queries, Redis…"
+            placeholder="Jump to section, task, ticket, PR, service, SQL query, HTTP request…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
@@ -288,48 +556,88 @@ export default function CommandPalette({
                 move(-1);
               } else if (event.key === 'Enter') {
                 event.preventDefault();
-                filtered[active]?.run();
+                const target = filtered[active];
+                if (target) executeCommand(target);
               }
             }}
           />
+          {query && (
+            <button
+              type="button"
+              className="palette-clear-btn"
+              onClick={() => {
+                setQuery('');
+                inputRef.current?.focus();
+              }}
+              aria-label="Clear search"
+            >
+              <Icon name="x" width={12} height={12} />
+            </button>
+          )}
           <kbd className="palette-kbd">Esc</kbd>
         </div>
 
         <div className="palette-list" role="listbox">
-          {filtered.map((command, indexItem) => (
-            <button
-              key={command.id}
-              ref={(el) => {
-                itemRefs.current[indexItem] = el;
-              }}
-              type="button"
-              role="option"
-              aria-selected={indexItem === active}
-              className={`palette-item${indexItem === active ? ' is-active' : ''}`}
-              onMouseEnter={() => setActive(indexItem)}
-              onClick={() => command.run()}
-            >
-              <span className="palette-item-icon">
-                <Icon name={command.icon} width={16} height={16} />
-              </span>
-              <span className="palette-item-text">
-                <span className="palette-item-label">{command.label}</span>
-                {command.subtitle && (
-                  <span className="palette-item-subtitle">{command.subtitle}</span>
+          {filtered.map((command, indexItem) => {
+            const prevCategory = indexItem > 0 ? filtered[indexItem - 1]?.category : null;
+            const showCategory = command.category !== prevCategory;
+            return (
+              <Fragment key={`${command.category}-${command.id}`}>
+                {showCategory && (
+                  <div className="palette-group-heading" role="presentation">
+                    {command.category}
+                  </div>
                 )}
-              </span>
-              <span className="palette-item-hint">{command.hint}</span>
-            </button>
-          ))}
+                <button
+                  ref={(el) => {
+                    itemRefs.current[indexItem] = el;
+                  }}
+                  type="button"
+                  role="option"
+                  aria-selected={indexItem === active}
+                  className={`palette-item${indexItem === active ? ' is-active' : ''}`}
+                  onMouseEnter={() => setActive(indexItem)}
+                  onClick={() => executeCommand(command)}
+                >
+                  <span className="palette-item-icon">
+                    <Icon name={command.icon} width={15} height={15} />
+                  </span>
+                  <span className="palette-item-text">
+                    <span className="palette-item-label">{command.label}</span>
+                    {command.subtitle && (
+                      <span className="palette-item-subtitle">{command.subtitle}</span>
+                    )}
+                  </span>
+                  <span className="palette-item-right">
+                    {command.shortcut ? (
+                      <kbd className="palette-item-shortcut">{command.shortcut}</kbd>
+                    ) : (
+                      <span className="palette-item-hint">{command.hint}</span>
+                    )}
+                  </span>
+                </button>
+              </Fragment>
+            );
+          })}
           {filtered.length === 0 && (
-            <p className="palette-empty">No results found for “{query.trim()}”.</p>
+            <div className="palette-empty">
+              <strong>No matches for “{query.trim()}”</strong>
+              <span>Try searching by ticket key, repo, service, SQL connection, or section name.</span>
+            </div>
           )}
         </div>
 
         <div className="palette-footer">
-          <span>↑↓ navigate</span>
-          <span>Enter open</span>
-          <span>Esc close</span>
+          <span>
+            <kbd className="palette-kbd">↑</kbd> <kbd className="palette-kbd">↓</kbd> navigate
+          </span>
+          <span>
+            <kbd className="palette-kbd">↵</kbd> open
+          </span>
+          <span>
+            <kbd className="palette-kbd">Esc</kbd> close
+          </span>
+          <span className="palette-footer-count">{filtered.length} commands</span>
         </div>
       </div>
     </div>

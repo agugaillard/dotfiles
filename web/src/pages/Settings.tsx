@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader, Skeleton } from '../components';
 import { Icon } from '../icons';
@@ -274,7 +274,7 @@ function ProfilePicker() {
   const available = profiles.some(({ id }) => id === activeProfileId);
 
   return (
-    <section className="settings-block">
+    <section id="settings-profiles" className="settings-block">
       <div className="settings-block-head settings-block-head-row">
         <h2>Profiles</h2>
         <div className="profile-head-actions">
@@ -1185,6 +1185,7 @@ export default function Settings() {
 
   const renderAccountSection = (
     kind: IntegrationKind,
+    sectionId: string,
     title: string,
     description: string,
     addLabel: string,
@@ -1198,7 +1199,7 @@ export default function Settings() {
     const Wrapper = nested ? 'div' : 'section';
     const Heading = nested ? 'h3' : 'h2';
     return (
-      <Wrapper className={nested ? 'settings-subblock' : 'settings-block'}>
+      <Wrapper id={sectionId} className={nested ? 'settings-subblock' : 'settings-block'}>
         <div className="settings-block-head settings-block-head-row">
           <div>
             <Heading>{title}</Heading>
@@ -1262,6 +1263,110 @@ export default function Settings() {
     );
   };
 
+  const githubVisible =
+    showGithub ||
+    accountForm?.kind === 'github' ||
+    visibleAccounts('github', showGithub).length > 0;
+  const jiraVisible =
+    showJira ||
+    accountForm?.kind === 'jira' ||
+    visibleAccounts('jira', showJira).length > 0;
+  const k8sVisible =
+    showKubernetes ||
+    accountForm?.kind === 'k8s' ||
+    visibleAccounts('k8s', showKubernetes).length > 0;
+
+  const tocItems = useMemo(() => {
+    const items: {
+      id: string;
+      label: string;
+      children?: { id: string; label: string }[];
+    }[] = [{ id: 'settings-profiles', label: 'Profiles' }];
+    if (showAppearance) items.push({ id: 'settings-appearance', label: 'Appearance' });
+    if (showApplication) items.push({ id: 'settings-application', label: 'Application' });
+    if (showSql) items.push({ id: 'settings-sql', label: 'SQL connections' });
+    if (showRedis) items.push({ id: 'settings-redis', label: 'Redis connections' });
+    if (showGit || githubVisible) {
+      const children: { id: string; label: string }[] = [];
+      if (showGitPrompts) {
+        children.push({ id: 'settings-git-prompts', label: 'Review prompts' });
+      }
+      if (githubVisible) {
+        children.push({ id: 'settings-github', label: 'GitHub accounts' });
+      }
+      items.push({
+        id: 'settings-git',
+        label: 'Git',
+        children: children.length > 0 ? children : undefined,
+      });
+    }
+    if (jiraVisible) items.push({ id: 'settings-jira', label: 'Jira accounts' });
+    if (k8sVisible) items.push({ id: 'settings-k8s', label: 'Kubernetes kubeconfigs' });
+    return items;
+  }, [
+    showAppearance,
+    showApplication,
+    showSql,
+    showRedis,
+    showGit,
+    showGitPrompts,
+    githubVisible,
+    jiraVisible,
+    k8sVisible,
+  ]);
+
+  const flatTocIds = useMemo(
+    () =>
+      tocItems.flatMap((item) => [
+        item.id,
+        ...(item.children?.map((child) => child.id) ?? []),
+      ]),
+    [tocItems],
+  );
+
+  const [activeTocId, setActiveTocId] = useState<string>('settings-profiles');
+
+  useEffect(() => {
+    if (flatTocIds.length === 0) return;
+
+    const updateActive = () => {
+      const atBottom =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 28;
+      if (atBottom) {
+        const last = flatTocIds[flatTocIds.length - 1];
+        if (last) setActiveTocId(last);
+        return;
+      }
+
+      let current = flatTocIds[0] ?? 'settings-profiles';
+      for (const id of flatTocIds) {
+        const el = document.getElementById(id);
+        if (!el || el.hidden) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= 120) {
+          current = id;
+        }
+      }
+      setActiveTocId(current);
+    };
+
+    updateActive();
+    window.addEventListener('scroll', updateActive, { passive: true });
+    window.addEventListener('resize', updateActive);
+    return () => {
+      window.removeEventListener('scroll', updateActive);
+      window.removeEventListener('resize', updateActive);
+    };
+  }, [flatTocIds]);
+
+  const jumpToSection = (id: string) => {
+    setActiveTocId(id);
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
   return (
     <div className="settings-page">
       <PageHeader
@@ -1281,21 +1386,23 @@ export default function Settings() {
         }
       />
 
-      <ProfilePicker />
+      <div className="settings-layout">
+        <div className="settings-main">
+          <ProfilePicker />
 
-      {!anySectionVisible && (
-        <p className="connection-empty">No settings match “{settingsSearch.trim()}”.</p>
-      )}
+          {!anySectionVisible && (
+            <p className="connection-empty">No settings match “{settingsSearch.trim()}”.</p>
+          )}
 
-      <section className="settings-block" hidden={!showAppearance}>
-        <div className="settings-block-head">
-          <h2>Appearance</h2>
-          <p>Choose how this profile looks in this browser.</p>
-        </div>
-        <ThemePicker />
-      </section>
+          <section id="settings-appearance" className="settings-block" hidden={!showAppearance}>
+            <div className="settings-block-head">
+              <h2>Appearance</h2>
+              <p>Choose how this profile looks in this browser.</p>
+            </div>
+            <ThemePicker />
+          </section>
 
-      <section className="settings-block" hidden={!showApplication}>
+          <section id="settings-application" className="settings-block" hidden={!showApplication}>
         <div className="settings-block-head settings-block-head-row">
           <div>
             <h2>Application</h2>
@@ -1469,7 +1576,7 @@ export default function Settings() {
         )}
       </section>
 
-      <section className="settings-block" hidden={!showSql}>
+      <section id="settings-sql" className="settings-block" hidden={!showSql}>
         <div className="settings-block-head settings-block-head-row">
           <div>
             <h2>SQL connections</h2>
@@ -1641,7 +1748,7 @@ export default function Settings() {
         )}
       </section>
 
-      <section className="settings-block" hidden={!showRedis}>
+      <section id="settings-redis" className="settings-block" hidden={!showRedis}>
         <div className="settings-block-head settings-block-head-row">
           <div>
             <h2>Redis connections</h2>
@@ -1816,13 +1923,13 @@ export default function Settings() {
         )}
       </section>
 
-      <section className="settings-block" hidden={!showGit}>
+      <section id="settings-git" className="settings-block" hidden={!(showGit || githubVisible)}>
         <div className="settings-block-head">
           <h2>Git</h2>
           <p>Pull request review prompts and GitHub accounts used by the dashboard.</p>
         </div>
 
-        <div className="settings-subblock" hidden={!showGitPrompts}>
+        <div id="settings-git-prompts" className="settings-subblock" hidden={!showGitPrompts}>
           <div className="settings-block-head settings-block-head-row">
             <div>
               <h3>Review prompts</h3>
@@ -1895,6 +2002,7 @@ export default function Settings() {
 
         {renderAccountSection(
           'github',
+          'settings-github',
           'GitHub accounts',
           'Tokens and repositories for GitHub. Each account has its own rate limit and permissions.',
           'Add GitHub account',
@@ -1905,6 +2013,7 @@ export default function Settings() {
 
       {renderAccountSection(
         'jira',
+        'settings-jira',
         'Jira accounts',
         'Jira instances and credentials.',
         'Add Jira account',
@@ -1913,12 +2022,55 @@ export default function Settings() {
 
       {renderAccountSection(
         'k8s',
+        'settings-k8s',
         'Kubernetes kubeconfigs',
         'Kubeconfig files and optional default contexts. This is not an account: it points at a local .yml file.',
         'Add kubeconfig',
         showKubernetes,
       )}
+        </div>
 
+        {tocItems.length > 0 && (
+          <aside className="settings-toc" aria-label="On this page">
+            <strong className="settings-toc-title">On this page</strong>
+            <hr className="settings-toc-divider" />
+            <nav>
+              <ul className="settings-toc-list">
+                {tocItems.map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className={`settings-toc-link${
+                        activeTocId === item.id ? ' is-active' : ''
+                      }`}
+                      onClick={() => jumpToSection(item.id)}
+                    >
+                      {item.label}
+                    </button>
+                    {item.children && item.children.length > 0 && (
+                      <ul className="settings-toc-sublist">
+                        {item.children.map((child) => (
+                          <li key={child.id}>
+                            <button
+                              type="button"
+                              className={`settings-toc-link is-sub${
+                                activeTocId === child.id ? ' is-active' : ''
+                              }`}
+                              onClick={() => jumpToSection(child.id)}
+                            >
+                              {child.label}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </aside>
+        )}
+      </div>
     </div>
   );
 }

@@ -49,19 +49,23 @@ export function currentAccent(): string {
   const fromTheme = getComputedStyle(document.documentElement)
     .getPropertyValue('--accent')
     .trim();
-  return normalizeAccent(fromTheme) ?? '#37352f';
+  return normalizeAccent(fromTheme) ?? '#1f1f1f';
 }
 
-/** Preset accents offered in Settings; all light enough for dark text. */
+/** Preset accents offered in Settings; curated for crisp contrast in both themes. */
 export const PASTEL_COLORS: { name: string; hex: string }[] = [
-  { name: 'Rose', hex: '#f2b8c6' },
-  { name: 'Peach', hex: '#f7c8a8' },
-  { name: 'Butter', hex: '#f2e0a3' },
-  { name: 'Mint', hex: '#b9e3c6' },
-  { name: 'Sage', hex: '#cfe0c3' },
   { name: 'Sky', hex: '#b7d8f0' },
+  { name: 'Cobalt', hex: '#60a5fa' },
+  { name: 'Indigo', hex: '#818cf8' },
   { name: 'Periwinkle', hex: '#c3c9f2' },
   { name: 'Lavender', hex: '#d8cbf0' },
   { name: 'Lilac', hex: '#e6d0ea' },
+  { name: 'Rose', hex: '#f2b8c6' },
+  { name: 'Coral', hex: '#fb923c' },
+  { name: 'Peach', hex: '#f7c8a8' },
+  { name: 'Butter', hex: '#f2e0a3' },
+  { name: 'Mint', hex: '#b9e3c6' },
+  { name: 'Emerald', hex: '#34d399' },
+  { name: 'Sage', hex: '#cfe0c3' },
   { name: 'Cloud', hex: '#d9dee3' },
 ];

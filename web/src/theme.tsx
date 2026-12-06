@@ -17,19 +17,19 @@ const OPTIONS: { mode: ThemeMode; icon: IconName; label: string; description: st
     mode: 'system',
     icon: 'system',
     label: 'System',
-    description: 'Follows your device preference.',
+    description: 'Syncs automatically with your OS appearance.',
   },
   {
     mode: 'light',
     icon: 'sun',
     label: 'Light',
-    description: 'White background and soft borders.',
+    description: 'Crisp alabaster canvas with elevated white surfaces.',
   },
   {
     mode: 'dark',
     icon: 'moon',
     label: 'Dark',
-    description: 'Dark grays, no blue.',
+    description: 'Neutral dark grays, no blue.',
   },
 ];
 

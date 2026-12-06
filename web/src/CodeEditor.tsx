@@ -26,15 +26,16 @@ const editorTheme = EditorView.theme({
     height: '100%',
     fontSize: '13px',
     color: 'var(--text)',
-    backgroundColor: 'var(--bg-raised)',
+    backgroundColor: 'var(--bg-input)',
     border: '1px solid var(--border)',
-    borderRadius: '4px',
+    borderRadius: 'var(--radius-sm, 7px)',
     overflow: 'hidden',
+    transition: 'border-color 140ms ease, box-shadow 140ms ease',
   },
   '&.cm-focused': {
     outline: 'none',
-    borderColor: 'var(--text-muted)',
-    boxShadow: '0 0 0 2px var(--ring)',
+    borderColor: 'var(--accent-ink, var(--accent))',
+    boxShadow: '0 0 0 3px var(--ring)',
   },
   '.cm-scroller': {
     fontFamily: 'var(--mono)',
@@ -42,7 +43,7 @@ const editorTheme = EditorView.theme({
   },
   '.cm-content': {
     padding: '10px 0',
-    caretColor: 'var(--text)',
+    caretColor: 'var(--accent-ink, var(--text))',
   },
   '.cm-line': {
     padding: '0 12px',
@@ -50,21 +51,23 @@ const editorTheme = EditorView.theme({
   '.cm-gutters': {
     backgroundColor: 'var(--bg-raised)',
     color: 'var(--text-dim)',
-    border: 'none',
-    paddingLeft: '4px',
+    borderRight: '1px solid var(--border-soft)',
+    paddingLeft: '6px',
+    paddingRight: '4px',
   },
   '.cm-activeLine': {
-    backgroundColor: 'var(--bg-subtle)',
+    backgroundColor: 'color-mix(in srgb, var(--bg-subtle) 65%, transparent)',
   },
   '.cm-activeLineGutter': {
     backgroundColor: 'var(--bg-subtle)',
     color: 'var(--text)',
   },
   '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': {
-    backgroundColor: 'var(--bg-subtle) !important',
+    backgroundColor: 'var(--accent-soft) !important',
   },
   '.cm-cursor': {
-    borderLeftColor: 'var(--text)',
+    borderLeftColor: 'var(--accent-ink, var(--text))',
+    borderLeftWidth: '1.5px',
   },
   '.cm-placeholder': {
     color: 'var(--text-dim)',
@@ -72,24 +75,26 @@ const editorTheme = EditorView.theme({
   '.cm-tooltip': {
     backgroundColor: 'var(--bg-panel)',
     border: '1px solid var(--border)',
-    borderRadius: '6px',
-    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.18)',
+    borderRadius: '8px',
+    boxShadow: 'var(--shadow-elevated, 0 12px 32px rgba(0, 0, 0, 0.24))',
     color: 'var(--text)',
     overflow: 'hidden',
   },
   '.cm-tooltip.cm-tooltip-autocomplete > ul': {
     fontFamily: 'var(--mono)',
     fontSize: '12.5px',
-    maxHeight: '220px',
+    maxHeight: '240px',
+    padding: '4px',
   },
   '.cm-tooltip.cm-tooltip-autocomplete > ul > li': {
-    padding: '4px 10px',
+    padding: '5px 10px',
+    borderRadius: '5px',
     display: 'flex',
     alignItems: 'center',
     gap: '8px',
   },
   '.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]': {
-    backgroundColor: 'var(--bg-subtle)',
+    backgroundColor: 'var(--accent-soft)',
     color: 'var(--text)',
   },
   '.cm-completionLabel': {
@@ -104,20 +109,21 @@ const editorTheme = EditorView.theme({
   '.cm-completionMatchedText': {
     textDecoration: 'none',
     fontWeight: '600',
-    color: 'var(--accent-strong)',
+    color: 'var(--accent-ink, var(--accent-strong))',
   },
 });
 
 const highlightStyle = HighlightStyle.define([
-  { tag: tags.keyword, color: 'var(--text)', fontWeight: '600' },
-  { tag: [tags.string, tags.special(tags.string)], color: 'var(--ok-text)' },
-  { tag: tags.number, color: 'var(--warn-text)' },
-  { tag: [tags.lineComment, tags.blockComment], color: 'var(--text-dim)', fontStyle: 'italic' },
+  { tag: tags.keyword, color: 'var(--syntax-keyword)', fontWeight: '600' },
+  { tag: [tags.string, tags.special(tags.string)], color: 'var(--syntax-string)' },
+  { tag: tags.number, color: 'var(--syntax-number)' },
+  { tag: [tags.lineComment, tags.blockComment], color: 'var(--syntax-comment)', fontStyle: 'italic' },
   { tag: tags.operator, color: 'var(--text-muted)' },
-  { tag: [tags.variableName, tags.propertyName], color: 'var(--text)' },
-  { tag: [tags.typeName, tags.className], color: 'var(--text-muted)' },
-  { tag: tags.bool, color: 'var(--warn-text)' },
-  { tag: tags.heading, color: 'var(--text)', fontWeight: '700' },
+  { tag: [tags.variableName, tags.propertyName], color: 'var(--syntax-variable)' },
+  { tag: [tags.function(tags.variableName), tags.definition(tags.variableName)], color: 'var(--syntax-title)' },
+  { tag: [tags.typeName, tags.className], color: 'var(--syntax-type)' },
+  { tag: tags.bool, color: 'var(--syntax-number)', fontWeight: '500' },
+  { tag: tags.heading, color: 'var(--syntax-title)', fontWeight: '700' },
   { tag: [tags.emphasis, tags.strong], color: 'var(--text)' },
   { tag: tags.link, color: 'var(--accent-strong)', textDecoration: 'underline' },
   { tag: tags.url, color: 'var(--text-muted)' },
