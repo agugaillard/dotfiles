@@ -142,6 +142,7 @@ import {
   runAutomation,
   startAutomationScheduler,
 } from './automations.js';
+import { listOrcaAgents } from './orca-workspaces.js';
 import {
   attachTerminal,
   terminalInfo,
@@ -233,6 +234,10 @@ app.get('/api/health', (_req, res) => {
     node: process.version,
   });
 });
+
+app.get('/api/agents', (_req, res) =>
+  serviceRoute(res, () => listOrcaAgents()),
+);
 
 app.get('/api/opencode/models', (_req, res) =>
   serviceRoute(res, () => listOpenCodeModels()),

@@ -43,7 +43,8 @@ export type IconName =
   | 'user'
   | 'bell'
   | 'clock'
-  | 'play';
+  | 'play'
+  | 'bot';
 
 type IconProps = SVGProps<SVGSVGElement> & { name: IconName };
 
@@ -366,6 +367,13 @@ export function Icon({ name, ...props }: IconProps) {
       return (
         <svg {...stroke}>
           <path d="m8 5 11 7-11 7V5Z" />
+        </svg>
+      );
+    case 'bot':
+      return (
+        <svg {...stroke}>
+          <rect x="3" y="8" width="18" height="12" rx="3" />
+          <path d="M12 4v4M8 13h.01M16 13h.01M9 17h6" />
         </svg>
       );
   }

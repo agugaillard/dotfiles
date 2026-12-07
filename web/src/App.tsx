@@ -30,6 +30,7 @@ const Http = lazy(() => import('./pages/Http'));
 const ServicesPage = lazy(() => import('./pages/Services'));
 const TasksPage = lazy(() => import('./pages/Tasks'));
 const AutomationsPage = lazy(() => import('./pages/Automations'));
+const AgentsPage = lazy(() => import('./pages/Agents'));
 
 const SIDEBAR_KEY = profileStorageKey('xj-sidebar-collapsed');
 const IS_MAC =
@@ -54,6 +55,7 @@ const navGroups: NavGroup[] = [
     title: ['Workspace', 'Espacio de trabajo'],
     items: [
       { to: '/', label: ['Home', 'Inicio'], icon: 'home', end: true, altShortcut: '1' },
+      { to: '/agents', label: ['Agents', 'Agentes'], icon: 'bot' },
       { to: '/tasks', label: ['Tasks', 'Tareas'], icon: 'check', altShortcut: '2' },
       {
         to: '/automations',
@@ -590,6 +592,7 @@ export default function App() {
         <Suspense fallback={<p className="connection-empty">{t('Loading…', 'Cargando…')}</p>}>
           <Routes>
             <Route path="/" element={<Overview />} />
+            <Route path="/agents" element={<AgentsPage />} />
             <Route path="/kubernetes" element={<Kubernetes />} />
             <Route path="/aws" element={<Aws />} />
             <Route path="/github" element={<Github />} />

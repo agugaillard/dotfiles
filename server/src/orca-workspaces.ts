@@ -21,6 +21,20 @@ export type OrcaWorkspace = {
   linkedPrs: OrcaLinkedPr[];
 };
 
+export type OrcaAgent = {
+  id: string;
+  agent: string;
+  kind: string;
+  state: string;
+  workspace: string;
+  repo: string;
+  title: string;
+  lastMessage: string | null;
+  updatedAt: string | null;
+  worktreePath: string;
+  hostId: string;
+};
+
 function orcaBin(): string {
   const configured = process.env.ORCA_BIN?.trim();
   if (configured) return configured;
@@ -80,6 +94,56 @@ function toWorkspace(raw: unknown): OrcaWorkspace | null {
     comment: asText(item.comment),
     linkedPrs,
   };
+}
+
+function toAgent(raw: unknown): OrcaAgent | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const item = raw as Record<string, unknown>;
+  const id = asText(item.orcaSessionId) || asText(item.id);
+  if (!id) return null;
+  const updated = Number(item.updatedAt);
+  const lastMessage = asText(item.lastAssistantMessage).trim();
+  const worktreeId = asText(item.worktreeId);
+  return {
+    id,
+    agent: asText(item.agent) || 'agent',
+    kind: asText(item.kind) || 'chat',
+    state: asText(item.state) || 'unknown',
+    workspace: asText(item.workspace),
+    repo: asText(item.repo),
+    title: asText(item.title),
+    lastMessage: lastMessage ? lastMessage.slice(0, 2_000) : null,
+    updatedAt: Number.isFinite(updated) ? new Date(updated).toISOString() : null,
+    worktreePath: worktreeId.split('::')[1] ?? '',
+    hostId: asText(item.hostId),
+  };
+}
+
+/**
+ * Lists Orca agents (chat and terminal) known to this host. Orca is optional:
+ * callers get an error string and no rows when the CLI is unavailable.
+ */
+export async function listOrcaAgents(): Promise<{
+  agents: OrcaAgent[];
+  error?: string;
+}> {
+  try {
+    const { stdout } = await execFileAsync(orcaBin(), ['agent', 'list', '--json'], {
+      timeout: COMMAND_TIMEOUT_MS,
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    const parsed = JSON.parse(stdout) as {
+      result?: { agents?: unknown[] };
+    };
+    const rows = Array.isArray(parsed.result?.agents) ? parsed.result.agents : [];
+    return {
+      agents: rows
+        .map(toAgent)
+        .filter((agent): agent is OrcaAgent => agent !== null),
+    };
+  } catch (error) {
+    return { agents: [], error: describeError(error) };
+  }
 }
 
 /**

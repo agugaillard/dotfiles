@@ -202,6 +202,16 @@ snapshot in localStorage and does not auto-refresh; **Actualizar** refreshes the
 evidence. Orca is optional, so the prompt still works from Jira and GitHub data
 when the CLI is unavailable.
 
+## Agents
+
+`/agents` is a proof-of-concept, read-only view of the agents Orca knows about
+on this host. The server runs `orca agent list --json` through
+`GET /api/agents` and returns each agent's type, state, workspace/repository,
+last assistant message, session ID, and last activity. The page filters by
+working/done, refreshes every 30 seconds, and opens a detail drawer with the
+full message and copyable session/path values. It does not start, stop, or
+message agents. When Orca is unavailable the page shows the CLI error.
+
 ## Kubernetes
 
 The integration uses `@kubernetes/client-node`: you do not need `kubectl`

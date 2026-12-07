@@ -172,6 +172,13 @@ export default function CommandPalette({
         'overview tickets focus calendar resumen tickets calendario',
       ),
       go(
+        '/agents',
+        t('Agents', 'Agentes'),
+        'bot',
+        undefined,
+        'agents orca codex copilot opencode sesiones agentes',
+      ),
+      go(
         '/tasks',
         t('Tasks & Dashboards', 'Tareas y tableros'),
         'check',

@@ -1186,6 +1186,25 @@ export type SamlStatus = {
   accounts: string[];
 };
 
+export type OrcaAgent = {
+  id: string;
+  agent: string;
+  kind: string;
+  state: string;
+  workspace: string;
+  repo: string;
+  title: string;
+  lastMessage: string | null;
+  updatedAt: string | null;
+  worktreePath: string;
+  hostId: string;
+};
+
+export type OrcaAgentsPayload = {
+  agents: OrcaAgent[];
+  error?: string;
+};
+
 export type AppStatusPayload = {
   github: StatusGithubAccount[];
   jira: StatusJiraAccount[];
@@ -1214,6 +1233,9 @@ export const api = {
   },
   appStatus: (refresh = false) =>
     getJson<AppStatusPayload>(`/api/app/status${refresh ? '?refresh=1' : ''}`),
+  agents: {
+    list: () => getJson<OrcaAgentsPayload>('/api/agents'),
+  },
   saml: {
     accounts: () => getJson<SamlStatus>('/api/saml/accounts'),
     login: (account: string, mfaToken?: string) =>
