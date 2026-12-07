@@ -19,8 +19,7 @@ import { MarkdownPreview } from '../lib/markdown';
 import { useUI } from '../ui';
 import { OrcaProjectModal, OrcaWorkspaceModal } from './OrcaWorkspaces';
 
-type NavMode = 'explorer' | 'sessions';
-type SessionFilter = 'all' | 'working' | 'done';
+type SessionFilter = 'all' | 'working';
 
 type Selection =
   | { kind: 'overview' }
@@ -389,7 +388,6 @@ export default function Orca() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [navMode, setNavMode] = useState<NavMode>('explorer');
   const [sessionFilter, setSessionFilter] = useState<SessionFilter>('all');
   const [search, setSearch] = useState('');
   const [railCollapsed, setRailCollapsed] = useState(false);
@@ -690,31 +688,10 @@ export default function Orca() {
     () => visibleAgents.filter((a) => a.state === 'working').length,
     [visibleAgents],
   );
-  const doneCount = visibleAgents.length - workingCount;
   const totalWorkspaces = useMemo(
     () => visibleProjects.reduce((sum, p) => sum + p.workspaces.length, 0),
     [visibleProjects],
   );
-
-  // Filtered sessions for Sessions Feed mode
-  const filteredSessions = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return [...visibleAgents]
-      .filter((agent) => {
-        if (sessionFilter === 'working' && agent.state !== 'working') return false;
-        if (sessionFilter === 'done' && agent.state === 'working') return false;
-        if (!q) return true;
-        return `${agentTitle(agent)} ${agent.agent} ${agent.repo} ${agent.workspace} ${agent.lastMessage ?? ''}`
-          .toLowerCase()
-          .includes(q);
-      })
-      .sort((a, b) => {
-        const aW = a.state === 'working' ? 1 : 0;
-        const bW = b.state === 'working' ? 1 : 0;
-        if (aW !== bW) return bW - aW;
-        return (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '');
-      });
-  }, [visibleAgents, sessionFilter, search]);
 
   // Filtered projects & workspaces for Explorer Tree mode
   const filteredProjects = useMemo(() => {
@@ -750,19 +727,6 @@ export default function Orca() {
         );
       });
   }, [visibleProjects, search, sessionFilter, workspaceAgentsMap]);
-
-  const recentSessions = useMemo(
-    () =>
-      [...visibleAgents]
-        .sort((a, b) => {
-          const aW = a.state === 'working' ? 1 : 0;
-          const bW = b.state === 'working' ? 1 : 0;
-          if (aW !== bW) return bW - aW;
-          return (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '');
-        })
-        .slice(0, 6),
-    [visibleAgents],
-  );
 
   const groupedEntries = useMemo(
     () =>
@@ -1080,23 +1044,11 @@ export default function Orca() {
                   <button
                     type="button"
                     role="tab"
-                    aria-selected={navMode === 'explorer'}
-                    className={navMode === 'explorer' ? 'is-active' : ''}
-                    onClick={() => setNavMode('explorer')}
+                    aria-selected="true"
+                    className="is-active"
                   >
                     <Icon name="folder" width={12} height={12} />
                     {t('Explorer', 'Explorador')}
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={navMode === 'sessions'}
-                    className={navMode === 'sessions' ? 'is-active' : ''}
-                    onClick={() => setNavMode('sessions')}
-                  >
-                    <Icon name="bot" width={12} height={12} />
-                    {t('Chats', 'Chats')}
-                    <span className="orca-mode-count">{visibleAgents.length}</span>
                   </button>
                 </div>
 
@@ -1115,11 +1067,10 @@ export default function Orca() {
                 <Icon name="search" width={13} height={13} />
                 <input
                   value={search}
-                  placeholder={
-                    navMode === 'explorer'
-                      ? t('Filter projects, branches, chats…', 'Filtrar proyectos, ramas, chats…')
-                      : t('Search conversations…', 'Buscar conversaciones…')
-                  }
+                  placeholder={t(
+                    'Filter projects, branches, chats…',
+                    'Filtrar proyectos, ramas, chats…',
+                  )}
                   aria-label={t('Search Orca', 'Buscar en Orca')}
                   onChange={(event) => setSearch(event.target.value)}
                 />
@@ -1156,16 +1107,6 @@ export default function Orca() {
                   {t('Working', 'Activos')}
                   <span>{workingCount}</span>
                 </button>
-                {navMode === 'sessions' && (
-                  <button
-                    type="button"
-                    className={`orca-filter-pill${sessionFilter === 'done' ? ' is-active' : ''}`}
-                    onClick={() => setSessionFilter('done')}
-                  >
-                    {t('Idle', 'Listos')}
-                    <span>{doneCount}</span>
-                  </button>
-                )}
               </div>
             </div>
 
@@ -1176,7 +1117,7 @@ export default function Orca() {
                   <Skeleton lines={2} />
                   <Skeleton lines={2} />
                 </div>
-              ) : navMode === 'explorer' ? (
+              ) : (
                 <>
                   <button
                     type="button"
@@ -1368,53 +1309,6 @@ export default function Orca() {
                     </div>
                   )}
                 </>
-              ) : filteredSessions.length === 0 ? (
-                <div className="orca-rail-empty">
-                  {agents.length === 0
-                    ? t('No agent sessions found.', 'No se encontraron chats de agentes.')
-                    : t('No sessions match this filter.', 'Ningún chat coincide con el filtro.')}
-                </div>
-              ) : (
-                <div className="orca-feed-list">
-                  {filteredSessions.map((agent) => {
-                    const isSelected =
-                      selection.kind === 'session' && selection.agentId === agent.id;
-                    const tone = stateTone(agent.state);
-                    const preview = stripMarkdown(agent.lastMessage);
-                    return (
-                      <button
-                        key={agent.id}
-                        type="button"
-                        className={`orca-feed-item${isSelected ? ' is-selected' : ''}`}
-                        onClick={() => selectSession(agent)}
-                      >
-                        <div className="orca-feed-item-head">
-                          <span className={`orca-status-dot ${tone}`} />
-                          <strong className="orca-feed-item-title">
-                            {agentTitle(agent)}
-                          </strong>
-                          <span className="orca-feed-item-time">
-                            {relativeTime(agent.updatedAt, t)}
-                          </span>
-                        </div>
-                        <p className="orca-feed-item-preview">
-                          {preview || t('No messages yet.', 'Sin mensajes todavía.')}
-                        </p>
-                        <div className="orca-feed-item-foot">
-                          <ProviderBadge agent={agent.agent} />
-                          {(agent.repo || agent.workspace) && (
-                            <span className="orca-feed-item-loc">
-                              {agent.repo}
-                              {agent.workspace && agent.workspace !== agent.repo
-                                ? ` / ${agent.workspace}`
-                                : ''}
-                            </span>
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
               )}
             </div>
 
@@ -2185,207 +2079,19 @@ export default function Orca() {
                     />
                   </div>
                 ) : (
-                  <>
-                    {/* KPI Strip */}
-                    <div className="orca-kpi-grid">
-                      <button
-                        type="button"
-                        className={`orca-kpi-card${
-                          workingCount > 0 ? ' is-working' : ''
-                        }`}
-                        onClick={() => {
-                          setNavMode('sessions');
-                          setSessionFilter('working');
-                        }}
-                      >
-                        <span className="orca-kpi-label">
-                          <span
-                            className={`orca-status-dot sm ${
-                              workingCount > 0 ? 'is-working' : 'is-done'
-                            }`}
-                          />
-                          {t('Working now', 'Trabajando ahora')}
-                        </span>
-                        <strong className="orca-kpi-value">{workingCount}</strong>
-                      </button>
-
-                      <button
-                        type="button"
-                        className="orca-kpi-card"
-                        onClick={() => {
-                          setNavMode('sessions');
-                          setSessionFilter('all');
-                        }}
-                      >
-                        <span className="orca-kpi-label">
-                          <Icon name="bot" width={12} height={12} />
-                          {t('Agent chats', 'Chats de agentes')}
-                        </span>
-                        <strong className="orca-kpi-value">{visibleAgents.length}</strong>
-                      </button>
-
-                      <div className="orca-kpi-card is-static">
-                        <span className="orca-kpi-label">
-                          <Icon name="folder" width={12} height={12} />
-                          {t('Projects', 'Proyectos')}
-                        </span>
-                        <strong className="orca-kpi-value">{visibleProjects.length}</strong>
-                      </div>
-
-                      <div className="orca-kpi-card is-static">
-                        <span className="orca-kpi-label">
-                          <Icon name="branch" width={12} height={12} />
-                          {t('Workspaces', 'Workspaces')}
-                        </span>
-                        <strong className="orca-kpi-value">{totalWorkspaces}</strong>
-                      </div>
-                    </div>
-
-                    {/* Active & Recent Sessions */}
-                    {recentSessions.length > 0 && (
-                      <section className="orca-overview-section">
-                        <div className="orca-section-head">
-                          <strong>
-                            {t('Active & recent chats', 'Chats activos y recientes')}
-                          </strong>
-                          <button
-                            type="button"
-                            className="orca-link-btn"
-                            onClick={() => {
-                              setNavMode('sessions');
-                              setSessionFilter('all');
-                            }}
-                          >
-                            {t('View all ({count})', 'Ver todos ({count})', {
-                              count: visibleAgents.length,
-                            })}
-                          </button>
-                        </div>
-
-                        <div className="orca-recent-grid">
-                          {recentSessions.map((agent) => {
-                            const tone = stateTone(agent.state);
-                            const preview = stripMarkdown(agent.lastMessage);
-                            return (
-                              <button
-                                key={agent.id}
-                                type="button"
-                                className={`orca-recent-card${
-                                  agent.state === 'working' ? ' is-working' : ''
-                                }`}
-                                onClick={() => selectSession(agent)}
-                              >
-                                <div className="orca-recent-card-top">
-                                  <span className={`orca-status-dot ${tone}`} />
-                                  <span className="orca-recent-card-loc">
-                                    {agent.repo}
-                                    {agent.workspace &&
-                                    agent.workspace !== agent.repo
-                                      ? ` / ${agent.workspace}`
-                                      : ''}
-                                  </span>
-                                  <span className="orca-recent-card-time">
-                                    {relativeTime(agent.updatedAt, t)}
-                                  </span>
-                                </div>
-                                <strong className="orca-recent-card-title">
-                                  {agentTitle(agent)}
-                                </strong>
-                                <p className="orca-recent-card-preview">
-                                  {preview ||
-                                    t('No messages yet.', 'Sin mensajes todavía.')}
-                                </p>
-                                <div className="orca-recent-card-foot">
-                                  <ProviderBadge agent={agent.agent} />
-                                  <span className="orca-recent-card-cta">
-                                    {t('Open chat', 'Abrir chat')} →
-                                  </span>
-                                </div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </section>
-                    )}
-
-                    {/* Projects grid */}
-                    {visibleProjects.length > 0 && (
-                      <section className="orca-overview-section">
-                        <div className="orca-section-head">
-                          <strong>{t('Projects', 'Proyectos')}</strong>
-                          <button
-                            type="button"
-                            className="orca-link-btn"
-                            onClick={() => setProjectModalMode('new')}
-                          >
-                            + {t('Add project', 'Agregar proyecto')}
-                          </button>
-                        </div>
-
-                        <div className="orca-projects-grid">
-                          {visibleProjects.map((project) => (
-                            <div className="orca-project-card" key={project.id}>
-                              <div className="orca-project-card-head">
-                                <div className="orca-project-card-title">
-                                  <strong>{project.displayName}</strong>
-                                  <span>{compactPath(project.path)}</span>
-                                </div>
-                                <span className="orca-host-chip" title={project.hostId}>
-                                  {project.hostName}
-                                </span>
-                                <button
-                                  type="button"
-                                  className="icon-btn"
-                                  onClick={() => openNewWorkspaceModal(project.id)}
-                                  title={t('New workspace', 'Nuevo workspace')}
-                                  aria-label={t('New workspace', 'Nuevo workspace')}
-                                >
-                                  <Icon name="plus" width={13} height={13} />
-                                </button>
-                              </div>
-                              <div className="orca-project-card-ws-list">
-                                {project.workspaces.map((ws) => {
-                                  const wsAgents =
-                                    workspaceAgentsMap.get(ws.id) ?? [];
-                                  const wsWorking = wsAgents.some(
-                                    (a) => a.state === 'working',
-                                  );
-                                  return (
-                                    <button
-                                      key={ws.id}
-                                      type="button"
-                                      className="orca-ws-pill-btn"
-                                      onClick={() =>
-                                        selectWorkspace(project.id, ws.id)
-                                      }
-                                    >
-                                      <span
-                                        className={`orca-status-dot sm ${
-                                          wsWorking
-                                            ? 'is-working'
-                                            : workspaceStatusTone(
-                                                ws.workspaceStatus,
-                                              )
-                                        }`}
-                                      />
-                                      <span className="orca-ws-pill-name">
-                                        {ws.displayName}
-                                      </span>
-                                      {wsAgents.length > 0 && (
-                                        <span className="orca-ws-pill-count">
-                                          {wsAgents.length}
-                                        </span>
-                                      )}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </section>
-                    )}
-                  </>
+                  <div className="orca-overview-empty">
+                    <EmptyState
+                      icon="orca"
+                      title={t(
+                        'Select a workspace or chat',
+                        'Seleccioná un workspace o chat',
+                      )}
+                      description={t(
+                        'Pick a project, workspace, or agent from the explorer on the left.',
+                        'Elegí un proyecto, workspace o agente desde el explorador de la izquierda.',
+                      )}
+                    />
+                  </div>
                 )}
               </div>
             </div>
