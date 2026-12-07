@@ -22,7 +22,7 @@ const VIEW_BOXES: Record<BrandIconName, string> = {
   codex: '0 0 24 24',
   copilot: '0 0 24 24',
   opencode: '0 0 24 24',
-  antigravity: '0 0 136 136',
+  antigravity: '0 0 112 112',
   hermes: '0 0 24 24',
 };
 
