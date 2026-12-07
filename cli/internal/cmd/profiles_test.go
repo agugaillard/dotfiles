@@ -33,7 +33,8 @@ func newStatefulProfileServer(t *testing.T) *httptest.Server {
 
 		case r.Method == http.MethodPost && r.URL.Path == "/api/settings/profiles":
 			var body struct {
-				Name string `json:"name"`
+				Name   string `json:"name"`
+				IsWork bool   `json:"isWork"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			for _, p := range profiles {
@@ -43,7 +44,7 @@ func newStatefulProfileServer(t *testing.T) *httptest.Server {
 					return
 				}
 			}
-			p := client.Profile{ID: nextID, Name: body.Name}
+			p := client.Profile{ID: nextID, Name: body.Name, IsWork: body.IsWork}
 			nextID++
 			profiles = append(profiles, p)
 			_ = json.NewEncoder(w).Encode(p)
@@ -98,8 +99,9 @@ func newStatefulProfileServer(t *testing.T) *httptest.Server {
 			switch r.Method {
 			case http.MethodPut:
 				var body struct {
-					Name  *string `json:"name"`
-					Color *string `json:"color"`
+					Name   *string `json:"name"`
+					Color  *string `json:"color"`
+					IsWork *bool   `json:"isWork"`
 				}
 				_ = json.NewDecoder(r.Body).Decode(&body)
 				if body.Name != nil {
@@ -112,6 +114,9 @@ func newStatefulProfileServer(t *testing.T) *httptest.Server {
 						c := *body.Color
 						profiles[idx].Color = &c
 					}
+				}
+				if body.IsWork != nil {
+					profiles[idx].IsWork = *body.IsWork
 				}
 				_ = json.NewEncoder(w).Encode(profiles[idx])
 
@@ -144,8 +149,8 @@ func TestProfilesCLILifecycle(t *testing.T) {
 		t.Fatalf("config set url failed: %d %q", code, errOut)
 	}
 
-	// Create profile with color and --use
-	code, out, errOut := runCLI("--config", cfgPath, "--json", "profiles", "create", "Staging", "--color", "#112233", "--use")
+	// Create profile with color, --work, and --use
+	code, out, errOut := runCLI("--config", cfgPath, "--json", "profiles", "create", "Staging", "--color", "mono", "--work", "--use")
 	if code != 0 || errOut != "" {
 		t.Fatalf("profiles create failed: code=%d stdout=%q stderr=%q", code, out, errOut)
 	}
@@ -157,7 +162,7 @@ func TestProfilesCLILifecycle(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &createResp); err != nil {
 		t.Fatalf("parse create json: %v\n%s", err, out)
 	}
-	if !createResp.OK || !createResp.Active || createResp.Profile.ID != 2 || createResp.Profile.Name != "Staging" || createResp.Profile.Color == nil || *createResp.Profile.Color != "#112233" {
+	if !createResp.OK || !createResp.Active || createResp.Profile.ID != 2 || createResp.Profile.Name != "Staging" || !createResp.Profile.IsWork || createResp.Profile.Color == nil || *createResp.Profile.Color != "mono" {
 		t.Fatalf("unexpected create response: %+v", createResp)
 	}
 
@@ -183,8 +188,8 @@ func TestProfilesCLILifecycle(t *testing.T) {
 		t.Fatalf("unexpected list response: %+v", listResp)
 	}
 
-	// Update profile (rename + clear color)
-	code, out, errOut = runCLI("--config", cfgPath, "--json", "profiles", "update", "Staging", "--name", "QA", "--clear-color")
+	// Update profile (rename + clear color + switch to personal)
+	code, out, errOut = runCLI("--config", cfgPath, "--json", "profiles", "update", "Staging", "--name", "QA", "--clear-color", "--personal")
 	if code != 0 || errOut != "" {
 		t.Fatalf("profiles update failed: %d %q", code, errOut)
 	}
@@ -194,7 +199,7 @@ func TestProfilesCLILifecycle(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &updateResp); err != nil {
 		t.Fatalf("parse update json: %v", err)
 	}
-	if updateResp.Profile.Name != "QA" || updateResp.Profile.Color != nil {
+	if updateResp.Profile.Name != "QA" || updateResp.Profile.Color != nil || updateResp.Profile.IsWork {
 		t.Fatalf("unexpected update response: %+v", updateResp)
 	}
 

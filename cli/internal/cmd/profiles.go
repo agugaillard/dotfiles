@@ -78,7 +78,11 @@ func newProfilesListCmd(app *App) *cobra.Command {
 				if p.Color != nil && *p.Color != "" {
 					colorStr = *p.Color
 				}
-				fmt.Fprintf(w, "%s %-4d %-24s %s\n", marker, p.ID, p.Name, colorStr)
+				kindStr := "personal"
+				if p.IsWork {
+					kindStr = "work"
+				}
+				fmt.Fprintf(w, "%s %-4d %-24s %-10s %s\n", marker, p.ID, p.Name, kindStr, colorStr)
 			}
 			return nil
 		},
@@ -87,6 +91,7 @@ func newProfilesListCmd(app *App) *cobra.Command {
 
 func newProfilesCreateCmd(app *App) *cobra.Command {
 	var color string
+	var work bool
 	var use bool
 
 	cmd := &cobra.Command{
@@ -99,7 +104,7 @@ func newProfilesCreateCmd(app *App) *cobra.Command {
 				return err
 			}
 			c := app.newClient(cfg)
-			created, err := c.CreateProfile(cmd.Context(), args[0], color)
+			created, err := c.CreateProfile(cmd.Context(), args[0], color, work)
 			if err != nil {
 				return err
 			}
@@ -120,6 +125,9 @@ func newProfilesCreateCmd(app *App) *cobra.Command {
 
 			w := cmd.OutOrStdout()
 			fmt.Fprintf(w, "Created profile %q (id=%d", created.Name, created.ID)
+			if created.IsWork {
+				fmt.Fprint(w, ", work")
+			}
 			if created.Color != nil && *created.Color != "" {
 				fmt.Fprintf(w, ", color=%s", *created.Color)
 			}
@@ -131,7 +139,8 @@ func newProfilesCreateCmd(app *App) *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&color, "color", "", "Optional profile color in #rrggbb format")
+	cmd.Flags().StringVar(&color, "color", "", "Optional profile color (#rrggbb or 'mono')")
+	cmd.Flags().BoolVar(&work, "work", false, "Mark profile as a work profile")
 	cmd.Flags().BoolVar(&use, "use", false, "Set the newly created profile as the active CLI profile")
 	return cmd
 }
@@ -140,17 +149,22 @@ func newProfilesUpdateCmd(app *App) *cobra.Command {
 	var name string
 	var color string
 	var clearColor bool
+	var work bool
+	var personal bool
 
 	cmd := &cobra.Command{
 		Use:   "update <id-or-name>",
-		Short: "Update a dashboard profile's name or color",
+		Short: "Update a dashboard profile's name, color, or work/personal type",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			flags := cmd.Flags()
 			nameChanged := flags.Changed("name")
 			colorChanged := flags.Changed("color")
-			if !nameChanged && !colorChanged && !clearColor {
-				return errors.New("specify at least one of --name, --color, or --clear-color")
+			if work && personal {
+				return errors.New("cannot combine --work and --personal")
+			}
+			if !nameChanged && !colorChanged && !clearColor && !work && !personal {
+				return errors.New("specify at least one of --name, --color, --clear-color, --work, or --personal")
 			}
 			if colorChanged && clearColor {
 				return errors.New("cannot combine --color and --clear-color")
@@ -176,6 +190,13 @@ func newProfilesUpdateCmd(app *App) *cobra.Command {
 			} else if colorChanged {
 				input.Color = &color
 			}
+			if work {
+				v := true
+				input.IsWork = &v
+			} else if personal {
+				v := false
+				input.IsWork = &v
+			}
 
 			updated, err := c.UpdateProfile(cmd.Context(), target.ID, input)
 			if err != nil {
@@ -191,6 +212,9 @@ func newProfilesUpdateCmd(app *App) *cobra.Command {
 
 			w := cmd.OutOrStdout()
 			fmt.Fprintf(w, "Updated profile %q (id=%d", updated.Name, updated.ID)
+			if updated.IsWork {
+				fmt.Fprint(w, ", work")
+			}
 			if updated.Color != nil && *updated.Color != "" {
 				fmt.Fprintf(w, ", color=%s", *updated.Color)
 			}
@@ -200,8 +224,10 @@ func newProfilesUpdateCmd(app *App) *cobra.Command {
 	}
 
 	cmd.Flags().StringVar(&name, "name", "", "New profile name")
-	cmd.Flags().StringVar(&color, "color", "", "New profile color in #rrggbb format")
+	cmd.Flags().StringVar(&color, "color", "", "New profile color (#rrggbb or 'mono')")
 	cmd.Flags().BoolVar(&clearColor, "clear-color", false, "Clear the profile color")
+	cmd.Flags().BoolVar(&work, "work", false, "Mark profile as a work profile")
+	cmd.Flags().BoolVar(&personal, "personal", false, "Mark profile as a personal profile")
 	return cmd
 }
 

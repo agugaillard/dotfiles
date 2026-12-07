@@ -26,37 +26,43 @@ type HealthResponse struct {
 
 // Profile matches entries returned by GET /api/settings/profiles.
 type Profile struct {
-	ID    int     `json:"id"`
-	Name  string  `json:"name"`
-	Color *string `json:"color"`
+	ID     int     `json:"id"`
+	Name   string  `json:"name"`
+	Color  *string `json:"color"`
+	IsWork bool    `json:"isWork"`
 }
 
 // ProfileUpdateInput specifies fields to update on a profile.
 // Nil fields are omitted and kept unchanged on the server.
 type ProfileUpdateInput struct {
-	Name  *string `json:"name,omitempty"`
-	Color *string `json:"color,omitempty"`
+	Name   *string `json:"name,omitempty"`
+	Color  *string `json:"color,omitempty"`
+	IsWork *bool   `json:"isWork,omitempty"`
 }
 
-// ValidateProfileColor validates an optional #rrggbb color value.
+// ValidateProfileColor validates an optional #rrggbb color value or "mono".
 // An empty string is valid and represents clearing the color.
 func ValidateProfileColor(raw string) (string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return "", nil
 	}
+	lower := strings.ToLower(trimmed)
+	if lower == "mono" {
+		return "mono", nil
+	}
 	if len(trimmed) != 7 || trimmed[0] != '#' {
-		return "", fmt.Errorf("profile color must be a #rrggbb value (got %q)", raw)
+		return "", fmt.Errorf("profile color must be a #rrggbb value or 'mono' (got %q)", raw)
 	}
 	for _, r := range trimmed[1:] {
 		isDigit := r >= '0' && r <= '9'
 		isLower := r >= 'a' && r <= 'f'
 		isUpper := r >= 'A' && r <= 'F'
 		if !isDigit && !isLower && !isUpper {
-			return "", fmt.Errorf("profile color must be a #rrggbb value (got %q)", raw)
+			return "", fmt.Errorf("profile color must be a #rrggbb value or 'mono' (got %q)", raw)
 		}
 	}
-	return strings.ToLower(trimmed), nil
+	return lower, nil
 }
 
 // APIError represents an HTTP error response from the xj backend.
@@ -124,7 +130,7 @@ func (c *Client) ListProfiles(ctx context.Context) ([]Profile, error) {
 
 // CreateProfile creates a new dashboard profile via POST /api/settings/profiles.
 // If color is non-empty, it is validated upfront and applied via PUT /api/settings/profiles/:id.
-func (c *Client) CreateProfile(ctx context.Context, name, color string) (Profile, error) {
+func (c *Client) CreateProfile(ctx context.Context, name, color string, isWork ...bool) (Profile, error) {
 	trimmedName := strings.TrimSpace(name)
 	if trimmedName == "" {
 		return Profile{}, errors.New("profile name is required")
@@ -135,7 +141,10 @@ func (c *Client) CreateProfile(ctx context.Context, name, color string) (Profile
 	}
 
 	var created Profile
-	req := map[string]string{"name": trimmedName}
+	req := map[string]any{"name": trimmedName}
+	if len(isWork) > 0 && isWork[0] {
+		req["isWork"] = true
+	}
 	if err := c.doJSON(ctx, http.MethodPost, "/api/settings/profiles", req, &created, false); err != nil {
 		return Profile{}, err
 	}

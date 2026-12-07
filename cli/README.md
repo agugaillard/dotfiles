@@ -62,11 +62,11 @@ Manage dashboard profiles on the `xj` webapp (`GET/POST /api/settings/profiles`,
 xj profiles list
 xj profiles list --json
 
-# Create a new profile (optionally with a #rrggbb color and --use to switch to it)
-xj profiles create "Personal" --color "#4f9d69" --use
+# Create a new profile (color: #rrggbb or 'mono'; --work marks a work profile; --use switches to it)
+xj profiles create "Work" --color "mono" --work --use
 
-# Update name and/or color (by ID or name)
-xj profiles update "Personal" --name "Side Projects" --color "#3b82f6"
+# Update name, color, or work/personal type (by ID or name)
+xj profiles update "Work" --name "Side Projects" --color "#3b82f6" --personal
 xj profiles update "Side Projects" --clear-color
 
 # Switch the active CLI profile (verifies it exists on the server)
@@ -144,4 +144,38 @@ xj notifications unread 1
 xj notifications read-all
 xj notifications dismiss 1
 xj notifications reset
+```
+
+## Settings
+
+Inspect and manage webapp settings, integration accounts, SQL connections, and Redis connections:
+
+```bash
+# Storage info & consolidated integration status
+xj settings info --json
+xj settings status [--refresh]
+
+# Application settings (/api/settings/app)
+xj settings app get [--prompts] --json
+xj settings app update --aws-region us-east-1 --tasks-enabled=true --opencode-model anthropic/claude-sonnet
+
+# Integration accounts: github, jira, k8s (/api/settings/accounts)
+xj settings accounts list [--kind github|jira|k8s] --json
+xj settings accounts create "Work GitHub" --kind github --token "$GH_TOKEN" --repo org/api --repo org/web
+xj settings accounts create "Work Jira" --kind jira --base-url https://acme.atlassian.net --email me@acme.com --api-token "$JIRA_TOKEN"
+xj settings accounts create "Prod EKS" --kind k8s --config-path ~/.kube/prod --context prod-cluster
+xj settings accounts update "Work GitHub" --repo org/api,org/web,org/infra
+xj settings accounts delete "Work GitHub"
+
+# SQL connections (/api/settings/connections)
+xj settings sql list --json
+xj settings sql create prod-pg --driver postgres --host db.internal --port 5432 --database app --username readonly --password "$DB_PASS" --ssl
+xj settings sql update prod-pg --port 5433
+xj settings sql delete prod-pg
+
+# Redis connections (/api/settings/redis)
+xj settings redis list --json
+xj settings redis create cache --host 127.0.0.1 --port 6379 --db 0 --read-only
+xj settings redis update cache --db 1 --tls=true
+xj settings redis delete cache
 ```
