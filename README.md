@@ -208,8 +208,9 @@ when the CLI is unavailable.
 `orca agent list --json` through `GET /api/agents` and returns each agent's
 type, state, workspace/repository, last assistant message, session ID, and last
 activity. The page is a split chat view: chats are grouped by project and
-workspace on the left (both groups can be collapsed, and the whole chat list can
-be hidden) and the selected conversation is shown inline on the right. It
+workspace on the left, one collapsible section per project/workspace pair, and
+the whole chat list can be hidden; the selected conversation is shown inline on
+the right. It
 refreshes the list every 30 seconds and polls the open conversation every 4
 seconds.
 

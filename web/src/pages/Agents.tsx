@@ -58,10 +58,7 @@ export default function Agents() {
   const [filter, setFilter] = useState<AgentFilter>('all');
   const [selected, setSelected] = useState<OrcaAgent | null>(null);
   const [listCollapsed, setListCollapsed] = useState(false);
-  const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(
-    () => new Set(),
-  );
-  const [collapsedWorkspaces, setCollapsedWorkspaces] = useState<Set<string>>(
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
     () => new Set(),
   );
   const [conversation, setConversation] = useState<OrcaAgentConversation | null>(
@@ -159,49 +156,44 @@ export default function Agents() {
   }, [agents, filter]);
 
   const groups = useMemo(() => {
-    const byProject = new Map<string, Map<string, OrcaAgent[]>>();
+    const byGroup = new Map<
+      string,
+      { project: string; workspace: string; agents: OrcaAgent[] }
+    >();
     for (const agent of visible) {
       const project = agent.repo || t('No project', 'Sin proyecto');
       const workspace = agent.workspace || t('No workspace', 'Sin workspace');
-      let workspaces = byProject.get(project);
-      if (!workspaces) {
-        workspaces = new Map();
-        byProject.set(project, workspaces);
+      const key = `${project}::${workspace}`;
+      let group = byGroup.get(key);
+      if (!group) {
+        group = { project, workspace, agents: [] };
+        byGroup.set(key, group);
       }
-      const list = workspaces.get(workspace);
-      if (list) list.push(agent);
-      else workspaces.set(workspace, [agent]);
+      group.agents.push(agent);
     }
-    return [...byProject.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([project, workspaces]) => ({
-        project,
-        count: [...workspaces.values()].reduce((total, list) => total + list.length, 0),
-        workspaces: [...workspaces.entries()]
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([workspace, list]) => ({
-            workspace,
-            agents: [...list].sort((a, b) => {
-              const aWorking = a.state === 'working';
-              const bWorking = b.state === 'working';
-              if (aWorking !== bWorking) return aWorking ? -1 : 1;
-              return (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '');
-            }),
-          })),
+    return [...byGroup.entries()]
+      .sort(
+        ([, a], [, b]) =>
+          a.project.localeCompare(b.project) ||
+          a.workspace.localeCompare(b.workspace),
+      )
+      .map(([key, group]) => ({
+        key,
+        label:
+          group.project === group.workspace
+            ? group.project
+            : `${group.project} / ${group.workspace}`,
+        agents: [...group.agents].sort((a, b) => {
+          const aWorking = a.state === 'working';
+          const bWorking = b.state === 'working';
+          if (aWorking !== bWorking) return aWorking ? -1 : 1;
+          return (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '');
+        }),
       }));
   }, [visible, t]);
 
-  const toggleProject = (project: string) => {
-    setCollapsedProjects((current) => {
-      const next = new Set(current);
-      if (next.has(project)) next.delete(project);
-      else next.add(project);
-      return next;
-    });
-  };
-
-  const toggleWorkspace = (key: string) => {
-    setCollapsedWorkspaces((current) => {
+  const toggleGroup = (key: string) => {
+    setCollapsedGroups((current) => {
       const next = new Set(current);
       if (next.has(key)) next.delete(key);
       else next.add(key);
@@ -425,61 +417,27 @@ export default function Agents() {
                     : t('No agents match this filter.', 'Ningún agente coincide con este filtro.')}
                 </p>
               ) : (
-                groups.map((project) => {
-                  const projectCollapsed = collapsedProjects.has(project.project);
+                groups.map((group) => {
+                  const collapsed = collapsedGroups.has(group.key);
                   return (
-                    <section className="agent-project-group" key={project.project}>
+                    <section className="agent-group" key={group.key}>
                       <button
-                        className="agent-project-head"
+                        className="agent-group-head"
                         type="button"
-                        onClick={() => toggleProject(project.project)}
+                        onClick={() => toggleGroup(group.key)}
                       >
                         <Icon
-                          name={projectCollapsed ? 'chevron-right' : 'chevron-down'}
-                          width={12}
-                          height={12}
+                          name={collapsed ? 'chevron-right' : 'chevron-down'}
+                          width={11}
+                          height={11}
                         />
-                        <Icon name="git" width={12} height={12} />
-                        <span className="agent-project-name">{project.project}</span>
-                        <span className="tab-count">{project.count}</span>
+                        <Icon name="folder" width={12} height={12} />
+                        <span className="agent-group-name">{group.label}</span>
+                        <span className="tab-count">{group.agents.length}</span>
                       </button>
-                      {!projectCollapsed && (
-                        <div className="agent-project-body">
-                          {project.workspaces.map((group) => {
-                            const key = `${project.project}::${group.workspace}`;
-                            const workspaceCollapsed = collapsedWorkspaces.has(key);
-                            return (
-                              <section className="agent-workspace-group" key={key}>
-                                <button
-                                  className="agent-workspace-head"
-                                  type="button"
-                                  onClick={() => toggleWorkspace(key)}
-                                >
-                                  <Icon
-                                    name={
-                                      workspaceCollapsed
-                                        ? 'chevron-right'
-                                        : 'chevron-down'
-                                    }
-                                    width={11}
-                                    height={11}
-                                  />
-                                  <Icon name="folder" width={12} height={12} />
-                                  <span className="agent-workspace-name">
-                                    {group.workspace}
-                                  </span>
-                                  <span className="tab-count">
-                                    {group.agents.length}
-                                  </span>
-                                </button>
-                                {!workspaceCollapsed && (
-                                  <div className="agent-list">
-                                    {group.agents.map(renderAgentRow)}
-                                  </div>
-                                )}
-                              </section>
-                            );
-                          })}
+                      {!collapsed && (
+                        <div className="agent-list">
+                          {group.agents.map(renderAgentRow)}
                         </div>
                       )}
                     </section>
