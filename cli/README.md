@@ -117,3 +117,31 @@ xj tasks card update 1 block-1 --width 12 --move-to "Metrics"
 xj tasks card run 1 block-1
 xj tasks card delete 1 block-1
 ```
+
+## Notifications
+
+Push and manage notifications in the `xj` inbox (`GET/POST /api/notifications`, `PATCH/DELETE /api/notifications/:id`, `read-all`, `reset`):
+
+```bash
+# Add a notification (defaults: tone=info, scope=profile, source=Agent/Agente, icon=bell, href=/)
+xj notifications add "Deploy finished" \
+  --body "payments-api v1.4 is live" \
+  --tone ok \
+  --source CI \
+  --icon check \
+  --href /services
+
+# Add a bilingual or global notification (or load from JSON via -f/--file)
+xj notifications add \
+  --title-en "PR ready" --title-es "PR listo" \
+  --body-en "All checks passed" --body-es "Todos los checks pasaron" \
+  --scope global --icon git --href /github --json
+
+# List and manage notifications
+xj notifications list [--unread] [--scope profile|global] [--tone info|ok|warn|danger] --json
+xj notifications read 1
+xj notifications unread 1
+xj notifications read-all
+xj notifications dismiss 1
+xj notifications reset
+```
