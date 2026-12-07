@@ -100,6 +100,27 @@ export default function Agents() {
     });
   }, [agents, filter]);
 
+  const groups = useMemo(() => {
+    const byWorkspace = new Map<string, OrcaAgent[]>();
+    for (const agent of visible) {
+      const workspace = agent.workspace || t('No workspace', 'Sin workspace');
+      const list = byWorkspace.get(workspace);
+      if (list) list.push(agent);
+      else byWorkspace.set(workspace, [agent]);
+    }
+    return [...byWorkspace.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([workspace, list]) => ({
+        workspace,
+        agents: [...list].sort((a, b) => {
+          const aWorking = a.state === 'working';
+          const bWorking = b.state === 'working';
+          if (aWorking !== bWorking) return aWorking ? -1 : 1;
+          return (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '');
+        }),
+      }));
+  }, [visible, t]);
+
   const copy = async (value: string, label: string) => {
     if (!value) return;
     try {
@@ -111,6 +132,42 @@ export default function Agents() {
         'danger',
       );
     }
+  };
+
+  const renderAgentRow = (agent: OrcaAgent) => {
+    const tone = stateTone(agent.state);
+    return (
+      <button
+        key={agent.id}
+        type="button"
+        className={`agent-row${selected?.id === agent.id ? ' is-selected' : ''}`}
+        onClick={() => setSelected(agent)}
+      >
+        <span className={`agent-avatar ${tone}`}>
+          <Icon name="bot" width={16} height={16} />
+        </span>
+        <span className="agent-row-body">
+          <span className="agent-row-top">
+            <strong>{agentTitle(agent)}</strong>
+            <span className="agent-row-time">{agentAge(agent, t)}</span>
+          </span>
+          <span className="agent-row-meta">
+            <span className={`agent-state ${tone}`}>
+              <span className="agent-state-dot" />
+              {stateLabel(agent.state, t)}
+            </span>
+            <span>
+              {agent.agent} · {agent.kind}
+              {agent.repo ? ` · ${agent.repo}` : ''}
+              {agent.hostId ? ` · ${agent.hostId}` : ''}
+            </span>
+          </span>
+          <span className="agent-row-message">
+            {agent.lastMessage || t('No messages yet.', 'Sin mensajes todavía.')}
+          </span>
+        </span>
+      </button>
+    );
   };
 
   return (
@@ -205,44 +262,19 @@ export default function Agents() {
           />
         </div>
       ) : (
-        <div className="agent-list mt">
-          {visible.map((agent) => {
-            const tone = stateTone(agent.state);
-            return (
-              <button
-                key={agent.id}
-                type="button"
-                className={`agent-row${selected?.id === agent.id ? ' is-selected' : ''}`}
-                onClick={() => setSelected(agent)}
-              >
-                <span className={`agent-avatar ${tone}`}>
-                  <Icon name="bot" width={16} height={16} />
-                </span>
-                <span className="agent-row-body">
-                  <span className="agent-row-top">
-                    <strong>{agentTitle(agent)}</strong>
-                    <span className="agent-row-time">{agentAge(agent, t)}</span>
-                  </span>
-                  <span className="agent-row-meta">
-                    <span className={`agent-state ${tone}`}>
-                      <span className="agent-state-dot" />
-                      {stateLabel(agent.state, t)}
-                    </span>
-                    <span>
-                      {agent.agent} · {agent.kind}
-                      {agent.repo ? ` · ${agent.repo}` : ''}
-                      {agent.workspace ? ` · ${agent.workspace}` : ''}
-                      {agent.hostId ? ` · ${agent.hostId}` : ''}
-                    </span>
-                  </span>
-                  <span className="agent-row-message">
-                    {agent.lastMessage ||
-                      t('No messages yet.', 'Sin mensajes todavía.')}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
+        <div className="agent-workspaces mt">
+          {groups.map((group) => (
+            <section className="agent-workspace-group" key={group.workspace}>
+              <div className="agent-workspace-head">
+                <Icon name="folder" width={12} height={12} />
+                <span className="agent-workspace-name">{group.workspace}</span>
+                <span className="tab-count">{group.agents.length}</span>
+              </div>
+              <div className="agent-list">
+                {group.agents.map(renderAgentRow)}
+              </div>
+            </section>
+          ))}
         </div>
       )}
 

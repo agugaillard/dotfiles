@@ -9409,6 +9409,46 @@ body.opencode-chat-open .shell {
 
 /* Agents ------------------------------------------------------------- */
 
+.agent-workspaces {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.agent-workspace-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.agent-workspace-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 7px;
+  padding: 0 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.agent-workspace-head svg {
+  flex-shrink: 0;
+  color: var(--text-dim);
+}
+
+.agent-workspace-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-workspace-head .tab-count {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
 .agent-list {
   overflow: hidden;
   border: 1px solid var(--border);
