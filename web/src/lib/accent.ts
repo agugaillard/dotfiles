@@ -1,10 +1,24 @@
 /**
  * Per-profile accent colour. It is stored server-side in the profile and cached
  * in localStorage so the inline bootstrap can paint it before React mounts.
+ * The special `mono` value follows the theme: black in light mode, white in dark.
  */
+export const MONO_ACCENT = 'mono';
+
+export function normalizeProfileColor(value: unknown): string | null {
+  const raw = String(value ?? '').trim().toLowerCase();
+  if (raw === MONO_ACCENT) return MONO_ACCENT;
+  return /^#[0-9a-f]{6}$/i.test(raw) ? raw : null;
+}
+
 export function normalizeAccent(value: unknown): string | null {
-  const hex = String(value ?? '').trim();
-  return /^#[0-9a-f]{6}$/i.test(hex) ? hex.toLowerCase() : null;
+  const color = normalizeProfileColor(value);
+  return color && color !== MONO_ACCENT ? color : null;
+}
+
+export function profileColorBackground(value: unknown): string {
+  const color = normalizeProfileColor(value);
+  return color && color !== MONO_ACCENT ? color : 'var(--accent)';
 }
 
 export function accentStorageKey(profileId: number): string {
@@ -22,22 +36,28 @@ function contrastFor(hex: string): string {
 /** Applies the colour to the document, or restores the theme default when null. */
 export function applyAccent(value: unknown): void {
   const root = document.documentElement;
-  const hex = normalizeAccent(value);
-  if (!hex) {
+  const color = normalizeProfileColor(value);
+  if (!color) {
     delete root.dataset.accent;
     root.style.removeProperty('--accent');
     root.style.removeProperty('--accent-contrast');
     return;
   }
+  if (color === MONO_ACCENT) {
+    root.dataset.accent = MONO_ACCENT;
+    root.style.removeProperty('--accent');
+    root.style.removeProperty('--accent-contrast');
+    return;
+  }
   root.dataset.accent = '1';
-  root.style.setProperty('--accent', hex);
-  root.style.setProperty('--accent-contrast', contrastFor(hex));
+  root.style.setProperty('--accent', color);
+  root.style.setProperty('--accent-contrast', contrastFor(color));
 }
 
 export function cacheAccent(profileId: number, value: unknown): void {
-  const hex = normalizeAccent(value);
+  const color = normalizeProfileColor(value);
   try {
-    if (hex) localStorage.setItem(accentStorageKey(profileId), hex);
+    if (color) localStorage.setItem(accentStorageKey(profileId), color);
     else localStorage.removeItem(accentStorageKey(profileId));
   } catch {
     // no localStorage

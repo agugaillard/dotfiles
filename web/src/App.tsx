@@ -13,7 +13,7 @@ import CommandPalette from './CommandPalette';
 import OpenCodeChat from './OpenCodeChat';
 import StatusBar from './StatusBar';
 import { api, type SettingsProfile } from './lib/api';
-import { applyAccent, cacheAccent } from './lib/accent';
+import { applyAccent, cacheAccent, profileColorBackground } from './lib/accent';
 import { useAppSettings } from './lib/appSettings';
 import { useI18n } from './lib/i18n';
 import { activateProfile, activeProfileId, profileStorageKey } from './lib/profile';
@@ -295,7 +295,10 @@ function Shell({
                 className="sidebar-profile-avatar"
                 style={
                   currentProfile.color
-                    ? { background: currentProfile.color, color: '#111318' }
+                    ? {
+                        background: profileColorBackground(currentProfile.color),
+                        color: 'var(--accent-contrast)',
+                      }
                     : undefined
                 }
               >
@@ -338,7 +341,7 @@ function Shell({
                         <span
                           className="sidebar-profile-dot"
                           style={{
-                            background: profile.color ?? 'var(--accent)',
+                            background: profileColorBackground(profile.color),
                           }}
                         />
                         <span className="sidebar-profile-option-text">

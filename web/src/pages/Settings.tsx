@@ -11,7 +11,8 @@ import {
   applyAccent,
   cacheAccent,
   currentAccent,
-  normalizeAccent,
+  MONO_ACCENT,
+  normalizeProfileColor,
   PASTEL_COLORS,
 } from '../lib/accent';
 import {
@@ -157,9 +158,12 @@ function ProfilePicker() {
   );
 
   const currentProfile = profiles.find((profile) => profile.id === activeProfileId);
-  const profileColor = normalizeAccent(currentProfile?.color ?? null);
+  const profileColor = normalizeProfileColor(currentProfile?.color ?? null);
+  const monoColor = profileColor === MONO_ACCENT;
   const customColor = Boolean(
-    profileColor && !PASTEL_COLORS.some((color) => color.hex === profileColor),
+    profileColor &&
+      !monoColor &&
+      !PASTEL_COLORS.some((color) => color.hex === profileColor),
   );
 
   const exportProfile = async () => {
@@ -219,7 +223,7 @@ function ProfilePicker() {
   };
 
   const saveColor = (value: string | null) => {
-    const color = normalizeAccent(value);
+    const color = normalizeProfileColor(value);
     applyAccent(color);
     cacheAccent(activeProfileId, color);
     setProfiles((list) =>
@@ -385,6 +389,13 @@ function ProfilePicker() {
           <span className="profile-color-title">{t('Color', 'Color')}</span>
         </div>
         <div className="profile-swatches">
+          <button
+            className={`profile-swatch profile-swatch-mono${monoColor ? ' is-active' : ''}`}
+            type="button"
+            title={t('Black & white', 'Blanco y negro')}
+            aria-label={t('Black & white', 'Blanco y negro')}
+            onClick={() => saveColor(MONO_ACCENT)}
+          />
           {PASTEL_COLORS.map((color) => (
             <button
               key={color.hex}
@@ -407,7 +418,11 @@ function ProfilePicker() {
           >
             <input
               type="color"
-              value={profileColor ?? currentAccent()}
+              value={
+                profileColor && profileColor !== MONO_ACCENT
+                  ? profileColor
+                  : currentAccent()
+              }
               onChange={(event) => saveColor(event.target.value)}
             />
             {!customColor && <span aria-hidden="true">+</span>}

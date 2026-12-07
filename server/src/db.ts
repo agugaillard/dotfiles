@@ -1277,10 +1277,12 @@ export function listSettingsProfiles(): SettingsProfile[] {
 function profileColor(value: unknown): string | null {
   const raw = String(value ?? '').trim();
   if (!raw) return null;
+  const lower = raw.toLowerCase();
+  if (lower === 'mono') return 'mono';
   if (!/^#[0-9a-f]{6}$/i.test(raw)) {
-    throw new ConfigError('Profile color must be a #rrggbb value.');
+    throw new ConfigError("Profile color must be a #rrggbb value or 'mono'.");
   }
-  return raw.toLowerCase();
+  return lower;
 }
 
 export function createSettingsProfile(

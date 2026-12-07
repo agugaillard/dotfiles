@@ -158,6 +158,16 @@
   --ring: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
+:root[data-accent='mono'] {
+  --accent: #000000;
+  --accent-contrast: #ffffff;
+}
+
+[data-theme='dark'][data-accent='mono'] {
+  --accent: #ffffff;
+  --accent-contrast: #111111;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -6476,6 +6486,11 @@ body.opencode-chat-open .pr-terminal-drawer {
   border-radius: 50%;
   cursor: pointer;
   transition: transform 100ms ease;
+}
+
+.profile-swatch-mono {
+  background: linear-gradient(135deg, #ffffff 0 50%, #111111 50% 100%);
+  border-color: var(--border-strong);
 }
 
 .profile-swatch:hover {

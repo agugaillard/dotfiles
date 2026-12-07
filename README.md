@@ -74,7 +74,9 @@ profiles start with default settings and their own SQLite database. Switching
 profiles reloads the dashboard and applies the selected profile's settings,
 accounts, connections, and saved data across the dashboard. Every profile has an
 `isWork` boolean, selected as **Personal** or **Trabajo**, shown in the picker
-and included in profile export/import.
+and included in profile export/import. The profile colour can be a preset, a
+custom hex value, or **Black & white**, which follows the theme (black on light,
+white on dark).
 
 - **Application**: terminal mode, AWS defaults (us-east-1 by default), default
   Kubernetes kubeconfig/context, and the OpenCode server port and model.
@@ -715,7 +717,9 @@ The overview queries open issues with `assignee = currentUser()` and
 
 `/settings` brings the preferences together:
 
-- **Profiles**: create a profile and switch the active dashboard profile.
+- **Profiles**: create a profile and switch the active dashboard profile. Each
+  profile can use a preset accent, a custom colour, or **Black & white**, which
+  renders as black in light mode and white in dark mode.
 - **Appearance**: light or dark theme, and the interface language
   (English or Spanish). The browser remembers both for each profile and applies
   the theme before the first render. Profiles that used the old System option
