@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EmptyState, PageHeader, Skeleton } from '../components';
-import { Icon, type IconName } from '../icons';
+import { BrandIcon, type BrandIconName } from '../brandIcons';
+import { Icon } from '../icons';
 import {
   api,
   formatAge,
@@ -53,33 +54,29 @@ function stripMarkdown(raw: string | null | undefined): string {
 
 function providerMeta(agent: string): {
   label: string;
-  icon: IconName;
+  brand: BrandIconName | null;
   tone: string;
 } {
   const key = agent.trim().toLowerCase();
   if (key.includes('antigravity')) {
-    return { label: 'Antigravity', icon: 'agent-antigravity', tone: 'provider-antigravity' };
+    return { label: 'Antigravity', brand: 'antigravity', tone: 'provider-antigravity' };
   }
   if (key.includes('opencode')) {
-    return { label: 'OpenCode', icon: 'agent-opencode', tone: 'provider-opencode' };
+    return { label: 'OpenCode', brand: 'opencode', tone: 'provider-opencode' };
   }
   if (key.includes('copilot')) {
-    return { label: 'Copilot', icon: 'agent-copilot', tone: 'provider-copilot' };
+    return { label: 'Copilot', brand: 'copilot', tone: 'provider-copilot' };
   }
   if (key.includes('codex')) {
-    return { label: 'Codex', icon: 'agent-codex', tone: 'provider-codex' };
+    return { label: 'Codex', brand: 'codex', tone: 'provider-codex' };
   }
   if (key.includes('claude')) {
-    return { label: 'Claude', icon: 'agent-claude', tone: 'provider-claude' };
+    return { label: 'Claude', brand: 'claude', tone: 'provider-claude' };
   }
   if (key.includes('hermes')) {
-    return { label: 'Hermes', icon: 'agent-hermes', tone: 'provider-hermes' };
+    return { label: 'Hermes', brand: 'hermes', tone: 'provider-hermes' };
   }
-  return {
-    label: agent || 'agent',
-    icon: 'agent-default',
-    tone: 'provider-default',
-  };
+  return { label: agent || 'agent', brand: null, tone: 'provider-default' };
 }
 
 function ProviderBadge({ agent }: { agent: string }) {
@@ -90,7 +87,11 @@ function ProviderBadge({ agent }: { agent: string }) {
       title={meta.label}
       aria-label={meta.label}
     >
-      <Icon name={meta.icon} width={13} height={13} />
+      {meta.brand ? (
+        <BrandIcon name={meta.brand} width={14} height={14} />
+      ) : (
+        <Icon name="bot" width={13} height={13} />
+      )}
     </span>
   );
 }
