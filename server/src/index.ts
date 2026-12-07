@@ -166,7 +166,11 @@ import { resolveTaskTerminal } from './task-terminal.js';
 import { analyzeHome } from './home-status.js';
 import { getRedisInfo, getRedisKeyValue, runRedisCommand, scanRedisKeys } from './redis.js';
 import { getAppStatus, invalidateAppStatusCache } from './status.js';
-import { listOpenCodeModels, runOpenCode } from './opencode.js';
+import {
+  deleteOpenCodeSession,
+  listOpenCodeModels,
+  runOpenCode,
+} from './opencode.js';
 import {
   dockerBulkAction,
   dockerComposeAction,
@@ -281,6 +285,13 @@ app.post('/api/opencode/chat', (req, res) =>
       ...(sessionId ? {} : { title: 'xj · OpenCode chat' }),
       timeoutMs: 300_000,
     });
+  }),
+);
+
+app.delete('/api/opencode/sessions/:id', (req, res) =>
+  settingsRoute(res, async () => {
+    await deleteOpenCodeSession(String(req.params.id ?? ''));
+    return { ok: true };
   }),
 );
 

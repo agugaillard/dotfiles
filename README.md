@@ -487,9 +487,14 @@ Security:
 
 A right **OpenCode** sidebar (toggle tab on the right edge) opens a chat panel
 on every page. Messages go through `POST /api/opencode/chat`, which runs
-`opencode run` with the default model and reuses the OpenCode session across
-messages. The conversation and session id are stored in `sessionStorage` per
-profile; the **+** button starts a new conversation.
+`opencode run` with the default model and reuses the selected OpenCode session.
+The sidebar keeps multiple conversations created from the panel, stored in
+`localStorage` per profile; only those local conversations are listed. Each one
+keeps its own OpenCode session id and messages. The conversation bar switches
+between them, **+** creates a new one, **×** deletes the active one (and its
+OpenCode session through `DELETE /api/opencode/sessions/:id`), and the maximize
+button opens the chat in a large centered panel. The old single conversation is
+migrated automatically.
 
 ## SQL
 

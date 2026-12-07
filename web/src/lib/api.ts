@@ -1256,6 +1256,11 @@ export const api = {
     models: () => getJson<OpenCodeModels>('/api/opencode/models'),
     chat: (input: { message: string; sessionId?: string | null }) =>
       sendJson<OpenCodeChatResult>('/api/opencode/chat', 'POST', input),
+    deleteSession: (sessionId: string) =>
+      requestJson<{ ok: boolean }>(
+        `/api/opencode/sessions/${encodeURIComponent(sessionId)}`,
+        { method: 'DELETE' },
+      ),
   },
   appStatus: (refresh = false) =>
     getJson<AppStatusPayload>(`/api/app/status${refresh ? '?refresh=1' : ''}`),

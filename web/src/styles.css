@@ -699,7 +699,7 @@ code {
 
 .page-heading {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 11px;
   min-width: 0;
 }
@@ -737,6 +737,7 @@ code {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  min-height: 34px;
 }
 
 .copy-link-btn {
@@ -9910,5 +9911,69 @@ body.opencode-chat-open .shell {
 
   .agent-msg {
     max-width: 94%;
+  }
+}
+
+.opencode-conversations {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--bg-panel);
+}
+
+.opencode-conversation-select {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+}
+
+.opencode-conversation-btn {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+}
+
+.opencode-chat-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 124;
+  background: rgba(15, 15, 15, 0.38);
+  backdrop-filter: blur(4px);
+  animation: fade 120ms ease;
+}
+
+.opencode-sidebar.is-maximized {
+  top: 5vh;
+  right: auto;
+  bottom: 5vh;
+  left: 50%;
+  width: min(980px, 94vw);
+  height: auto;
+  transform: translateX(-50%);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-drawer);
+  animation: fade 120ms ease;
+}
+
+@media (max-width: 1100px) {
+  .opencode-sidebar.is-maximized {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100vw;
+    transform: none;
+    border: 0;
+    border-radius: 0;
   }
 }

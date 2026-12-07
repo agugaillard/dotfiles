@@ -44,7 +44,9 @@ export type IconName =
   | 'bell'
   | 'clock'
   | 'play'
-  | 'bot';
+  | 'bot'
+  | 'maximize'
+  | 'minimize';
 
 type IconProps = SVGProps<SVGSVGElement> & { name: IconName };
 
@@ -374,6 +376,18 @@ export function Icon({ name, ...props }: IconProps) {
         <svg {...stroke}>
           <rect x="3" y="8" width="18" height="12" rx="3" />
           <path d="M12 4v4M8 13h.01M16 13h.01M9 17h6" />
+        </svg>
+      );
+    case 'maximize':
+      return (
+        <svg {...stroke}>
+          <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3" />
+        </svg>
+      );
+    case 'minimize':
+      return (
+        <svg {...stroke}>
+          <path d="M8 3v3a2 2 0 0 1-2 2H3M16 3v3a2 2 0 0 0 2 2h3M8 21v-3a2 2 0 0 0-2-2H3M16 21v-3a2 2 0 0 1 2-2h3" />
         </svg>
       );
   }
