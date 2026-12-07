@@ -1205,6 +1205,32 @@ export type OrcaAgentsPayload = {
   error?: string;
 };
 
+export type OrcaAgentEntry = {
+  kind: 'message' | 'tool' | 'other';
+  role: string | null;
+  text: string;
+  name: string;
+  state: string;
+};
+
+export type OrcaAgentConversation = {
+  id: string;
+  state: string | null;
+  limited: boolean;
+  entries: OrcaAgentEntry[];
+};
+
+export type OrcaAgentConversationPayload = {
+  conversation: OrcaAgentConversation;
+  error?: string;
+};
+
+export type OrcaAgentSendResult = {
+  sent: boolean;
+  requestId: string | null;
+  error?: string;
+};
+
 export type AppStatusPayload = {
   github: StatusGithubAccount[];
   jira: StatusJiraAccount[];
@@ -1235,6 +1261,16 @@ export const api = {
     getJson<AppStatusPayload>(`/api/app/status${refresh ? '?refresh=1' : ''}`),
   agents: {
     list: () => getJson<OrcaAgentsPayload>('/api/agents'),
+    messages: (id: string, limit = 100) =>
+      getJson<OrcaAgentConversationPayload>(
+        `/api/agents/${encodeURIComponent(id)}/messages?limit=${limit}`,
+      ),
+    send: (id: string, text: string) =>
+      sendJson<OrcaAgentSendResult>(
+        `/api/agents/${encodeURIComponent(id)}/messages`,
+        'POST',
+        { text },
+      ),
   },
   saml: {
     accounts: () => getJson<SamlStatus>('/api/saml/accounts'),

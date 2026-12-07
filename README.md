@@ -204,13 +204,20 @@ when the CLI is unavailable.
 
 ## Agents
 
-`/agents` is a proof-of-concept, read-only view of the agents Orca knows about
-on this host. The server runs `orca agent list --json` through
-`GET /api/agents` and returns each agent's type, state, workspace/repository,
-last assistant message, session ID, and last activity. The page filters by
-working/done, refreshes every 30 seconds, and opens a detail drawer with the
-full message and copyable session/path values. It does not start, stop, or
-message agents. When Orca is unavailable the page shows the CLI error.
+`/agents` lists the agents Orca knows about on this host. The server runs
+`orca agent list --json` through `GET /api/agents` and returns each agent's
+type, state, workspace/repository, last assistant message, session ID, and last
+activity. The page is a split chat view: chats are grouped by project and
+workspace on the left (both groups can be collapsed, and the whole chat list can
+be hidden) and the selected conversation is shown inline on the right. It
+refreshes the list every 30 seconds and polls the open conversation every 4
+seconds.
+
+`GET /api/agents/:id/messages` runs `orca agent read --limit 100 --json`; the
+UI shows the newest 100 entries and their tool calls. `POST
+/api/agents/:id/messages` sends through `orca agent send`. Terminal agents
+cannot receive messages. The page does not start or stop agents. When Orca is
+unavailable the page shows the CLI error.
 
 ## Kubernetes
 

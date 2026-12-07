@@ -35,6 +35,21 @@ export type OrcaAgent = {
   hostId: string;
 };
 
+export type OrcaAgentEntry = {
+  kind: 'message' | 'tool' | 'other';
+  role: string | null;
+  text: string;
+  name: string;
+  state: string;
+};
+
+export type OrcaAgentConversation = {
+  id: string;
+  state: string | null;
+  limited: boolean;
+  entries: OrcaAgentEntry[];
+};
+
 function orcaBin(): string {
   const configured = process.env.ORCA_BIN?.trim();
   if (configured) return configured;
@@ -143,6 +158,96 @@ export async function listOrcaAgents(): Promise<{
     };
   } catch (error) {
     return { agents: [], error: describeError(error) };
+  }
+}
+
+function toAgentEntry(raw: unknown): OrcaAgentEntry | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const item = raw as Record<string, unknown>;
+  const kind = asText(item.kind);
+  if (kind === 'message') {
+    return {
+      kind: 'message',
+      role: asText(item.role) || null,
+      text: asText(item.text),
+      name: '',
+      state: '',
+    };
+  }
+  if (kind === 'tool') {
+    return {
+      kind: 'tool',
+      role: null,
+      text: '',
+      name: asText(item.name),
+      state: asText(item.state),
+    };
+  }
+  return {
+    kind: 'other',
+    role: null,
+    text: asText(item.text),
+    name: asText(item.name),
+    state: asText(item.state),
+  };
+}
+
+export async function readOrcaAgent(
+  id: string,
+  limit = 100,
+): Promise<{ conversation: OrcaAgentConversation; error?: string }> {
+  const safeLimit = Number.isInteger(limit) ? Math.min(100, Math.max(1, limit)) : 100;
+  try {
+    const { stdout } = await execFileAsync(
+      orcaBin(),
+      ['agent', 'read', id, '--json', '--limit', String(safeLimit)],
+      { timeout: COMMAND_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 },
+    );
+    const parsed = JSON.parse(stdout) as {
+      result?: Record<string, unknown>;
+    };
+    const result = parsed.result ?? {};
+    const entries = Array.isArray(result.entries)
+      ? result.entries
+          .map(toAgentEntry)
+          .filter((entry): entry is OrcaAgentEntry => entry !== null)
+      : [];
+    return {
+      conversation: {
+        id: asText(result.orcaSessionId) || id,
+        state: asText(result.state) || null,
+        limited: result.limited === true,
+        entries,
+      },
+    };
+  } catch (error) {
+    return {
+      conversation: { id, state: null, limited: false, entries: [] },
+      error: describeError(error),
+    };
+  }
+}
+
+export async function sendOrcaAgent(
+  id: string,
+  text: string,
+): Promise<{ sent: boolean; requestId: string | null; error?: string }> {
+  try {
+    const { stdout } = await execFileAsync(
+      orcaBin(),
+      ['agent', 'send', id, text, '--json'],
+      { timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
+    );
+    const parsed = JSON.parse(stdout) as {
+      ok?: boolean;
+      result?: Record<string, unknown>;
+    };
+    return {
+      sent: parsed.ok !== false,
+      requestId: asText(parsed.result?.requestId) || null,
+    };
+  } catch (error) {
+    return { sent: false, requestId: null, error: describeError(error) };
   }
 }
 

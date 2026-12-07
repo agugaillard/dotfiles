@@ -142,7 +142,11 @@ import {
   runAutomation,
   startAutomationScheduler,
 } from './automations.js';
-import { listOrcaAgents } from './orca-workspaces.js';
+import {
+  listOrcaAgents,
+  readOrcaAgent,
+  sendOrcaAgent,
+} from './orca-workspaces.js';
 import {
   attachTerminal,
   terminalInfo,
@@ -237,6 +241,22 @@ app.get('/api/health', (_req, res) => {
 
 app.get('/api/agents', (_req, res) =>
   serviceRoute(res, () => listOrcaAgents()),
+);
+
+app.get('/api/agents/:id/messages', (req, res) =>
+  settingsRoute(res, () =>
+    readOrcaAgent(String(req.params.id ?? ''), Number(req.query.limit)),
+  ),
+);
+
+app.post('/api/agents/:id/messages', (req, res) =>
+  settingsRoute(res, () => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const text = typeof body.text === 'string' ? body.text.trim() : '';
+    if (!text) throw new ConfigError('Message is required.');
+    if (text.length > 20_000) throw new ConfigError('Message is too long.');
+    return sendOrcaAgent(String(req.params.id ?? ''), text);
+  }),
 );
 
 app.get('/api/opencode/models', (_req, res) =>
