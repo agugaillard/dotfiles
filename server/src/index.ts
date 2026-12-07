@@ -92,6 +92,7 @@ import {
   listHttpRequests,
   listIntegrationAccounts,
   listNotifications,
+  createNotification,
   listRedisConnections,
   listScratchpadFolders,
   listScratchpadNotes,
@@ -261,6 +262,12 @@ app.get('/api/health', (_req, res) => {
 
 app.get('/api/notifications', (_req, res) =>
   settingsRoute(res, () => listNotifications()),
+);
+
+app.post('/api/notifications', (req, res) =>
+  settingsRoute(res, () =>
+    createNotification((req.body ?? {}) as Record<string, unknown>),
+  ),
 );
 
 app.post('/api/notifications/read-all', (_req, res) =>

@@ -5248,6 +5248,114 @@ function assertNotificationVisible(id: number, profileId: number): void {
   if (!row) throw new ConfigError('Notification not found.', 404);
 }
 
+function localizedNotificationText(
+  value: unknown,
+  enFallback: unknown,
+  esFallback: unknown,
+  label: string,
+  max: number,
+  required = false,
+): { en: string; es: string } {
+  let en = '';
+  let es = '';
+  if (typeof value === 'string') {
+    en = value.trim();
+    es = en;
+  } else if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    if (typeof obj.en === 'string') en = obj.en.trim();
+    if (typeof obj.es === 'string') es = obj.es.trim();
+  }
+  if (!en && typeof enFallback === 'string') en = enFallback.trim();
+  if (!es && typeof esFallback === 'string') es = esFallback.trim();
+  if (!en && es) en = es;
+  if (!es && en) es = en;
+
+  if (required && !en && !es) {
+    throw new ConfigError(`${label} is required.`);
+  }
+  if (en.length > max || es.length > max) {
+    throw new ConfigError(`${label} is too long.`);
+  }
+  return { en, es };
+}
+
+export function createNotification(raw: Record<string, unknown>): NotificationItem {
+  const scopeRaw = raw.scope === undefined ? 'profile' : String(raw.scope).trim().toLowerCase();
+  if (scopeRaw !== 'profile' && scopeRaw !== 'global') {
+    throw new ConfigError('Notification scope must be profile or global.');
+  }
+  const scope: NotificationScope = scopeRaw;
+
+  const toneRaw = raw.tone === undefined ? 'info' : String(raw.tone).trim().toLowerCase();
+  if (toneRaw !== 'info' && toneRaw !== 'warn' && toneRaw !== 'danger' && toneRaw !== 'ok') {
+    throw new ConfigError('Notification tone must be info, ok, warn, or danger.');
+  }
+  const tone: NotificationTone = toneRaw;
+
+  const iconRaw = raw.icon === undefined ? 'bell' : String(raw.icon).trim();
+  const icon = iconRaw || 'bell';
+  if (icon.length > 40 || !/^[a-z0-9-]+$/i.test(icon)) {
+    throw new ConfigError('Invalid notification icon.');
+  }
+
+  const title = localizedNotificationText(raw.title, raw.titleEn, raw.titleEs, 'Title', 200, true);
+  const body = localizedNotificationText(raw.body, raw.bodyEn, raw.bodyEs, 'Body', 2_000, false);
+  const source = localizedNotificationText(
+    raw.source,
+    raw.sourceEn,
+    raw.sourceEs,
+    'Source',
+    80,
+    false,
+  );
+
+  const hrefRaw = raw.href === undefined ? '/' : String(raw.href).trim();
+  const href = hrefRaw || '/';
+  if (href.length > 500 || !href.startsWith('/')) {
+    throw new ConfigError('Notification href must be an internal path starting with "/".');
+  }
+
+  const readByDefault =
+    raw.read === true || raw.read === 1 || raw.read === 'true' ? 1 : 0;
+
+  const profileId = scope === 'global' ? null : currentSettingsProfileId();
+  const result = db
+    .prepare(
+      `INSERT INTO notifications
+         (scope, profile_id, source_en, source_es, tone, icon,
+          title_en, title_es, body_en, body_es, href, read_by_default)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      scope,
+      profileId,
+      source.en,
+      source.es,
+      tone,
+      icon,
+      title.en,
+      title.es,
+      body.en,
+      body.es,
+      href,
+      readByDefault,
+    );
+
+  const id = Number(result.lastInsertRowid);
+  const row = db
+    .prepare(
+      `SELECT id, scope, source_en, source_es, tone, icon,
+              title_en, title_es, body_en, body_es, href,
+              created_at, read_by_default AS is_read
+       FROM notifications
+       WHERE id = ? AND (scope = 'global' OR profile_id = ?)`,
+    )
+    .get(id, currentSettingsProfileId()) as NotificationRow | undefined;
+  if (!row) throw new ConfigError('Notification could not be loaded.', 500);
+  return toNotificationItem(row);
+}
+
 export function setNotificationRead(id: string, read: unknown): { ok: true } {
   const profileId = currentSettingsProfileId();
   const notification = notificationId(id);
