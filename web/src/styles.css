@@ -10069,7 +10069,6 @@ body.opencode-chat-open .shell {
 
 .orca-tree-ws-row.is-selected {
   background: var(--accent-soft);
-  box-shadow: inset 2px 0 0 var(--accent-ink);
 }
 
 .orca-tree-ws-text {
@@ -10175,7 +10174,6 @@ body.opencode-chat-open .shell {
   background: var(--accent-soft);
   color: var(--text);
   font-weight: 600;
-  box-shadow: inset 2px 0 0 var(--accent-ink);
 }
 
 .orca-tree-session-title {
