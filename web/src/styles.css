@@ -9412,7 +9412,47 @@ body.opencode-chat-open .shell {
 .agent-workspaces {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
+}
+
+.agent-project-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.agent-project-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.agent-project-head svg {
+  flex-shrink: 0;
+  color: var(--text-dim);
+}
+
+.agent-project-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-project-head .tab-count {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.agent-project-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-left: 14px;
+  border-left: 1px solid var(--border-soft);
 }
 
 .agent-workspace-group {

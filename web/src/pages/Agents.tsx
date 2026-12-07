@@ -101,23 +101,35 @@ export default function Agents() {
   }, [agents, filter]);
 
   const groups = useMemo(() => {
-    const byWorkspace = new Map<string, OrcaAgent[]>();
+    const byProject = new Map<string, Map<string, OrcaAgent[]>>();
     for (const agent of visible) {
+      const project = agent.repo || t('No project', 'Sin proyecto');
       const workspace = agent.workspace || t('No workspace', 'Sin workspace');
-      const list = byWorkspace.get(workspace);
+      let workspaces = byProject.get(project);
+      if (!workspaces) {
+        workspaces = new Map();
+        byProject.set(project, workspaces);
+      }
+      const list = workspaces.get(workspace);
       if (list) list.push(agent);
-      else byWorkspace.set(workspace, [agent]);
+      else workspaces.set(workspace, [agent]);
     }
-    return [...byWorkspace.entries()]
+    return [...byProject.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([workspace, list]) => ({
-        workspace,
-        agents: [...list].sort((a, b) => {
-          const aWorking = a.state === 'working';
-          const bWorking = b.state === 'working';
-          if (aWorking !== bWorking) return aWorking ? -1 : 1;
-          return (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '');
-        }),
+      .map(([project, workspaces]) => ({
+        project,
+        count: [...workspaces.values()].reduce((total, list) => total + list.length, 0),
+        workspaces: [...workspaces.entries()]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([workspace, list]) => ({
+            workspace,
+            agents: [...list].sort((a, b) => {
+              const aWorking = a.state === 'working';
+              const bWorking = b.state === 'working';
+              if (aWorking !== bWorking) return aWorking ? -1 : 1;
+              return (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '');
+            }),
+          })),
       }));
   }, [visible, t]);
 
@@ -263,15 +275,26 @@ export default function Agents() {
         </div>
       ) : (
         <div className="agent-workspaces mt">
-          {groups.map((group) => (
-            <section className="agent-workspace-group" key={group.workspace}>
-              <div className="agent-workspace-head">
-                <Icon name="folder" width={12} height={12} />
-                <span className="agent-workspace-name">{group.workspace}</span>
-                <span className="tab-count">{group.agents.length}</span>
+          {groups.map((project) => (
+            <section className="agent-project-group" key={project.project}>
+              <div className="agent-project-head">
+                <Icon name="git" width={13} height={13} />
+                <span className="agent-project-name">{project.project}</span>
+                <span className="tab-count">{project.count}</span>
               </div>
-              <div className="agent-list">
-                {group.agents.map(renderAgentRow)}
+              <div className="agent-project-body">
+                {project.workspaces.map((group) => (
+                  <section className="agent-workspace-group" key={group.workspace}>
+                    <div className="agent-workspace-head">
+                      <Icon name="folder" width={12} height={12} />
+                      <span className="agent-workspace-name">{group.workspace}</span>
+                      <span className="tab-count">{group.agents.length}</span>
+                    </div>
+                    <div className="agent-list">
+                      {group.agents.map(renderAgentRow)}
+                    </div>
+                  </section>
+                ))}
               </div>
             </section>
           ))}
