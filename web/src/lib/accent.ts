@@ -18,7 +18,8 @@ export function normalizeAccent(value: unknown): string | null {
 
 export function profileColorBackground(value: unknown): string {
   const color = normalizeProfileColor(value);
-  return color && color !== MONO_ACCENT ? color : 'var(--accent)';
+  if (!color || color === MONO_ACCENT) return 'var(--profile-mono)';
+  return color;
 }
 
 export function accentStorageKey(profileId: number): string {
