@@ -19,7 +19,6 @@ import { MarkdownPreview } from '../lib/markdown';
 import { useUI } from '../ui';
 import { OrcaProjectModal, OrcaWorkspaceModal } from './OrcaWorkspaces';
 
-type SessionFilter = 'all' | 'working';
 
 type Selection =
   | { kind: 'overview' }
@@ -388,7 +387,6 @@ export default function Orca() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [sessionFilter, setSessionFilter] = useState<SessionFilter>('all');
   const [search, setSearch] = useState('');
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(
@@ -701,9 +699,6 @@ export default function Orca() {
         const projectMatch = !q || project.displayName.toLowerCase().includes(q) || project.path.toLowerCase().includes(q);
         const matchingWorkspaces = project.workspaces.filter((ws) => {
           const wsAgents = workspaceAgentsMap.get(ws.id) ?? [];
-          if (sessionFilter === 'working') {
-            if (!wsAgents.some((a) => a.state === 'working')) return false;
-          }
           if (!q || projectMatch) return true;
           const wsHit =
             ws.displayName.toLowerCase().includes(q) ||
@@ -719,14 +714,13 @@ export default function Orca() {
         return { project, workspaces: matchingWorkspaces };
       })
       .filter(({ project, workspaces }) => {
-        if (sessionFilter === 'working') return workspaces.length > 0;
         if (!q) return true;
         return (
           workspaces.length > 0 ||
           project.displayName.toLowerCase().includes(q)
         );
       });
-  }, [visibleProjects, search, sessionFilter, workspaceAgentsMap]);
+  }, [visibleProjects, search, workspaceAgentsMap]);
 
   const groupedEntries = useMemo(
     () =>
@@ -1061,29 +1055,6 @@ export default function Orca() {
                 )}
               </div>
 
-              <div className="orca-rail-filters">
-                <button
-                  type="button"
-                  className={`orca-filter-pill${
-                    selection.kind === 'overview' && sessionFilter === 'all' && !search
-                      ? ' is-home'
-                      : ''
-                  }${sessionFilter === 'all' ? ' is-active' : ''}`}
-                  onClick={() => setSessionFilter('all')}
-                >
-                  {t('All', 'Todos')}
-                  <span>{visibleAgents.length}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`orca-filter-pill${sessionFilter === 'working' ? ' is-active' : ''}`}
-                  onClick={() => setSessionFilter('working')}
-                >
-                  <span className="orca-dot-inline is-working" />
-                  {t('Working', 'Activos')}
-                  <span>{workingCount}</span>
-                </button>
-              </div>
             </div>
 
             <div className="orca-rail-scroll">

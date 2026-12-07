@@ -203,6 +203,13 @@ body,
   height: 100%;
 }
 
+/* Keep the content width stable whether a page has a scrollbar or not. This
+   matters when the sidebar is collapsed and the centered content hits its
+   max-width: otherwise the Orca page shifts a few pixels left. */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   margin: 0;
   background: var(--bg);
@@ -9510,13 +9517,6 @@ body.opencode-chat-open .shell {
 
 .orca-page .page-header {
   margin-bottom: 14px;
-}
-
-/* The Orca mark is wider than the square section icons, so scale it up to
-   match their visual weight inside the 34px page-icon box. */
-.orca-page .page-icon svg {
-  width: 26px;
-  height: 18px;
 }
 
 .orca-header-actions {
