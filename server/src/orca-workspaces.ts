@@ -136,12 +136,37 @@ function orcaBin(): string {
   return fs.existsSync(app) ? app : 'orca';
 }
 
+/** Orca exits non-zero for recoverable errors but still prints a JSON envelope. */
+function orcaJsonError(output: unknown): string | null {
+  if (typeof output !== 'string' || !output.trim()) return null;
+  try {
+    const parsed = JSON.parse(output) as {
+      ok?: boolean;
+      error?: { message?: unknown };
+    };
+    if (parsed.ok === false && typeof parsed.error?.message === 'string') {
+      return parsed.error.message;
+    }
+  } catch {
+    // Not JSON: fall back to the process message/stderr.
+  }
+  return null;
+}
+
 function describeError(error: unknown): string {
   if (error && typeof error === 'object') {
-    const value = error as { code?: unknown; message?: unknown; stderr?: unknown };
+    const value = error as {
+      code?: unknown;
+      message?: unknown;
+      stdout?: unknown;
+      stderr?: unknown;
+    };
     if (value.code === 'ENOENT') {
       return 'orca is not installed or not on the server PATH';
     }
+    const jsonMessage =
+      orcaJsonError(value.stdout) ?? orcaJsonError(value.stderr);
+    if (jsonMessage) return jsonMessage;
     if (typeof value.stderr === 'string' && value.stderr.trim()) {
       return value.stderr.trim();
     }
