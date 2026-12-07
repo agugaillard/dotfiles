@@ -238,7 +238,7 @@ Settings → **Orca** controls which hosts and projects appear:
   banner error when the filters only ask for `local:*`.
 - Empty means every host and project. The Orca page shows a link back to
   Settings when the filters hide everything.
-- **Show tool calls** hides or shows the tool-call groups inside agent chats.
+- **Show tool calls** hides or shows the tool-call groups inside agent chats. It is off by default, so new profiles show only messages.
 
 The **Workspaces** view manages projects and workspaces from the same page:
 

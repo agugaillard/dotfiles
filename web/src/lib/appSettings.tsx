@@ -30,7 +30,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
   // section never flashes in the sidebar on load.
   const [tasksEnabled, setTasksEnabledState] = useState(false);
   const [orcaProjectFilters, setOrcaProjectFilters] = useState('');
-  const [orcaShowToolCalls, setOrcaShowToolCalls] = useState(true);
+  const [orcaShowToolCalls, setOrcaShowToolCalls] = useState(false);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {

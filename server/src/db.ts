@@ -3669,7 +3669,7 @@ const APP_SETTING_DEFAULTS: Record<string, string> = {
   opencode_basic_prompt: DEFAULT_OPENCODE_BASIC_PROMPT,
   opencode_home_prompt: DEFAULT_OPENCODE_HOME_PROMPT,
   orca_project_filters: '',
-  orca_show_tool_calls: 'true',
+  orca_show_tool_calls: 'false',
 };
 
 function readSettingRows(): Record<string, string> {
@@ -3707,7 +3707,7 @@ export function getAppSettings(): AppSettings {
     opencodeHomePrompt:
       values.opencode_home_prompt || DEFAULT_OPENCODE_HOME_PROMPT,
     orcaProjectFilters: values.orca_project_filters || '',
-    orcaShowToolCalls: values.orca_show_tool_calls !== 'false',
+    orcaShowToolCalls: values.orca_show_tool_calls === 'true',
   };
 }
 
