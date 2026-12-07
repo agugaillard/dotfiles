@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { EmptyState, PageHeader, Skeleton } from '../components';
+import { useSearchParams } from 'react-router-dom';
+import { PageHeader, Skeleton } from '../components';
 import { BrandIcon, type BrandIconName } from '../brandIcons';
 import { Icon } from '../icons';
 import {
@@ -21,7 +21,7 @@ import { OrcaProjectModal, OrcaWorkspaceModal } from './OrcaWorkspaces';
 
 
 type Selection =
-  | { kind: 'overview' }
+  | { kind: 'none' }
   | { kind: 'workspace'; projectId: string; workspaceId: string }
   | { kind: 'session'; agentId: string };
 
@@ -392,7 +392,7 @@ export default function Orca() {
   const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(
     () => new Set(),
   );
-  const [selection, setSelection] = useState<Selection>({ kind: 'overview' });
+  const [selection, setSelection] = useState<Selection>({ kind: 'none' });
 
   // Modals
   const [projectModalMode, setProjectModalMode] = useState<
@@ -681,6 +681,20 @@ export default function Orca() {
     });
   }, [agents, projectFilters, findWorkspaceForAgent, visibleProjectIds]);
 
+  // After loading, open the first workspace instead of showing an empty stage.
+  useEffect(() => {
+    if (selection.kind !== 'none') return;
+    const project = visibleProjects.find((item) => item.workspaces.length > 0);
+    const workspace = project?.workspaces[0];
+    if (project && workspace) {
+      setSelection({
+        kind: 'workspace',
+        projectId: project.id,
+        workspaceId: workspace.id,
+      });
+    }
+  }, [selection.kind, visibleProjects]);
+
   // Stats
   const workingCount = useMemo(
     () => visibleAgents.filter((a) => a.state === 'working').length,
@@ -940,7 +954,7 @@ export default function Orca() {
     try {
       await api.orca.deleteWorkspace(workspace.id, workspace.environment);
       ui.toast(t('Workspace deleted', 'Workspace eliminado'), 'ok');
-      setSelection({ kind: 'overview' });
+      setSelection({ kind: 'none' });
       await loadAll(true);
     } catch (err) {
       ui.toast(
@@ -1066,22 +1080,6 @@ export default function Orca() {
                 </div>
               ) : (
                 <>
-                  <button
-                    type="button"
-                    className={`orca-overview-link${
-                      selection.kind === 'overview' ? ' is-selected' : ''
-                    }`}
-                    onClick={() => setSelection({ kind: 'overview' })}
-                  >
-                    <Icon name="orca" width={13} height={13} />
-                    <span>{t('Overview', 'Resumen general')}</span>
-                    {workingCount > 0 && (
-                      <span className="orca-live-pill">
-                        {workingCount} {t('active', 'activo')}
-                      </span>
-                    )}
-                  </button>
-
                   {filteredProjects.length === 0 ? (
                     <div className="orca-rail-empty">
                       {projects.length === 0
@@ -1317,19 +1315,14 @@ export default function Orca() {
                         </span>
                       </button>
                     ) : (
-                      <button
-                        type="button"
-                        className="orca-breadcrumb-btn"
-                        onClick={() => setSelection({ kind: 'overview' })}
-                      >
-                        <Icon name="chevron-left" width={12} height={12} />
+                      <span className="orca-breadcrumb-btn">
                         <span>
-                          {selectedAgent.repo || t('Overview', 'Resumen')}
+                          {selectedAgent.repo || t('Agent', 'Agente')}
                           {selectedAgent.workspace
                             ? ` / ${selectedAgent.workspace}`
                             : ''}
                         </span>
-                      </button>
+                      </span>
                     )}
 
                     <ProviderBadge agent={selectedAgent.agent} />
@@ -1601,14 +1594,10 @@ export default function Orca() {
                   <header className="orca-stage-head orca-ws-head">
                     <div className="orca-stage-head-main">
                       <div className="orca-breadcrumb-row">
-                        <button
-                          type="button"
-                          className="orca-breadcrumb-btn"
-                          onClick={() => setSelection({ kind: 'overview' })}
-                        >
+                        <span className="orca-breadcrumb-btn">
                           <Icon name="orca" width={12} height={12} />
                           <span>{project.displayName}</span>
-                        </button>
+                        </span>
                         <span className="badge badge-neutral">{project.kind}</span>
                         <span className="orca-host-chip" title={project.hostId}>
                           {project.hostName}
@@ -1965,84 +1954,7 @@ export default function Orca() {
                 </div>
               );
             })()
-          ) : (
-            /* Overview Dashboard */
-            <div className="orca-overview">
-              <div className="orca-overview-inner">
-                {loading ? (
-                  <div className="orca-overview-skeleton">
-                    <Skeleton lines={4} />
-                    <Skeleton lines={6} />
-                  </div>
-                ) : projects.length === 0 && agents.length === 0 ? (
-                  <div className="orca-overview-empty">
-                    <EmptyState
-                      icon="orca"
-                      title={t('Welcome to Orca', 'Bienvenido a Orca')}
-                      description={t(
-                        'Create a project or import a local folder to manage Git worktrees and AI agent sessions from here.',
-                        'Creá un proyecto o importá una carpeta local para gestionar worktrees Git y sesiones de agentes desde acá.',
-                      )}
-                      action={
-                        <div className="orca-empty-actions">
-                          <button
-                            className="btn btn-primary"
-                            type="button"
-                            onClick={() => setProjectModalMode('new')}
-                          >
-                            <Icon name="plus" width={13} height={13} />
-                            {t('New project', 'Nuevo proyecto')}
-                          </button>
-                          <button
-                            className="btn"
-                            type="button"
-                            onClick={() => setProjectModalMode('existing')}
-                          >
-                            <Icon name="folder" width={13} height={13} />
-                            {t('Import folder', 'Importar carpeta')}
-                          </button>
-                        </div>
-                      }
-                    />
-                  </div>
-                ) : visibleProjects.length === 0 && visibleAgents.length === 0 ? (
-                  <div className="orca-overview-empty">
-                    <EmptyState
-                      icon="orca"
-                      title={t(
-                        'No matching hosts or projects',
-                        'No hay hosts o proyectos que coincidan',
-                      )}
-                      description={t(
-                        'Adjust the Orca host and project filters in Settings to show more workspaces.',
-                        'Ajustá los filtros de host y proyecto de Orca en Configuración para mostrar más workspaces.',
-                      )}
-                      action={
-                        <Link className="btn" to="/settings">
-                          <Icon name="settings" width={13} height={13} />
-                          {t('Open settings', 'Abrir configuración')}
-                        </Link>
-                      }
-                    />
-                  </div>
-                ) : (
-                  <div className="orca-overview-empty">
-                    <EmptyState
-                      icon="orca"
-                      title={t(
-                        'Select a workspace or chat',
-                        'Seleccioná un workspace o chat',
-                      )}
-                      description={t(
-                        'Pick a project, workspace, or agent from the explorer on the left.',
-                        'Elegí un proyecto, workspace o agente desde el explorador de la izquierda.',
-                      )}
-                    />
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
+          ) : null}
         </section>
       </div>
 
