@@ -911,6 +911,16 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
   db.exec(
     'CREATE UNIQUE INDEX IF NOT EXISTS notifications_profile_seed_idx ON notifications(profile_id, seed_key) WHERE scope = \'profile\' AND seed_key IS NOT NULL;',
   );
+  // Remove the old demo inbox. Real notifications have seed_key NULL.
+  const notificationColumns = db
+    .prepare('PRAGMA table_info(notifications)')
+    .all() as unknown as { name: string }[];
+  if (notificationColumns.some((column) => column.name === 'seed_key')) {
+    db.prepare('DELETE FROM notifications WHERE seed_key IS NOT NULL').run();
+    db.prepare(
+      'DELETE FROM notification_states WHERE notification_id NOT IN (SELECT id FROM notifications)',
+    ).run();
+  }
 
   // Replace old default guide prompts if they were persisted unchanged.
   for (const prompt of [
@@ -1383,7 +1393,7 @@ export function exportProfile(id: number): ProfileExport {
   const profile = toSettingsProfile(row);
 
   const tables: Record<string, Record<string, unknown>[]> = {};
-  for (const table of Object.keys(TABLE_DEFINITIONS)) {
+  for (const table of PROFILE_TABLES) {
     tables[table] = defaultDatabase
       .prepare(`SELECT * FROM ${table} WHERE profile_id = ?`)
       .all(id) as unknown as Record<string, unknown>[];
@@ -1446,7 +1456,7 @@ export function importProfile(raw: unknown): SettingsProfile {
       // already rolled back
     }
     defaultDatabase.prepare('DELETE FROM settings_profiles WHERE id = ?').run(created.id);
-    for (const table of Object.keys(TABLE_DEFINITIONS)) {
+    for (const table of PROFILE_TABLES) {
       defaultDatabase.prepare(`DELETE FROM ${table} WHERE profile_id = ?`).run(created.id);
     }
     throw err;
@@ -1467,8 +1477,9 @@ export function deleteSettingsProfile(id: number): { ok: true } {
     .get(id);
   if (!exists) throw new ConfigError('Settings profile not found.', 404);
 
-  // No foreign keys: remove the profile's rows explicitly.
-  for (const table of Object.keys(TABLE_DEFINITIONS)) {
+  // No foreign keys: remove the profile's rows explicitly. Global automations
+  // stay available to the remaining profiles.
+  for (const table of PROFILE_TABLES) {
     defaultDatabase.prepare(`DELETE FROM ${table} WHERE profile_id = ?`).run(id);
   }
   defaultDatabase.prepare('DELETE FROM settings_profiles WHERE id = ?').run(id);
@@ -1503,8 +1514,14 @@ export function currentDatabase(): DatabaseSync {
   return defaultDatabase;
 }
 
+// Automations are shared by every profile: they run once, not once per profile.
+const GLOBAL_TABLES = new Set(['automations', 'automation_runs']);
+const PROFILE_TABLES = Object.keys(TABLE_DEFINITIONS).filter(
+  (table) => !GLOBAL_TABLES.has(table),
+);
+
 // Repositories use the database selected for the current request.
-const SCOPED_TABLES = Object.keys(TABLE_DEFINITIONS);
+const SCOPED_TABLES = PROFILE_TABLES;
 
 /**
  * Every row of a profile table belongs to the active profile, so the filter is
@@ -3535,6 +3552,8 @@ export type AppSettings = {
   opencodeAiPrompt: string;
   opencodeBasicPrompt: string;
   opencodeHomePrompt: string;
+  orcaProjectFilters: string;
+  orcaShowToolCalls: boolean;
 };
 
 const DEFAULT_OPENCODE_PORT = process.platform === 'win32' ? 28894 : 49374;
@@ -3649,6 +3668,8 @@ const APP_SETTING_DEFAULTS: Record<string, string> = {
   opencode_ai_prompt: DEFAULT_OPENCODE_AI_PROMPT,
   opencode_basic_prompt: DEFAULT_OPENCODE_BASIC_PROMPT,
   opencode_home_prompt: DEFAULT_OPENCODE_HOME_PROMPT,
+  orca_project_filters: '',
+  orca_show_tool_calls: 'true',
 };
 
 function readSettingRows(): Record<string, string> {
@@ -3685,6 +3706,8 @@ export function getAppSettings(): AppSettings {
       values.opencode_basic_prompt || DEFAULT_OPENCODE_BASIC_PROMPT,
     opencodeHomePrompt:
       values.opencode_home_prompt || DEFAULT_OPENCODE_HOME_PROMPT,
+    orcaProjectFilters: values.orca_project_filters || '',
+    orcaShowToolCalls: values.orca_show_tool_calls !== 'false',
   };
 }
 
@@ -3764,6 +3787,19 @@ export function updateAppSettings(raw: Record<string, unknown>): AppSettings {
       'Home prompt',
       50_000,
     );
+  }
+  if (raw.orcaProjectFilters !== undefined) {
+    updates.orca_project_filters = settingText(
+      raw.orcaProjectFilters,
+      'Orca host/project filters',
+      10_000,
+    );
+  }
+  if (raw.orcaShowToolCalls !== undefined) {
+    if (typeof raw.orcaShowToolCalls !== 'boolean') {
+      throw new ConfigError('Orca tool calls must be true or false.');
+    }
+    updates.orca_show_tool_calls = raw.orcaShowToolCalls ? 'true' : 'false';
   }
 
   const statement = db.prepare(
@@ -5019,134 +5055,6 @@ export type NotificationItem = {
   read: boolean;
 };
 
-type NotificationSeed = {
-  key: string;
-  scope: NotificationScope;
-  source: [string, string];
-  tone: NotificationTone;
-  icon: string;
-  title: [string, string];
-  body: [string, string];
-  href: string;
-  minutesAgo: number;
-  readByDefault?: boolean;
-};
-
-// Demo inbox. Global rows (profile_id NULL) are visible in every profile;
-// profile rows are seeded once per profile. Read/dismiss state is always
-// per profile, so one profile cannot hide a global notification for another.
-const NOTIFICATION_SEEDS: NotificationSeed[] = [
-  {
-    key: 'pr-review-requested',
-    scope: 'profile',
-    source: ['GitHub', 'GitHub'],
-    tone: 'info',
-    icon: 'git',
-    title: ['Review requested on payments-api#482', 'Review solicitado en payments-api#482'],
-    body: [
-      'Micaela requested your review on the retry-policy changes.',
-      'Micaela pidió tu review de los cambios de retry policy.',
-    ],
-    minutesAgo: 6,
-    href: '/github',
-  },
-  {
-    key: 'ci-main-failed',
-    scope: 'global',
-    source: ['CI', 'CI'],
-    tone: 'danger',
-    icon: 'refresh',
-    title: ['CI failed on main', 'CI falló en main'],
-    body: [
-      'The build for payments-api failed at the test step.',
-      'El build de payments-api falló en el paso de tests.',
-    ],
-    minutesAgo: 18,
-    href: '/github',
-  },
-  {
-    key: 'jira-moved-qa',
-    scope: 'profile',
-    source: ['Jira', 'Jira'],
-    tone: 'warn',
-    icon: 'jira',
-    title: ['PAY-231 moved to QA', 'PAY-231 pasó a QA'],
-    body: [
-      'The ticket is ready for verification.',
-      'El ticket está listo para verificar.',
-    ],
-    minutesAgo: 42,
-    href: '/jira',
-  },
-  {
-    key: 'kube-tunnel-lost',
-    scope: 'profile',
-    source: ['Kubernetes', 'Kubernetes'],
-    tone: 'warn',
-    icon: 'kubernetes',
-    title: ['Tunnel disconnected', 'Túnel desconectado'],
-    body: ['payments-db :5432 stopped responding.', 'payments-db :5432 dejó de responder.'],
-    minutesAgo: 80,
-    href: '/kubernetes',
-  },
-  {
-    key: 'aws-saml-expiring',
-    scope: 'profile',
-    source: ['AWS', 'AWS'],
-    tone: 'danger',
-    icon: 'aws',
-    title: ['SAML session expires soon', 'La sesión SAML vence pronto'],
-    body: [
-      'Renew your production session to keep deploying.',
-      'Renová tu sesión de producción para seguir deployando.',
-    ],
-    minutesAgo: 140,
-    href: '/aws',
-  },
-  {
-    key: 'docker-container-restarted',
-    scope: 'profile',
-    source: ['Docker', 'Docker'],
-    tone: 'ok',
-    icon: 'docker',
-    title: ['Container restarted', 'Contenedor reiniciado'],
-    body: [
-      'redis-cache restarted after a failed healthcheck.',
-      'redis-cache se reinició tras un healthcheck fallido.',
-    ],
-    minutesAgo: 190,
-    href: '/docker',
-    readByDefault: true,
-  },
-  {
-    key: 'jira-new-comment',
-    scope: 'profile',
-    source: ['Jira', 'Jira'],
-    tone: 'info',
-    icon: 'jira',
-    title: ['New comment from Sofía', 'Nuevo comentario de Sofía'],
-    body: ['She asked for a change in PAY-198.', 'Pidió un cambio en PAY-198.'],
-    minutesAgo: 320,
-    href: '/jira',
-    readByDefault: true,
-  },
-  {
-    key: 'services-runbook',
-    scope: 'global',
-    source: ['Services', 'Servicios'],
-    tone: 'info',
-    icon: 'catalog',
-    title: ['New runbook added', 'Nuevo runbook agregado'],
-    body: [
-      'payments-api now links to the incident runbook.',
-      'payments-api ahora enlaza al runbook de incidentes.',
-    ],
-    minutesAgo: 1500,
-    href: '/services',
-    readByDefault: true,
-  },
-];
-
 type NotificationRow = {
   id: number;
   scope: NotificationScope;
@@ -5162,38 +5070,6 @@ type NotificationRow = {
   created_at: string;
   is_read: number;
 };
-
-function insertNotificationSeed(seed: NotificationSeed, profileId: number | null): void {
-  db.prepare(
-    `INSERT INTO notifications
-       (seed_key, scope, profile_id, source_en, source_es, tone, icon,
-        title_en, title_es, body_en, body_es, href, read_by_default, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-       strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?))
-     ON CONFLICT DO NOTHING`,
-  ).run(
-    seed.key,
-    seed.scope,
-    profileId,
-    seed.source[0],
-    seed.source[1],
-    seed.tone,
-    seed.icon,
-    seed.title[0],
-    seed.title[1],
-    seed.body[0],
-    seed.body[1],
-    seed.href,
-    seed.readByDefault ? 1 : 0,
-    `-${seed.minutesAgo} minutes`,
-  );
-}
-
-function ensureSeedNotifications(profileId: number): void {
-  for (const seed of NOTIFICATION_SEEDS) {
-    insertNotificationSeed(seed, seed.scope === 'global' ? null : profileId);
-  }
-}
 
 function toNotificationItem(row: NotificationRow): NotificationItem {
   return {
@@ -5212,7 +5088,6 @@ function toNotificationItem(row: NotificationRow): NotificationItem {
 
 export function listNotifications(): NotificationItem[] {
   const profileId = currentSettingsProfileId();
-  ensureSeedNotifications(profileId);
   const rows = db
     .prepare(
       `SELECT n.id, n.scope, n.source_en, n.source_es, n.tone, n.icon,
@@ -5388,7 +5263,6 @@ export function dismissNotification(id: string): { ok: true } {
 
 export function markAllNotificationsRead(): { ok: true } {
   const profileId = currentSettingsProfileId();
-  ensureSeedNotifications(profileId);
   db.prepare(
     `INSERT INTO notification_states (profile_id, notification_id, is_read, dismissed)
      SELECT ?, n.id, 1, 0
@@ -5407,6 +5281,5 @@ export function markAllNotificationsRead(): { ok: true } {
 export function resetNotifications(): { ok: true } {
   const profileId = currentSettingsProfileId();
   db.prepare('DELETE FROM notification_states WHERE profile_id = ?').run(profileId);
-  ensureSeedNotifications(profileId);
   return { ok: true };
 }

@@ -9594,16 +9594,35 @@ body.opencode-chat-open .shell {
 .orca-provider-tag {
   display: inline-flex;
   align-items: center;
-  height: 19px;
-  padding: 0 7px;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
   border-radius: 999px;
   border: 1px solid var(--border-soft);
   background: var(--bg-subtle);
   color: var(--text-muted);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
   white-space: nowrap;
+  flex: none;
+}
+
+.orca-host-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 110px;
+  padding: 1px 6px;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--text-dim);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: none;
 }
 
 .orca-provider-tag.provider-antigravity {

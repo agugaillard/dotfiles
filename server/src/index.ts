@@ -292,7 +292,11 @@ app.get('/api/agents', (_req, res) =>
 
 app.get('/api/agents/:id/messages', (req, res) =>
   settingsRoute(res, () =>
-    readOrcaAgent(String(req.params.id ?? ''), Number(req.query.limit)),
+    readOrcaAgent(
+      String(req.params.id ?? ''),
+      Number(req.query.limit),
+      optionalEnvironment(req.query.environment),
+    ),
   ),
 );
 
@@ -302,7 +306,11 @@ app.post('/api/agents/:id/messages', (req, res) =>
     const text = typeof body.text === 'string' ? body.text.trim() : '';
     if (!text) throw new ConfigError('Message is required.');
     if (text.length > 20_000) throw new ConfigError('Message is too long.');
-    return sendOrcaAgent(String(req.params.id ?? ''), text);
+    return sendOrcaAgent(
+      String(req.params.id ?? ''),
+      text,
+      optionalEnvironment(body.environment),
+    );
   }),
 );
 
@@ -315,6 +323,7 @@ app.get('/api/orca/refs', (req, res) =>
     listOrcaRefs(
       String(req.query.repoId ?? ''),
       typeof req.query.query === 'string' ? req.query.query : '',
+      optionalEnvironment(req.query.environment),
     ),
   ),
 );
@@ -351,6 +360,7 @@ app.post('/api/orca/workspaces', (req, res) =>
     const input: OrcaCreateWorkspaceInput = {
       repoId,
       name,
+      environment: optionalEnvironment(body.environment),
       ...(baseBranch ? { baseBranch } : {}),
     };
     return createOrcaWorkspace(input);
@@ -362,7 +372,7 @@ app.post('/api/orca/workspaces/delete', (req, res) =>
     const body = (req.body ?? {}) as Record<string, unknown>;
     const id = typeof body.id === 'string' ? body.id.trim() : '';
     if (!id) throw new Error('Workspace is required.');
-    return deleteOrcaWorkspace(id);
+    return deleteOrcaWorkspace(id, optionalEnvironment(body.environment));
   }),
 );
 
@@ -374,7 +384,12 @@ app.post('/api/orca/workspaces/update', (req, res) =>
     const workspaceStatus =
       typeof body.workspaceStatus === 'string' ? body.workspaceStatus : undefined;
     const comment = typeof body.comment === 'string' ? body.comment : undefined;
-    return updateOrcaWorkspace({ id, workspaceStatus, comment });
+    return updateOrcaWorkspace({
+      id,
+      workspaceStatus,
+      comment,
+      environment: optionalEnvironment(body.environment),
+    });
   }),
 );
 
@@ -383,7 +398,7 @@ app.post('/api/orca/workspaces/activate', (req, res) =>
     const body = (req.body ?? {}) as Record<string, unknown>;
     const id = typeof body.id === 'string' ? body.id.trim() : '';
     if (!id) throw new Error('Workspace is required.');
-    return activateOrcaWorkspace(id);
+    return activateOrcaWorkspace(id, optionalEnvironment(body.environment));
   }),
 );
 
@@ -401,7 +416,13 @@ app.post('/api/orca/agents/launch', (req, res) =>
     const surface = body.surface === 'terminal' ? 'terminal' : 'chat';
     if (!worktreeId) throw new Error('Workspace is required.');
     if (!agent) throw new Error('Agent is required.');
-    return launchOrcaAgent({ worktreeId, agent, prompt, surface });
+    return launchOrcaAgent({
+      worktreeId,
+      agent,
+      prompt,
+      surface,
+      environment: optionalEnvironment(body.environment),
+    });
   }),
 );
 
@@ -1140,6 +1161,13 @@ function accountId(req: Request, key = 'account'): number | undefined {
   const raw = queryString(req, key);
   const id = Number(raw);
   return Number.isInteger(id) && id > 0 ? id : undefined;
+}
+
+/** Orca environment id, or null for this machine. */
+function optionalEnvironment(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const id = value.trim();
+  return id && id !== 'local' ? id : null;
 }
 
 async function k8sRoute(res: Response, fn: () => Promise<unknown>) {

@@ -279,30 +279,33 @@ export function OrcaWorkspaceModal({
     [projects, projectId],
   );
 
-  const loadRefs = useCallback(async (repoId: string) => {
-    setRefsLoading(true);
-    setRefsError(null);
-    try {
-      const result = await api.orca.refs(repoId);
-      setRefs(result.refs);
-      if (result.error) setRefsError(result.error);
-    } catch (err) {
-      setRefs([]);
-      setRefsError(
-        err instanceof Error ? err.message : 'Could not load branches.',
-      );
-    } finally {
-      setRefsLoading(false);
-    }
-  }, []);
+  const loadRefs = useCallback(
+    async (repoId: string, environment: string | null) => {
+      setRefsLoading(true);
+      setRefsError(null);
+      try {
+        const result = await api.orca.refs(repoId, '', environment);
+        setRefs(result.refs);
+        if (result.error) setRefsError(result.error);
+      } catch (err) {
+        setRefs([]);
+        setRefsError(
+          err instanceof Error ? err.message : 'Could not load branches.',
+        );
+      } finally {
+        setRefsLoading(false);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!selectedProject) return;
     setBaseRef('');
     setBaseWorktreeId('');
     setRefFilter('');
-    void loadRefs(selectedProject.repoId);
-  }, [selectedProject?.repoId, loadRefs]);
+    void loadRefs(selectedProject.repoId, selectedProject.environment);
+  }, [selectedProject?.repoId, selectedProject?.environment, loadRefs]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -344,6 +347,7 @@ export function OrcaWorkspaceModal({
       const result = await api.orca.createWorkspace({
         repoId: selectedProject.repoId,
         name: name.trim(),
+        environment: selectedProject.environment,
         ...(effectiveBaseRef ? { baseBranch: effectiveBaseRef } : {}),
       });
       ui.toast(t('Workspace created', 'Workspace creado'), 'ok');
@@ -409,7 +413,7 @@ export function OrcaWorkspaceModal({
             >
               {projects.map((project) => (
                 <option key={project.id} value={project.id}>
-                  {project.displayName}
+                  {project.displayName} · {project.hostName}
                 </option>
               ))}
             </select>

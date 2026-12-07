@@ -49,7 +49,14 @@ export type IconName =
   | 'minimize'
   | 'trash'
   | 'send'
-  | 'branch';
+  | 'branch'
+  | 'agent-antigravity'
+  | 'agent-opencode'
+  | 'agent-copilot'
+  | 'agent-codex'
+  | 'agent-claude'
+  | 'agent-hermes'
+  | 'agent-default';
 
 type IconProps = SVGProps<SVGSVGElement> & { name: IconName };
 
@@ -418,6 +425,57 @@ export function Icon({ name, ...props }: IconProps) {
           <circle cx="18" cy="6" r="3" />
           <circle cx="6" cy="18" r="3" />
           <path d="M18 9a9 9 0 0 1-9 9" />
+        </svg>
+      );
+    case 'agent-claude':
+      return (
+        <svg {...stroke}>
+          <circle cx="12" cy="12" r="3" />
+          <path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3" />
+        </svg>
+      );
+    case 'agent-codex':
+      return (
+        <svg {...stroke}>
+          <path d="m12 3 7 4v10l-7 4-7-4V7l7-4Z" />
+          <path d="M8.5 9.5a4 4 0 0 1 7 2.8M15.5 14.5a4 4 0 0 1-7-2.8" />
+        </svg>
+      );
+    case 'agent-copilot':
+      return (
+        <svg {...stroke}>
+          <circle cx="8" cy="12" r="3" />
+          <circle cx="16" cy="12" r="3" />
+          <path d="M11 12h2M12 4v3M8 15c0 2 1.8 4 4 4s4-2 4-4" />
+        </svg>
+      );
+    case 'agent-opencode':
+      return (
+        <svg {...stroke}>
+          <path d="M8 4H4v16h4M16 4h4v16h-4" />
+          <path d="m10 15 4-6" />
+        </svg>
+      );
+    case 'agent-antigravity':
+      return (
+        <svg {...stroke}>
+          <ellipse cx="12" cy="12" rx="9" ry="4.5" transform="rotate(-25 12 12)" />
+          <circle cx="12" cy="12" r="2.5" />
+          <circle cx="19.5" cy="7.5" r="1.3" />
+        </svg>
+      );
+    case 'agent-hermes':
+      return (
+        <svg {...stroke}>
+          <path d="M4 18c4-1 7-4 8-8l1-6 3 3c2 2 2 6-1 9s-8 4-11 2Z" />
+          <path d="M7 17 3 21" />
+        </svg>
+      );
+    case 'agent-default':
+      return (
+        <svg {...stroke}>
+          <rect x="4" y="8" width="16" height="11" rx="3" />
+          <path d="M12 4v4M9 13h.01M15 13h.01M9 16h6" />
         </svg>
       );
   }

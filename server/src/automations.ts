@@ -1,13 +1,11 @@
 import {
   ConfigError,
   claimAutomationSchedule,
-  currentSettingsProfileId,
   finishAutomationRun,
   getAppSettings,
   getAutomation,
   listAutomations,
   listAutomationRuns,
-  listSettingsProfiles,
   startAutomationRun,
   withSettingsProfile,
   type Automation,
@@ -139,8 +137,7 @@ export async function runAutomation(
   trigger: 'manual' | 'schedule',
 ): Promise<{ automation: Automation; run: AutomationRun }> {
   const automation = getAutomation(id);
-  const profileId = currentSettingsProfileId();
-  const key = `${profileId}:${id}`;
+  const key = String(id);
   if (runningAutomations.has(key)) {
     throw new ConfigError('Automation is already running.', 409);
   }
@@ -225,30 +222,28 @@ export async function checkAutomationSchedules(): Promise<void> {
   const now = new Date();
   const currentMinute = minuteKey(now);
 
-  for (const profile of listSettingsProfiles()) {
-    try {
-      const due = withSettingsProfile(profile.id, () =>
-        listAutomations().filter(
-          (automation) =>
-            automation.enabled && cronMatches(scheduleToCron(automation.schedule), now),
-        ),
+  // Automations are global. Run them in the default profile context so a
+  // scheduled prompt still resolves the app settings (for example the model).
+  try {
+    const due = withSettingsProfile(1, () =>
+      listAutomations().filter(
+        (automation) =>
+          automation.enabled && cronMatches(scheduleToCron(automation.schedule), now),
+      ),
+    );
+    for (const automation of due) {
+      const claimed = withSettingsProfile(1, () =>
+        claimAutomationSchedule(automation.id, currentMinute),
       );
-      for (const automation of due) {
-        const claimed = withSettingsProfile(profile.id, () =>
-          claimAutomationSchedule(automation.id, currentMinute),
-        );
-        if (!claimed) continue;
-        void withSettingsProfile(profile.id, () =>
-          runAutomation(automation.id, 'schedule'),
-        ).catch((err) => {
-          console.error(
-            `[automations] profile ${profile.id} · ${automation.name}: ${errorMessage(err)}`,
-          );
-        });
-      }
-    } catch (err) {
-      console.error(`[automations] profile ${profile.id}: ${errorMessage(err)}`);
+      if (!claimed) continue;
+      void withSettingsProfile(1, () =>
+        runAutomation(automation.id, 'schedule'),
+      ).catch((err) => {
+        console.error(`[automations] ${automation.name}: ${errorMessage(err)}`);
+      });
     }
+  } catch (err) {
+    console.error(`[automations] ${errorMessage(err)}`);
   }
 }
 

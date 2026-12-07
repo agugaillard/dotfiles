@@ -123,8 +123,9 @@ Tables:
   tool; they are shown in Settings and never sent anywhere else.
 - `redis_connections`: Redis connection configs (host, port, DB index, ACL username, password, TLS).
 - `service_catalog`: personal catalog of services/repos, URLs, local paths, tags, frequent commands, and runbook notes.
-- `automations`: scheduled prompts, commands, and HTTP requests.
-- `automation_runs`: run history with trigger, status, output/error, timings, and duration.
+- `automations`: global scheduled prompts, commands, and HTTP requests.
+- `automation_runs`: global run history with trigger, status, output/error,
+  timings, and duration.
 - `notifications`: notification center items. `scope = 'global'` rows have
   `profile_id NULL` and are visible in every profile; `scope = 'profile'` rows
   belong to one profile.
@@ -213,16 +214,29 @@ when the CLI is unavailable.
 ## Orca
 
 `/orca` is the Orca section, under **Delivery**. It lists the agents Orca knows
-about on this host. The server runs `orca agent list --json` through
-`GET /api/agents` and returns each agent's type, state,
-workspace/repository, last assistant message, session ID, and last activity.
-The page is a split chat view: chats are grouped by project and workspace on the
-left, one collapsible section per project/workspace pair, and the whole chat list
-can be hidden; the selected conversation is shown inline on the right. It
-filters by working/done and text search, refreshes the list every 30 seconds,
-and polls the open conversation every 4 seconds. Each chat row uses a dot in the
-profile accent colour, with lighter/greyer variants for older chats.
-`/agents` redirects to `/orca`.
+about on this machine and every paired Orca runtime. The server runs
+`orca host list --json`, `orca environment list --json`, and then
+`orca agent list --json` for each environment through `GET /api/agents`. Each
+agent carries its type, state, workspace/repository, host name, environment,
+last assistant message, session ID, and last activity. The page is a split chat
+view: chats are grouped by project and workspace on the left, one collapsible
+section per project/workspace pair, and the whole chat list can be hidden; the
+selected conversation is shown inline on the right. It filters by working/done
+and text search, refreshes the list every 15 seconds, and polls the open
+conversation every 4 seconds. Each chat row uses a dot in the profile accent
+colour, with lighter/greyer variants for older chats. Harnesses (Claude, Codex,
+Copilot, OpenCode, Antigravity, Hermes) render as their icon, with the name only
+in the tooltip. `/agents` redirects to `/orca`.
+
+Settings → **Orca** controls which hosts and projects appear:
+
+- One `host:path` pattern per line, for example
+  `local:~/Dev/Invenco/Hub/*` or `Linux:/home/me/work/*`.
+- `*` and `?` are wildcards; `~` matches the home folder on the row's path.
+- The host matches the displayed host name, its id, or the environment id.
+- Empty means every host and project. The Orca page shows a link back to
+  Settings when the filters hide everything.
+- **Show tool calls** hides or shows the tool-call groups inside agent chats.
 
 The **Workspaces** view manages projects and workspaces from the same page:
 
@@ -235,15 +249,21 @@ The **Workspaces** view manages projects and workspaces from the same page:
 - **Delete** removes a non-main workspace with `orca worktree rm --force`.
 
 `GET /api/orca/projects` combines `orca project setups --json` with
-`orca worktree list --json`; `GET /api/orca/refs` reads branches through
-`orca repo search-refs`. Writes go through `POST /api/orca/projects`,
-`POST /api/orca/workspaces`, and `POST /api/orca/workspaces/delete`.
+`orca worktree list --json` for this machine and each paired environment. A
+worktree without a project setup (for example on an SSH target) becomes a
+synthetic project so it still appears in the explorer. Each project and
+workspace carries its `hostId`, `hostName`, and `environment`. `GET
+/api/orca/refs` reads branches through `orca repo search-refs`. Writes go
+through `POST /api/orca/projects`, `POST /api/orca/workspaces`, and
+`POST /api/orca/workspaces/delete`; workspace operations pass
+`--environment` when the row belongs to a paired runtime.
 
 `GET /api/agents/:id/messages` runs `orca agent read --limit 100 --json`; the
-UI shows the newest 100 entries and their tool calls. `POST
-/api/agents/:id/messages` sends through `orca agent send`. Terminal agents
-cannot receive messages. The page does not start or stop agents. When Orca is
-unavailable the page shows the CLI error.
+UI shows the newest 100 entries and their tool calls unless the setting is off.
+`POST /api/agents/:id/messages` sends through `orca agent send`. Both accept the
+row's environment. Terminal agents cannot receive messages. The page does not
+start or stop agents. When Orca or a paired runtime is unavailable the page
+shows the CLI error for that host and keeps the rows from the others.
 
 ## Kubernetes
 
@@ -651,11 +671,13 @@ bottom-right handle in whole cells. Layout is saved automatically.
 
 ## Automations
 
-`/automations` schedules prompts, shell commands, and HTTP requests. Each row is
-stored in SQLite (`automations`) per profile and has a name, optional
-description, action kind, target, schedule, enabled flag, last run, and last
-status. Runs are recorded in `automation_runs` with trigger (`manual` or
-`schedule`), status, output/error, timestamps, and duration.
+`/automations` schedules prompts, shell commands, and HTTP requests. Automations
+are global: every profile sees and edits the same rows. Each row is stored in
+SQLite (`automations`) with a name, optional description, action kind, target,
+schedule, enabled flag, last run, and last status. Runs are recorded in
+`automation_runs` with trigger (`manual` or `schedule`), status,
+output/error, timestamps, and duration. The scheduler runs each automation once,
+in the default profile context, instead of once per profile.
 
 Schedules support daily, weekdays, weekly, monthly, or a custom five-field cron
 expression. Cron supports `*`, lists, ranges, steps, month names (`JAN`–`DEC`),
@@ -796,11 +818,12 @@ read/dismiss state lives in `notification_states` per profile.
 - `PATCH /api/notifications/:id` updates `read`;
   `DELETE /api/notifications/:id` dismisses one item.
 - `POST /api/notifications/read-all` marks every visible item as read for the
-  active profile. `POST /api/notifications/reset` clears its state so the demo
-  inbox appears again.
-
-The seeded demo items are inserted once per scope: global rows are shared, and
-each profile gets its own copy of the profile rows.
+  active profile. `POST /api/notifications/reset` clears the profile's
+  read/dismiss state.
+- `POST /api/notifications` creates a real notification. The CLI exposes it as
+  `xj notifications add`.
+- The old demo inbox is removed: notifications only exist when created through
+  the API or the CLI.
 
 ## Next steps
 

@@ -12,6 +12,11 @@ export type OrcaLinkedPr = {
   url: string;
 };
 
+export type OrcaEnvironmentInfo = {
+  id: string;
+  name: string;
+};
+
 export type OrcaWorkspace = {
   id: string;
   displayName: string;
@@ -20,6 +25,11 @@ export type OrcaWorkspace = {
   workspaceStatus: string;
   comment: string;
   linkedPrs: OrcaLinkedPr[];
+  repoId: string;
+  projectId: string;
+  hostId: string;
+  hostName: string;
+  environment: string | null;
 };
 
 export type OrcaWorkspaceSummary = {
@@ -33,12 +43,18 @@ export type OrcaWorkspaceSummary = {
   lastActivityAt: string | null;
   isPinned: boolean;
   linkedPrs: OrcaLinkedPr[];
+  repoId: string;
+  projectId: string;
+  hostId: string;
+  hostName: string;
+  environment: string | null;
 };
 
 export type OrcaInstalledAgent = {
   id: string;
   name: string;
   isDefault: boolean;
+  environment: string | null;
 };
 
 export type OrcaLaunchAgentInput = {
@@ -46,12 +62,14 @@ export type OrcaLaunchAgentInput = {
   agent: string;
   prompt?: string;
   surface?: 'chat' | 'terminal';
+  environment?: string | null;
 };
 
 export type OrcaUpdateWorkspaceInput = {
   id: string;
   workspaceStatus?: string;
   comment?: string;
+  environment?: string | null;
 };
 
 export type OrcaProject = {
@@ -62,6 +80,8 @@ export type OrcaProject = {
   path: string;
   kind: string;
   hostId: string;
+  hostName: string;
+  environment: string | null;
   setupState: string;
   workspaces: OrcaWorkspaceSummary[];
 };
@@ -74,6 +94,7 @@ export type OrcaCreateWorkspaceInput = {
   repoId: string;
   name: string;
   baseBranch?: string;
+  environment?: string | null;
 };
 
 export type OrcaAgent = {
@@ -89,6 +110,8 @@ export type OrcaAgent = {
   worktreeId: string;
   worktreePath: string;
   hostId: string;
+  hostName: string;
+  environment: string | null;
 };
 
 export type OrcaAgentEntry = {
@@ -131,6 +154,99 @@ function describeError(error: unknown): string {
 
 function asText(value: unknown): string {
   return typeof value === 'string' ? value : '';
+}
+
+type OrcaTarget = {
+  /** Paired Orca runtime id, or null for this machine. */
+  environment: string | null;
+  name: string;
+};
+
+function environmentArgs(environment?: string | null): string[] {
+  const id = environment?.trim();
+  return id && id !== 'local' ? ['--environment', id] : [];
+}
+
+function hostNameFor(
+  hostId: string,
+  environment: OrcaTarget | null,
+  hostNames: Map<string, string>,
+): string {
+  if (environment) return environment.name;
+  return hostNames.get(hostId) || hostId || 'local';
+}
+
+/**
+ * This machine plus every paired Orca runtime. `host list` also names SSH
+ * targets, but those are execution hosts inside this runtime, not separate
+ * environments.
+ */
+async function listOrcaTargets(): Promise<{
+  targets: OrcaTarget[];
+  hostNames: Map<string, string>;
+  error?: string;
+}> {
+  const targets: OrcaTarget[] = [{ environment: null, name: 'local' }];
+  const hostNames = new Map<string, string>();
+  const errors: string[] = [];
+
+  try {
+    const result = await runOrcaJson(['host', 'list', '--json'], COMMAND_TIMEOUT_MS);
+    const rows = Array.isArray(result.hosts) ? result.hosts : [];
+    for (const raw of rows) {
+      if (!raw || typeof raw !== 'object') continue;
+      const host = raw as Record<string, unknown>;
+      const id = asText(host.id);
+      if (!id) continue;
+      hostNames.set(id, asText(host.machineName) || asText(host.name) || id);
+    }
+  } catch (error) {
+    errors.push(describeError(error));
+  }
+
+  try {
+    const environments = await runOrcaJson(
+      ['environment', 'list', '--json'],
+      COMMAND_TIMEOUT_MS,
+    );
+    const rows = Array.isArray(environments.environments)
+      ? environments.environments
+      : [];
+    for (const raw of rows) {
+      if (!raw || typeof raw !== 'object') continue;
+      const environment = raw as Record<string, unknown>;
+      const id = asText(environment.id);
+      if (!id) continue;
+      const name = asText(environment.name) || id;
+      targets.push({ environment: id, name });
+      hostNames.set(`runtime:${id}`, name);
+    }
+  } catch (error) {
+    errors.push(describeError(error));
+  }
+
+  return {
+    targets,
+    hostNames,
+    ...(errors.length > 0 ? { error: errors.join(' · ') } : {}),
+  };
+}
+
+function effectiveHost(
+  rawHostId: string,
+  target: OrcaTarget | null,
+  hostNames: Map<string, string>,
+): { hostId: string; hostName: string } {
+  if (target?.environment) {
+    return { hostId: `runtime:${target.environment}`, hostName: target.name };
+  }
+  const hostId = rawHostId || 'local';
+  return { hostId, hostName: hostNameFor(hostId, null, hostNames) };
+}
+
+function pathBasename(value: string): string {
+  const cleaned = value.replace(/\/+$/, '');
+  return cleaned.slice(cleaned.lastIndexOf('/') + 1) || cleaned;
 }
 
 /**
@@ -193,23 +309,28 @@ function extractLinkedPrs(rawItems: unknown): OrcaLinkedPr[] {
   return linkedPrs;
 }
 
-function toWorkspace(raw: unknown): OrcaWorkspace | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const item = raw as Record<string, unknown>;
-  const path = asText(item.path);
-  if (!path) return null;
+function toWorkspace(workspace: OrcaWorkspaceSummary): OrcaWorkspace {
   return {
-    id: asText(item.id) || path,
-    displayName: asText(item.displayName),
-    branch: asText(item.branch).replace(/^refs\/heads\//, ''),
-    path,
-    workspaceStatus: asText(item.workspaceStatus),
-    comment: asText(item.comment),
-    linkedPrs: extractLinkedPrs(item.linkedItems),
+    id: workspace.id,
+    displayName: workspace.displayName,
+    branch: workspace.branch,
+    path: workspace.path,
+    workspaceStatus: workspace.workspaceStatus,
+    comment: workspace.comment,
+    linkedPrs: workspace.linkedPrs,
+    repoId: workspace.repoId,
+    projectId: workspace.projectId,
+    hostId: workspace.hostId,
+    hostName: workspace.hostName,
+    environment: workspace.environment,
   };
 }
 
-function toAgent(raw: unknown): OrcaAgent | null {
+function toAgent(
+  raw: unknown,
+  target: OrcaTarget | null,
+  hostNames: Map<string, string>,
+): OrcaAgent | null {
   if (!raw || typeof raw !== 'object') return null;
   const item = raw as Record<string, unknown>;
   const id = asText(item.orcaSessionId) || asText(item.id);
@@ -217,6 +338,7 @@ function toAgent(raw: unknown): OrcaAgent | null {
   const updated = Number(item.updatedAt);
   const lastMessage = asText(item.lastAssistantMessage).trim();
   const worktreeId = asText(item.worktreeId);
+  const host = effectiveHost(asText(item.hostId), target, hostNames);
   return {
     id,
     agent: asText(item.agent) || 'agent',
@@ -229,7 +351,9 @@ function toAgent(raw: unknown): OrcaAgent | null {
     updatedAt: Number.isFinite(updated) ? new Date(updated).toISOString() : null,
     worktreeId,
     worktreePath: worktreeId.split('::')[1] ?? '',
-    hostId: asText(item.hostId),
+    hostId: host.hostId,
+    hostName: host.hostName,
+    environment: target?.environment ?? null,
   };
 }
 
@@ -241,23 +365,40 @@ export async function listOrcaAgents(): Promise<{
   agents: OrcaAgent[];
   error?: string;
 }> {
-  try {
-    const { stdout } = await execFileAsync(orcaBin(), ['agent', 'list', '--json'], {
-      timeout: COMMAND_TIMEOUT_MS,
-      maxBuffer: 16 * 1024 * 1024,
-    });
-    const parsed = JSON.parse(stdout) as {
-      result?: { agents?: unknown[] };
-    };
-    const rows = Array.isArray(parsed.result?.agents) ? parsed.result.agents : [];
-    return {
-      agents: rows
-        .map(toAgent)
-        .filter((agent): agent is OrcaAgent => agent !== null),
-    };
-  } catch (error) {
-    return { agents: [], error: describeError(error) };
-  }
+  const { targets, hostNames, error: targetError } = await listOrcaTargets();
+  const errors: string[] = targetError ? [targetError] : [];
+  const agents: OrcaAgent[] = [];
+
+  await Promise.all(
+    targets.map(async (target) => {
+      try {
+        const result = await runOrcaJson(
+          ['agent', 'list', ...environmentArgs(target.environment), '--json'],
+          COMMAND_TIMEOUT_MS,
+          16 * 1024 * 1024,
+        );
+        const rows = Array.isArray(result.agents) ? result.agents : [];
+        for (const raw of rows) {
+          const agent = toAgent(raw, target.environment ? target : null, hostNames);
+          if (agent) agents.push(agent);
+        }
+      } catch (error) {
+        errors.push(`${target.name}: ${describeError(error)}`);
+      }
+    }),
+  );
+
+  agents.sort((a, b) => {
+    const aWorking = a.state === 'working' ? 1 : 0;
+    const bWorking = b.state === 'working' ? 1 : 0;
+    if (aWorking !== bWorking) return bWorking - aWorking;
+    return (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '');
+  });
+
+  return {
+    agents,
+    ...(errors.length > 0 ? { error: [...new Set(errors)].join(' · ') } : {}),
+  };
 }
 
 function toAgentEntry(raw: unknown): OrcaAgentEntry | null {
@@ -294,12 +435,21 @@ function toAgentEntry(raw: unknown): OrcaAgentEntry | null {
 export async function readOrcaAgent(
   id: string,
   limit = 100,
+  environment?: string | null,
 ): Promise<{ conversation: OrcaAgentConversation; error?: string }> {
   const safeLimit = Number.isInteger(limit) ? Math.min(100, Math.max(1, limit)) : 100;
   try {
     const { stdout } = await execFileAsync(
       orcaBin(),
-      ['agent', 'read', id, '--json', '--limit', String(safeLimit)],
+      [
+        'agent',
+        'read',
+        id,
+        '--limit',
+        String(safeLimit),
+        ...environmentArgs(environment),
+        '--json',
+      ],
       { timeout: COMMAND_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 },
     );
     const parsed = JSON.parse(stdout) as {
@@ -330,11 +480,12 @@ export async function readOrcaAgent(
 export async function sendOrcaAgent(
   id: string,
   text: string,
+  environment?: string | null,
 ): Promise<{ sent: boolean; requestId: string | null; error?: string }> {
   try {
     const { stdout } = await execFileAsync(
       orcaBin(),
-      ['agent', 'send', id, text, '--json'],
+      ['agent', 'send', id, text, ...environmentArgs(environment), '--json'],
       { timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
     );
     const parsed = JSON.parse(stdout) as {
@@ -350,35 +501,66 @@ export async function sendOrcaAgent(
   }
 }
 
+type CollectedWorktrees = {
+  workspaces: OrcaWorkspaceSummary[];
+  targets: OrcaTarget[];
+  hostNames: Map<string, string>;
+  errors: string[];
+};
+
+async function collectOrcaWorktrees(): Promise<CollectedWorktrees> {
+  const { targets, hostNames, error: targetError } = await listOrcaTargets();
+  const errors: string[] = targetError ? [targetError] : [];
+  const workspaces: OrcaWorkspaceSummary[] = [];
+
+  await Promise.all(
+    targets.map(async (target) => {
+      try {
+        const result = await runOrcaJson(
+          ['worktree', 'list', ...environmentArgs(target.environment), '--json'],
+          COMMAND_TIMEOUT_MS,
+          32 * 1024 * 1024,
+        );
+        const rows = Array.isArray(result.worktrees) ? result.worktrees : [];
+        for (const raw of rows) {
+          const workspace = toWorkspaceSummary(
+            raw,
+            target.environment ? target : null,
+            hostNames,
+          );
+          if (workspace) workspaces.push(workspace);
+        }
+      } catch (error) {
+        errors.push(`${target.name}: ${describeError(error)}`);
+      }
+    }),
+  );
+
+  return { workspaces, targets, hostNames, errors };
+}
+
 /**
- * Lists the Orca-managed workspaces/worktrees on this host. Orca is optional:
- * callers get an error string and no rows when the CLI is unavailable.
+ * Lists the Orca-managed workspaces/worktrees across this machine and every
+ * paired Orca runtime. Orca is optional: callers get an error string and no
+ * rows when the CLI is unavailable.
  */
 export async function listOrcaWorkspaces(): Promise<{
   workspaces: OrcaWorkspace[];
   error?: string;
 }> {
-  try {
-    const { stdout } = await execFileAsync(orcaBin(), ['worktree', 'list', '--json'], {
-      timeout: COMMAND_TIMEOUT_MS,
-      maxBuffer: 8 * 1024 * 1024,
-    });
-    const parsed = JSON.parse(stdout) as {
-      result?: { worktrees?: unknown[] };
-    };
-    const rows = Array.isArray(parsed.result?.worktrees) ? parsed.result.worktrees : [];
-    return {
-      workspaces: rows
-        .map(toWorkspace)
-        .filter((workspace): workspace is OrcaWorkspace => workspace !== null),
-    };
-  } catch (error) {
-    return { workspaces: [], error: describeError(error) };
-  }
+  const { workspaces, errors } = await collectOrcaWorktrees();
+  return {
+    workspaces: workspaces.map(toWorkspace).filter(
+      (workspace): workspace is OrcaWorkspace => workspace !== null,
+    ),
+    ...(errors.length > 0 ? { error: errors.join(' · ') } : {}),
+  };
 }
 
 function toProjectSetup(
   raw: unknown,
+  target: OrcaTarget | null,
+  hostNames: Map<string, string>,
 ): Omit<OrcaProject, 'workspaces'> | null {
   if (!raw || typeof raw !== 'object') return null;
   const item = raw as Record<string, unknown>;
@@ -386,25 +568,34 @@ function toProjectSetup(
   const projectId = asText(item.projectId);
   const path = asText(item.path);
   if (!repoId || !projectId || !path) return null;
+  const host = effectiveHost(asText(item.hostId), target, hostNames);
+  const setupId = asText(item.id) || repoId;
   return {
-    id: asText(item.id) || repoId,
+    id: `${target?.environment ?? 'local'}:${setupId}`,
     projectId,
     repoId,
     displayName: asText(item.displayName) || asText(item.projectId) || repoId,
     path,
     kind: asText(item.kind) || 'git',
-    hostId: asText(item.hostId) || 'local',
+    hostId: host.hostId,
+    hostName: host.hostName,
+    environment: target?.environment ?? null,
     setupState: asText(item.setupState) || 'ready',
   };
 }
 
-function toWorkspaceSummary(raw: unknown): OrcaWorkspaceSummary | null {
+function toWorkspaceSummary(
+  raw: unknown,
+  target: OrcaTarget | null,
+  hostNames: Map<string, string>,
+): OrcaWorkspaceSummary | null {
   if (!raw || typeof raw !== 'object') return null;
   const item = raw as Record<string, unknown>;
   const id = asText(item.id);
   const path = asText(item.path);
   if (!id || !path) return null;
   const lastActivity = Number(item.lastActivityAt);
+  const host = effectiveHost(asText(item.hostId), target, hostNames);
   return {
     id,
     displayName: asText(item.displayName) || asText(item.branch) || 'workspace',
@@ -419,65 +610,133 @@ function toWorkspaceSummary(raw: unknown): OrcaWorkspaceSummary | null {
         : null,
     isPinned: item.isPinned === true,
     linkedPrs: extractLinkedPrs(item.linkedItems),
+    repoId: asText(item.repoId),
+    projectId: asText(item.projectId),
+    hostId: host.hostId,
+    hostName: host.hostName,
+    environment: target?.environment ?? null,
   };
 }
 
+function workspaceKey(workspace: OrcaWorkspaceSummary): string {
+  return `${workspace.environment ?? 'local'}:${workspace.hostId}:${workspace.id}`;
+}
+
+function sortWorkspaces(
+  workspaces: OrcaWorkspaceSummary[],
+): OrcaWorkspaceSummary[] {
+  return [...workspaces].sort(
+    (a, b) =>
+      Number(b.isMainWorktree) - Number(a.isMainWorktree) ||
+      a.displayName.localeCompare(b.displayName),
+  );
+}
+
 /**
- * Lists Orca projects with their workspaces on this host. Project setups and
- * worktrees are read independently so a failure in one still returns data.
+ * Lists Orca projects with their workspaces across this machine and every
+ * paired Orca runtime. Project setups and worktrees are read independently so
+ * a failure in one still returns the rows that are available.
  */
 export async function listOrcaProjects(): Promise<{
   projects: OrcaProject[];
   error?: string;
 }> {
-  let setups: Omit<OrcaProject, 'workspaces'>[] = [];
-  let workspaces: OrcaWorkspaceSummary[] = [];
-  let error: string | undefined;
+  const { workspaces, targets, hostNames, errors } = await collectOrcaWorktrees();
+  const setups: Omit<OrcaProject, 'workspaces'>[] = [];
 
-  try {
-    const result = await runOrcaJson(['project', 'setups', '--json']);
-    const rows = Array.isArray(result.setups) ? result.setups : [];
-    setups = rows
-      .map(toProjectSetup)
-      .filter((project): project is Omit<OrcaProject, 'workspaces'> => project !== null);
-  } catch (err) {
-    error = describeError(err);
+  await Promise.all(
+    targets.map(async (target) => {
+      try {
+        const result = await runOrcaJson(
+          ['project', 'setups', ...environmentArgs(target.environment), '--json'],
+          COMMAND_TIMEOUT_MS,
+        );
+        const rows = Array.isArray(result.setups) ? result.setups : [];
+        for (const raw of rows) {
+          const setup = toProjectSetup(raw, target.environment ? target : null, hostNames);
+          if (setup) setups.push(setup);
+        }
+      } catch (error) {
+        errors.push(`${target.name}: ${describeError(error)}`);
+      }
+    }),
+  );
+
+  const used = new Set<string>();
+  const projects: OrcaProject[] = setups.map((setup) => {
+    const matching = workspaces.filter((workspace) => {
+      if (used.has(workspaceKey(workspace))) return false;
+      if (workspace.hostId !== setup.hostId) return false;
+      return (
+        workspace.repoId === setup.repoId ||
+        workspace.projectId === setup.projectId
+      );
+    });
+    for (const workspace of matching) used.add(workspaceKey(workspace));
+    return { ...setup, workspaces: sortWorkspaces(matching) };
+  });
+
+  // A worktree on an SSH target or a runtime without a listed project setup
+  // still needs a place in the explorer. Group those under a synthetic project
+  // so they can be selected, filtered by host:path, and used with the CLI.
+  const synthetic = new Map<string, OrcaProject>();
+  for (const workspace of workspaces) {
+    if (used.has(workspaceKey(workspace))) continue;
+    const projectKey = `${workspace.hostId}:${
+      workspace.projectId || workspace.repoId || workspace.path
+    }`;
+    let project = synthetic.get(projectKey);
+    if (!project) {
+      const path =
+        workspaces.find(
+          (candidate) =>
+            candidate.hostId === workspace.hostId &&
+            (candidate.projectId || candidate.repoId) ===
+              (workspace.projectId || workspace.repoId) &&
+            candidate.isMainWorktree,
+        )?.path ?? workspace.path;
+      project = {
+        id: `${workspace.environment ?? 'local'}:${projectKey}`,
+        projectId: workspace.projectId || workspace.repoId || projectKey,
+        repoId: workspace.repoId || workspace.projectId,
+        displayName:
+          pathBasename(workspace.projectId || workspace.repoId || path) ||
+          workspace.hostName,
+        path,
+        kind: 'git',
+        hostId: workspace.hostId,
+        hostName: workspace.hostName,
+        environment: workspace.environment,
+        setupState: 'ready',
+        workspaces: [],
+      };
+      synthetic.set(projectKey, project);
+      projects.push(project);
+    }
+    project.workspaces.push(workspace);
   }
 
-  try {
-    const result = await runOrcaJson(['worktree', 'list', '--json']);
-    const rows = Array.isArray(result.worktrees) ? result.worktrees : [];
-    workspaces = rows
-      .map(toWorkspaceSummary)
-      .filter((workspace): workspace is OrcaWorkspaceSummary => workspace !== null);
-  } catch (err) {
-    if (!error) error = describeError(err);
+  for (const project of projects) {
+    project.workspaces = sortWorkspaces(project.workspaces);
   }
 
-  const projects = setups
-    .map((project) => ({
-      ...project,
-      workspaces: workspaces
-        .filter(
-          (workspace) =>
-            workspace.id.startsWith(`${project.repoId}::`) ||
-            workspace.id.startsWith(`${project.projectId}::`),
-        )
-        .sort(
-          (a, b) =>
-            Number(b.isMainWorktree) - Number(a.isMainWorktree) ||
-            a.displayName.localeCompare(b.displayName),
-        ),
-    }))
-    .sort((a, b) => a.displayName.localeCompare(b.displayName));
+  projects.sort(
+    (a, b) =>
+      a.hostName.localeCompare(b.hostName) ||
+      a.displayName.localeCompare(b.displayName),
+  );
 
-  return { projects, ...(error ? { error } : {}) };
+  return {
+    projects,
+    ...(errors.length > 0 ? { error: [...new Set(errors)].join(' · ') } : {}),
+  };
 }
 
 /** Lists branch refs for a project, local branches first. */
 export async function listOrcaRefs(
   repoId: string,
   query = '',
+  environment?: string | null,
 ): Promise<{ refs: string[]; truncated: boolean; error?: string }> {
   const id = repoId.trim();
   if (!id) return { refs: [], truncated: false, error: 'Project is required.' };
@@ -491,6 +750,7 @@ export async function listOrcaRefs(
       query.trim() || ' ',
       '--limit',
       '200',
+      ...environmentArgs(environment),
       '--json',
     ]);
     const details = Array.isArray(result.refDetails) ? result.refDetails : [];
@@ -638,7 +898,7 @@ export async function createOrcaWorkspace(
   ];
   const baseBranch = input.baseBranch?.trim();
   if (baseBranch) args.push('--base-branch', baseBranch);
-  args.push('--json');
+  args.push(...environmentArgs(input.environment), '--json');
 
   const result = await runOrcaJson(args, 120_000, 32 * 1024 * 1024);
   const worktree = result.worktree as Record<string, unknown> | undefined;
@@ -646,11 +906,22 @@ export async function createOrcaWorkspace(
 }
 
 /** Removes an Orca workspace. The main checkout is refused by Orca itself. */
-export async function deleteOrcaWorkspace(id: string): Promise<{ ok: true }> {
+export async function deleteOrcaWorkspace(
+  id: string,
+  environment?: string | null,
+): Promise<{ ok: true }> {
   const workspaceId = id.trim();
   if (!workspaceId) throw new Error('Workspace is required.');
   await runOrcaJson(
-    ['worktree', 'rm', '--worktree', `id:${workspaceId}`, '--force', '--json'],
+    [
+      'worktree',
+      'rm',
+      '--worktree',
+      `id:${workspaceId}`,
+      '--force',
+      ...environmentArgs(environment),
+      '--json',
+    ],
     120_000,
   );
   return { ok: true };
@@ -661,25 +932,37 @@ export async function listInstalledOrcaAgents(): Promise<{
   agents: OrcaInstalledAgent[];
   error?: string;
 }> {
-  try {
-    const result = await runOrcaJson(['agent', 'installed', '--json'], COMMAND_TIMEOUT_MS);
-    const rows = Array.isArray(result.agents) ? result.agents : [];
-    const agents: OrcaInstalledAgent[] = [];
-    for (const raw of rows) {
-      if (!raw || typeof raw !== 'object') continue;
-      const item = raw as Record<string, unknown>;
-      const id = asText(item.id);
-      if (!id) continue;
-      agents.push({
-        id,
-        name: asText(item.name) || id,
-        isDefault: item.default === true,
-      });
-    }
-    return { agents };
-  } catch (error) {
-    return { agents: [], error: describeError(error) };
-  }
+  const { targets, error: targetError } = await listOrcaTargets();
+  const errors: string[] = targetError ? [targetError] : [];
+  const agents: OrcaInstalledAgent[] = [];
+
+  await Promise.all(
+    targets.map(async (target) => {
+      try {
+        const result = await runOrcaJson(
+          ['agent', 'installed', ...environmentArgs(target.environment), '--json'],
+          COMMAND_TIMEOUT_MS,
+        );
+        const rows = Array.isArray(result.agents) ? result.agents : [];
+        for (const raw of rows) {
+          if (!raw || typeof raw !== 'object') continue;
+          const item = raw as Record<string, unknown>;
+          const id = asText(item.id);
+          if (!id) continue;
+          agents.push({
+            id,
+            name: asText(item.name) || id,
+            isDefault: item.default === true,
+            environment: target.environment,
+          });
+        }
+      } catch (error) {
+        errors.push(`${target.name}: ${describeError(error)}`);
+      }
+    }),
+  );
+
+  return { agents, ...(errors.length > 0 ? { error: errors.join(' · ') } : {}) };
 }
 
 /** Launches a new agent session inside an existing Orca workspace. */
@@ -705,7 +988,7 @@ export async function launchOrcaAgent(
   if (prompt) {
     args.push('--prompt', prompt);
   }
-  args.push('--json');
+  args.push(...environmentArgs(input.environment), '--json');
 
   const result = await runOrcaJson(args, 60_000, 16 * 1024 * 1024);
   const outcome =
@@ -741,16 +1024,29 @@ export async function updateOrcaWorkspace(
   if (!hasChanges) {
     throw new Error('At least one field is required.');
   }
-  args.push('--json');
+  args.push(...environmentArgs(input.environment), '--json');
   await runOrcaJson(args, 30_000);
   return { ok: true };
 }
 
 /** Focuses/activates a worktree in the Orca desktop host. */
-export async function activateOrcaWorkspace(id: string): Promise<{ ok: true }> {
+export async function activateOrcaWorkspace(
+  id: string,
+  environment?: string | null,
+): Promise<{ ok: true }> {
   const workspaceId = id.trim();
   if (!workspaceId) throw new Error('Workspace is required.');
-  await runOrcaJson(['worktree', 'activate', '--worktree', `id:${workspaceId}`, '--json'], 30_000);
+  await runOrcaJson(
+    [
+      'worktree',
+      'activate',
+      '--worktree',
+      `id:${workspaceId}`,
+      ...environmentArgs(environment),
+      '--json',
+    ],
+    30_000,
+  );
   return { ok: true };
 }
 

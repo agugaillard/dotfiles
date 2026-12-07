@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { EmptyState, PageHeader, Skeleton } from '../components';
-import { Icon } from '../icons';
+import { Icon, type IconName } from '../icons';
 import {
   api,
   formatAge,
@@ -12,6 +12,7 @@ import {
   type OrcaProject,
   type OrcaWorkspaceSummary,
 } from '../lib/api';
+import { useAppSettings } from '../lib/appSettings';
 import { useI18n } from '../lib/i18n';
 import { MarkdownPreview } from '../lib/markdown';
 import { useUI } from '../ui';
@@ -50,15 +51,48 @@ function stripMarkdown(raw: string | null | undefined): string {
     .trim();
 }
 
-function providerMeta(agent: string): { label: string; tone: string } {
+function providerMeta(agent: string): {
+  label: string;
+  icon: IconName;
+  tone: string;
+} {
   const key = agent.trim().toLowerCase();
-  if (key.includes('antigravity')) return { label: 'Antigravity', tone: 'provider-antigravity' };
-  if (key.includes('opencode')) return { label: 'OpenCode', tone: 'provider-opencode' };
-  if (key.includes('copilot')) return { label: 'Copilot', tone: 'provider-copilot' };
-  if (key.includes('codex')) return { label: 'Codex', tone: 'provider-codex' };
-  if (key.includes('claude')) return { label: 'Claude', tone: 'provider-claude' };
-  if (key.includes('hermes')) return { label: 'Hermes', tone: 'provider-hermes' };
-  return { label: agent || 'agent', tone: 'provider-default' };
+  if (key.includes('antigravity')) {
+    return { label: 'Antigravity', icon: 'agent-antigravity', tone: 'provider-antigravity' };
+  }
+  if (key.includes('opencode')) {
+    return { label: 'OpenCode', icon: 'agent-opencode', tone: 'provider-opencode' };
+  }
+  if (key.includes('copilot')) {
+    return { label: 'Copilot', icon: 'agent-copilot', tone: 'provider-copilot' };
+  }
+  if (key.includes('codex')) {
+    return { label: 'Codex', icon: 'agent-codex', tone: 'provider-codex' };
+  }
+  if (key.includes('claude')) {
+    return { label: 'Claude', icon: 'agent-claude', tone: 'provider-claude' };
+  }
+  if (key.includes('hermes')) {
+    return { label: 'Hermes', icon: 'agent-hermes', tone: 'provider-hermes' };
+  }
+  return {
+    label: agent || 'agent',
+    icon: 'agent-default',
+    tone: 'provider-default',
+  };
+}
+
+function ProviderBadge({ agent }: { agent: string }) {
+  const meta = providerMeta(agent);
+  return (
+    <span
+      className={`orca-provider-tag ${meta.tone}`}
+      title={meta.label}
+      aria-label={meta.label}
+    >
+      <Icon name={meta.icon} width={13} height={13} />
+    </span>
+  );
 }
 
 function stateTone(state: string): 'is-working' | 'is-error' | 'is-done' {
@@ -124,12 +158,110 @@ function compactPath(fullPath: string): string {
   return fullPath.replace(/^\/Users\/[^/]+/, '~');
 }
 
-function groupConversationEntries(entries: OrcaAgentEntry[]): GroupedEntry[] {
+type OrcaProjectFilter = { host: string; path: string };
+
+function parseOrcaFilters(raw: string): OrcaProjectFilter[] {
+  return raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'))
+    .map((line) => {
+      // Host ids can contain colons (ssh:..., runtime:...), so prefer the
+      // separator that starts the path.
+      let separator = -1;
+      for (let index = 0; index < line.length; index += 1) {
+        if (line[index] !== ':') continue;
+        const rest = line.slice(index + 1);
+        if (rest.startsWith('/') || rest.startsWith('~') || /^[A-Za-z]:[\\/]/.test(rest)) {
+          separator = index;
+          break;
+        }
+      }
+      if (separator === -1) separator = line.indexOf(':');
+      if (separator === -1) return { host: '*', path: line };
+      return {
+        host: line.slice(0, separator).trim() || '*',
+        path: line.slice(separator + 1).trim(),
+      };
+    })
+    .filter((filter) => filter.path);
+}
+
+function globRegExp(pattern: string): RegExp {
+  let out = '';
+  for (let index = 0; index < pattern.length; index += 1) {
+    const char = pattern[index] ?? '';
+    if (char === '*') {
+      if (pattern[index + 1] === '*') {
+        out += '.*';
+        index += 1;
+      } else {
+        out += '[^/]*';
+      }
+    } else if (char === '?') {
+      out += '[^/]';
+    } else {
+      out += char.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+    }
+  }
+  return new RegExp(`^${out}$`, 'i');
+}
+
+function homeRelativePath(path: string): string {
+  return path
+    .replace(/^\/Users\/[^/]+/, '~')
+    .replace(/^\/home\/[^/]+/, '~')
+    .replace(/^\/root(?=\/|$)/, '~');
+}
+
+function orcaPathMatches(pattern: string, path: string): boolean {
+  const normalized = path.replace(/\\/g, '/').replace(/\/+$/, '');
+  const candidate = pattern.trim().replace(/\\/g, '/');
+  if (!candidate) return true;
+  const regex = globRegExp(candidate);
+  return (
+    regex.test(normalized) ||
+    regex.test(homeRelativePath(normalized)) ||
+    (candidate.startsWith('~/') && regex.test(homeRelativePath(normalized)))
+  );
+}
+
+function orcaHostMatches(pattern: string, project: OrcaProject): boolean {
+  const candidates = [
+    project.hostName,
+    project.hostId,
+    project.hostId.replace(/^runtime:/i, ''),
+    project.environment ?? 'local',
+  ].filter(Boolean);
+  const regex = globRegExp(pattern.trim() || '*');
+  return candidates.some((candidate) => regex.test(candidate));
+}
+
+function projectMatchesFilters(
+  project: OrcaProject,
+  filters: OrcaProjectFilter[],
+): boolean {
+  if (filters.length === 0) return true;
+  return filters.some(
+    (filter) =>
+      orcaHostMatches(filter.host, project) &&
+      (orcaPathMatches(filter.path, project.path) ||
+        project.workspaces.some((workspace) =>
+          orcaPathMatches(filter.path, workspace.path),
+        )),
+  );
+}
+
+function groupConversationEntries(
+  entries: OrcaAgentEntry[],
+  showToolCalls = true,
+): GroupedEntry[] {
   const out: GroupedEntry[] = [];
   for (let i = 0; i < entries.length; i += 1) {
     const entry = entries[i];
     if (!entry) continue;
     if (entry.kind === 'tool') {
+      if (!showToolCalls) continue;
       const last = out[out.length - 1];
       if (last && last.kind === 'tool-group') {
         last.items.push(entry);
@@ -240,6 +372,11 @@ function ToolCallGroup({
 
 export default function Orca() {
   const { t } = useI18n();
+  const { orcaProjectFilters, orcaShowToolCalls } = useAppSettings();
+  const projectFilters = useMemo(
+    () => parseOrcaFilters(orcaProjectFilters),
+    [orcaProjectFilters],
+  );
   const ui = useUI();
   const [searchParams, setSearchParams] = useSearchParams();
   const agentParam = searchParams.get('id');
@@ -448,10 +585,10 @@ export default function Orca() {
   const selectedAgentId = selectedAgent?.id ?? null;
 
   const loadConversation = useCallback(
-    async (id: string, silent = false) => {
+    async (id: string, environment: string | null, silent = false) => {
       if (!silent) setConversationLoading(true);
       try {
-        const result = await api.agents.messages(id);
+        const result = await api.agents.messages(id, 100, environment);
         setConversation(result.conversation);
         setConversationError(result.error ?? null);
       } catch (err) {
@@ -473,17 +610,18 @@ export default function Orca() {
       setConversationError(null);
       return;
     }
+    const environment = selectedAgent?.environment ?? null;
     setConversation(null);
     setConversationError(null);
     isNearBottomRef.current = true;
     setShowScrollBottom(false);
-    void loadConversation(selectedAgentId, false);
+    void loadConversation(selectedAgentId, environment, false);
     const timer = window.setInterval(
-      () => void loadConversation(selectedAgentId, true),
+      () => void loadConversation(selectedAgentId, environment, true),
       4_000,
     );
     return () => window.clearInterval(timer);
-  }, [selectedAgentId, loadConversation]);
+  }, [selectedAgentId, selectedAgent?.environment, loadConversation]);
 
   // Smart scroll: only jump to bottom when already near bottom
   useEffect(() => {
@@ -517,21 +655,50 @@ export default function Orca() {
     el.style.height = `${Math.min(150, Math.max(40, el.scrollHeight))}px`;
   }, [draft, selectedAgentId]);
 
+  const visibleProjects = useMemo(
+    () => projects.filter((project) => projectMatchesFilters(project, projectFilters)),
+    [projects, projectFilters],
+  );
+  const visibleProjectIds = useMemo(
+    () => new Set(visibleProjects.map((project) => project.id)),
+    [visibleProjects],
+  );
+  const visibleAgents = useMemo(() => {
+    if (projectFilters.length === 0) return agents;
+    return agents.filter((agent) => {
+      const matched = findWorkspaceForAgent(agent);
+      if (matched) return visibleProjectIds.has(matched.project.id);
+      return projectFilters.some((filter) => {
+        const hostRegex = globRegExp(filter.host.trim() || '*');
+        const hosts = [
+          agent.hostName,
+          agent.hostId,
+          agent.hostId.replace(/^runtime:/i, ''),
+          agent.environment ?? 'local',
+        ].filter(Boolean);
+        return (
+          hosts.some((host) => hostRegex.test(host)) &&
+          orcaPathMatches(filter.path, agent.worktreePath)
+        );
+      });
+    });
+  }, [agents, projectFilters, findWorkspaceForAgent, visibleProjectIds]);
+
   // Stats
   const workingCount = useMemo(
-    () => agents.filter((a) => a.state === 'working').length,
-    [agents],
+    () => visibleAgents.filter((a) => a.state === 'working').length,
+    [visibleAgents],
   );
-  const doneCount = agents.length - workingCount;
+  const doneCount = visibleAgents.length - workingCount;
   const totalWorkspaces = useMemo(
-    () => projects.reduce((sum, p) => sum + p.workspaces.length, 0),
-    [projects],
+    () => visibleProjects.reduce((sum, p) => sum + p.workspaces.length, 0),
+    [visibleProjects],
   );
 
   // Filtered sessions for Sessions Feed mode
   const filteredSessions = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return [...agents]
+    return [...visibleAgents]
       .filter((agent) => {
         if (sessionFilter === 'working' && agent.state !== 'working') return false;
         if (sessionFilter === 'done' && agent.state === 'working') return false;
@@ -546,12 +713,12 @@ export default function Orca() {
         if (aW !== bW) return bW - aW;
         return (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '');
       });
-  }, [agents, sessionFilter, search]);
+  }, [visibleAgents, sessionFilter, search]);
 
   // Filtered projects & workspaces for Explorer Tree mode
   const filteredProjects = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return projects
+    return visibleProjects
       .map((project) => {
         const projectMatch = !q || project.displayName.toLowerCase().includes(q) || project.path.toLowerCase().includes(q);
         const matchingWorkspaces = project.workspaces.filter((ws) => {
@@ -581,11 +748,11 @@ export default function Orca() {
           project.displayName.toLowerCase().includes(q)
         );
       });
-  }, [projects, search, sessionFilter, workspaceAgentsMap]);
+  }, [visibleProjects, search, sessionFilter, workspaceAgentsMap]);
 
   const recentSessions = useMemo(
     () =>
-      [...agents]
+      [...visibleAgents]
         .sort((a, b) => {
           const aW = a.state === 'working' ? 1 : 0;
           const bW = b.state === 'working' ? 1 : 0;
@@ -593,12 +760,13 @@ export default function Orca() {
           return (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '');
         })
         .slice(0, 6),
-    [agents],
+    [visibleAgents],
   );
 
   const groupedEntries = useMemo(
-    () => groupConversationEntries(conversation?.entries ?? []),
-    [conversation?.entries],
+    () =>
+      groupConversationEntries(conversation?.entries ?? [], orcaShowToolCalls),
+    [conversation?.entries, orcaShowToolCalls],
   );
 
   // Actions
@@ -647,7 +815,11 @@ export default function Orca() {
     }
     setSending(true);
     try {
-      const result = await api.agents.send(selectedAgent.id, text);
+      const result = await api.agents.send(
+        selectedAgent.id,
+        text,
+        selectedAgent.environment,
+      );
       if (!result.sent) {
         throw new Error(
           result.error ||
@@ -658,7 +830,11 @@ export default function Orca() {
       isNearBottomRef.current = true;
       ui.toast(t('Message sent', 'Mensaje enviado'), 'ok');
       window.setTimeout(() => {
-        void loadConversation(selectedAgent.id, true);
+        void loadConversation(
+          selectedAgent.id,
+          selectedAgent.environment,
+          true,
+        );
         void loadAgentsOnly();
       }, 750);
     } catch (err) {
@@ -674,14 +850,22 @@ export default function Orca() {
   };
 
   const handleLaunchAgent = async (workspace: OrcaWorkspaceSummary) => {
-    if (!launchAgentId || launching) return;
+    const available = installedAgents.filter(
+      (item) => item.environment === workspace.environment,
+    );
+    const agent =
+      available.find((item) => item.id === launchAgentId)?.id ??
+      available[0]?.id ??
+      '';
+    if (!agent || launching) return;
     setLaunching(true);
     try {
       const res = await api.orca.launchAgent({
         worktreeId: workspace.id,
-        agent: launchAgentId,
+        agent,
         ...(launchPrompt.trim() ? { prompt: launchPrompt.trim() } : {}),
         surface: 'chat',
+        environment: workspace.environment,
       });
       setLaunchPrompt('');
       ui.toast(t('Agent session launched', 'Sesión de agente iniciada'), 'ok');
@@ -711,6 +895,7 @@ export default function Orca() {
       await api.orca.updateWorkspace({
         id: workspace.id,
         workspaceStatus: nextStatus,
+        environment: workspace.environment,
       });
       setProjects((prev) =>
         prev.map((p) => ({
@@ -738,7 +923,11 @@ export default function Orca() {
     setSavingMeta(true);
     try {
       const trimmed = noteDraft.trim();
-      await api.orca.updateWorkspace({ id: workspace.id, comment: trimmed });
+      await api.orca.updateWorkspace({
+        id: workspace.id,
+        comment: trimmed,
+        environment: workspace.environment,
+      });
       setProjects((prev) =>
         prev.map((p) => ({
           ...p,
@@ -763,7 +952,7 @@ export default function Orca() {
 
   const handleActivateWorkspace = async (workspace: OrcaWorkspaceSummary) => {
     try {
-      await api.orca.activateWorkspace(workspace.id);
+      await api.orca.activateWorkspace(workspace.id, workspace.environment);
       ui.toast(t('Opened in Orca', 'Abierto en Orca'), 'ok');
     } catch (err) {
       ui.toast(
@@ -790,7 +979,7 @@ export default function Orca() {
     });
     if (!confirmed) return;
     try {
-      await api.orca.deleteWorkspace(workspace.id);
+      await api.orca.deleteWorkspace(workspace.id, workspace.environment);
       ui.toast(t('Workspace deleted', 'Workspace eliminado'), 'ok');
       setSelection({ kind: 'overview' });
       await loadAll(true);
@@ -829,7 +1018,7 @@ export default function Orca() {
                 '{projects} projects · {workspaces} workspaces · {working} working',
                 '{projects} proyectos · {workspaces} workspaces · {working} trabajando',
                 {
-                  projects: projects.length,
+                  projects: visibleProjects.length,
                   workspaces: totalWorkspaces,
                   working: workingCount,
                 },
@@ -855,7 +1044,7 @@ export default function Orca() {
                     null,
                 )
               }
-              disabled={projects.length === 0}
+              disabled={visibleProjects.length === 0}
             >
               <Icon name="plus" width={13} height={13} />
               {t('New workspace', 'Nuevo workspace')}
@@ -906,7 +1095,7 @@ export default function Orca() {
                   >
                     <Icon name="bot" width={12} height={12} />
                     {t('Chats', 'Chats')}
-                    <span className="orca-mode-count">{agents.length}</span>
+                    <span className="orca-mode-count">{visibleAgents.length}</span>
                   </button>
                 </div>
 
@@ -955,7 +1144,7 @@ export default function Orca() {
                   onClick={() => setSessionFilter('all')}
                 >
                   {t('All', 'Todos')}
-                  <span>{agents.length}</span>
+                  <span>{visibleAgents.length}</span>
                 </button>
                 <button
                   type="button"
@@ -1031,6 +1220,9 @@ export default function Orca() {
                                 />
                                 <span className="orca-tree-project-name">
                                   {project.displayName}
+                                </span>
+                                <span className="orca-host-chip" title={project.hostId}>
+                                  {project.hostName}
                                 </span>
                                 <span className="orca-tree-project-count">
                                   {workspaces.length}
@@ -1157,9 +1349,7 @@ export default function Orca() {
                                                   <span className="orca-tree-session-title">
                                                     {agentTitle(agent)}
                                                   </span>
-                                                  <span className="orca-tree-session-age">
-                                                    {providerMeta(agent.agent).label}
-                                                  </span>
+                                                  <ProviderBadge agent={agent.agent} />
                                                 </button>
                                               );
                                             })}
@@ -1189,7 +1379,6 @@ export default function Orca() {
                     const isSelected =
                       selection.kind === 'session' && selection.agentId === agent.id;
                     const tone = stateTone(agent.state);
-                    const provider = providerMeta(agent.agent);
                     const preview = stripMarkdown(agent.lastMessage);
                     return (
                       <button
@@ -1211,9 +1400,7 @@ export default function Orca() {
                           {preview || t('No messages yet.', 'Sin mensajes todavía.')}
                         </p>
                         <div className="orca-feed-item-foot">
-                          <span className={`orca-provider-tag ${provider.tone}`}>
-                            {provider.label}
-                          </span>
+                          <ProviderBadge agent={agent.agent} />
                           {(agent.repo || agent.workspace) && (
                             <span className="orca-feed-item-loc">
                               {agent.repo}
@@ -1303,13 +1490,7 @@ export default function Orca() {
                       </button>
                     )}
 
-                    <span
-                      className={`orca-provider-tag ${
-                        providerMeta(selectedAgent.agent).tone
-                      }`}
-                    >
-                      {providerMeta(selectedAgent.agent).label}
-                    </span>
+                    <ProviderBadge agent={selectedAgent.agent} />
 
                     <span
                       className={`orca-state-pill ${stateTone(selectedAgent.state)}`}
@@ -1324,25 +1505,33 @@ export default function Orca() {
                 </div>
 
                 <div className="orca-stage-actions">
-                  <button
-                    className={`icon-btn${expandAllTools ? ' is-active' : ''}`}
-                    type="button"
-                    title={
-                      expandAllTools
-                        ? t('Collapse tool calls', 'Contraer herramientas')
-                        : t('Expand all tool calls', 'Expandir herramientas')
-                    }
-                    aria-label={t('Toggle tool calls', 'Alternar herramientas')}
-                    onClick={() => setExpandAllTools((value) => !value)}
-                  >
-                    <Icon name="terminal" width={13} height={13} />
-                  </button>
+                  {orcaShowToolCalls && (
+                    <button
+                      className={`icon-btn${expandAllTools ? ' is-active' : ''}`}
+                      type="button"
+                      title={
+                        expandAllTools
+                          ? t('Collapse tool calls', 'Contraer herramientas')
+                          : t('Expand all tool calls', 'Expandir herramientas')
+                      }
+                      aria-label={t('Toggle tool calls', 'Alternar herramientas')}
+                      onClick={() => setExpandAllTools((value) => !value)}
+                    >
+                      <Icon name="terminal" width={13} height={13} />
+                    </button>
+                  )}
                   <button
                     className="icon-btn"
                     type="button"
                     title={t('Refresh conversation', 'Actualizar conversación')}
                     aria-label={t('Refresh conversation', 'Actualizar conversación')}
-                    onClick={() => void loadConversation(selectedAgent.id, false)}
+                    onClick={() =>
+                      void loadConversation(
+                        selectedAgent.id,
+                        selectedAgent.environment,
+                        false,
+                      )
+                    }
                   >
                     <Icon
                       name="refresh"
@@ -1429,14 +1618,11 @@ export default function Orca() {
                               </div>
                             );
                           }
-                          const prov = providerMeta(selectedAgent.agent);
                           const isCopied = copiedMsgKey === item.key;
                           return (
                             <article className="orca-msg-assistant" key={item.key}>
                               <div className="orca-msg-assistant-head">
-                                <span className={`orca-provider-tag ${prov.tone}`}>
-                                  {prov.label}
-                                </span>
+                                <ProviderBadge agent={selectedAgent.agent} />
                                 <button
                                   type="button"
                                   className="orca-msg-copy-btn"
@@ -1474,11 +1660,8 @@ export default function Orca() {
                         {selectedAgent.state === 'working' && (
                           <div className="orca-working-indicator">
                             <span className="orca-status-dot is-working" />
-                            <span>
-                              {t('{agent} is working…', '{agent} está trabajando…', {
-                                agent: providerMeta(selectedAgent.agent).label,
-                              })}
-                            </span>
+                            <ProviderBadge agent={selectedAgent.agent} />
+                            <span>{t('is working…', 'está trabajando…')}</span>
                           </div>
                         )}
                       </>
@@ -1524,9 +1707,7 @@ export default function Orca() {
                     disabled={sending || selectedAgent.kind !== 'chat'}
                     placeholder={
                       selectedAgent.kind === 'chat'
-                        ? t('Message {agent}…', 'Escribile a {agent}…', {
-                            agent: providerMeta(selectedAgent.agent).label,
-                          })
+                        ? t('Message agent…', 'Escribile al agente…')
                         : t(
                             'This terminal agent does not accept chat messages.',
                             'Este agente de terminal no acepta mensajes de chat.',
@@ -1566,6 +1747,13 @@ export default function Orca() {
               const { project, workspace } = selectedWorkspaceContext;
               const wsAgents = workspaceAgentsMap.get(workspace.id) ?? [];
               const wsWorking = wsAgents.filter((a) => a.state === 'working').length;
+              const availableAgents = installedAgents.filter(
+                (item) => item.environment === workspace.environment,
+              );
+              const activeLaunchAgent =
+                availableAgents.find((item) => item.id === launchAgentId)?.id ??
+                availableAgents[0]?.id ??
+                '';
               return (
                 <div className="orca-ws-hub">
                   <header className="orca-stage-head orca-ws-head">
@@ -1580,6 +1768,9 @@ export default function Orca() {
                           <span>{project.displayName}</span>
                         </button>
                         <span className="badge badge-neutral">{project.kind}</span>
+                        <span className="orca-host-chip" title={project.hostId}>
+                          {project.hostName}
+                        </span>
                         {workspace.isMainWorktree && (
                           <span className="badge badge-neutral">
                             {t('main checkout', 'principal')}
@@ -1803,7 +1994,7 @@ export default function Orca() {
                       </section>
 
                       {/* Launch new agent bar */}
-                      {installedAgents.length > 0 && (
+                      {availableAgents.length > 0 && (
                         <section className="orca-launch-card">
                           <div className="orca-section-head">
                             <strong>
@@ -1826,14 +2017,14 @@ export default function Orca() {
                             }}
                           >
                             <select
-                              value={launchAgentId}
+                              value={activeLaunchAgent}
                               disabled={launching}
                               aria-label={t('Choose agent', 'Elegir agente')}
                               onChange={(event) =>
                                 setLaunchAgentId(event.target.value)
                               }
                             >
-                              {installedAgents.map((item) => (
+                              {availableAgents.map((item) => (
                                 <option key={item.id} value={item.id}>
                                   {item.name}
                                 </option>
@@ -1853,7 +2044,7 @@ export default function Orca() {
                             <button
                               type="submit"
                               className="btn btn-primary"
-                              disabled={launching || !launchAgentId}
+                              disabled={launching || !activeLaunchAgent}
                             >
                               <Icon name="play" width={12} height={12} />
                               {launching
@@ -1894,7 +2085,6 @@ export default function Orca() {
                           <div className="orca-session-cards">
                             {wsAgents.map((agent) => {
                               const tone = stateTone(agent.state);
-                              const prov = providerMeta(agent.agent);
                               const preview = stripMarkdown(agent.lastMessage);
                               return (
                                 <button
@@ -1906,9 +2096,7 @@ export default function Orca() {
                                   <div className="orca-session-card-top">
                                     <span className={`orca-status-dot ${tone}`} />
                                     <strong>{agentTitle(agent)}</strong>
-                                    <span className={`orca-provider-tag ${prov.tone}`}>
-                                      {prov.label}
-                                    </span>
+                                    <ProviderBadge agent={agent.agent} />
                                     <span className="orca-session-card-time">
                                       {relativeTime(agent.updatedAt, t)}
                                     </span>
@@ -1975,6 +2163,26 @@ export default function Orca() {
                       }
                     />
                   </div>
+                ) : visibleProjects.length === 0 && visibleAgents.length === 0 ? (
+                  <div className="orca-overview-empty">
+                    <EmptyState
+                      icon="orca"
+                      title={t(
+                        'No matching hosts or projects',
+                        'No hay hosts o proyectos que coincidan',
+                      )}
+                      description={t(
+                        'Adjust the Orca host and project filters in Settings to show more workspaces.',
+                        'Ajustá los filtros de host y proyecto de Orca en Configuración para mostrar más workspaces.',
+                      )}
+                      action={
+                        <Link className="btn" to="/settings">
+                          <Icon name="settings" width={13} height={13} />
+                          {t('Open settings', 'Abrir configuración')}
+                        </Link>
+                      }
+                    />
+                  </div>
                 ) : (
                   <>
                     {/* KPI Strip */}
@@ -2012,7 +2220,7 @@ export default function Orca() {
                           <Icon name="bot" width={12} height={12} />
                           {t('Agent chats', 'Chats de agentes')}
                         </span>
-                        <strong className="orca-kpi-value">{agents.length}</strong>
+                        <strong className="orca-kpi-value">{visibleAgents.length}</strong>
                       </button>
 
                       <div className="orca-kpi-card is-static">
@@ -2020,7 +2228,7 @@ export default function Orca() {
                           <Icon name="folder" width={12} height={12} />
                           {t('Projects', 'Proyectos')}
                         </span>
-                        <strong className="orca-kpi-value">{projects.length}</strong>
+                        <strong className="orca-kpi-value">{visibleProjects.length}</strong>
                       </div>
 
                       <div className="orca-kpi-card is-static">
@@ -2048,7 +2256,7 @@ export default function Orca() {
                             }}
                           >
                             {t('View all ({count})', 'Ver todos ({count})', {
-                              count: agents.length,
+                              count: visibleAgents.length,
                             })}
                           </button>
                         </div>
@@ -2056,7 +2264,6 @@ export default function Orca() {
                         <div className="orca-recent-grid">
                           {recentSessions.map((agent) => {
                             const tone = stateTone(agent.state);
-                            const prov = providerMeta(agent.agent);
                             const preview = stripMarkdown(agent.lastMessage);
                             return (
                               <button
@@ -2088,9 +2295,7 @@ export default function Orca() {
                                     t('No messages yet.', 'Sin mensajes todavía.')}
                                 </p>
                                 <div className="orca-recent-card-foot">
-                                  <span className={`orca-provider-tag ${prov.tone}`}>
-                                    {prov.label}
-                                  </span>
+                                  <ProviderBadge agent={agent.agent} />
                                   <span className="orca-recent-card-cta">
                                     {t('Open chat', 'Abrir chat')} →
                                   </span>
@@ -2103,7 +2308,7 @@ export default function Orca() {
                     )}
 
                     {/* Projects grid */}
-                    {projects.length > 0 && (
+                    {visibleProjects.length > 0 && (
                       <section className="orca-overview-section">
                         <div className="orca-section-head">
                           <strong>{t('Projects', 'Proyectos')}</strong>
@@ -2117,13 +2322,16 @@ export default function Orca() {
                         </div>
 
                         <div className="orca-projects-grid">
-                          {projects.map((project) => (
+                          {visibleProjects.map((project) => (
                             <div className="orca-project-card" key={project.id}>
                               <div className="orca-project-card-head">
                                 <div className="orca-project-card-title">
                                   <strong>{project.displayName}</strong>
                                   <span>{compactPath(project.path)}</span>
                                 </div>
+                                <span className="orca-host-chip" title={project.hostId}>
+                                  {project.hostName}
+                                </span>
                                 <button
                                   type="button"
                                   className="icon-btn"

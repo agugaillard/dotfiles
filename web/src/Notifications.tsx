@@ -29,7 +29,6 @@ type NotificationsContextValue = {
   toggleRead: (id: string) => void;
   markAllRead: () => void;
   dismiss: (id: string) => void;
-  reset: () => void;
 };
 
 function relativeTime(createdAt: string, t: I18nContextValue['t']): string {
@@ -116,14 +115,6 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     [refresh],
   );
 
-  const reset = useCallback(() => {
-    setFilter('all');
-    void api.notifications
-      .reset()
-      .catch(() => undefined)
-      .then(() => refresh());
-  }, [refresh]);
-
   const unreadCount = useMemo(
     () => notifications.filter((item) => !item.read).length,
     [notifications],
@@ -149,7 +140,6 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       toggleRead,
       markAllRead,
       dismiss,
-      reset,
     }),
     [
       open,
@@ -164,7 +154,6 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       toggleRead,
       markAllRead,
       dismiss,
-      reset,
     ],
   );
 
@@ -236,7 +225,6 @@ export function NotificationsPanel() {
     toggleRead,
     markAllRead,
     dismiss,
-    reset,
   } = useNotifications();
 
   useEffect(() => {
@@ -278,7 +266,6 @@ export function NotificationsPanel() {
                 <Icon name="bell" width={15} height={15} />
               </span>
               <h2>{t('Notifications', 'Notificaciones')}</h2>
-              <span className="badge badge-neutral">{t('Demo', 'Demo')}</span>
             </div>
             <p className="muted">
               {unreadCount > 0
@@ -365,8 +352,8 @@ export function NotificationsPanel() {
                 {filter === 'unread'
                   ? t('New activity will show up here.', 'La actividad nueva va a aparecer acá.')
                   : t(
-                      'Try resetting the demo to see the sample inbox again.',
-                      'Probá reiniciar la demo para volver a ver la bandeja de ejemplo.',
+                      'New notifications will show up here.',
+                      'Las notificaciones nuevas van a aparecer acá.',
                     )}
               </p>
             </div>
@@ -431,17 +418,6 @@ export function NotificationsPanel() {
           )}
         </div>
 
-        <footer className="drawer-foot notifications-foot">
-          <span className="muted">
-            {t(
-              'Sample notifications stored in the local database.',
-              'Notificaciones de ejemplo guardadas en la base local.',
-            )}
-          </span>
-          <button className="btn btn-sm" type="button" onClick={reset}>
-            {t('Reset demo', 'Reiniciar demo')}
-          </button>
-        </footer>
       </aside>
     </div>
   );

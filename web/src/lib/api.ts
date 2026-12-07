@@ -168,6 +168,8 @@ export type AppSettings = {
   opencodeAiPrompt: string;
   opencodeBasicPrompt: string;
   opencodeHomePrompt: string;
+  orcaProjectFilters: string;
+  orcaShowToolCalls: boolean;
 };
 
 export type OpenCodeModels = {
@@ -1216,6 +1218,8 @@ export type OrcaAgent = {
   worktreeId?: string;
   worktreePath: string;
   hostId: string;
+  hostName: string;
+  environment: string | null;
 };
 
 export type OrcaAgentsPayload = {
@@ -1266,12 +1270,18 @@ export type OrcaWorkspaceSummary = {
   lastActivityAt?: string | null;
   isPinned?: boolean;
   linkedPrs?: OrcaLinkedPr[];
+  repoId: string;
+  projectId: string;
+  hostId: string;
+  hostName: string;
+  environment: string | null;
 };
 
 export type OrcaInstalledAgent = {
   id: string;
   name: string;
   isDefault: boolean;
+  environment: string | null;
 };
 
 export type OrcaInstalledAgentsPayload = {
@@ -1284,6 +1294,7 @@ export type OrcaLaunchAgentInput = {
   agent: string;
   prompt?: string;
   surface?: 'chat' | 'terminal';
+  environment?: string | null;
 };
 
 export type OrcaLaunchAgentResult = {
@@ -1296,6 +1307,7 @@ export type OrcaUpdateWorkspaceInput = {
   id: string;
   workspaceStatus?: string;
   comment?: string;
+  environment?: string | null;
 };
 
 export type OrcaProject = {
@@ -1306,6 +1318,8 @@ export type OrcaProject = {
   path: string;
   kind: string;
   hostId: string;
+  hostName: string;
+  environment: string | null;
   setupState: string;
   workspaces: OrcaWorkspaceSummary[];
 };
@@ -1334,6 +1348,7 @@ export type OrcaCreateWorkspaceInput = {
   repoId: string;
   name: string;
   baseBranch?: string;
+  environment?: string | null;
 };
 
 export type OrcaCreateWorkspaceResult = {
@@ -1394,33 +1409,46 @@ export const api = {
     getJson<AppStatusPayload>(`/api/app/status${refresh ? '?refresh=1' : ''}`),
   agents: {
     list: () => getJson<OrcaAgentsPayload>('/api/agents'),
-    messages: (id: string, limit = 100) =>
+    messages: (id: string, limit = 100, environment?: string | null) =>
       getJson<OrcaAgentConversationPayload>(
-        `/api/agents/${encodeURIComponent(id)}/messages?limit=${limit}`,
+        `/api/agents/${encodeURIComponent(id)}/messages${query({
+          limit,
+          environment: environment ?? undefined,
+        })}`,
       ),
-    send: (id: string, text: string) =>
+    send: (id: string, text: string, environment?: string | null) =>
       sendJson<OrcaAgentSendResult>(
         `/api/agents/${encodeURIComponent(id)}/messages`,
         'POST',
-        { text },
+        { text, ...(environment ? { environment } : {}) },
       ),
   },
   orca: {
     projects: () => getJson<OrcaProjectsPayload>('/api/orca/projects'),
-    refs: (repoId: string, search = '') =>
+    refs: (repoId: string, search = '', environment?: string | null) =>
       getJson<OrcaRefsPayload>(
-        `/api/orca/refs?repoId=${encodeURIComponent(repoId)}&query=${encodeURIComponent(search)}`,
+        `/api/orca/refs${query({
+          repoId,
+          query: search,
+          environment: environment ?? undefined,
+        })}`,
       ),
     createProject: (input: OrcaCreateProjectInput) =>
       sendJson<OrcaCreateProjectResult>('/api/orca/projects', 'POST', input),
     createWorkspace: (input: OrcaCreateWorkspaceInput) =>
       sendJson<OrcaCreateWorkspaceResult>('/api/orca/workspaces', 'POST', input),
-    deleteWorkspace: (id: string) =>
-      sendJson<{ ok: boolean }>('/api/orca/workspaces/delete', 'POST', { id }),
+    deleteWorkspace: (id: string, environment?: string | null) =>
+      sendJson<{ ok: boolean }>('/api/orca/workspaces/delete', 'POST', {
+        id,
+        ...(environment ? { environment } : {}),
+      }),
     updateWorkspace: (input: OrcaUpdateWorkspaceInput) =>
       sendJson<{ ok: boolean }>('/api/orca/workspaces/update', 'POST', input),
-    activateWorkspace: (id: string) =>
-      sendJson<{ ok: boolean }>('/api/orca/workspaces/activate', 'POST', { id }),
+    activateWorkspace: (id: string, environment?: string | null) =>
+      sendJson<{ ok: boolean }>('/api/orca/workspaces/activate', 'POST', {
+        id,
+        ...(environment ? { environment } : {}),
+      }),
     installedAgents: () =>
       getJson<OrcaInstalledAgentsPayload>('/api/orca/agents/installed'),
     launchAgent: (input: OrcaLaunchAgentInput) =>

@@ -53,6 +53,8 @@ type AppFormState = {
   opencodeAiPrompt: string;
   opencodeBasicPrompt: string;
   opencodeHomePrompt: string;
+  orcaProjectFilters: string;
+  orcaShowToolCalls: boolean;
 };
 
 type AccountFormState = {
@@ -561,7 +563,7 @@ function ProfilePicker() {
 export default function Settings() {
   const ui = useUI();
   const { t } = useI18n();
-  const { setTasksEnabled } = useAppSettings();
+  const { setTasksEnabled, setOrcaSettings } = useAppSettings();
   const tRef = useRef(t);
   tRef.current = t;
   const [connections, setConnections] = useState<DbConnection[]>([]);
@@ -573,6 +575,8 @@ export default function Settings() {
   const [savingApp, setSavingApp] = useState(false);
   const [savingExperimental, setSavingExperimental] = useState(false);
   const [experimentalError, setExperimentalError] = useState<string | null>(null);
+  const [savingOrca, setSavingOrca] = useState(false);
+  const [orcaError, setOrcaError] = useState<string | null>(null);
   const [savingGitPrompts, setSavingGitPrompts] = useState(false);
   const [gitPromptsError, setGitPromptsError] = useState<string | null>(null);
   const [opencodeModels, setOpenCodeModels] = useState<string[]>([]);
@@ -631,6 +635,8 @@ export default function Settings() {
         opencodeAiPrompt: app.opencodeAiPrompt,
         opencodeBasicPrompt: app.opencodeBasicPrompt,
         opencodeHomePrompt: app.opencodeHomePrompt,
+        orcaProjectFilters: app.orcaProjectFilters,
+        orcaShowToolCalls: app.orcaShowToolCalls,
       });
       setError(null);
     } catch (err) {
@@ -846,6 +852,40 @@ export default function Settings() {
       );
     } finally {
       setSavingApp(false);
+    }
+  };
+
+  const saveOrcaSettings = async () => {
+    if (!appForm) return;
+    setSavingOrca(true);
+    setOrcaError(null);
+    try {
+      const updated = await api.settings.app.update({
+        orcaProjectFilters: appForm.orcaProjectFilters,
+        orcaShowToolCalls: appForm.orcaShowToolCalls,
+      } satisfies Partial<AppSettings>);
+      setAppForm((current) =>
+        current
+          ? {
+              ...current,
+              orcaProjectFilters: updated.orcaProjectFilters,
+              orcaShowToolCalls: updated.orcaShowToolCalls,
+            }
+          : current,
+      );
+      setOrcaSettings({
+        projectFilters: updated.orcaProjectFilters,
+        showToolCalls: updated.orcaShowToolCalls,
+      });
+      ui.toast(t('Orca settings saved', 'Configuración de Orca guardada'), 'ok');
+    } catch (err) {
+      setOrcaError(
+        err instanceof Error
+          ? err.message
+          : t('Could not save Orca settings', 'No se pudo guardar la configuración de Orca'),
+      );
+    } finally {
+      setSavingOrca(false);
     }
   };
 
@@ -1078,6 +1118,9 @@ export default function Settings() {
   const showApplication = matchesText(
     'application terminal aws profile region kubernetes kubeconfig context opencode port server home jira orca prompt aplicación perfil región contexto servidor puerto',
   );
+  const showOrca = matchesText(
+    'orca host hosts environment environments project projects filter filters wildcard wildcards tool calls herramientas sesiones agentes',
+  );
   const showExperimental = matchesText(
     'experimental tasks tareas habilitar enable features experimentales',
   );
@@ -1112,6 +1155,7 @@ export default function Settings() {
     matchesText('active profiles switch create new perfiles activo cambiar crear nuevo') ||
     showAppearance ||
     showApplication ||
+    showOrca ||
     showExperimental ||
     showGit ||
     showJira ||
@@ -1460,6 +1504,9 @@ export default function Settings() {
     if (showApplication) {
       items.push({ id: 'settings-application', label: t('Application', 'Aplicación') });
     }
+    if (showOrca) {
+      items.push({ id: 'settings-orca', label: t('Orca', 'Orca') });
+    }
     if (showExperimental) {
       items.push({ id: 'settings-experimental', label: t('Experimental', 'Experimental') });
     }
@@ -1493,6 +1540,7 @@ export default function Settings() {
   }, [
     showAppearance,
     showApplication,
+    showOrca,
     showExperimental,
     showSql,
     showRedis,
@@ -1787,6 +1835,85 @@ export default function Settings() {
             </div>
 
             {appError && <div className="alert mt">{appError}</div>}
+          </form>
+        )}
+      </section>
+
+      <section id="settings-orca" className="settings-block" hidden={!showOrca}>
+        <div className="settings-block-head settings-block-head-row">
+          <div>
+            <h2>{t('Orca', 'Orca')}</h2>
+            <p>
+              {t(
+                'Choose which Orca hosts and projects to show, and whether agent chats include tool calls.',
+                'Elegí qué hosts y proyectos de Orca mostrar, y si los chats de agentes incluyen las llamadas a herramientas.',
+              )}
+            </p>
+          </div>
+          <button
+            className="btn btn-primary"
+            type="submit"
+            form="orca-settings-form"
+            disabled={savingOrca || loading || !appForm}
+          >
+            {savingOrca
+              ? t('Saving…', 'Guardando…')
+              : t('Save Orca settings', 'Guardar configuración de Orca')}
+          </button>
+        </div>
+
+        {loading || !appForm ? (
+          <Skeleton lines={3} height={18} />
+        ) : (
+          <form
+            id="orca-settings-form"
+            className="connection-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveOrcaSettings();
+            }}
+          >
+            <div className="form-grid">
+              <label className="field full">
+                <span>{t('Host and project filters', 'Filtros de host y proyecto')}</span>
+                <textarea
+                  rows={5}
+                  value={appForm.orcaProjectFilters}
+                  placeholder={
+                    'local:~/Dev/Hub/*\nLinux:/home/me/work/*'
+                  }
+                  onChange={(event) =>
+                    setAppForm({
+                      ...appForm,
+                      orcaProjectFilters: event.target.value,
+                    })
+                  }
+                />
+                <span className="settings-field-hint">
+                  {t(
+                    'One pattern per line as host:path. Use * and ? as wildcards and ~ for the home folder. Match the host by its name (local, an environment name, or an SSH host). Leave empty to show every host and project.',
+                    'Un patrón por línea con el formato host:ruta. Usá * y ? como wildcards y ~ para la carpeta home. El host se compara por su nombre (local, el nombre de un environment o un host SSH). Dejalo vacío para mostrar todos los hosts y proyectos.',
+                  )}
+                </span>
+              </label>
+              <div className="field full">
+                <ToggleButton
+                  checked={appForm.orcaShowToolCalls}
+                  disabled={savingOrca}
+                  label={t('Show tool calls', 'Mostrar llamadas a herramientas')}
+                  onChange={(checked) =>
+                    setAppForm({ ...appForm, orcaShowToolCalls: checked })
+                  }
+                />
+                <span className="settings-field-hint">
+                  {t(
+                    'When disabled, agent conversations hide tool-call groups.',
+                    'Cuando está desactivado, las conversaciones de agentes ocultan los grupos de llamadas a herramientas.',
+                  )}
+                </span>
+              </div>
+            </div>
+            {orcaError && <div className="alert mt">{orcaError}</div>}
           </form>
         )}
       </section>
