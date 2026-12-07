@@ -91,6 +91,7 @@ import {
   listHttpFolders,
   listHttpRequests,
   listIntegrationAccounts,
+  listNotifications,
   listRedisConnections,
   listScratchpadFolders,
   listScratchpadNotes,
@@ -98,7 +99,11 @@ import {
   listSettingsProfiles,
   listSqlQueries,
   listSqlQueryFolders,
+  dismissNotification,
+  markAllNotificationsRead,
+  resetNotifications,
   resolveSettingsProfileId,
+  setNotificationRead,
   updateAppSettings,
   updateConnection,
   updateHttpEnvironment,
@@ -143,14 +148,18 @@ import {
   startAutomationScheduler,
 } from './automations.js';
 import {
+  activateOrcaWorkspace,
   createOrcaProject,
   createOrcaWorkspace,
   deleteOrcaWorkspace,
+  launchOrcaAgent,
+  listInstalledOrcaAgents,
   listOrcaAgents,
   listOrcaProjects,
   listOrcaRefs,
   readOrcaAgent,
   sendOrcaAgent,
+  updateOrcaWorkspace,
   type OrcaCreateProjectInput,
   type OrcaCreateWorkspaceInput,
 } from './orca-workspaces.js';
@@ -250,6 +259,26 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
+app.get('/api/notifications', (_req, res) =>
+  settingsRoute(res, () => listNotifications()),
+);
+
+app.post('/api/notifications/read-all', (_req, res) =>
+  settingsRoute(res, () => markAllNotificationsRead()),
+);
+
+app.post('/api/notifications/reset', (_req, res) =>
+  settingsRoute(res, () => resetNotifications()),
+);
+
+app.patch('/api/notifications/:id', (req, res) =>
+  settingsRoute(res, () => setNotificationRead(req.params.id, req.body?.read)),
+);
+
+app.delete('/api/notifications/:id', (req, res) =>
+  settingsRoute(res, () => dismissNotification(req.params.id)),
+);
+
 app.get('/api/agents', (_req, res) =>
   serviceRoute(res, () => listOrcaAgents()),
 );
@@ -327,6 +356,45 @@ app.post('/api/orca/workspaces/delete', (req, res) =>
     const id = typeof body.id === 'string' ? body.id.trim() : '';
     if (!id) throw new Error('Workspace is required.');
     return deleteOrcaWorkspace(id);
+  }),
+);
+
+app.post('/api/orca/workspaces/update', (req, res) =>
+  serviceRoute(res, () => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const id = typeof body.id === 'string' ? body.id.trim() : '';
+    if (!id) throw new Error('Workspace is required.');
+    const workspaceStatus =
+      typeof body.workspaceStatus === 'string' ? body.workspaceStatus : undefined;
+    const comment = typeof body.comment === 'string' ? body.comment : undefined;
+    return updateOrcaWorkspace({ id, workspaceStatus, comment });
+  }),
+);
+
+app.post('/api/orca/workspaces/activate', (req, res) =>
+  serviceRoute(res, () => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const id = typeof body.id === 'string' ? body.id.trim() : '';
+    if (!id) throw new Error('Workspace is required.');
+    return activateOrcaWorkspace(id);
+  }),
+);
+
+app.get('/api/orca/agents/installed', (_req, res) =>
+  serviceRoute(res, () => listInstalledOrcaAgents()),
+);
+
+app.post('/api/orca/agents/launch', (req, res) =>
+  serviceRoute(res, () => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const worktreeId =
+      typeof body.worktreeId === 'string' ? body.worktreeId.trim() : '';
+    const agent = typeof body.agent === 'string' ? body.agent.trim() : '';
+    const prompt = typeof body.prompt === 'string' ? body.prompt : undefined;
+    const surface = body.surface === 'terminal' ? 'terminal' : 'chat';
+    if (!worktreeId) throw new Error('Workspace is required.');
+    if (!agent) throw new Error('Agent is required.');
+    return launchOrcaAgent({ worktreeId, agent, prompt, surface });
   }),
 );
 

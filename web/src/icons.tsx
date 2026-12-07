@@ -47,7 +47,9 @@ export type IconName =
   | 'bot'
   | 'maximize'
   | 'minimize'
-  | 'trash';
+  | 'trash'
+  | 'send'
+  | 'branch';
 
 type IconProps = SVGProps<SVGSVGElement> & { name: IconName };
 
@@ -400,6 +402,22 @@ export function Icon({ name, ...props }: IconProps) {
       return (
         <svg {...stroke}>
           <path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13h10l1-13M10 11v5M14 11v5" />
+        </svg>
+      );
+    case 'send':
+      return (
+        <svg {...stroke}>
+          <path d="M12 19V5" />
+          <path d="m5 12 7-7 7 7" />
+        </svg>
+      );
+    case 'branch':
+      return (
+        <svg {...stroke}>
+          <line x1="6" y1="3" x2="6" y2="15" />
+          <circle cx="18" cy="6" r="3" />
+          <circle cx="6" cy="18" r="3" />
+          <path d="M18 9a9 9 0 0 1-9 9" />
         </svg>
       );
   }

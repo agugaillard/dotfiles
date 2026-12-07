@@ -9,24 +9,8 @@ import {
 } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Icon, type IconName } from './icons';
+import { api, type NotificationItem } from './lib/api';
 import { useI18n, type I18nContextValue } from './lib/i18n';
-import { profileStorageKey } from './lib/profile';
-
-type NotificationTone = 'info' | 'warn' | 'danger' | 'ok';
-
-type NotificationSeed = {
-  id: string;
-  source: [string, string];
-  tone: NotificationTone;
-  icon: IconName;
-  title: [string, string];
-  body: [string, string];
-  minutesAgo: number;
-  href: string;
-  readByDefault?: boolean;
-};
-
-type NotificationItem = NotificationSeed & { read: boolean };
 
 type NotificationFilter = 'all' | 'unread';
 
@@ -38,6 +22,9 @@ type NotificationsContextValue = {
   unreadCount: number;
   filter: NotificationFilter;
   setFilter: (filter: NotificationFilter) => void;
+  loading: boolean;
+  error: string | null;
+  refresh: () => void;
   markRead: (id: string) => void;
   toggleRead: (id: string) => void;
   markAllRead: () => void;
@@ -45,141 +32,10 @@ type NotificationsContextValue = {
   reset: () => void;
 };
 
-const READ_KEY = profileStorageKey('xj-notifications-read');
-const DISMISSED_KEY = profileStorageKey('xj-notifications-dismissed');
-
-// Proof-of-concept inbox: the items are static, but read/dismiss state behaves
-// like a real notification center and is remembered per profile.
-const NOTIFICATIONS: NotificationSeed[] = [
-  {
-    id: 'pr-review-requested',
-    source: ['GitHub', 'GitHub'],
-    tone: 'info',
-    icon: 'git',
-    title: ['Review requested on payments-api#482', 'Review solicitado en payments-api#482'],
-    body: [
-      'Micaela requested your review on the retry-policy changes.',
-      'Micaela pidió tu review de los cambios de retry policy.',
-    ],
-    minutesAgo: 6,
-    href: '/github',
-  },
-  {
-    id: 'ci-main-failed',
-    source: ['CI', 'CI'],
-    tone: 'danger',
-    icon: 'refresh',
-    title: ['CI failed on main', 'CI falló en main'],
-    body: [
-      'The build for payments-api failed at the test step.',
-      'El build de payments-api falló en el paso de tests.',
-    ],
-    minutesAgo: 18,
-    href: '/github',
-  },
-  {
-    id: 'jira-moved-qa',
-    source: ['Jira', 'Jira'],
-    tone: 'warn',
-    icon: 'jira',
-    title: ['PAY-231 moved to QA', 'PAY-231 pasó a QA'],
-    body: [
-      'The ticket is ready for verification.',
-      'El ticket está listo para verificar.',
-    ],
-    minutesAgo: 42,
-    href: '/jira',
-  },
-  {
-    id: 'kube-tunnel-lost',
-    source: ['Kubernetes', 'Kubernetes'],
-    tone: 'warn',
-    icon: 'kubernetes',
-    title: ['Tunnel disconnected', 'Túnel desconectado'],
-    body: ['payments-db :5432 stopped responding.', 'payments-db :5432 dejó de responder.'],
-    minutesAgo: 80,
-    href: '/kubernetes',
-  },
-  {
-    id: 'aws-saml-expiring',
-    source: ['AWS', 'AWS'],
-    tone: 'danger',
-    icon: 'aws',
-    title: ['SAML session expires soon', 'La sesión SAML vence pronto'],
-    body: [
-      'Renew your production session to keep deploying.',
-      'Renová tu sesión de producción para seguir deployando.',
-    ],
-    minutesAgo: 140,
-    href: '/aws',
-  },
-  {
-    id: 'docker-container-restarted',
-    source: ['Docker', 'Docker'],
-    tone: 'ok',
-    icon: 'docker',
-    title: ['Container restarted', 'Contenedor reiniciado'],
-    body: [
-      'redis-cache restarted after a failed healthcheck.',
-      'redis-cache se reinició tras un healthcheck fallido.',
-    ],
-    minutesAgo: 190,
-    href: '/docker',
-    readByDefault: true,
-  },
-  {
-    id: 'jira-new-comment',
-    source: ['Jira', 'Jira'],
-    tone: 'info',
-    icon: 'jira',
-    title: ['New comment from Sofía', 'Nuevo comentario de Sofía'],
-    body: ['She asked for a change in PAY-198.', 'Pidió un cambio en PAY-198.'],
-    minutesAgo: 320,
-    href: '/jira',
-    readByDefault: true,
-  },
-  {
-    id: 'services-runbook',
-    source: ['Services', 'Servicios'],
-    tone: 'info',
-    icon: 'catalog',
-    title: ['New runbook added', 'Nuevo runbook agregado'],
-    body: [
-      'payments-api now links to the incident runbook.',
-      'payments-api ahora enlaza al runbook de incidentes.',
-    ],
-    minutesAgo: 1500,
-    href: '/services',
-    readByDefault: true,
-  },
-];
-
-const DEFAULT_READ_IDS = NOTIFICATIONS.filter((item) => item.readByDefault).map(
-  (item) => item.id,
-);
-
-function readIds(key: string, fallback: string[]): Set<string> {
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw === null) return new Set(fallback);
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed)
-      ? new Set(parsed.filter((item): item is string => typeof item === 'string'))
-      : new Set();
-  } catch {
-    return new Set(fallback);
-  }
-}
-
-function writeIds(key: string, ids: Set<string>): void {
-  try {
-    localStorage.setItem(key, JSON.stringify([...ids]));
-  } catch {
-    // ignore storage failures
-  }
-}
-
-function relativeTime(minutes: number, t: I18nContextValue['t']): string {
+function relativeTime(createdAt: string, t: I18nContextValue['t']): string {
+  const timestamp = new Date(createdAt).getTime();
+  if (!Number.isFinite(timestamp)) return t('just now', 'recién');
+  const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60_000));
   if (minutes < 1) return t('just now', 'recién');
   if (minutes < 60) {
     return t('{count}m ago', 'hace {count}m', { count: minutes });
@@ -197,60 +53,81 @@ const NotificationsContext = createContext<NotificationsContextValue | null>(nul
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<NotificationFilter>('all');
-  const [read, setRead] = useState<Set<string>>(() =>
-    readIds(READ_KEY, DEFAULT_READ_IDS),
-  );
-  const [dismissed, setDismissed] = useState<Set<string>>(() =>
-    readIds(DISMISSED_KEY, []),
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    try {
+      const items = await api.notifications.list();
+      setNotifications(items);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const markRead = useCallback(
+    (id: string) => {
+      setNotifications((current) =>
+        current.map((item) => (item.id === id ? { ...item, read: true } : item)),
+      );
+      void api.notifications.setRead(id, true).catch(() => {
+        void refresh();
+      });
+    },
+    [refresh],
   );
 
-  useEffect(() => writeIds(READ_KEY, read), [read]);
-  useEffect(() => writeIds(DISMISSED_KEY, dismissed), [dismissed]);
-
-  const notifications = useMemo<NotificationItem[]>(
-    () =>
-      NOTIFICATIONS.filter((item) => !dismissed.has(item.id)).map((item) => ({
-        ...item,
-        read: read.has(item.id),
-      })),
-    [dismissed, read],
+  const toggleRead = useCallback(
+    (id: string) => {
+      const nextRead = !notifications.find((item) => item.id === id)?.read;
+      setNotifications((current) =>
+        current.map((item) => (item.id === id ? { ...item, read: nextRead } : item)),
+      );
+      void api.notifications.setRead(id, nextRead).catch(() => {
+        void refresh();
+      });
+    },
+    [notifications, refresh],
   );
+
+  const markAllRead = useCallback(() => {
+    setNotifications((current) => current.map((item) => ({ ...item, read: true })));
+    void api.notifications.readAll().catch(() => {
+      void refresh();
+    });
+  }, [refresh]);
+
+  const dismiss = useCallback(
+    (id: string) => {
+      setNotifications((current) => current.filter((item) => item.id !== id));
+      void api.notifications.dismiss(id).catch(() => {
+        void refresh();
+      });
+    },
+    [refresh],
+  );
+
+  const reset = useCallback(() => {
+    setFilter('all');
+    void api.notifications
+      .reset()
+      .catch(() => undefined)
+      .then(() => refresh());
+  }, [refresh]);
 
   const unreadCount = useMemo(
     () => notifications.filter((item) => !item.read).length,
     [notifications],
   );
-
-  const markRead = useCallback((id: string) => {
-    setRead((current) => new Set(current).add(id));
-  }, []);
-
-  const toggleRead = useCallback((id: string) => {
-    setRead((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }, []);
-
-  const markAllRead = useCallback(() => {
-    setRead((current) => {
-      const next = new Set(current);
-      for (const item of NOTIFICATIONS) next.add(item.id);
-      return next;
-    });
-  }, []);
-
-  const dismiss = useCallback((id: string) => {
-    setDismissed((current) => new Set(current).add(id));
-  }, []);
-
-  const reset = useCallback(() => {
-    setRead(new Set(DEFAULT_READ_IDS));
-    setDismissed(new Set());
-    setFilter('all');
-  }, []);
 
   const toggle = useCallback(() => setOpen((value) => !value), []);
 
@@ -263,6 +140,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       unreadCount,
       filter,
       setFilter,
+      loading,
+      error,
+      refresh: () => {
+        void refresh();
+      },
       markRead,
       toggleRead,
       markAllRead,
@@ -275,6 +157,9 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       notifications,
       unreadCount,
       filter,
+      loading,
+      error,
+      refresh,
       markRead,
       toggleRead,
       markAllRead,
@@ -344,6 +229,9 @@ export function NotificationsPanel() {
     unreadCount,
     filter,
     setFilter,
+    loading,
+    error,
+    refresh,
     markRead,
     toggleRead,
     markAllRead,
@@ -443,7 +331,27 @@ export function NotificationsPanel() {
         </div>
 
         <div className="notifications-list">
-          {visible.length === 0 ? (
+          {error ? (
+            <div className="notifications-empty">
+              <span className="notifications-empty-icon">
+                <Icon name="bell" width={20} height={20} />
+              </span>
+              <strong>
+                {t('Could not load notifications.', 'No se pudieron cargar las notificaciones.')}
+              </strong>
+              <p>{error}</p>
+              <button className="btn btn-sm" type="button" onClick={refresh}>
+                {t('Retry', 'Reintentar')}
+              </button>
+            </div>
+          ) : loading && notifications.length === 0 ? (
+            <div className="notifications-empty">
+              <span className="notifications-empty-icon">
+                <Icon name="bell" width={20} height={20} />
+              </span>
+              <strong>{t('Loading notifications…', 'Cargando notificaciones…')}</strong>
+            </div>
+          ) : visible.length === 0 ? (
             <div className="notifications-empty">
               <span className="notifications-empty-icon">
                 <Icon name="bell" width={20} height={20} />
@@ -474,19 +382,19 @@ export function NotificationsPanel() {
                   onClick={() => openNotification(item)}
                 >
                   <span className={`notification-icon is-${item.tone}`}>
-                    <Icon name={item.icon} width={15} height={15} />
+                    <Icon name={item.icon as IconName} width={15} height={15} />
                   </span>
                   <span className="notification-content">
                     <span className="notification-topline">
                       <span className="notification-source">
-                        {t(item.source[0], item.source[1])}
+                        {t(item.source.en, item.source.es)}
                       </span>
                       <span className="notification-time">
-                        {relativeTime(item.minutesAgo, t)}
+                        {relativeTime(item.createdAt, t)}
                       </span>
                     </span>
-                    <strong>{t(item.title[0], item.title[1])}</strong>
-                    <span className="notification-body">{t(item.body[0], item.body[1])}</span>
+                    <strong>{t(item.title.en, item.title.es)}</strong>
+                    <span className="notification-body">{t(item.body.en, item.body.es)}</span>
                   </span>
                   {!item.read && <span className="notification-dot" aria-hidden="true" />}
                 </button>
@@ -526,8 +434,8 @@ export function NotificationsPanel() {
         <footer className="drawer-foot notifications-foot">
           <span className="muted">
             {t(
-              'Sample notifications for the UI preview.',
-              'Notificaciones de ejemplo para la vista previa de UI.',
+              'Sample notifications stored in the local database.',
+              'Notificaciones de ejemplo guardadas en la base local.',
             )}
           </span>
           <button className="btn btn-sm" type="button" onClick={reset}>

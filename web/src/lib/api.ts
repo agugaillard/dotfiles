@@ -7,6 +7,22 @@ export type SettingsProfile = {
   isWork: boolean;
 };
 
+export type NotificationScope = 'global' | 'profile';
+export type NotificationTone = 'info' | 'warn' | 'danger' | 'ok';
+
+export type NotificationItem = {
+  id: string;
+  scope: NotificationScope;
+  source: { en: string; es: string };
+  tone: NotificationTone;
+  icon: string;
+  title: { en: string; es: string };
+  body: { en: string; es: string };
+  href: string;
+  createdAt: string;
+  read: boolean;
+};
+
 export type Health = {
   ok: boolean;
   name: string;
@@ -1197,6 +1213,7 @@ export type OrcaAgent = {
   title: string;
   lastMessage: string | null;
   updatedAt: string | null;
+  worktreeId?: string;
   worktreePath: string;
   hostId: string;
 };
@@ -1232,6 +1249,12 @@ export type OrcaAgentSendResult = {
   error?: string;
 };
 
+export type OrcaLinkedPr = {
+  repo: string;
+  number: number;
+  url: string;
+};
+
 export type OrcaWorkspaceSummary = {
   id: string;
   displayName: string;
@@ -1239,6 +1262,40 @@ export type OrcaWorkspaceSummary = {
   path: string;
   isMainWorktree: boolean;
   workspaceStatus: string;
+  comment?: string;
+  lastActivityAt?: string | null;
+  isPinned?: boolean;
+  linkedPrs?: OrcaLinkedPr[];
+};
+
+export type OrcaInstalledAgent = {
+  id: string;
+  name: string;
+  isDefault: boolean;
+};
+
+export type OrcaInstalledAgentsPayload = {
+  agents: OrcaInstalledAgent[];
+  error?: string;
+};
+
+export type OrcaLaunchAgentInput = {
+  worktreeId: string;
+  agent: string;
+  prompt?: string;
+  surface?: 'chat' | 'terminal';
+};
+
+export type OrcaLaunchAgentResult = {
+  ok: boolean;
+  sessionId: string | null;
+  kind: string | null;
+};
+
+export type OrcaUpdateWorkspaceInput = {
+  id: string;
+  workspaceStatus?: string;
+  comment?: string;
 };
 
 export type OrcaProject = {
@@ -1305,6 +1362,24 @@ export type AppStatusPayload = {
 export const api = {
   health: () => getJson<Health>('/api/health'),
   stats: () => getJson<Stats>('/api/stats'),
+  notifications: {
+    list: () => getJson<NotificationItem[]>('/api/notifications'),
+    setRead: (id: string, read: boolean) =>
+      sendJson<{ ok: boolean }>(
+        `/api/notifications/${encodeURIComponent(id)}`,
+        'PATCH',
+        { read },
+      ),
+    dismiss: (id: string) =>
+      requestJson<{ ok: boolean }>(
+        `/api/notifications/${encodeURIComponent(id)}`,
+        { method: 'DELETE' },
+      ),
+    readAll: () =>
+      sendJson<{ ok: boolean }>('/api/notifications/read-all', 'POST', {}),
+    reset: () =>
+      sendJson<{ ok: boolean }>('/api/notifications/reset', 'POST', {}),
+  },
   opencode: {
     models: () => getJson<OpenCodeModels>('/api/opencode/models'),
     chat: (input: { message: string; sessionId?: string | null }) =>
@@ -1342,6 +1417,14 @@ export const api = {
       sendJson<OrcaCreateWorkspaceResult>('/api/orca/workspaces', 'POST', input),
     deleteWorkspace: (id: string) =>
       sendJson<{ ok: boolean }>('/api/orca/workspaces/delete', 'POST', { id }),
+    updateWorkspace: (input: OrcaUpdateWorkspaceInput) =>
+      sendJson<{ ok: boolean }>('/api/orca/workspaces/update', 'POST', input),
+    activateWorkspace: (id: string) =>
+      sendJson<{ ok: boolean }>('/api/orca/workspaces/activate', 'POST', { id }),
+    installedAgents: () =>
+      getJson<OrcaInstalledAgentsPayload>('/api/orca/agents/installed'),
+    launchAgent: (input: OrcaLaunchAgentInput) =>
+      sendJson<OrcaLaunchAgentResult>('/api/orca/agents/launch', 'POST', input),
   },
   saml: {
     accounts: () => getJson<SamlStatus>('/api/saml/accounts'),

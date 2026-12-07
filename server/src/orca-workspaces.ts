@@ -29,6 +29,29 @@ export type OrcaWorkspaceSummary = {
   path: string;
   isMainWorktree: boolean;
   workspaceStatus: string;
+  comment: string;
+  lastActivityAt: string | null;
+  isPinned: boolean;
+  linkedPrs: OrcaLinkedPr[];
+};
+
+export type OrcaInstalledAgent = {
+  id: string;
+  name: string;
+  isDefault: boolean;
+};
+
+export type OrcaLaunchAgentInput = {
+  worktreeId: string;
+  agent: string;
+  prompt?: string;
+  surface?: 'chat' | 'terminal';
+};
+
+export type OrcaUpdateWorkspaceInput = {
+  id: string;
+  workspaceStatus?: string;
+  comment?: string;
 };
 
 export type OrcaProject = {
@@ -63,6 +86,7 @@ export type OrcaAgent = {
   title: string;
   lastMessage: string | null;
   updatedAt: string | null;
+  worktreeId: string;
   worktreePath: string;
   hostId: string;
 };
@@ -154,23 +178,26 @@ function parsePrUrl(url: string): { repo: string; number: number } | null {
   return { repo: `${match[1]}/${match[2]}`, number: Number(match[3]) };
 }
 
+function extractLinkedPrs(rawItems: unknown): OrcaLinkedPr[] {
+  const linkedPrs: OrcaLinkedPr[] = [];
+  if (!Array.isArray(rawItems)) return linkedPrs;
+  for (const linked of rawItems) {
+    if (!linked || typeof linked !== 'object') continue;
+    const entry = linked as Record<string, unknown>;
+    if (entry.provider !== 'github' || entry.type !== 'pr') continue;
+    const url = asText(entry.url);
+    const parsed = parsePrUrl(url);
+    if (!parsed) continue;
+    linkedPrs.push({ ...parsed, url });
+  }
+  return linkedPrs;
+}
+
 function toWorkspace(raw: unknown): OrcaWorkspace | null {
   if (!raw || typeof raw !== 'object') return null;
   const item = raw as Record<string, unknown>;
   const path = asText(item.path);
   if (!path) return null;
-  const linkedPrs: OrcaLinkedPr[] = [];
-  if (Array.isArray(item.linkedItems)) {
-    for (const linked of item.linkedItems) {
-      if (!linked || typeof linked !== 'object') continue;
-      const entry = linked as Record<string, unknown>;
-      if (entry.provider !== 'github' || entry.type !== 'pr') continue;
-      const url = asText(entry.url);
-      const parsed = parsePrUrl(url);
-      if (!parsed) continue;
-      linkedPrs.push({ ...parsed, url });
-    }
-  }
   return {
     id: asText(item.id) || path,
     displayName: asText(item.displayName),
@@ -178,7 +205,7 @@ function toWorkspace(raw: unknown): OrcaWorkspace | null {
     path,
     workspaceStatus: asText(item.workspaceStatus),
     comment: asText(item.comment),
-    linkedPrs,
+    linkedPrs: extractLinkedPrs(item.linkedItems),
   };
 }
 
@@ -200,6 +227,7 @@ function toAgent(raw: unknown): OrcaAgent | null {
     title: asText(item.title),
     lastMessage: lastMessage ? lastMessage.slice(0, 2_000) : null,
     updatedAt: Number.isFinite(updated) ? new Date(updated).toISOString() : null,
+    worktreeId,
     worktreePath: worktreeId.split('::')[1] ?? '',
     hostId: asText(item.hostId),
   };
@@ -376,6 +404,7 @@ function toWorkspaceSummary(raw: unknown): OrcaWorkspaceSummary | null {
   const id = asText(item.id);
   const path = asText(item.path);
   if (!id || !path) return null;
+  const lastActivity = Number(item.lastActivityAt);
   return {
     id,
     displayName: asText(item.displayName) || asText(item.branch) || 'workspace',
@@ -383,6 +412,13 @@ function toWorkspaceSummary(raw: unknown): OrcaWorkspaceSummary | null {
     path,
     isMainWorktree: item.isMainWorktree === true,
     workspaceStatus: asText(item.workspaceStatus),
+    comment: asText(item.comment),
+    lastActivityAt:
+      Number.isFinite(lastActivity) && lastActivity > 0
+        ? new Date(lastActivity).toISOString()
+        : null,
+    isPinned: item.isPinned === true,
+    linkedPrs: extractLinkedPrs(item.linkedItems),
   };
 }
 
@@ -617,6 +653,104 @@ export async function deleteOrcaWorkspace(id: string): Promise<{ ok: true }> {
     ['worktree', 'rm', '--worktree', `id:${workspaceId}`, '--force', '--json'],
     120_000,
   );
+  return { ok: true };
+}
+
+/** Lists installed agent CLIs available for launching inside Orca workspaces. */
+export async function listInstalledOrcaAgents(): Promise<{
+  agents: OrcaInstalledAgent[];
+  error?: string;
+}> {
+  try {
+    const result = await runOrcaJson(['agent', 'installed', '--json'], COMMAND_TIMEOUT_MS);
+    const rows = Array.isArray(result.agents) ? result.agents : [];
+    const agents: OrcaInstalledAgent[] = [];
+    for (const raw of rows) {
+      if (!raw || typeof raw !== 'object') continue;
+      const item = raw as Record<string, unknown>;
+      const id = asText(item.id);
+      if (!id) continue;
+      agents.push({
+        id,
+        name: asText(item.name) || id,
+        isDefault: item.default === true,
+      });
+    }
+    return { agents };
+  } catch (error) {
+    return { agents: [], error: describeError(error) };
+  }
+}
+
+/** Launches a new agent session inside an existing Orca workspace. */
+export async function launchOrcaAgent(
+  input: OrcaLaunchAgentInput,
+): Promise<{ ok: true; sessionId: string | null; kind: string | null }> {
+  const worktreeId = input.worktreeId.trim();
+  const agent = input.agent.trim();
+  if (!worktreeId) throw new Error('Workspace is required.');
+  if (!agent) throw new Error('Agent is required.');
+
+  const args = [
+    'agent',
+    'launch',
+    '--agent',
+    agent,
+    '--worktree',
+    `id:${worktreeId}`,
+    '--surface',
+    input.surface === 'terminal' ? 'terminal' : 'chat',
+  ];
+  const prompt = input.prompt?.trim();
+  if (prompt) {
+    args.push('--prompt', prompt);
+  }
+  args.push('--json');
+
+  const result = await runOrcaJson(args, 60_000, 16 * 1024 * 1024);
+  const outcome =
+    result.outcome && typeof result.outcome === 'object'
+      ? (result.outcome as Record<string, unknown>)
+      : null;
+  const sessionId =
+    asText(result.orcaSessionId) ||
+    asText(outcome?.orcaSessionId) ||
+    asText(outcome?.sessionId) ||
+    null;
+  const kind = asText(outcome?.kind) || null;
+  return { ok: true, sessionId, kind };
+}
+
+/** Updates status and/or comment metadata on an Orca workspace. */
+export async function updateOrcaWorkspace(
+  input: OrcaUpdateWorkspaceInput,
+): Promise<{ ok: true }> {
+  const workspaceId = input.id.trim();
+  if (!workspaceId) throw new Error('Workspace is required.');
+
+  const args = ['worktree', 'set', '--worktree', `id:${workspaceId}`];
+  let hasChanges = false;
+  if (typeof input.workspaceStatus === 'string' && input.workspaceStatus.trim()) {
+    args.push('--workspace-status', input.workspaceStatus.trim());
+    hasChanges = true;
+  }
+  if (typeof input.comment === 'string') {
+    args.push('--comment', input.comment);
+    hasChanges = true;
+  }
+  if (!hasChanges) {
+    throw new Error('At least one field is required.');
+  }
+  args.push('--json');
+  await runOrcaJson(args, 30_000);
+  return { ok: true };
+}
+
+/** Focuses/activates a worktree in the Orca desktop host. */
+export async function activateOrcaWorkspace(id: string): Promise<{ ok: true }> {
+  const workspaceId = id.trim();
+  if (!workspaceId) throw new Error('Workspace is required.');
+  await runOrcaJson(['worktree', 'activate', '--worktree', `id:${workspaceId}`, '--json'], 30_000);
   return { ok: true };
 }
 

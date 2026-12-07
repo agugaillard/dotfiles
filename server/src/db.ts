@@ -376,6 +376,38 @@ const TABLE_DEFINITIONS: Record<string, string> = {
     finished_at TEXT,
     duration_ms INTEGER
   )`,
+  // Notifications are global tables: a row is either global (profile_id NULL)
+  // or owned by one profile. Read/dismiss state is always per profile.
+  notifications: `CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    seed_key TEXT,
+    scope TEXT NOT NULL CHECK (scope IN ('global', 'profile')),
+    profile_id INTEGER,
+    source_en TEXT NOT NULL DEFAULT '',
+    source_es TEXT NOT NULL DEFAULT '',
+    tone TEXT NOT NULL CHECK (tone IN ('info', 'warn', 'danger', 'ok')),
+    icon TEXT NOT NULL DEFAULT 'bell',
+    title_en TEXT NOT NULL DEFAULT '',
+    title_es TEXT NOT NULL DEFAULT '',
+    body_en TEXT NOT NULL DEFAULT '',
+    body_es TEXT NOT NULL DEFAULT '',
+    href TEXT NOT NULL DEFAULT '',
+    read_by_default INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    CHECK (
+      (scope = 'global' AND profile_id IS NULL) OR
+      (scope = 'profile' AND profile_id IS NOT NULL)
+    )
+  )`,
+  notification_states: `CREATE TABLE IF NOT EXISTS notification_states (
+    profile_id INTEGER NOT NULL DEFAULT 1,
+    notification_id INTEGER NOT NULL,
+    is_read INTEGER NOT NULL DEFAULT 0,
+    dismissed INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    PRIMARY KEY (profile_id, notification_id)
+  )`,
 };
 
 const DATABASE_SCHEMA = `${Object.values(TABLE_DEFINITIONS).join(';')};`;
@@ -869,6 +901,15 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
   migrateGithubReviewSessionKinds(db);
   db.exec(
     'CREATE INDEX IF NOT EXISTS automation_runs_automation_idx ON automation_runs(profile_id, automation_id);',
+  );
+  db.exec(
+    'CREATE INDEX IF NOT EXISTS notifications_scope_profile_idx ON notifications(scope, profile_id);',
+  );
+  db.exec(
+    'CREATE UNIQUE INDEX IF NOT EXISTS notifications_global_seed_idx ON notifications(seed_key) WHERE scope = \'global\' AND seed_key IS NOT NULL;',
+  );
+  db.exec(
+    'CREATE UNIQUE INDEX IF NOT EXISTS notifications_profile_seed_idx ON notifications(profile_id, seed_key) WHERE scope = \'profile\' AND seed_key IS NOT NULL;',
   );
 
   // Replace old default guide prompts if they were persisted unchanged.
@@ -4958,4 +4999,306 @@ export function saveGithubReviewBasic(
   const saved = getGithubReviewBasic(repo, prNumber);
   if (!saved) throw new ConfigError('Could not save the review summary.', 500);
   return saved;
+}
+
+// ------------------------------------------------------------------ Notifications
+
+export type NotificationScope = 'global' | 'profile';
+export type NotificationTone = 'info' | 'warn' | 'danger' | 'ok';
+
+export type NotificationItem = {
+  id: string;
+  scope: NotificationScope;
+  source: { en: string; es: string };
+  tone: NotificationTone;
+  icon: string;
+  title: { en: string; es: string };
+  body: { en: string; es: string };
+  href: string;
+  createdAt: string;
+  read: boolean;
+};
+
+type NotificationSeed = {
+  key: string;
+  scope: NotificationScope;
+  source: [string, string];
+  tone: NotificationTone;
+  icon: string;
+  title: [string, string];
+  body: [string, string];
+  href: string;
+  minutesAgo: number;
+  readByDefault?: boolean;
+};
+
+// Demo inbox. Global rows (profile_id NULL) are visible in every profile;
+// profile rows are seeded once per profile. Read/dismiss state is always
+// per profile, so one profile cannot hide a global notification for another.
+const NOTIFICATION_SEEDS: NotificationSeed[] = [
+  {
+    key: 'pr-review-requested',
+    scope: 'profile',
+    source: ['GitHub', 'GitHub'],
+    tone: 'info',
+    icon: 'git',
+    title: ['Review requested on payments-api#482', 'Review solicitado en payments-api#482'],
+    body: [
+      'Micaela requested your review on the retry-policy changes.',
+      'Micaela pidió tu review de los cambios de retry policy.',
+    ],
+    minutesAgo: 6,
+    href: '/github',
+  },
+  {
+    key: 'ci-main-failed',
+    scope: 'global',
+    source: ['CI', 'CI'],
+    tone: 'danger',
+    icon: 'refresh',
+    title: ['CI failed on main', 'CI falló en main'],
+    body: [
+      'The build for payments-api failed at the test step.',
+      'El build de payments-api falló en el paso de tests.',
+    ],
+    minutesAgo: 18,
+    href: '/github',
+  },
+  {
+    key: 'jira-moved-qa',
+    scope: 'profile',
+    source: ['Jira', 'Jira'],
+    tone: 'warn',
+    icon: 'jira',
+    title: ['PAY-231 moved to QA', 'PAY-231 pasó a QA'],
+    body: [
+      'The ticket is ready for verification.',
+      'El ticket está listo para verificar.',
+    ],
+    minutesAgo: 42,
+    href: '/jira',
+  },
+  {
+    key: 'kube-tunnel-lost',
+    scope: 'profile',
+    source: ['Kubernetes', 'Kubernetes'],
+    tone: 'warn',
+    icon: 'kubernetes',
+    title: ['Tunnel disconnected', 'Túnel desconectado'],
+    body: ['payments-db :5432 stopped responding.', 'payments-db :5432 dejó de responder.'],
+    minutesAgo: 80,
+    href: '/kubernetes',
+  },
+  {
+    key: 'aws-saml-expiring',
+    scope: 'profile',
+    source: ['AWS', 'AWS'],
+    tone: 'danger',
+    icon: 'aws',
+    title: ['SAML session expires soon', 'La sesión SAML vence pronto'],
+    body: [
+      'Renew your production session to keep deploying.',
+      'Renová tu sesión de producción para seguir deployando.',
+    ],
+    minutesAgo: 140,
+    href: '/aws',
+  },
+  {
+    key: 'docker-container-restarted',
+    scope: 'profile',
+    source: ['Docker', 'Docker'],
+    tone: 'ok',
+    icon: 'docker',
+    title: ['Container restarted', 'Contenedor reiniciado'],
+    body: [
+      'redis-cache restarted after a failed healthcheck.',
+      'redis-cache se reinició tras un healthcheck fallido.',
+    ],
+    minutesAgo: 190,
+    href: '/docker',
+    readByDefault: true,
+  },
+  {
+    key: 'jira-new-comment',
+    scope: 'profile',
+    source: ['Jira', 'Jira'],
+    tone: 'info',
+    icon: 'jira',
+    title: ['New comment from Sofía', 'Nuevo comentario de Sofía'],
+    body: ['She asked for a change in PAY-198.', 'Pidió un cambio en PAY-198.'],
+    minutesAgo: 320,
+    href: '/jira',
+    readByDefault: true,
+  },
+  {
+    key: 'services-runbook',
+    scope: 'global',
+    source: ['Services', 'Servicios'],
+    tone: 'info',
+    icon: 'catalog',
+    title: ['New runbook added', 'Nuevo runbook agregado'],
+    body: [
+      'payments-api now links to the incident runbook.',
+      'payments-api ahora enlaza al runbook de incidentes.',
+    ],
+    minutesAgo: 1500,
+    href: '/services',
+    readByDefault: true,
+  },
+];
+
+type NotificationRow = {
+  id: number;
+  scope: NotificationScope;
+  source_en: string;
+  source_es: string;
+  tone: NotificationTone;
+  icon: string;
+  title_en: string;
+  title_es: string;
+  body_en: string;
+  body_es: string;
+  href: string;
+  created_at: string;
+  is_read: number;
+};
+
+function insertNotificationSeed(seed: NotificationSeed, profileId: number | null): void {
+  db.prepare(
+    `INSERT INTO notifications
+       (seed_key, scope, profile_id, source_en, source_es, tone, icon,
+        title_en, title_es, body_en, body_es, href, read_by_default, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+       strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?))
+     ON CONFLICT DO NOTHING`,
+  ).run(
+    seed.key,
+    seed.scope,
+    profileId,
+    seed.source[0],
+    seed.source[1],
+    seed.tone,
+    seed.icon,
+    seed.title[0],
+    seed.title[1],
+    seed.body[0],
+    seed.body[1],
+    seed.href,
+    seed.readByDefault ? 1 : 0,
+    `-${seed.minutesAgo} minutes`,
+  );
+}
+
+function ensureSeedNotifications(profileId: number): void {
+  for (const seed of NOTIFICATION_SEEDS) {
+    insertNotificationSeed(seed, seed.scope === 'global' ? null : profileId);
+  }
+}
+
+function toNotificationItem(row: NotificationRow): NotificationItem {
+  return {
+    id: String(row.id),
+    scope: row.scope,
+    source: { en: row.source_en, es: row.source_es },
+    tone: row.tone,
+    icon: row.icon,
+    title: { en: row.title_en, es: row.title_es },
+    body: { en: row.body_en, es: row.body_es },
+    href: row.href,
+    createdAt: row.created_at,
+    read: row.is_read === 1,
+  };
+}
+
+export function listNotifications(): NotificationItem[] {
+  const profileId = currentSettingsProfileId();
+  ensureSeedNotifications(profileId);
+  const rows = db
+    .prepare(
+      `SELECT n.id, n.scope, n.source_en, n.source_es, n.tone, n.icon,
+              n.title_en, n.title_es, n.body_en, n.body_es, n.href,
+              n.created_at, COALESCE(s.is_read, n.read_by_default) AS is_read
+       FROM notifications n
+       LEFT JOIN notification_states s
+         ON s.notification_id = n.id AND s.profile_id = ?
+       WHERE (n.scope = 'global' OR (n.scope = 'profile' AND n.profile_id = ?))
+         AND COALESCE(s.dismissed, 0) = 0
+       ORDER BY n.created_at DESC, n.id DESC`,
+    )
+    .all(profileId, profileId) as unknown as NotificationRow[];
+  return rows.map(toNotificationItem);
+}
+
+function notificationId(value: string): number {
+  const id = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(id) || id < 1) {
+    throw new ConfigError('Notification not found.', 404);
+  }
+  return id;
+}
+
+function assertNotificationVisible(id: number, profileId: number): void {
+  const row = db
+    .prepare(
+      `SELECT id FROM notifications
+       WHERE id = ?
+         AND (scope = 'global' OR (scope = 'profile' AND profile_id = ?))`,
+    )
+    .get(id, profileId);
+  if (!row) throw new ConfigError('Notification not found.', 404);
+}
+
+export function setNotificationRead(id: string, read: unknown): { ok: true } {
+  const profileId = currentSettingsProfileId();
+  const notification = notificationId(id);
+  assertNotificationVisible(notification, profileId);
+  const isRead = read === true || read === 1 || read === 'true' ? 1 : 0;
+  db.prepare(
+    `INSERT INTO notification_states (notification_id, is_read, dismissed)
+     VALUES (?, ?, 0)
+     ON CONFLICT(notification_id) DO UPDATE SET
+       is_read = excluded.is_read,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+  ).run(notification, isRead);
+  return { ok: true };
+}
+
+export function dismissNotification(id: string): { ok: true } {
+  const profileId = currentSettingsProfileId();
+  const notification = notificationId(id);
+  assertNotificationVisible(notification, profileId);
+  db.prepare(
+    `INSERT INTO notification_states (notification_id, is_read, dismissed)
+     VALUES (?, 1, 1)
+     ON CONFLICT(notification_id) DO UPDATE SET
+       is_read = 1,
+       dismissed = 1,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+  ).run(notification);
+  return { ok: true };
+}
+
+export function markAllNotificationsRead(): { ok: true } {
+  const profileId = currentSettingsProfileId();
+  ensureSeedNotifications(profileId);
+  db.prepare(
+    `INSERT INTO notification_states (profile_id, notification_id, is_read, dismissed)
+     SELECT ?, n.id, 1, 0
+     FROM notifications n
+     LEFT JOIN notification_states s
+       ON s.profile_id = ? AND s.notification_id = n.id
+     WHERE (n.scope = 'global' OR (n.scope = 'profile' AND n.profile_id = ?))
+       AND COALESCE(s.dismissed, 0) = 0
+     ON CONFLICT(profile_id, notification_id) DO UPDATE SET
+       is_read = 1,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+  ).run(profileId, profileId, profileId);
+  return { ok: true };
+}
+
+export function resetNotifications(): { ok: true } {
+  const profileId = currentSettingsProfileId();
+  db.prepare('DELETE FROM notification_states WHERE profile_id = ?').run(profileId);
+  ensureSeedNotifications(profileId);
+  return { ok: true };
 }

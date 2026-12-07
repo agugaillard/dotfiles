@@ -125,6 +125,12 @@ Tables:
 - `service_catalog`: personal catalog of services/repos, URLs, local paths, tags, frequent commands, and runbook notes.
 - `automations`: scheduled prompts, commands, and HTTP requests.
 - `automation_runs`: run history with trigger, status, output/error, timings, and duration.
+- `notifications`: notification center items. `scope = 'global'` rows have
+  `profile_id NULL` and are visible in every profile; `scope = 'profile'` rows
+  belong to one profile.
+- `notification_states`: per-profile read and dismissed flags, keyed by
+  `(profile_id, notification_id)`. Global notifications keep independent state
+  in each profile.
 
 Endpoints:
 
@@ -775,6 +781,26 @@ Dark mode uses neutral grays; it has no blue tones.
 - **Dashboard** opens the same dashboard board used by Tasks: multiple tabs,
   create/duplicate dashboards, draggable/resizable cards, and executable SQL,
   HTTP and snippet cards. Service dashboards live in `service_catalog.dashboards`.
+
+## Notifications
+
+The notification drawer (bell in the sidebar and the status bar) is backed by
+SQLite instead of the browser. Items live in `notifications` and their
+read/dismiss state lives in `notification_states` per profile.
+
+- **Global** notifications have `scope = 'global'` and `profile_id NULL`; every
+  profile sees them, but each profile marks them read or dismisses them
+  independently.
+- **Profile** notifications have `scope = 'profile'` and belong to one profile.
+- `GET /api/notifications` returns the visible items for the active profile.
+- `PATCH /api/notifications/:id` updates `read`;
+  `DELETE /api/notifications/:id` dismisses one item.
+- `POST /api/notifications/read-all` marks every visible item as read for the
+  active profile. `POST /api/notifications/reset` clears its state so the demo
+  inbox appears again.
+
+The seeded demo items are inserted once per scope: global rows are shared, and
+each profile gets its own copy of the profile rows.
 
 ## Next steps
 
