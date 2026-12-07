@@ -168,3 +168,39 @@ export function ComingSoon({ items }: { items: string[] }) {
     </ul>
   );
 }
+
+export function ToggleButton({
+  checked,
+  onChange,
+  label,
+  disabled,
+  title,
+  className = '',
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label?: ReactNode;
+  disabled?: boolean;
+  title?: string;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={typeof label === 'string' ? label : undefined}
+      title={title}
+      disabled={disabled}
+      className={`toggle-button${checked ? ' is-on' : ''}${
+        className ? ` ${className}` : ''
+      }`}
+      onClick={() => onChange(!checked)}
+    >
+      <span className="toggle-button-track" aria-hidden="true">
+        <span className="toggle-button-knob" />
+      </span>
+      {label !== undefined && <span className="toggle-button-label">{label}</span>}
+    </button>
+  );
+}

@@ -3105,6 +3105,71 @@ button.row-link {
   accent-color: var(--text);
 }
 
+.toggle-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.form-grid > .toggle-button {
+  align-self: end;
+}
+
+.toggle-button-track {
+  position: relative;
+  width: 34px;
+  height: 19px;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.toggle-button-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transition: transform 120ms ease, background 120ms ease;
+}
+
+.toggle-button.is-on .toggle-button-track {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.toggle-button.is-on .toggle-button-knob {
+  transform: translateX(15px);
+  background: var(--accent-ink);
+}
+
+.toggle-button.is-on .toggle-button-label {
+  color: var(--text);
+}
+
+.toggle-button:focus-visible {
+  outline: 2px solid var(--accent-border);
+  outline-offset: 2px;
+}
+
+.toggle-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .form-actions {
   display: flex;
   justify-content: flex-end;

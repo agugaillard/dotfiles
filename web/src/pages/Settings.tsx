@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PageHeader, Skeleton } from '../components';
+import { PageHeader, Skeleton, ToggleButton } from '../components';
 import { Icon } from '../icons';
 import { useAppSettings } from '../lib/appSettings';
 import { LanguagePicker, useI18n, type I18nContextValue } from '../lib/i18n';
@@ -1805,15 +1805,12 @@ export default function Settings() {
           <Skeleton lines={1} height={18} />
         ) : (
           <div className="settings-experimental">
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={appForm.tasksEnabled}
-                disabled={savingExperimental}
-                onChange={(event) => void updateTasksEnabled(event.target.checked)}
-              />
-              {t('Enable Tasks', 'Habilitar Tareas')}
-            </label>
+            <ToggleButton
+              checked={appForm.tasksEnabled}
+              disabled={savingExperimental}
+              label={t('Enable Tasks', 'Habilitar Tareas')}
+              onChange={(checked) => void updateTasksEnabled(checked)}
+            />
             <p className="settings-field-hint">
               {t(
                 'Shows the Tasks section in the sidebar and command palette. When disabled, Tasks is hidden from the app.',
@@ -1988,14 +1985,11 @@ export default function Settings() {
                     />
                   </label>
 
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={form.ssl}
-                      onChange={(event) => setForm({ ...form, ssl: event.target.checked })}
-                    />
-                    {t('Use SSL', 'Usar SSL')}
-                  </label>
+                  <ToggleButton
+                    checked={form.ssl}
+                    label={t('Use SSL', 'Usar SSL')}
+                    onChange={(checked) => setForm({ ...form, ssl: checked })}
+                  />
                 </>
               )}
             </div>
@@ -2173,25 +2167,22 @@ export default function Settings() {
                 />
               </label>
 
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={redisForm.tls}
-                  onChange={(event) => setRedisForm({ ...redisForm, tls: event.target.checked })}
-                />
-                {t('Use TLS', 'Usar TLS')}
-              </label>
+              <ToggleButton
+                checked={redisForm.tls}
+                label={t('Use TLS', 'Usar TLS')}
+                onChange={(checked) => setRedisForm({ ...redisForm, tls: checked })}
+              />
 
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={redisForm.readOnly}
-                  onChange={(event) =>
-                    setRedisForm({ ...redisForm, readOnly: event.target.checked })
-                  }
-                />
-                {t('Read-only (block write commands)', 'Solo lectura (bloquear comandos de escritura)')}
-              </label>
+              <ToggleButton
+                checked={redisForm.readOnly}
+                label={t(
+                  'Read-only (block write commands)',
+                  'Solo lectura (bloquear comandos de escritura)',
+                )}
+                onChange={(checked) =>
+                  setRedisForm({ ...redisForm, readOnly: checked })
+                }
+              />
             </div>
 
             {redisFormError && <div className="alert mt">{redisFormError}</div>}
