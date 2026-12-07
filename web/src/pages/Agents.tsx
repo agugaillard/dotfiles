@@ -1039,30 +1039,6 @@ export default function Orca() {
         {!railCollapsed && (
           <aside className="orca-rail" aria-label={t('Orca navigator', 'Navegador de Orca')}>
             <div className="orca-rail-top">
-              <div className="orca-rail-mode-row">
-                <div className="orca-mode-switch" role="tablist">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected="true"
-                    className="is-active"
-                  >
-                    <Icon name="folder" width={12} height={12} />
-                    {t('Explorer', 'Explorador')}
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  className="icon-btn orca-rail-collapse-btn"
-                  onClick={() => setRailCollapsed(true)}
-                  title={t('Hide sidebar', 'Ocultar panel lateral')}
-                  aria-label={t('Hide sidebar', 'Ocultar panel lateral')}
-                >
-                  <Icon name="sidebar" width={13} height={13} />
-                </button>
-              </div>
-
               <div className="orca-rail-search">
                 <Icon name="search" width={13} height={13} />
                 <input
