@@ -24,7 +24,6 @@ export type OrcaWorkspace = {
   branch: string;
   path: string;
   workspaceStatus: string;
-  comment: string;
   linkedPrs: OrcaLinkedPr[];
   repoId: string;
   projectId: string;
@@ -40,7 +39,6 @@ export type OrcaWorkspaceSummary = {
   path: string;
   isMainWorktree: boolean;
   workspaceStatus: string;
-  comment: string;
   lastActivityAt: string | null;
   isPinned: boolean;
   linkedPrs: OrcaLinkedPr[];
@@ -58,9 +56,17 @@ export type OrcaInstalledAgent = {
   environment: string | null;
 };
 
+export type OrcaAgentModel = {
+  id: string;
+  label: string;
+  isDefault: boolean;
+  description?: string;
+};
+
 export type OrcaLaunchAgentInput = {
   worktreeId: string;
   agent: string;
+  model?: string;
   prompt?: string;
   surface?: 'chat' | 'terminal';
   environment?: string | null;
@@ -69,7 +75,6 @@ export type OrcaLaunchAgentInput = {
 export type OrcaUpdateWorkspaceInput = {
   id: string;
   workspaceStatus?: string;
-  comment?: string;
   environment?: string | null;
 };
 
@@ -397,7 +402,6 @@ function toWorkspace(workspace: OrcaWorkspaceSummary): OrcaWorkspace {
     branch: workspace.branch,
     path: workspace.path,
     workspaceStatus: workspace.workspaceStatus,
-    comment: workspace.comment,
     linkedPrs: workspace.linkedPrs,
     repoId: workspace.repoId,
     projectId: workspace.projectId,
@@ -684,7 +688,6 @@ function toWorkspaceSummary(
     path,
     isMainWorktree: item.isMainWorktree === true,
     workspaceStatus: asText(item.workspaceStatus),
-    comment: asText(item.comment),
     lastActivityAt:
       Number.isFinite(lastActivity) && lastActivity > 0
         ? new Date(lastActivity).toISOString()
@@ -1046,6 +1049,42 @@ export async function listInstalledOrcaAgents(): Promise<{
   return { agents, ...(errors.length > 0 ? { error: errors.join(' · ') } : {}) };
 }
 
+/** Lists the model IDs an agent can use at launch for a workspace. */
+export async function listOrcaAgentModels(
+  agent: string,
+  worktreeId?: string | null,
+  environment?: string | null,
+): Promise<{ models: OrcaAgentModel[]; error?: string }> {
+  const id = agent.trim();
+  if (!id) return { models: [], error: 'Agent is required.' };
+  const args = ['agent', 'models', '--agent', id];
+  const worktree = worktreeId?.trim();
+  if (worktree) args.push('--worktree', `id:${worktree}`);
+  args.push(...environmentArgs(environment), '--json');
+  try {
+    const result = await runOrcaJson(args, 30_000, 16 * 1024 * 1024);
+    const rows = Array.isArray(result.models) ? result.models : [];
+    const models: OrcaAgentModel[] = [];
+    for (const raw of rows) {
+      if (!raw || typeof raw !== 'object') continue;
+      const item = raw as Record<string, unknown>;
+      const modelId = asText(item.id);
+      if (!modelId) continue;
+      models.push({
+        id: modelId,
+        label: asText(item.label) || modelId,
+        isDefault: item.isDefault === true,
+        ...(asText(item.description)
+          ? { description: asText(item.description) }
+          : {}),
+      });
+    }
+    return { models };
+  } catch (error) {
+    return { models: [], error: describeError(error) };
+  }
+}
+
 /** Launches a new agent session inside an existing Orca workspace. */
 export async function launchOrcaAgent(
   input: OrcaLaunchAgentInput,
@@ -1065,6 +1104,10 @@ export async function launchOrcaAgent(
     '--surface',
     input.surface === 'terminal' ? 'terminal' : 'chat',
   ];
+  const model = input.model?.trim();
+  if (model) {
+    args.push('--model', model);
+  }
   const prompt = input.prompt?.trim();
   if (prompt) {
     args.push('--prompt', prompt);
@@ -1085,28 +1128,28 @@ export async function launchOrcaAgent(
   return { ok: true, sessionId, kind };
 }
 
-/** Updates status and/or comment metadata on an Orca workspace. */
+/** Updates the Orca workspace status. */
 export async function updateOrcaWorkspace(
   input: OrcaUpdateWorkspaceInput,
 ): Promise<{ ok: true }> {
   const workspaceId = input.id.trim();
   if (!workspaceId) throw new Error('Workspace is required.');
+  const workspaceStatus = input.workspaceStatus?.trim();
+  if (!workspaceStatus) throw new Error('Workspace status is required.');
 
-  const args = ['worktree', 'set', '--worktree', `id:${workspaceId}`];
-  let hasChanges = false;
-  if (typeof input.workspaceStatus === 'string' && input.workspaceStatus.trim()) {
-    args.push('--workspace-status', input.workspaceStatus.trim());
-    hasChanges = true;
-  }
-  if (typeof input.comment === 'string') {
-    args.push('--comment', input.comment);
-    hasChanges = true;
-  }
-  if (!hasChanges) {
-    throw new Error('At least one field is required.');
-  }
-  args.push(...environmentArgs(input.environment), '--json');
-  await runOrcaJson(args, 30_000);
+  await runOrcaJson(
+    [
+      'worktree',
+      'set',
+      '--worktree',
+      `id:${workspaceId}`,
+      '--workspace-status',
+      workspaceStatus,
+      ...environmentArgs(input.environment),
+      '--json',
+    ],
+    30_000,
+  );
   return { ok: true };
 }
 
@@ -1133,7 +1176,7 @@ export async function activateOrcaWorkspace(
 
 /**
  * Matches a Jira key against the fields Orca keeps for a workspace: name,
- * branch, path, comment and its linked pull requests.
+ * branch and path.
  */
 export function workspacesForTicket(
   workspaces: OrcaWorkspace[],
@@ -1142,7 +1185,7 @@ export function workspacesForTicket(
   const needle = ticketKey.trim().toLowerCase();
   if (!needle) return [];
   return workspaces.filter((workspace) =>
-    [workspace.displayName, workspace.branch, workspace.path, workspace.comment]
+    [workspace.displayName, workspace.branch, workspace.path]
       .filter(Boolean)
       .some((value) => value.toLowerCase().includes(needle)),
   );

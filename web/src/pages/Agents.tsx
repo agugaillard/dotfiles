@@ -9,6 +9,7 @@ import {
   type OrcaAgent,
   type OrcaAgentConversation,
   type OrcaAgentEntry,
+  type OrcaAgentModel,
   type OrcaInstalledAgent,
   type OrcaProject,
   type OrcaWorkspaceSummary,
@@ -420,10 +421,11 @@ export default function Orca() {
 
   // Workspace Hub inline actions
   const [launchAgentId, setLaunchAgentId] = useState('');
+  const [launchModelId, setLaunchModelId] = useState('');
+  const [launchModels, setLaunchModels] = useState<OrcaAgentModel[]>([]);
+  const [launchModelsLoading, setLaunchModelsLoading] = useState(false);
   const [launchPrompt, setLaunchPrompt] = useState('');
   const [launching, setLaunching] = useState(false);
-  const [editingNote, setEditingNote] = useState(false);
-  const [noteDraft, setNoteDraft] = useState('');
   const [savingMeta, setSavingMeta] = useState(false);
 
   const loadAll = useCallback(
@@ -571,12 +573,60 @@ export default function Orca() {
     return { project, workspace };
   }, [selection, projects]);
 
-  // Reset inline note editor when workspace changes
+  // Reset the inline launch prompt when the workspace changes.
   useEffect(() => {
-    setEditingNote(false);
-    setNoteDraft(selectedWorkspaceContext?.workspace.comment ?? '');
     setLaunchPrompt('');
   }, [selectedWorkspaceContext?.workspace.id]);
+
+  const selectedWorkspaceId = selectedWorkspaceContext?.workspace.id ?? null;
+  const selectedWorkspaceEnvironment =
+    selectedWorkspaceContext?.workspace.environment ?? null;
+
+  // Load the model catalog for the agent that will be launched.
+  useEffect(() => {
+    const available = installedAgents.filter(
+      (item) => item.environment === selectedWorkspaceEnvironment,
+    );
+    const agent =
+      available.find((item) => item.id === launchAgentId)?.id ??
+      available[0]?.id ??
+      '';
+    if (!selectedWorkspaceId || !agent) {
+      setLaunchModels([]);
+      setLaunchModelId('');
+      setLaunchModelsLoading(false);
+      return;
+    }
+    let alive = true;
+    setLaunchModelsLoading(true);
+    api.orca
+      .agentModels(agent, selectedWorkspaceId, selectedWorkspaceEnvironment)
+      .then((result) => {
+        if (!alive) return;
+        setLaunchModels(result.models);
+        setLaunchModelId(
+          result.models.find((model) => model.isDefault)?.id ??
+            result.models[0]?.id ??
+            '',
+        );
+      })
+      .catch(() => {
+        if (!alive) return;
+        setLaunchModels([]);
+        setLaunchModelId('');
+      })
+      .finally(() => {
+        if (alive) setLaunchModelsLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [
+    installedAgents,
+    launchAgentId,
+    selectedWorkspaceEnvironment,
+    selectedWorkspaceId,
+  ]);
 
   // Load conversation when a session is selected
   const selectedAgentId = selectedAgent?.id ?? null;
@@ -716,8 +766,7 @@ export default function Orca() {
           if (!q || projectMatch) return true;
           const wsHit =
             ws.displayName.toLowerCase().includes(q) ||
-            ws.branch.toLowerCase().includes(q) ||
-            (ws.comment ?? '').toLowerCase().includes(q);
+            ws.branch.toLowerCase().includes(q);
           const agentHit = wsAgents.some((a) =>
             `${agentTitle(a)} ${a.agent} ${a.lastMessage ?? ''}`
               .toLowerCase()
@@ -830,12 +879,16 @@ export default function Orca() {
       available.find((item) => item.id === launchAgentId)?.id ??
       available[0]?.id ??
       '';
-    if (!agent || launching) return;
+    const model = launchModels.some((item) => item.id === launchModelId)
+      ? launchModelId
+      : undefined;
+    if (!agent || launching || launchModelsLoading) return;
     setLaunching(true);
     try {
       const res = await api.orca.launchAgent({
         worktreeId: workspace.id,
         agent,
+        ...(model ? { model } : {}),
         ...(launchPrompt.trim() ? { prompt: launchPrompt.trim() } : {}),
         surface: 'chat',
         environment: workspace.environment,
@@ -884,38 +937,6 @@ export default function Orca() {
         err instanceof Error
           ? err.message
           : t('Could not update status', 'No se pudo actualizar el estado'),
-        'danger',
-      );
-    } finally {
-      setSavingMeta(false);
-    }
-  };
-
-  const handleSaveNote = async (workspace: OrcaWorkspaceSummary) => {
-    if (savingMeta) return;
-    setSavingMeta(true);
-    try {
-      const trimmed = noteDraft.trim();
-      await api.orca.updateWorkspace({
-        id: workspace.id,
-        comment: trimmed,
-        environment: workspace.environment,
-      });
-      setProjects((prev) =>
-        prev.map((p) => ({
-          ...p,
-          workspaces: p.workspaces.map((w) =>
-            w.id === workspace.id ? { ...w, comment: trimmed } : w,
-          ),
-        })),
-      );
-      setEditingNote(false);
-      ui.toast(t('Note saved', 'Nota guardada'), 'ok');
-    } catch (err) {
-      ui.toast(
-        err instanceof Error
-          ? err.message
-          : t('Could not save note', 'No se pudo guardar la nota'),
         'danger',
       );
     } finally {
@@ -1749,79 +1770,6 @@ export default function Orca() {
                           </div>
                         )}
 
-                        <div className="orca-ws-note-row">
-                          {editingNote ? (
-                            <form
-                              className="orca-note-editor"
-                              onSubmit={(event) => {
-                                event.preventDefault();
-                                void handleSaveNote(workspace);
-                              }}
-                            >
-                              <input
-                                autoFocus
-                                value={noteDraft}
-                                placeholder={t(
-                                  'Add a short status note for this workspace…',
-                                  'Agregá una nota corta sobre este workspace…',
-                                )}
-                                onChange={(event) =>
-                                  setNoteDraft(event.target.value)
-                                }
-                                onKeyDown={(event) => {
-                                  if (event.key === 'Escape') {
-                                    setEditingNote(false);
-                                    setNoteDraft(workspace.comment ?? '');
-                                  }
-                                }}
-                              />
-                              <button
-                                type="button"
-                                className="btn"
-                                disabled={savingMeta}
-                                onClick={() => {
-                                  setEditingNote(false);
-                                  setNoteDraft(workspace.comment ?? '');
-                                }}
-                              >
-                                {t('Cancel', 'Cancelar')}
-                              </button>
-                              <button
-                                type="submit"
-                                className="btn btn-primary"
-                                disabled={savingMeta}
-                              >
-                                {t('Save', 'Guardar')}
-                              </button>
-                            </form>
-                          ) : (
-                            <button
-                              type="button"
-                              className={`orca-note-display${
-                                workspace.comment ? '' : ' is-empty'
-                              }`}
-                              onClick={() => {
-                                setNoteDraft(workspace.comment ?? '');
-                                setEditingNote(true);
-                              }}
-                            >
-                              <Icon name="note" width={12} height={12} />
-                              <span>
-                                {workspace.comment ||
-                                  t(
-                                    'Add a workspace note…',
-                                    'Agregar una nota del workspace…',
-                                  )}
-                              </span>
-                              <Icon
-                                name="edit"
-                                width={11}
-                                height={11}
-                                className="orca-note-edit-icon"
-                              />
-                            </button>
-                          )}
-                        </div>
                       </section>
 
                       {/* Launch new agent bar */}
@@ -1841,7 +1789,9 @@ export default function Orca() {
                             </span>
                           </div>
                           <form
-                            className="orca-launch-form"
+                            className={`orca-launch-form${
+                              launchModels.length > 0 ? ' has-model' : ''
+                            }`}
                             onSubmit={(event) => {
                               event.preventDefault();
                               void handleLaunchAgent(workspace);
@@ -1861,6 +1811,22 @@ export default function Orca() {
                                 </option>
                               ))}
                             </select>
+                            {launchModels.length > 0 && (
+                              <select
+                                value={launchModelId}
+                                disabled={launching || launchModelsLoading}
+                                aria-label={t('Choose model', 'Elegir modelo')}
+                                onChange={(event) =>
+                                  setLaunchModelId(event.target.value)
+                                }
+                              >
+                                {launchModels.map((model) => (
+                                  <option key={model.id} value={model.id}>
+                                    {model.label}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
                             <input
                               value={launchPrompt}
                               disabled={launching}
@@ -1875,7 +1841,11 @@ export default function Orca() {
                             <button
                               type="submit"
                               className="btn btn-primary"
-                              disabled={launching || !activeLaunchAgent}
+                              disabled={
+                                launching ||
+                                launchModelsLoading ||
+                                !activeLaunchAgent
+                              }
                             >
                               <Icon name="play" width={12} height={12} />
                               {launching

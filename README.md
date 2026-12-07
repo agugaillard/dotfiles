@@ -221,9 +221,9 @@ agent carries its type, state, workspace/repository, host name, environment,
 last assistant message, session ID, and last activity. The page is a split chat
 view: chats are grouped by project and workspace on the left, one collapsible
 section per project/workspace pair, and the whole chat list can be hidden; the
-selected conversation is shown inline on the right. It filters by working/done
-and text search, refreshes the list every 15 seconds, and polls the open
-conversation every 4 seconds. Each chat row uses a dot in the profile accent
+selected conversation is shown inline on the right. It supports text search,
+refreshes the list every 15 seconds, and polls the open conversation every 4
+seconds. Each chat row uses a dot in the profile accent
 colour, with lighter/greyer variants for older chats. Harnesses (Claude, Codex,
 Copilot, OpenCode, Antigravity, Hermes) render as their icon, with the name only
 in the tooltip. `/agents` redirects to `/orca`.
@@ -249,6 +249,9 @@ The **Workspaces** view manages projects and workspaces from the same page:
 - **New workspace** asks for a name and starts from a branch or from the branch
   of an existing worktree (`orca worktree create --no-parent`).
 - **Delete** removes a non-main workspace with `orca worktree rm --force`.
+- **Launch new agent chat** chooses the agent and, when the agent supports it,
+  the model. Models come from `GET /api/orca/agents/models` and the selected id
+  is passed to `orca agent launch --model`.
 
 `GET /api/orca/projects` combines `orca project setups --json` with
 `orca worktree list --json` for this machine and each paired environment. A

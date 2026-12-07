@@ -247,7 +247,6 @@ function buildContext(
       lines.push(`  Path: ${workspace.path}`);
       lines.push(`  Branch: ${workspace.branch || '(detached)'}`);
       lines.push(`  Workspace status: ${workspace.workspaceStatus || 'unknown'}`);
-      if (workspace.comment) lines.push(`  Comment: ${workspace.comment}`);
       if (workspace.linkedPrs.length > 0) {
         lines.push(
           `  Linked PRs: ${[...workspace.linkedPrs]
@@ -439,7 +438,6 @@ function buildPrContext(
       lines.push(`  Path: ${workspace.path}`);
       lines.push(`  Branch: ${workspace.branch || '(detached)'}`);
       lines.push(`  Workspace status: ${workspace.workspaceStatus || 'unknown'}`);
-      if (workspace.comment) lines.push(`  Comment: ${workspace.comment}`);
     }
   }
   return lines.join('\n');
@@ -547,7 +545,7 @@ async function analyzeUnlinkedPullRequests(options: {
   for (const workspace of options.workspaces) {
     if (
       JIRA_KEY_PATTERN.test(
-        `${workspace.displayName} ${workspace.branch} ${workspace.path} ${workspace.comment}`,
+        `${workspace.displayName} ${workspace.branch} ${workspace.path}`,
       )
     ) {
       for (const pr of workspace.linkedPrs) linked.add(normalizeUrl(pr.url));

@@ -10942,73 +10942,6 @@ body.opencode-chat-open .shell {
   background: var(--accent-soft);
 }
 
-.orca-ws-note-row {
-  padding-top: 10px;
-  border-top: 1px solid var(--border-soft);
-}
-
-.orca-note-display {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 7px 10px;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-panel);
-  color: var(--text);
-  font: inherit;
-  font-size: 12.5px;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 120ms ease, background 120ms ease;
-}
-
-.orca-note-display.is-empty {
-  color: var(--text-dim);
-}
-
-.orca-note-display:hover {
-  border-color: var(--border-strong);
-  background: var(--bg-hover);
-}
-
-.orca-note-display span {
-  flex: 1;
-  min-width: 0;
-}
-
-.orca-note-edit-icon {
-  flex-shrink: 0;
-  color: var(--text-dim);
-  opacity: 0.7;
-}
-
-.orca-note-editor {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.orca-note-editor input {
-  flex: 1;
-  min-width: 0;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--accent-border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-input);
-  color: var(--text);
-  font: inherit;
-  font-size: 12.5px;
-  outline: none;
-  box-shadow: 0 0 0 2px var(--ring);
-}
-
-.orca-note-editor .btn {
-  height: 32px;
-}
-
 /* Launch new agent card */
 
 .orca-launch-card {
@@ -11029,6 +10962,10 @@ body.opencode-chat-open .shell {
   display: grid;
   grid-template-columns: 165px minmax(0, 1fr) auto;
   gap: 8px;
+}
+
+.orca-launch-form.has-model {
+  grid-template-columns: 150px 180px minmax(0, 1fr) auto;
 }
 
 .orca-launch-form select,
@@ -11650,7 +11587,8 @@ body.opencode-chat-open .shell {
     grid-template-columns: 1fr;
   }
 
-  .orca-launch-form {
+  .orca-launch-form,
+  .orca-launch-form.has-model {
     grid-template-columns: 1fr;
   }
 }

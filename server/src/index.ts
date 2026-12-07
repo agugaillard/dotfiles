@@ -155,6 +155,7 @@ import {
   deleteOrcaWorkspace,
   launchOrcaAgent,
   listInstalledOrcaAgents,
+  listOrcaAgentModels,
   listOrcaAgents,
   listOrcaProjects,
   listOrcaRefs,
@@ -383,11 +384,9 @@ app.post('/api/orca/workspaces/update', (req, res) =>
     if (!id) throw new Error('Workspace is required.');
     const workspaceStatus =
       typeof body.workspaceStatus === 'string' ? body.workspaceStatus : undefined;
-    const comment = typeof body.comment === 'string' ? body.comment : undefined;
     return updateOrcaWorkspace({
       id,
       workspaceStatus,
-      comment,
       environment: optionalEnvironment(body.environment),
     });
   }),
@@ -404,6 +403,16 @@ app.post('/api/orca/workspaces/activate', (req, res) =>
 
 app.get('/api/orca/agents/installed', (_req, res) =>
   serviceRoute(res, () => listInstalledOrcaAgents()),
+);
+
+app.get('/api/orca/agents/models', (req, res) =>
+  serviceRoute(res, () =>
+    listOrcaAgentModels(
+      String(req.query.agent ?? ''),
+      typeof req.query.worktreeId === 'string' ? req.query.worktreeId : '',
+      optionalEnvironment(req.query.environment),
+    ),
+  ),
 );
 
 app.post('/api/orca/agents/launch', (req, res) =>

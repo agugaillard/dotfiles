@@ -1266,7 +1266,6 @@ export type OrcaWorkspaceSummary = {
   path: string;
   isMainWorktree: boolean;
   workspaceStatus: string;
-  comment?: string;
   lastActivityAt?: string | null;
   isPinned?: boolean;
   linkedPrs?: OrcaLinkedPr[];
@@ -1289,9 +1288,22 @@ export type OrcaInstalledAgentsPayload = {
   error?: string;
 };
 
+export type OrcaAgentModel = {
+  id: string;
+  label: string;
+  isDefault: boolean;
+  description?: string;
+};
+
+export type OrcaAgentModelsPayload = {
+  models: OrcaAgentModel[];
+  error?: string;
+};
+
 export type OrcaLaunchAgentInput = {
   worktreeId: string;
   agent: string;
+  model?: string;
   prompt?: string;
   surface?: 'chat' | 'terminal';
   environment?: string | null;
@@ -1306,7 +1318,6 @@ export type OrcaLaunchAgentResult = {
 export type OrcaUpdateWorkspaceInput = {
   id: string;
   workspaceStatus?: string;
-  comment?: string;
   environment?: string | null;
 };
 
@@ -1451,6 +1462,18 @@ export const api = {
       }),
     installedAgents: () =>
       getJson<OrcaInstalledAgentsPayload>('/api/orca/agents/installed'),
+    agentModels: (
+      agent: string,
+      worktreeId: string,
+      environment?: string | null,
+    ) =>
+      getJson<OrcaAgentModelsPayload>(
+        `/api/orca/agents/models${query({
+          agent,
+          worktreeId,
+          environment: environment ?? undefined,
+        })}`,
+      ),
     launchAgent: (input: OrcaLaunchAgentInput) =>
       sendJson<OrcaLaunchAgentResult>('/api/orca/agents/launch', 'POST', input),
   },
