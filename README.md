@@ -210,9 +210,10 @@ type, state, workspace/repository, last assistant message, session ID, and last
 activity. The page is a split chat view: chats are grouped by project and
 workspace on the left, one collapsible section per project/workspace pair, and
 the whole chat list can be hidden; the selected conversation is shown inline on
-the right. It
-refreshes the list every 30 seconds and polls the open conversation every 4
-seconds.
+the right. It filters by working/done and text search, refreshes the list every
+30 seconds, and polls the open conversation every 4 seconds. Each chat row uses
+a dot in the profile accent colour, with lighter/greyer variants for older
+chats.
 
 `GET /api/agents/:id/messages` runs `orca agent read --limit 100 --json`; the
 UI shows the newest 100 entries and their tool calls. `POST

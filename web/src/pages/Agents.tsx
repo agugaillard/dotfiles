@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState, PageHeader, Skeleton } from '../components';
 import { Icon } from '../icons';
+import { currentAccent } from '../lib/accent';
 import {
   api,
   formatAge,
@@ -10,7 +11,43 @@ import {
 } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { MarkdownPreview } from '../lib/markdown';
+import { useTheme } from '../theme';
 import { useUI } from '../ui';
+
+const MUTED_ACCENT = '#94a3b8';
+
+function parseHex(value: string): [number, number, number] | null {
+  const match = /^#([0-9a-f]{6})$/i.exec(value.trim());
+  if (!match) return null;
+  const valueInt = Number.parseInt(match[1] ?? '', 16);
+  return [
+    (valueInt >> 16) & 255,
+    (valueInt >> 8) & 255,
+    valueInt & 255,
+  ];
+}
+
+function mixHex(from: string, to: string, amount: number): string {
+  const a = parseHex(from);
+  const b = parseHex(to);
+  if (!a || !b) return from;
+  const channel = (index: number) =>
+    Math.round((a[index] ?? 0) * (1 - amount) + (b[index] ?? 0) * amount)
+      .toString(16)
+      .padStart(2, '0');
+  return `#${channel(0)}${channel(1)}${channel(2)}`;
+}
+
+function agentDotColor(accent: string, updatedAt: string | null): string {
+  if (!updatedAt) return mixHex(accent, MUTED_ACCENT, 0.72);
+  const age = Date.now() - new Date(updatedAt).getTime();
+  const day = 86_400_000;
+  if (!Number.isFinite(age) || age > 7 * day) {
+    return mixHex(accent, '#b9c2cf', 0.62);
+  }
+  if (age > day) return mixHex(accent, '#ffffff', 0.38);
+  return accent;
+}
 
 type AgentFilter = 'all' | 'working' | 'done';
 
@@ -51,11 +88,14 @@ function agentAge(
 
 export default function Agents() {
   const { t } = useI18n();
+  const { resolved } = useTheme();
   const ui = useUI();
+  const accent = useMemo(() => currentAccent(), [resolved]);
   const [agents, setAgents] = useState<OrcaAgent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<AgentFilter>('all');
+  const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<OrcaAgent | null>(null);
   const [listCollapsed, setListCollapsed] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
@@ -148,12 +188,16 @@ export default function Agents() {
   const done = agents.length - working;
 
   const visible = useMemo(() => {
+    const query = search.trim().toLowerCase();
     return agents.filter((agent) => {
       if (filter === 'working') return agent.state === 'working';
       if (filter === 'done') return agent.state !== 'working';
-      return true;
+      if (!query) return true;
+      return `${agentTitle(agent)} ${agent.agent} ${agent.repo} ${agent.workspace} ${agent.lastMessage ?? ''}`
+        .toLowerCase()
+        .includes(query);
     });
-  }, [agents, filter]);
+  }, [agents, filter, search]);
 
   const groups = useMemo(() => {
     const byGroup = new Map<
@@ -255,16 +299,14 @@ export default function Agents() {
           }
         }}
       >
-        <span className={`agent-avatar ${tone}`}>
-          <Icon name="bot" width={14} height={14} />
-        </span>
+        <span
+          className={`agent-dot ${tone}`}
+          style={{ background: agentDotColor(accent, agent.updatedAt) }}
+          title={stateLabel(agent.state, t)}
+        />
         <span className="agent-row-body">
           <span className="agent-row-top">
             <span className="agent-row-title-wrap">
-              <span
-                className={`agent-row-dot ${tone}`}
-                title={stateLabel(agent.state, t)}
-              />
               <strong>{agentTitle(agent)}</strong>
             </span>
             <span className="agent-row-time">{agentAge(agent, t)}</span>
@@ -397,6 +439,24 @@ export default function Agents() {
               <strong>{t('Chats', 'Chats')}</strong>
               <span className="muted">{visible.length}</span>
             </div>
+            <div className="agents-search">
+              <Icon name="search" width={12} height={12} />
+              <input
+                value={search}
+                placeholder={t('Search chats…', 'Buscar chats…')}
+                aria-label={t('Search chats', 'Buscar chats')}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label={t('Clear search', 'Limpiar búsqueda')}
+                >
+                  <Icon name="x" width={10} height={10} />
+                </button>
+              )}
+            </div>
             <div className="agents-sidebar-scroll">
               {loading ? (
                 <div className="agent-list">
@@ -452,9 +512,11 @@ export default function Agents() {
           {selected ? (
             <>
               <header className="agent-chat-head">
-                <span className={`agent-avatar ${stateTone(selected.state)}`}>
-                  <Icon name="bot" width={17} height={17} />
-                </span>
+                <span
+                  className={`agent-dot agent-dot-lg ${stateTone(selected.state)}`}
+                  style={{ background: agentDotColor(accent, selected.updatedAt) }}
+                  title={stateLabel(selected.state, t)}
+                />
                 <div className="agent-chat-title">
                   <strong>{agentTitle(selected)}</strong>
                   <span>

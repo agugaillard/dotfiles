@@ -9460,6 +9460,48 @@ body.opencode-chat-open .shell {
   text-align: center;
 }
 
+.agents-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-dim);
+}
+
+.agents-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.agents-search input::placeholder {
+  color: var(--text-dim);
+}
+
+.agents-search button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.agents-search button:hover {
+  color: var(--text);
+}
+
 .agent-group {
   display: flex;
   flex-direction: column;
@@ -9543,29 +9585,25 @@ body.opencode-chat-open .shell {
   border-bottom: 0;
 }
 
-.agent-avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
+.agent-dot {
+  width: 8px;
+  height: 8px;
   flex-shrink: 0;
-  border: 1px solid var(--border-soft);
-  border-radius: 7px;
-  background: var(--bg-subtle);
-  color: var(--text-muted);
+  border-radius: 50%;
+  background: var(--accent);
 }
 
-.agent-avatar.is-working {
-  border-color: var(--ok-border);
-  background: var(--ok-soft);
-  color: var(--ok-text);
+.agent-dot.is-working {
+  box-shadow: 0 0 0 2px var(--ok-soft);
 }
 
-.agent-avatar.is-error {
-  border-color: var(--danger-border);
-  background: var(--danger-soft);
-  color: var(--danger-text);
+.agent-dot.is-error {
+  box-shadow: 0 0 0 2px var(--danger-soft);
+}
+
+.agent-dot-lg {
+  width: 12px;
+  height: 12px;
 }
 
 .agent-row-body {
@@ -9600,22 +9638,6 @@ body.opencode-chat-open .shell {
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.agent-row-dot {
-  width: 6px;
-  height: 6px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: var(--text-dim);
-}
-
-.agent-row-dot.is-working {
-  background: var(--ok-text);
-}
-
-.agent-row-dot.is-error {
-  background: var(--danger-text);
 }
 
 .agent-row-time {
