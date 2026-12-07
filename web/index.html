@@ -45,6 +45,9 @@
         } catch (error) {
           document.documentElement.dataset.theme = 'light';
         }
+        window.addEventListener('storage', function (event) {
+          if (event.key === 'xj-active-profile') window.location.reload();
+        });
       })();
     </script>
     <title>xj dashboard</title>

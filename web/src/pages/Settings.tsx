@@ -1849,6 +1849,12 @@ export default function Settings() {
                 'Elegí qué hosts y proyectos de Orca mostrar, y si los chats de agentes incluyen las llamadas a herramientas.',
               )}
             </p>
+            <span className="settings-field-hint">
+              {t(
+                'Saved for the active profile.',
+                'Se guarda por profile.',
+              )}
+            </span>
           </div>
           <button
             className="btn btn-primary"

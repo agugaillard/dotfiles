@@ -192,12 +192,10 @@ function globRegExp(pattern: string): RegExp {
   for (let index = 0; index < pattern.length; index += 1) {
     const char = pattern[index] ?? '';
     if (char === '*') {
-      if (pattern[index + 1] === '*') {
-        out += '.*';
-        index += 1;
-      } else {
-        out += '[^/]*';
-      }
+      // Path filters are user-facing globs: `*` should match across folders
+      // too, so `local:*Hub*` and `local:~/Dev/*/Hub/*` both work.
+      out += '.*';
+      if (pattern[index + 1] === '*') index += 1;
     } else if (char === '?') {
       out += '[^/]';
     } else {
