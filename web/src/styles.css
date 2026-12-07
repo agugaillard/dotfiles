@@ -9512,6 +9512,13 @@ body.opencode-chat-open .shell {
   margin-bottom: 14px;
 }
 
+/* The Orca mark is wider than the square section icons, so scale it up to
+   match their visual weight inside the 34px page-icon box. */
+.orca-page .page-icon svg {
+  width: 26px;
+  height: 18px;
+}
+
 .orca-header-actions {
   display: flex;
   align-items: center;
