@@ -31,7 +31,7 @@ const Http = lazy(() => import('./pages/Http'));
 const ServicesPage = lazy(() => import('./pages/Services'));
 const TasksPage = lazy(() => import('./pages/Tasks'));
 const AutomationsPage = lazy(() => import('./pages/Automations'));
-const AgentsPage = lazy(() => import('./pages/Agents'));
+const OrcaPage = lazy(() => import('./pages/Agents'));
 
 const SIDEBAR_KEY = profileStorageKey('xj-sidebar-collapsed');
 const IS_MAC =
@@ -56,7 +56,6 @@ const navGroups: NavGroup[] = [
     title: ['Workspace', 'Espacio de trabajo'],
     items: [
       { to: '/', label: ['Home', 'Inicio'], icon: 'home', end: true, altShortcut: '1' },
-      { to: '/agents', label: ['Agents', 'Agentes'], icon: 'bot' },
       { to: '/tasks', label: ['Tasks', 'Tareas'], icon: 'check', altShortcut: '2' },
       {
         to: '/automations',
@@ -68,6 +67,7 @@ const navGroups: NavGroup[] = [
   {
     title: ['Delivery', 'Entrega'],
     items: [
+      { to: '/orca', label: ['Orca', 'Orca'], icon: 'orca' },
       { to: '/github', label: ['Git', 'Git'], icon: 'git', altShortcut: '3' },
       { to: '/jira', label: ['Jira', 'Jira'], icon: 'jira', altShortcut: '4' },
       { to: '/services', label: ['Services', 'Servicios'], icon: 'catalog', altShortcut: '5' },
@@ -243,7 +243,7 @@ function Shell({
   onOpenPalette: () => void;
 }) {
   const { t } = useI18n();
-  const { tasksEnabled } = useAppSettings();
+  const { tasksEnabled, ready: settingsReady } = useAppSettings();
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const profileWrapRef = useRef<HTMLDivElement>(null);
 
@@ -386,7 +386,7 @@ function Shell({
           {navGroups.map((group) => {
             const groupTitle = t(group.title[0], group.title[1]);
             const items = group.items.filter(
-              (item) => tasksEnabled || item.to !== '/tasks',
+              (item) => (settingsReady && tasksEnabled) || item.to !== '/tasks',
             );
             return (
             <div key={groupTitle} className="nav-group">
@@ -474,7 +474,7 @@ function Shell({
 export default function App() {
   const navigate = useNavigate();
   const { t } = useI18n();
-  const { tasksEnabled } = useAppSettings();
+  const { tasksEnabled, ready: settingsReady } = useAppSettings();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -566,7 +566,7 @@ export default function App() {
         const match = flatNavItems.find(
           (item) =>
             item.altShortcut === digit &&
-            (tasksEnabled || item.to !== '/tasks'),
+            ((settingsReady && tasksEnabled) || item.to !== '/tasks'),
         );
         if (match) {
           event.preventDefault();
@@ -589,7 +589,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [navigate, paletteOpen, tasksEnabled]);
+  }, [navigate, paletteOpen, settingsReady, tasksEnabled]);
 
   return (
     <>
@@ -602,7 +602,8 @@ export default function App() {
         <Suspense fallback={<p className="connection-empty">{t('Loading…', 'Cargando…')}</p>}>
           <Routes>
             <Route path="/" element={<Overview />} />
-            <Route path="/agents" element={<AgentsPage />} />
+            <Route path="/orca" element={<OrcaPage />} />
+            <Route path="/agents" element={<Navigate to="/orca" replace />} />
             <Route path="/kubernetes" element={<Kubernetes />} />
             <Route path="/aws" element={<Aws />} />
             <Route path="/github" element={<Github />} />
@@ -613,7 +614,15 @@ export default function App() {
             <Route path="/services" element={<ServicesPage />} />
             <Route
               path="/tasks"
-              element={tasksEnabled ? <TasksPage /> : <Navigate to="/" replace />}
+              element={
+                !settingsReady ? (
+                  <p className="connection-empty">{t('Loading…', 'Cargando…')}</p>
+                ) : tasksEnabled ? (
+                  <TasksPage />
+                ) : (
+                  <Navigate to="/" replace />
+                )
+              }
             />
             <Route path="/automations" element={<AutomationsPage />} />
             <Route path="/docker" element={<DockerPage />} />

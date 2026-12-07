@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
+import { isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
@@ -19,6 +20,37 @@ export type OrcaWorkspace = {
   workspaceStatus: string;
   comment: string;
   linkedPrs: OrcaLinkedPr[];
+};
+
+export type OrcaWorkspaceSummary = {
+  id: string;
+  displayName: string;
+  branch: string;
+  path: string;
+  isMainWorktree: boolean;
+  workspaceStatus: string;
+};
+
+export type OrcaProject = {
+  id: string;
+  projectId: string;
+  repoId: string;
+  displayName: string;
+  path: string;
+  kind: string;
+  hostId: string;
+  setupState: string;
+  workspaces: OrcaWorkspaceSummary[];
+};
+
+export type OrcaCreateProjectInput =
+  | { mode: 'new'; name: string; parentPath: string }
+  | { mode: 'existing'; path: string };
+
+export type OrcaCreateWorkspaceInput = {
+  repoId: string;
+  name: string;
+  baseBranch?: string;
 };
 
 export type OrcaAgent = {
@@ -75,6 +107,45 @@ function describeError(error: unknown): string {
 
 function asText(value: unknown): string {
   return typeof value === 'string' ? value : '';
+}
+
+/**
+ * Runs an Orca CLI command and returns its JSON result. Orca prints a JSON
+ * envelope even when it exits non-zero, so prefer its message over stderr.
+ */
+async function runOrcaJson(
+  args: string[],
+  timeout = 30_000,
+  maxBuffer = 16 * 1024 * 1024,
+): Promise<Record<string, unknown>> {
+  let stdout = '';
+  try {
+    ({ stdout } = await execFileAsync(orcaBin(), args, { timeout, maxBuffer }));
+  } catch (error) {
+    const output = (error as { stdout?: unknown }).stdout;
+    if (typeof output === 'string' && output.trim()) stdout = output;
+    else throw new Error(describeError(error));
+  }
+
+  let parsed: {
+    ok?: boolean;
+    result?: Record<string, unknown>;
+    error?: { message?: unknown };
+  };
+  try {
+    parsed = JSON.parse(stdout) as typeof parsed;
+  } catch {
+    throw new Error('Orca returned an invalid response.');
+  }
+
+  if (parsed.ok === false) {
+    throw new Error(
+      typeof parsed.error?.message === 'string'
+        ? parsed.error.message
+        : 'Orca command failed.',
+    );
+  }
+  return parsed.result ?? {};
 }
 
 function parsePrUrl(url: string): { repo: string; number: number } | null {
@@ -276,6 +347,277 @@ export async function listOrcaWorkspaces(): Promise<{
   } catch (error) {
     return { workspaces: [], error: describeError(error) };
   }
+}
+
+function toProjectSetup(
+  raw: unknown,
+): Omit<OrcaProject, 'workspaces'> | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const item = raw as Record<string, unknown>;
+  const repoId = asText(item.repoId);
+  const projectId = asText(item.projectId);
+  const path = asText(item.path);
+  if (!repoId || !projectId || !path) return null;
+  return {
+    id: asText(item.id) || repoId,
+    projectId,
+    repoId,
+    displayName: asText(item.displayName) || asText(item.projectId) || repoId,
+    path,
+    kind: asText(item.kind) || 'git',
+    hostId: asText(item.hostId) || 'local',
+    setupState: asText(item.setupState) || 'ready',
+  };
+}
+
+function toWorkspaceSummary(raw: unknown): OrcaWorkspaceSummary | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const item = raw as Record<string, unknown>;
+  const id = asText(item.id);
+  const path = asText(item.path);
+  if (!id || !path) return null;
+  return {
+    id,
+    displayName: asText(item.displayName) || asText(item.branch) || 'workspace',
+    branch: asText(item.branch).replace(/^refs\/heads\//, ''),
+    path,
+    isMainWorktree: item.isMainWorktree === true,
+    workspaceStatus: asText(item.workspaceStatus),
+  };
+}
+
+/**
+ * Lists Orca projects with their workspaces on this host. Project setups and
+ * worktrees are read independently so a failure in one still returns data.
+ */
+export async function listOrcaProjects(): Promise<{
+  projects: OrcaProject[];
+  error?: string;
+}> {
+  let setups: Omit<OrcaProject, 'workspaces'>[] = [];
+  let workspaces: OrcaWorkspaceSummary[] = [];
+  let error: string | undefined;
+
+  try {
+    const result = await runOrcaJson(['project', 'setups', '--json']);
+    const rows = Array.isArray(result.setups) ? result.setups : [];
+    setups = rows
+      .map(toProjectSetup)
+      .filter((project): project is Omit<OrcaProject, 'workspaces'> => project !== null);
+  } catch (err) {
+    error = describeError(err);
+  }
+
+  try {
+    const result = await runOrcaJson(['worktree', 'list', '--json']);
+    const rows = Array.isArray(result.worktrees) ? result.worktrees : [];
+    workspaces = rows
+      .map(toWorkspaceSummary)
+      .filter((workspace): workspace is OrcaWorkspaceSummary => workspace !== null);
+  } catch (err) {
+    if (!error) error = describeError(err);
+  }
+
+  const projects = setups
+    .map((project) => ({
+      ...project,
+      workspaces: workspaces
+        .filter(
+          (workspace) =>
+            workspace.id.startsWith(`${project.repoId}::`) ||
+            workspace.id.startsWith(`${project.projectId}::`),
+        )
+        .sort(
+          (a, b) =>
+            Number(b.isMainWorktree) - Number(a.isMainWorktree) ||
+            a.displayName.localeCompare(b.displayName),
+        ),
+    }))
+    .sort((a, b) => a.displayName.localeCompare(b.displayName));
+
+  return { projects, ...(error ? { error } : {}) };
+}
+
+/** Lists branch refs for a project, local branches first. */
+export async function listOrcaRefs(
+  repoId: string,
+  query = '',
+): Promise<{ refs: string[]; truncated: boolean; error?: string }> {
+  const id = repoId.trim();
+  if (!id) return { refs: [], truncated: false, error: 'Project is required.' };
+  try {
+    const result = await runOrcaJson([
+      'repo',
+      'search-refs',
+      '--repo',
+      `id:${id}`,
+      '--query',
+      query.trim() || ' ',
+      '--limit',
+      '200',
+      '--json',
+    ]);
+    const details = Array.isArray(result.refDetails) ? result.refDetails : [];
+    const localNames = new Set<string>();
+    for (const raw of details) {
+      if (!raw || typeof raw !== 'object') continue;
+      const detail = raw as Record<string, unknown>;
+      const refName = asText(detail.refName);
+      const localName = asText(detail.localBranchName);
+      if (refName.startsWith('refs/heads/')) {
+        localNames.add(localName || refName.slice('refs/heads/'.length));
+      }
+    }
+    const refs: string[] = [];
+    const add = (name: string) => {
+      if (name && !refs.includes(name)) refs.push(name);
+    };
+    for (const raw of details) {
+      if (!raw || typeof raw !== 'object') continue;
+      const detail = raw as Record<string, unknown>;
+      const refName = asText(detail.refName);
+      const localName = asText(detail.localBranchName);
+      if (refName.startsWith('refs/heads/')) {
+        add(localName || refName.slice('refs/heads/'.length));
+      } else if (refName.startsWith('refs/remotes/')) {
+        if (!localNames.has(localName)) {
+          add(refName.slice('refs/remotes/'.length));
+        }
+      } else if (refName.startsWith('refs/tags/')) {
+        add(refName.slice('refs/tags/'.length));
+      }
+    }
+    return { refs, truncated: result.truncated === true };
+  } catch (err) {
+    return { refs: [], truncated: false, error: describeError(err) };
+  }
+}
+
+/**
+ * Creates a project either from an existing folder or as a new Git repository
+ * inside the chosen parent, mirroring Orca's own "new project" defaults.
+ */
+export async function createOrcaProject(
+  input: OrcaCreateProjectInput,
+): Promise<{ ok: true; path: string }> {
+  if (input.mode === 'existing') {
+    const target = input.path.trim();
+    if (!target || !isAbsolute(target)) {
+      throw new Error('Folder path must be an absolute path.');
+    }
+    let kind: 'git' | 'folder' = 'folder';
+    try {
+      await execFileAsync('git', ['-C', target, 'rev-parse', '--is-inside-work-tree'], {
+        timeout: 5_000,
+      });
+      kind = 'git';
+    } catch {
+      // Not a Git checkout: register it as a folder project.
+    }
+    const result = await runOrcaJson([
+      'repo',
+      'add',
+      '--path',
+      target,
+      '--kind',
+      kind,
+      '--json',
+    ]);
+    const repo = result.repo as Record<string, unknown> | undefined;
+    return { ok: true, path: asText(repo?.path) || target };
+  }
+
+  const name = input.name.trim();
+  const parentPath = input.parentPath.trim();
+  if (!name) throw new Error('Project name is required.');
+  if (/[\\/]/.test(name) || name === '.' || name === '..') {
+    throw new Error('Project name cannot contain slashes.');
+  }
+  if (!parentPath || !isAbsolute(parentPath)) {
+    throw new Error('Parent folder must be an absolute path.');
+  }
+
+  const target = join(parentPath, name);
+  let createdTarget = false;
+  try {
+    const entries = await fs.promises.readdir(target);
+    if (entries.length > 0) {
+      throw new Error(`"${name}" already exists at this location and is not empty.`);
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    await fs.promises.mkdir(target, { recursive: false });
+    createdTarget = true;
+  }
+
+  try {
+    await execFileAsync('git', ['-C', target, 'init'], { timeout: 15_000 });
+    await execFileAsync(
+      'git',
+      ['-C', target, 'commit', '--allow-empty', '-m', 'Initial commit'],
+      { timeout: 15_000 },
+    );
+  } catch (error) {
+    if (createdTarget) {
+      await fs.promises.rm(target, { recursive: true, force: true }).catch(() => {});
+    } else {
+      await fs.promises
+        .rm(join(target, '.git'), { recursive: true, force: true })
+        .catch(() => {});
+    }
+    throw new Error(`Could not initialize the Git project. ${describeError(error)}`);
+  }
+
+  const result = await runOrcaJson([
+    'repo',
+    'add',
+    '--path',
+    target,
+    '--kind',
+    'git',
+    '--json',
+  ]);
+  const repo = result.repo as Record<string, unknown> | undefined;
+  return { ok: true, path: asText(repo?.path) || target };
+}
+
+/** Creates a new Orca workspace from a project, optionally from a base ref. */
+export async function createOrcaWorkspace(
+  input: OrcaCreateWorkspaceInput,
+): Promise<{ ok: true; id: string | null }> {
+  const repoId = input.repoId.trim();
+  const name = input.name.trim();
+  if (!repoId) throw new Error('Project is required.');
+  if (!name) throw new Error('Workspace name is required.');
+  if (/[\\/]/.test(name)) throw new Error('Workspace name cannot contain slashes.');
+
+  const args = [
+    'worktree',
+    'create',
+    '--repo',
+    `id:${repoId}`,
+    '--name',
+    name,
+    '--no-parent',
+  ];
+  const baseBranch = input.baseBranch?.trim();
+  if (baseBranch) args.push('--base-branch', baseBranch);
+  args.push('--json');
+
+  const result = await runOrcaJson(args, 120_000, 32 * 1024 * 1024);
+  const worktree = result.worktree as Record<string, unknown> | undefined;
+  return { ok: true, id: asText(worktree?.id) || null };
+}
+
+/** Removes an Orca workspace. The main checkout is refused by Orca itself. */
+export async function deleteOrcaWorkspace(id: string): Promise<{ ok: true }> {
+  const workspaceId = id.trim();
+  if (!workspaceId) throw new Error('Workspace is required.');
+  await runOrcaJson(
+    ['worktree', 'rm', '--worktree', `id:${workspaceId}`, '--force', '--json'],
+    120_000,
+  );
+  return { ok: true };
 }
 
 /**

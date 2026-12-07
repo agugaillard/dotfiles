@@ -202,18 +202,34 @@ snapshot in localStorage and does not auto-refresh; **Actualizar** refreshes the
 evidence. Orca is optional, so the prompt still works from Jira and GitHub data
 when the CLI is unavailable.
 
-## Agents
+## Orca
 
-`/agents` lists the agents Orca knows about on this host. The server runs
-`orca agent list --json` through `GET /api/agents` and returns each agent's
-type, state, workspace/repository, last assistant message, session ID, and last
-activity. The page is a split chat view: chats are grouped by project and
-workspace on the left, one collapsible section per project/workspace pair, and
-the whole chat list can be hidden; the selected conversation is shown inline on
-the right. It filters by working/done and text search, refreshes the list every
-30 seconds, and polls the open conversation every 4 seconds. Each chat row uses
-a dot in the profile accent colour, with lighter/greyer variants for older
-chats.
+`/orca` is the Orca section, under **Delivery**. It lists the agents Orca knows
+about on this host. The server runs `orca agent list --json` through
+`GET /api/agents` and returns each agent's type, state,
+workspace/repository, last assistant message, session ID, and last activity.
+The page is a split chat view: chats are grouped by project and workspace on the
+left, one collapsible section per project/workspace pair, and the whole chat list
+can be hidden; the selected conversation is shown inline on the right. It
+filters by working/done and text search, refreshes the list every 30 seconds,
+and polls the open conversation every 4 seconds. Each chat row uses a dot in the
+profile accent colour, with lighter/greyer variants for older chats.
+`/agents` redirects to `/orca`.
+
+The **Workspaces** view manages projects and workspaces from the same page:
+
+- **New project** creates a folder with `git init` and an initial commit, then
+  registers it with `orca repo add`.
+- **From location** imports an existing folder. Git checkouts are registered as
+  Git projects and other folders as folder projects.
+- **New workspace** asks for a name and starts from a branch or from the branch
+  of an existing worktree (`orca worktree create --no-parent`).
+- **Delete** removes a non-main workspace with `orca worktree rm --force`.
+
+`GET /api/orca/projects` combines `orca project setups --json` with
+`orca worktree list --json`; `GET /api/orca/refs` reads branches through
+`orca repo search-refs`. Writes go through `POST /api/orca/projects`,
+`POST /api/orca/workspaces`, and `POST /api/orca/workspaces/delete`.
 
 `GET /api/agents/:id/messages` runs `orca agent read --limit 100 --json`; the
 UI shows the newest 100 entries and their tool calls. `POST

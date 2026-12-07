@@ -11,23 +11,31 @@ import { api } from './api';
 
 type AppSettingsContextValue = {
   tasksEnabled: boolean;
+  ready: boolean;
   setTasksEnabled: (enabled: boolean) => void;
 };
 
 const AppSettingsContext = createContext<AppSettingsContextValue | null>(null);
 
 export function AppSettingsProvider({ children }: { children: ReactNode }) {
-  const [tasksEnabled, setTasksEnabledState] = useState(true);
+  // Start hidden until the stored setting is known, so a disabled Tasks
+  // section never flashes in the sidebar on load.
+  const [tasksEnabled, setTasksEnabledState] = useState(false);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let alive = true;
     api.settings.app
       .get()
       .then((settings) => {
-        if (alive) setTasksEnabledState(settings.tasksEnabled);
+        if (!alive) return;
+        setTasksEnabledState(settings.tasksEnabled);
       })
       .catch(() => {
-        // Keep the default enabled state when the backend is unreachable.
+        // Keep Tasks hidden when the backend is unreachable.
+      })
+      .finally(() => {
+        if (alive) setReady(true);
       });
     return () => {
       alive = false;
@@ -39,8 +47,8 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ tasksEnabled, setTasksEnabled }),
-    [tasksEnabled, setTasksEnabled],
+    () => ({ tasksEnabled, ready, setTasksEnabled }),
+    [tasksEnabled, ready, setTasksEnabled],
   );
 
   return (

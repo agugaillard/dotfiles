@@ -22,7 +22,7 @@ import { useTheme } from './theme';
 type CommandCategory =
   | 'Recent'
   | 'Tasks'
-  | 'Agents'
+  | 'Orca'
   | 'Tickets & PRs'
   | 'Services'
   | 'Data & APIs'
@@ -32,7 +32,7 @@ type CommandCategory =
 const CATEGORY_ES: Record<CommandCategory, string> = {
   Recent: 'Recientes',
   Tasks: 'Tareas',
-  Agents: 'Agentes',
+  Orca: 'Orca',
   'Tickets & PRs': 'Tickets y PRs',
   Services: 'Servicios',
   'Data & APIs': 'Datos y APIs',
@@ -110,7 +110,7 @@ export default function CommandPalette({
   const navigate = useNavigate();
   const { mode, setMode } = useTheme();
   const { t } = useI18n();
-  const { tasksEnabled } = useAppSettings();
+  const { tasksEnabled, ready: settingsReady } = useAppSettings();
   const { setOpen: setNotificationsOpen, unreadCount } = useNotifications();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -186,11 +186,11 @@ export default function CommandPalette({
         'overview tickets focus calendar resumen tickets calendario',
       ),
       go(
-        '/agents',
-        t('Agents', 'Agentes'),
-        'bot',
+        '/orca',
+        t('Orca', 'Orca'),
+        'orca',
         undefined,
-        'agents orca codex copilot opencode sesiones agentes',
+        'agents orca codex copilot opencode sesiones agentes workspaces proyectos',
       ),
       go(
         '/tasks',
@@ -277,7 +277,8 @@ export default function CommandPalette({
         'profiles tokens prompts perfiles',
       ),
     ] as Command[]).filter(
-      (command) => tasksEnabled || command.id !== 'nav-/tasks',
+      (command) =>
+        (settingsReady && tasksEnabled) || command.id !== 'nav-/tasks',
     );
 
     if (onToggleChat) {
@@ -413,6 +414,7 @@ export default function CommandPalette({
     profiles,
     t,
     tasksEnabled,
+    settingsReady,
     unreadCount,
     setNotificationsOpen,
   ]);
@@ -420,7 +422,7 @@ export default function CommandPalette({
   const dynamicCommands = useMemo<Command[]>(() => {
     const list: Command[] = [];
 
-    if (tasksEnabled) {
+    if (settingsReady && tasksEnabled) {
     for (const task of tasks) {
       const assoc = [...task.jiraTickets, ...task.prs].join(' · ');
       list.push({
@@ -452,7 +454,7 @@ export default function CommandPalette({
         .join(' · ');
       list.push({
         id: `agent-${agent.id}`,
-        category: 'Agents',
+        category: 'Orca',
         label,
         subtitle: subtitle || undefined,
         hint: t('Agent', 'Agente'),
@@ -460,9 +462,9 @@ export default function CommandPalette({
         searchText: `${label} ${agent.agent} ${agent.repo} ${agent.workspace} ${
           agent.lastMessage ?? ''
         } agent agente orca`.toLowerCase(),
-        icon: 'bot',
+        icon: 'orca',
         run: () => {
-          navigate(`/agents?id=${encodeURIComponent(agent.id)}`);
+          navigate(`/orca?id=${encodeURIComponent(agent.id)}`);
           onClose();
         },
       });
@@ -617,7 +619,7 @@ export default function CommandPalette({
     }
 
     return list;
-  }, [index, tasks, agents, open, navigate, onClose, t, tasksEnabled]);
+  }, [index, tasks, agents, open, navigate, onClose, t, settingsReady, tasksEnabled]);
 
   const allCommands = useMemo(
     () => [...dynamicCommands, ...staticCommands],

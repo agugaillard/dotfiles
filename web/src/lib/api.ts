@@ -1232,6 +1232,58 @@ export type OrcaAgentSendResult = {
   error?: string;
 };
 
+export type OrcaWorkspaceSummary = {
+  id: string;
+  displayName: string;
+  branch: string;
+  path: string;
+  isMainWorktree: boolean;
+  workspaceStatus: string;
+};
+
+export type OrcaProject = {
+  id: string;
+  projectId: string;
+  repoId: string;
+  displayName: string;
+  path: string;
+  kind: string;
+  hostId: string;
+  setupState: string;
+  workspaces: OrcaWorkspaceSummary[];
+};
+
+export type OrcaProjectsPayload = {
+  projects: OrcaProject[];
+  error?: string;
+};
+
+export type OrcaRefsPayload = {
+  refs: string[];
+  truncated: boolean;
+  error?: string;
+};
+
+export type OrcaCreateProjectInput =
+  | { mode: 'new'; name: string; parentPath: string }
+  | { mode: 'existing'; path: string };
+
+export type OrcaCreateProjectResult = {
+  ok: boolean;
+  path: string;
+};
+
+export type OrcaCreateWorkspaceInput = {
+  repoId: string;
+  name: string;
+  baseBranch?: string;
+};
+
+export type OrcaCreateWorkspaceResult = {
+  ok: boolean;
+  id: string | null;
+};
+
 export type AppStatusPayload = {
   github: StatusGithubAccount[];
   jira: StatusJiraAccount[];
@@ -1277,6 +1329,19 @@ export const api = {
         'POST',
         { text },
       ),
+  },
+  orca: {
+    projects: () => getJson<OrcaProjectsPayload>('/api/orca/projects'),
+    refs: (repoId: string, search = '') =>
+      getJson<OrcaRefsPayload>(
+        `/api/orca/refs?repoId=${encodeURIComponent(repoId)}&query=${encodeURIComponent(search)}`,
+      ),
+    createProject: (input: OrcaCreateProjectInput) =>
+      sendJson<OrcaCreateProjectResult>('/api/orca/projects', 'POST', input),
+    createWorkspace: (input: OrcaCreateWorkspaceInput) =>
+      sendJson<OrcaCreateWorkspaceResult>('/api/orca/workspaces', 'POST', input),
+    deleteWorkspace: (id: string) =>
+      sendJson<{ ok: boolean }>('/api/orca/workspaces/delete', 'POST', { id }),
   },
   saml: {
     accounts: () => getJson<SamlStatus>('/api/saml/accounts'),

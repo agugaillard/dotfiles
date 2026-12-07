@@ -14,6 +14,7 @@ import { useI18n } from '../lib/i18n';
 import { MarkdownPreview } from '../lib/markdown';
 import { useTheme } from '../theme';
 import { useUI } from '../ui';
+import OrcaWorkspaces from './OrcaWorkspaces';
 
 const MUTED_ACCENT = '#94a3b8';
 
@@ -87,7 +88,7 @@ function agentAge(
   return t('{age} ago', 'hace {age}', { age: formatAge(seconds) });
 }
 
-export default function Agents() {
+export default function Orca() {
   const { t } = useI18n();
   const { resolved } = useTheme();
   const ui = useUI();
@@ -99,6 +100,7 @@ export default function Agents() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<AgentFilter>('all');
   const [search, setSearch] = useState('');
+  const [view, setView] = useState<'chats' | 'workspaces'>('chats');
   const [selected, setSelected] = useState<OrcaAgent | null>(null);
   const [listCollapsed, setListCollapsed] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
@@ -373,45 +375,71 @@ export default function Agents() {
   return (
     <div className="agents-page">
       <PageHeader
-        icon="bot"
-        title={t('Agents', 'Agentes')}
+        icon="orca"
+        title={t('Orca', 'Orca')}
         subtitle={t(
-          'AI agents working across your Orca workspaces.',
-          'Agentes de IA trabajando en tus workspaces de Orca.',
+          'Agents and workspaces managed by Orca.',
+          'Agentes y workspaces administrados por Orca.',
         )}
         actions={
           <>
             <button
               className="btn"
               type="button"
-              onClick={() => setListCollapsed((value) => !value)}
-            >
-              <Icon name="sidebar" width={13} height={13} />
-              {listCollapsed
-                ? t('Show chats', 'Mostrar chats')
-                : t('Hide chats', 'Ocultar chats')}
-            </button>
-            <button
-              className="btn btn-primary"
-              type="button"
-              onClick={() => void load()}
-              disabled={loading}
+              onClick={() =>
+                setView((current) =>
+                  current === 'chats' ? 'workspaces' : 'chats',
+                )
+              }
             >
               <Icon
-                name="refresh"
+                name={view === 'chats' ? 'folder' : 'bot'}
                 width={13}
                 height={13}
-                className={loading ? 'is-spinning' : undefined}
               />
-              {t('Refresh', 'Actualizar')}
+              {view === 'chats'
+                ? t('Workspaces', 'Workspaces')
+                : t('Chats', 'Chats')}
             </button>
+            {view === 'chats' && (
+              <>
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={() => setListCollapsed((value) => !value)}
+                >
+                  <Icon name="sidebar" width={13} height={13} />
+                  {listCollapsed
+                    ? t('Show chats', 'Mostrar chats')
+                    : t('Hide chats', 'Ocultar chats')}
+                </button>
+                <button
+                  className="btn btn-primary"
+                  type="button"
+                  onClick={() => void load()}
+                  disabled={loading}
+                >
+                  <Icon
+                    name="refresh"
+                    width={13}
+                    height={13}
+                    className={loading ? 'is-spinning' : undefined}
+                  />
+                  {t('Refresh', 'Actualizar')}
+                </button>
+              </>
+            )}
           </>
         }
       />
 
-      {error && <div className="alert">{error}</div>}
+      {view === 'workspaces' ? (
+        <OrcaWorkspaces onChanged={() => void load(true)} />
+      ) : (
+        <>
+          {error && <div className="alert">{error}</div>}
 
-      {!listCollapsed && (
+          {!listCollapsed && (
         <div className="tabs" role="tablist" aria-label={t('Agent filters', 'Filtros de agentes')}>
           <button
             type="button"
@@ -661,6 +689,8 @@ export default function Agents() {
           )}
         </section>
       </div>
+        </>
+      )}
     </div>
   );
 }

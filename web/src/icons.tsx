@@ -46,7 +46,8 @@ export type IconName =
   | 'play'
   | 'bot'
   | 'maximize'
-  | 'minimize';
+  | 'minimize'
+  | 'trash';
 
 type IconProps = SVGProps<SVGSVGElement> & { name: IconName };
 
@@ -388,6 +389,12 @@ export function Icon({ name, ...props }: IconProps) {
       return (
         <svg {...stroke}>
           <path d="M8 3v3a2 2 0 0 1-2 2H3M16 3v3a2 2 0 0 0 2 2h3M8 21v-3a2 2 0 0 0-2-2H3M16 21v-3a2 2 0 0 1 2-2h3" />
+        </svg>
+      );
+    case 'trash':
+      return (
+        <svg {...stroke}>
+          <path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13h10l1-13M10 11v5M14 11v5" />
         </svg>
       );
   }

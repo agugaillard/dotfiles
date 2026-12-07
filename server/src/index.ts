@@ -143,9 +143,16 @@ import {
   startAutomationScheduler,
 } from './automations.js';
 import {
+  createOrcaProject,
+  createOrcaWorkspace,
+  deleteOrcaWorkspace,
   listOrcaAgents,
+  listOrcaProjects,
+  listOrcaRefs,
   readOrcaAgent,
   sendOrcaAgent,
+  type OrcaCreateProjectInput,
+  type OrcaCreateWorkspaceInput,
 } from './orca-workspaces.js';
 import {
   attachTerminal,
@@ -260,6 +267,66 @@ app.post('/api/agents/:id/messages', (req, res) =>
     if (!text) throw new ConfigError('Message is required.');
     if (text.length > 20_000) throw new ConfigError('Message is too long.');
     return sendOrcaAgent(String(req.params.id ?? ''), text);
+  }),
+);
+
+app.get('/api/orca/projects', (_req, res) =>
+  serviceRoute(res, () => listOrcaProjects()),
+);
+
+app.get('/api/orca/refs', (req, res) =>
+  serviceRoute(res, () =>
+    listOrcaRefs(
+      String(req.query.repoId ?? ''),
+      typeof req.query.query === 'string' ? req.query.query : '',
+    ),
+  ),
+);
+
+app.post('/api/orca/projects', (req, res) =>
+  serviceRoute(res, () => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    let input: OrcaCreateProjectInput;
+    if (body.mode === 'existing') {
+      const path = typeof body.path === 'string' ? body.path.trim() : '';
+      if (!path) throw new Error('Folder path is required.');
+      input = { mode: 'existing', path };
+    } else {
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
+      const parentPath =
+        typeof body.parentPath === 'string' ? body.parentPath.trim() : '';
+      if (!name) throw new Error('Project name is required.');
+      if (!parentPath) throw new Error('Parent folder is required.');
+      input = { mode: 'new', name, parentPath };
+    }
+    return createOrcaProject(input);
+  }),
+);
+
+app.post('/api/orca/workspaces', (req, res) =>
+  serviceRoute(res, () => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const repoId = typeof body.repoId === 'string' ? body.repoId.trim() : '';
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const baseBranch =
+      typeof body.baseBranch === 'string' ? body.baseBranch.trim() : '';
+    if (!repoId) throw new Error('Project is required.');
+    if (!name) throw new Error('Workspace name is required.');
+    const input: OrcaCreateWorkspaceInput = {
+      repoId,
+      name,
+      ...(baseBranch ? { baseBranch } : {}),
+    };
+    return createOrcaWorkspace(input);
+  }),
+);
+
+app.post('/api/orca/workspaces/delete', (req, res) =>
+  serviceRoute(res, () => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const id = typeof body.id === 'string' ? body.id.trim() : '';
+    if (!id) throw new Error('Workspace is required.');
+    return deleteOrcaWorkspace(id);
   }),
 );
 
