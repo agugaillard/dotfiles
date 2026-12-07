@@ -14,6 +14,7 @@ import OpenCodeChat from './OpenCodeChat';
 import StatusBar from './StatusBar';
 import { api, type SettingsProfile } from './lib/api';
 import { applyAccent, cacheAccent } from './lib/accent';
+import { useAppSettings } from './lib/appSettings';
 import { useI18n } from './lib/i18n';
 import { activateProfile, activeProfileId, profileStorageKey } from './lib/profile';
 import Overview from './pages/Overview';
@@ -242,6 +243,7 @@ function Shell({
   onOpenPalette: () => void;
 }) {
   const { t } = useI18n();
+  const { tasksEnabled } = useAppSettings();
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const profileWrapRef = useRef<HTMLDivElement>(null);
 
@@ -383,10 +385,13 @@ function Shell({
         <nav className="nav" aria-label={t('Main navigation', 'Navegación principal')}>
           {navGroups.map((group) => {
             const groupTitle = t(group.title[0], group.title[1]);
+            const items = group.items.filter(
+              (item) => tasksEnabled || item.to !== '/tasks',
+            );
             return (
             <div key={groupTitle} className="nav-group">
               <div className="nav-group-label">{groupTitle}</div>
-              {group.items.map((item) => {
+              {items.map((item) => {
                 const itemLabel = t(item.label[0], item.label[1]);
                 return (
                 <NavLink
@@ -469,6 +474,7 @@ function Shell({
 export default function App() {
   const navigate = useNavigate();
   const { t } = useI18n();
+  const { tasksEnabled } = useAppSettings();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -557,7 +563,11 @@ export default function App() {
         !(event.target instanceof HTMLElement && event.target.closest('.terminal-host'))
       ) {
         const digit = event.code.replace(/^Digit/, '');
-        const match = flatNavItems.find((item) => item.altShortcut === digit);
+        const match = flatNavItems.find(
+          (item) =>
+            item.altShortcut === digit &&
+            (tasksEnabled || item.to !== '/tasks'),
+        );
         if (match) {
           event.preventDefault();
           event.stopPropagation();
@@ -579,7 +589,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [navigate, paletteOpen]);
+  }, [navigate, paletteOpen, tasksEnabled]);
 
   return (
     <>
@@ -601,7 +611,10 @@ export default function App() {
             <Route path="/redis" element={<RedisPage />} />
             <Route path="/http" element={<Http />} />
             <Route path="/services" element={<ServicesPage />} />
-            <Route path="/tasks" element={<TasksPage />} />
+            <Route
+              path="/tasks"
+              element={tasksEnabled ? <TasksPage /> : <Navigate to="/" replace />}
+            />
             <Route path="/automations" element={<AutomationsPage />} />
             <Route path="/docker" element={<DockerPage />} />
             <Route path="/settings" element={<Settings />} />

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { EmptyState, PageHeader, Skeleton } from '../components';
 import { Icon } from '../icons';
 import { currentAccent } from '../lib/accent';
@@ -90,6 +91,8 @@ export default function Agents() {
   const { t } = useI18n();
   const { resolved } = useTheme();
   const ui = useUI();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const agentParam = searchParams.get('id');
   const accent = useMemo(() => currentAccent(), [resolved]);
   const [agents, setAgents] = useState<OrcaAgent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -163,6 +166,16 @@ export default function Agents() {
       current ? agents.find((agent) => agent.id === current.id) ?? null : null,
     );
   }, [agents]);
+
+  useEffect(() => {
+    if (!agentParam) return;
+    const agent = agents.find((item) => item.id === agentParam);
+    if (!agent) return;
+    setSelected(agent);
+    if (window.matchMedia('(max-width: 860px)').matches) {
+      setListCollapsed(true);
+    }
+  }, [agents, agentParam]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -294,6 +307,7 @@ export default function Agents() {
         className={`agent-row${selected?.id === agent.id ? ' is-selected' : ''}`}
         onClick={() => {
           setSelected(agent);
+          if (agentParam) setSearchParams({}, { replace: true });
           if (window.matchMedia('(max-width: 860px)').matches) {
             setListCollapsed(true);
           }

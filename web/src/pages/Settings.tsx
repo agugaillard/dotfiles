@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader, Skeleton } from '../components';
 import { Icon } from '../icons';
+import { useAppSettings } from '../lib/appSettings';
 import { LanguagePicker, useI18n, type I18nContextValue } from '../lib/i18n';
 import { ThemePicker } from '../theme';
 import { useUI } from '../ui';
@@ -41,6 +42,7 @@ type FormState = {
 
 type AppFormState = {
   terminalEnabled: 'auto' | 'true' | 'false';
+  tasksEnabled: boolean;
   awsRegion: string;
   k8sConfigPath: string;
   k8sContext: string;
@@ -544,6 +546,7 @@ function ProfilePicker() {
 export default function Settings() {
   const ui = useUI();
   const { t } = useI18n();
+  const { setTasksEnabled } = useAppSettings();
   const tRef = useRef(t);
   tRef.current = t;
   const [connections, setConnections] = useState<DbConnection[]>([]);
@@ -553,6 +556,8 @@ export default function Settings() {
   const [appForm, setAppForm] = useState<AppFormState | null>(null);
   const [appError, setAppError] = useState<string | null>(null);
   const [savingApp, setSavingApp] = useState(false);
+  const [savingExperimental, setSavingExperimental] = useState(false);
+  const [experimentalError, setExperimentalError] = useState<string | null>(null);
   const [savingGitPrompts, setSavingGitPrompts] = useState(false);
   const [gitPromptsError, setGitPromptsError] = useState<string | null>(null);
   const [opencodeModels, setOpenCodeModels] = useState<string[]>([]);
@@ -601,6 +606,7 @@ export default function Settings() {
       setAccounts(accountList);
       setAppForm({
         terminalEnabled: app.terminalEnabled,
+        tasksEnabled: app.tasksEnabled,
         awsRegion: app.awsRegion,
         k8sConfigPath: app.k8sConfigPath,
         k8sContext: app.k8sContext,
@@ -792,6 +798,7 @@ export default function Settings() {
     try {
       const updated = await api.settings.app.update({
         terminalEnabled: appForm.terminalEnabled,
+        tasksEnabled: appForm.tasksEnabled,
         awsRegion: appForm.awsRegion,
         k8sConfigPath: appForm.k8sConfigPath,
         k8sContext: appForm.k8sContext,
@@ -804,6 +811,7 @@ export default function Settings() {
           ? {
               ...current,
               terminalEnabled: updated.terminalEnabled,
+              tasksEnabled: updated.tasksEnabled,
               awsRegion: updated.awsRegion,
               k8sConfigPath: updated.k8sConfigPath,
               k8sContext: updated.k8sContext,
@@ -813,6 +821,7 @@ export default function Settings() {
             }
           : current,
       );
+      setTasksEnabled(updated.tasksEnabled);
       ui.toast(t('Application settings saved', 'Configuración de la aplicación guardada'), 'ok');
     } catch (err) {
       setAppError(
@@ -822,6 +831,39 @@ export default function Settings() {
       );
     } finally {
       setSavingApp(false);
+    }
+  };
+
+  const updateTasksEnabled = async (enabled: boolean) => {
+    if (!appForm || savingExperimental) return;
+    const previous = appForm.tasksEnabled;
+    setAppForm({ ...appForm, tasksEnabled: enabled });
+    setSavingExperimental(true);
+    setExperimentalError(null);
+    try {
+      const updated = await api.settings.app.update({ tasksEnabled: enabled });
+      setAppForm((current) =>
+        current ? { ...current, tasksEnabled: updated.tasksEnabled } : current,
+      );
+      setTasksEnabled(updated.tasksEnabled);
+      ui.toast(
+        t('Experimental settings saved', 'Configuración experimental guardada'),
+        'ok',
+      );
+    } catch (err) {
+      setAppForm((current) =>
+        current ? { ...current, tasksEnabled: previous } : current,
+      );
+      setExperimentalError(
+        err instanceof Error
+          ? err.message
+          : t(
+              'Could not save experimental settings',
+              'No se pudo guardar la configuración experimental',
+            ),
+      );
+    } finally {
+      setSavingExperimental(false);
     }
   };
 
@@ -1021,6 +1063,9 @@ export default function Settings() {
   const showApplication = matchesText(
     'application terminal aws profile region kubernetes kubeconfig context opencode port server home jira orca prompt aplicación perfil región contexto servidor puerto',
   );
+  const showExperimental = matchesText(
+    'experimental tasks tareas habilitar enable features experimentales',
+  );
   const showGitPrompts = matchesText(
     'git prompt prompts opencode review guided ai basic prompts revisión guiado básico ia',
   );
@@ -1052,6 +1097,7 @@ export default function Settings() {
     matchesText('active profiles switch create new perfiles activo cambiar crear nuevo') ||
     showAppearance ||
     showApplication ||
+    showExperimental ||
     showGit ||
     showJira ||
     showKubernetes ||
@@ -1399,6 +1445,9 @@ export default function Settings() {
     if (showApplication) {
       items.push({ id: 'settings-application', label: t('Application', 'Aplicación') });
     }
+    if (showExperimental) {
+      items.push({ id: 'settings-experimental', label: t('Experimental', 'Experimental') });
+    }
     if (showSql) {
       items.push({ id: 'settings-sql', label: t('SQL connections', 'Conexiones SQL') });
     }
@@ -1429,6 +1478,7 @@ export default function Settings() {
   }, [
     showAppearance,
     showApplication,
+    showExperimental,
     showSql,
     showRedis,
     showGit,
@@ -1723,6 +1773,40 @@ export default function Settings() {
 
             {appError && <div className="alert mt">{appError}</div>}
           </form>
+        )}
+      </section>
+
+      <section id="settings-experimental" className="settings-block" hidden={!showExperimental}>
+        <div className="settings-block-head">
+          <h2>{t('Experimental', 'Experimental')}</h2>
+          <p>
+            {t(
+              'Features that are still being tested.',
+              'Funciones que todavía están en prueba.',
+            )}
+          </p>
+        </div>
+        {loading || !appForm ? (
+          <Skeleton lines={1} height={18} />
+        ) : (
+          <div className="settings-experimental">
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={appForm.tasksEnabled}
+                disabled={savingExperimental}
+                onChange={(event) => void updateTasksEnabled(event.target.checked)}
+              />
+              {t('Enable Tasks', 'Habilitar Tareas')}
+            </label>
+            <p className="settings-field-hint">
+              {t(
+                'Shows the Tasks section in the sidebar and command palette. When disabled, Tasks is hidden from the app.',
+                'Muestra la sección Tareas en la barra lateral y la paleta de comandos. Cuando está desactivada, Tareas se oculta de la app.',
+              )}
+            </p>
+            {experimentalError && <div className="alert mt">{experimentalError}</div>}
+          </div>
         )}
       </section>
 

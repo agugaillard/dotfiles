@@ -9,9 +9,11 @@ import {
   type GlobalSearchIndex,
   type HomeAnalysis,
   type JiraOverview,
+  type OrcaAgent,
   type SettingsProfile,
   type Task,
 } from './lib/api';
+import { useAppSettings } from './lib/appSettings';
 import { useI18n } from './lib/i18n';
 import { activateProfile, activeProfileId, profileStorageKey } from './lib/profile';
 import { storeReview } from './pages/Github';
@@ -20,6 +22,7 @@ import { useTheme } from './theme';
 type CommandCategory =
   | 'Recent'
   | 'Tasks'
+  | 'Agents'
   | 'Tickets & PRs'
   | 'Services'
   | 'Data & APIs'
@@ -29,6 +32,7 @@ type CommandCategory =
 const CATEGORY_ES: Record<CommandCategory, string> = {
   Recent: 'Recientes',
   Tasks: 'Tareas',
+  Agents: 'Agentes',
   'Tickets & PRs': 'Tickets y PRs',
   Services: 'Servicios',
   'Data & APIs': 'Datos y APIs',
@@ -106,11 +110,13 @@ export default function CommandPalette({
   const navigate = useNavigate();
   const { mode, setMode } = useTheme();
   const { t } = useI18n();
+  const { tasksEnabled } = useAppSettings();
   const { setOpen: setNotificationsOpen, unreadCount } = useNotifications();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [index, setIndex] = useState<GlobalSearchIndex | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [agents, setAgents] = useState<OrcaAgent[]>([]);
   const [recentIds, setRecentIds] = useState<string[]>(() => readRecentIds());
   const inputRef = useRef<HTMLInputElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
@@ -132,6 +138,14 @@ export default function CommandPalette({
       .list()
       .then((list) => {
         if (alive) setTasks(list);
+      })
+      .catch(() => {
+        // optional
+      });
+    api.agents
+      .list()
+      .then((result) => {
+        if (alive) setAgents(result.agents);
       })
       .catch(() => {
         // optional
@@ -163,7 +177,7 @@ export default function CommandPalette({
       },
     });
 
-    const commands: Command[] = [
+    const commands: Command[] = ([
       go(
         '/',
         t('Home', 'Inicio'),
@@ -262,7 +276,9 @@ export default function CommandPalette({
         undefined,
         'profiles tokens prompts perfiles',
       ),
-    ];
+    ] as Command[]).filter(
+      (command) => tasksEnabled || command.id !== 'nav-/tasks',
+    );
 
     if (onToggleChat) {
       commands.push({
@@ -396,6 +412,7 @@ export default function CommandPalette({
     onOpenShortcuts,
     profiles,
     t,
+    tasksEnabled,
     unreadCount,
     setNotificationsOpen,
   ]);
@@ -403,6 +420,7 @@ export default function CommandPalette({
   const dynamicCommands = useMemo<Command[]>(() => {
     const list: Command[] = [];
 
+    if (tasksEnabled) {
     for (const task of tasks) {
       const assoc = [...task.jiraTickets, ...task.prs].join(' · ');
       list.push({
@@ -421,6 +439,30 @@ export default function CommandPalette({
             // ignore
           }
           navigate('/tasks');
+          onClose();
+        },
+      });
+    }
+    }
+
+    for (const agent of agents) {
+      const label = agent.title || agent.workspace || agent.repo || agent.agent;
+      const subtitle = [agent.agent, agent.repo, agent.workspace]
+        .filter(Boolean)
+        .join(' · ');
+      list.push({
+        id: `agent-${agent.id}`,
+        category: 'Agents',
+        label,
+        subtitle: subtitle || undefined,
+        hint: t('Agent', 'Agente'),
+        trackRecent: true,
+        searchText: `${label} ${agent.agent} ${agent.repo} ${agent.workspace} ${
+          agent.lastMessage ?? ''
+        } agent agente orca`.toLowerCase(),
+        icon: 'bot',
+        run: () => {
+          navigate(`/agents?id=${encodeURIComponent(agent.id)}`);
           onClose();
         },
       });
@@ -575,7 +617,7 @@ export default function CommandPalette({
     }
 
     return list;
-  }, [index, tasks, open, navigate, onClose, t]);
+  }, [index, tasks, agents, open, navigate, onClose, t, tasksEnabled]);
 
   const allCommands = useMemo(
     () => [...dynamicCommands, ...staticCommands],

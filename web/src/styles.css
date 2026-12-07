@@ -9977,3 +9977,13 @@ body.opencode-chat-open .shell {
     border-radius: 0;
   }
 }
+
+.settings-experimental {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-experimental .settings-field-hint {
+  margin: 0;
+}

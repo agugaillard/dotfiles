@@ -142,6 +142,7 @@ export type Deployment = {
 
 export type AppSettings = {
   terminalEnabled: 'auto' | 'true' | 'false';
+  tasksEnabled: boolean;
   awsRegion: string;
   k8sConfigPath: string;
   k8sContext: string;

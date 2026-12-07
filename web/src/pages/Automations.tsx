@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { EmptyState, PageHeader, Skeleton } from '../components';
 import { Icon, type IconName } from '../icons';
 import {
@@ -19,8 +19,6 @@ import {
 import { useI18n, type I18nContextValue } from '../lib/i18n';
 import { profileStorageKey } from '../lib/profile';
 import { useUI } from '../ui';
-
-type AutomationFilter = 'all' | 'active' | 'paused' | 'failing';
 
 type FormState = {
   id: number | null;
@@ -92,7 +90,6 @@ export default function Automations() {
     runs: AutomationRun[];
   } | null>(null);
   const [runViewLoading, setRunViewLoading] = useState(false);
-  const [filter, setFilter] = useState<AutomationFilter>('all');
   const [form, setForm] = useState<FormState | null>(null);
   const [saving, setSaving] = useState(false);
   const [cronPrompt, setCronPrompt] = useState('');
@@ -129,29 +126,6 @@ export default function Automations() {
       // ignore storage failures
     }
   }, []);
-
-  const stats = useMemo(() => {
-    let active = 0;
-    let paused = 0;
-    let failing = 0;
-    for (const automation of automations) {
-      if (automation.enabled) active += 1;
-      else paused += 1;
-      if (automation.lastStatus === 'error') failing += 1;
-    }
-    return { total: automations.length, active, paused, failing };
-  }, [automations]);
-
-  const filtered = useMemo(
-    () =>
-      automations.filter((automation) => {
-        if (filter === 'active' && !automation.enabled) return false;
-        if (filter === 'paused' && automation.enabled) return false;
-        if (filter === 'failing' && automation.lastStatus !== 'error') return false;
-        return true;
-      }),
-    [automations, filter],
-  );
 
   const openCreate = () => {
     setFormError(null);
@@ -393,45 +367,6 @@ export default function Automations() {
 
       {error && <div className="alert">{error}</div>}
 
-      <div className="tabs" role="tablist" aria-label={t('Automation filters', 'Filtros de automatizaciones')}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={filter === 'all'}
-          className={`tab${filter === 'all' ? ' is-active' : ''}`}
-          onClick={() => setFilter('all')}
-        >
-          {t('All', 'Todas')} <span className="tab-count">{stats.total}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={filter === 'active'}
-          className={`tab${filter === 'active' ? ' is-active' : ''}`}
-          onClick={() => setFilter('active')}
-        >
-          {t('Active', 'Activas')} <span className="tab-count">{stats.active}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={filter === 'paused'}
-          className={`tab${filter === 'paused' ? ' is-active' : ''}`}
-          onClick={() => setFilter('paused')}
-        >
-          {t('Paused', 'Pausadas')} <span className="tab-count">{stats.paused}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={filter === 'failing'}
-          className={`tab${filter === 'failing' ? ' is-active' : ''}`}
-          onClick={() => setFilter('failing')}
-        >
-          {t('Failing', 'Con fallas')} <span className="tab-count">{stats.failing}</span>
-        </button>
-      </div>
-
       {loading ? (
         <div className="automation-grid mt">
           <div className="card">
@@ -444,35 +379,25 @@ export default function Automations() {
             <Skeleton lines={4} />
           </div>
         </div>
-      ) : filtered.length === 0 ? (
+      ) : automations.length === 0 ? (
         <div className="mt">
           <EmptyState
             icon="clock"
-            title={
-              automations.length === 0
-                ? t('No automations yet', 'Aún no hay automatizaciones')
-                : t('No automations match this filter', 'Ninguna automatización coincide con este filtro')
-            }
-            description={
-              automations.length === 0
-                ? t(
-                    'Create a scheduled prompt, command, or HTTP request and keep it running from here.',
-                    'Creá un prompt, comando o request HTTP programado y mantenelo funcionando desde acá.',
-                  )
-                : t('Try another filter.', 'Probá otro filtro.')
-            }
+            title={t('No automations yet', 'Aún no hay automatizaciones')}
+            description={t(
+              'Create a scheduled prompt, command, or HTTP request and keep it running from here.',
+              'Creá un prompt, comando o request HTTP programado y mantenelo funcionando desde acá.',
+            )}
             action={
-              automations.length === 0 ? (
-                <button className="btn btn-primary" type="button" onClick={openCreate}>
-                  {t('Create your first automation', 'Creá tu primera automatización')}
-                </button>
-              ) : undefined
+              <button className="btn btn-primary" type="button" onClick={openCreate}>
+                {t('Create your first automation', 'Creá tu primera automatización')}
+              </button>
             }
           />
         </div>
       ) : (
         <div className="automation-grid mt">
-          {filtered.map((automation) => {
+          {automations.map((automation) => {
             const kind = KIND_META[automation.kind];
             return (
               <article

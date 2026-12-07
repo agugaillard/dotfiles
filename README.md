@@ -479,7 +479,7 @@ Security:
 
 `Ctrl+K` (or `Cmd+K` outside the terminal) opens a global command palette to navigate, switch themes, and jump directly to saved items:
 
-- Search across sections, Service Catalog entries, saved HTTP requests, saved SQL queries, SQL connections, and Redis connections.
+- Search across sections, Orca agents, Service Catalog entries, saved HTTP requests, saved SQL queries, SQL connections, and Redis connections.
 - `↑`/`↓` to move, `Enter` to run, `Esc` to close.
 - `Ctrl+B` (or `Cmd+B`) collapses or expands the sidebar.
 
@@ -711,6 +711,9 @@ The overview queries open issues with `assignee = currentUser()` and
   Kubernetes kubeconfig/context, and the OpenCode server port and model.
   The port field shows the `opencode service set port <port>` command needed to
   pin the OpenCode service; the model selector is filled from `opencode models`.
+- **Experimental**: feature flags for unfinished features. **Enable Tasks**
+  controls the Tasks section; when disabled, Tasks disappears from the sidebar,
+  the command palette, and the `/tasks` route.
 - **Git**: Basic/Guided/AI review prompts and GitHub accounts.
 - **Integrations**: add, edit, and delete Jira accounts and Kubernetes
   kubeconfigs. GitHub accounts live under Git. Credentials are stored as plain

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { NotificationsProvider } from './Notifications';
+import { AppSettingsProvider } from './lib/appSettings';
 import { I18nProvider } from './lib/i18n';
 import { ThemeProvider } from './theme';
 import { UIProvider } from './ui';
@@ -11,15 +12,17 @@ import './styles.css';
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <I18nProvider>
-      <NotificationsProvider>
-        <ThemeProvider>
-          <UIProvider>
-            <BrowserRouter>
-              <App />
-            </BrowserRouter>
-          </UIProvider>
-        </ThemeProvider>
-      </NotificationsProvider>
+      <AppSettingsProvider>
+        <NotificationsProvider>
+          <ThemeProvider>
+            <UIProvider>
+              <BrowserRouter>
+                <App />
+              </BrowserRouter>
+            </UIProvider>
+          </ThemeProvider>
+        </NotificationsProvider>
+      </AppSettingsProvider>
     </I18nProvider>
   </StrictMode>,
 );
