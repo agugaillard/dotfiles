@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
+import { getAppSettings } from './db.js';
 
 const execFileAsync = promisify(execFile);
 const COMMAND_TIMEOUT_MS = 10_000;
@@ -192,6 +193,51 @@ function environmentArgs(environment?: string | null): string[] {
   return id && id !== 'local' ? ['--environment', id] : [];
 }
 
+function wildcardMatch(pattern: string, value: string): boolean {
+  const escaped = pattern
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*/g, '.*')
+    .replace(/\?/g, '.');
+  return new RegExp(`^${escaped}$`, 'i').test(value);
+}
+
+/** Host part of every `host:path` line in Settings -> Orca. */
+function orcaHostFilters(): string[] | null {
+  const raw = getAppSettings().orcaProjectFilters;
+  const filters: string[] = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    let separator = -1;
+    for (let index = 0; index < trimmed.length; index += 1) {
+      if (trimmed[index] !== ':') continue;
+      const rest = trimmed.slice(index + 1);
+      if (rest.startsWith('/') || rest.startsWith('~') || /^[A-Za-z]:[\\/]/.test(rest)) {
+        separator = index;
+        break;
+      }
+    }
+    if (separator === -1) separator = trimmed.indexOf(':');
+    filters.push(
+      (separator === -1 ? '*' : trimmed.slice(0, separator).trim()) || '*',
+    );
+  }
+  return filters.length > 0 ? filters : null;
+}
+
+function targetMatchesHostFilters(
+  target: OrcaTarget,
+  hostNames: Map<string, string>,
+  filters: string[],
+): boolean {
+  const candidates = target.environment
+    ? [target.name, target.environment, `runtime:${target.environment}`]
+    : [target.name, hostNames.get('local') ?? 'local', 'local'];
+  return filters.some((pattern) =>
+    candidates.some((candidate) => wildcardMatch(pattern, candidate)),
+  );
+}
+
 function hostNameFor(
   hostId: string,
   environment: OrcaTarget | null,
@@ -250,8 +296,18 @@ async function listOrcaTargets(): Promise<{
     errors.push(describeError(error));
   }
 
+  const localName = hostNames.get('local');
+  if (localName) targets[0] = { environment: null, name: localName };
+
+  // Only query hosts that the Settings -> Orca filters can show. This keeps an
+  // offline environment out of the page when the user asked for `local:*`.
+  const filters = orcaHostFilters();
+  const visibleTargets = filters
+    ? targets.filter((target) => targetMatchesHostFilters(target, hostNames, filters))
+    : targets;
+
   return {
-    targets,
+    targets: visibleTargets,
     hostNames,
     ...(errors.length > 0 ? { error: errors.join(' · ') } : {}),
   };

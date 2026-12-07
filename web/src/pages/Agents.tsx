@@ -218,6 +218,8 @@ function orcaPathMatches(pattern: string, path: string): boolean {
   const normalized = path.replace(/\\/g, '/').replace(/\/+$/, '');
   const candidate = pattern.trim().replace(/\\/g, '/');
   if (!candidate) return true;
+  // `host:*` is the natural way to say "every project on this host".
+  if (candidate === '*' || candidate === '**') return true;
   const regex = globRegExp(candidate);
   return (
     regex.test(normalized) ||

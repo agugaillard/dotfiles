@@ -234,6 +234,8 @@ Settings → **Orca** controls which hosts and projects appear:
   `local:~/Dev/Invenco/Hub/*` or `Linux:/home/me/work/*`.
 - `*` and `?` are wildcards; `~` matches the home folder on the row's path.
 - The host matches the displayed host name, its id, or the environment id.
+  Excluded hosts are not queried, so an offline paired runtime does not add a
+  banner error when the filters only ask for `local:*`.
 - Empty means every host and project. The Orca page shows a link back to
   Settings when the filters hide everything.
 - **Show tool calls** hides or shows the tool-call groups inside agent chats.
