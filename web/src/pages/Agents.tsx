@@ -264,24 +264,21 @@ export default function Agents() {
         }}
       >
         <span className={`agent-avatar ${tone}`}>
-          <Icon name="bot" width={16} height={16} />
+          <Icon name="bot" width={14} height={14} />
         </span>
         <span className="agent-row-body">
           <span className="agent-row-top">
-            <strong>{agentTitle(agent)}</strong>
+            <span className="agent-row-title-wrap">
+              <span
+                className={`agent-row-dot ${tone}`}
+                title={stateLabel(agent.state, t)}
+              />
+              <strong>{agentTitle(agent)}</strong>
+            </span>
             <span className="agent-row-time">{agentAge(agent, t)}</span>
           </span>
-          <span className="agent-row-meta">
-            <span className={`agent-state ${tone}`}>
-              <span className="agent-state-dot" />
-              {stateLabel(agent.state, t)}
-            </span>
-            <span>
-              {agent.agent} · {agent.kind}
-              {agent.hostId ? ` · ${agent.hostId}` : ''}
-            </span>
-          </span>
-          <span className="agent-row-message">
+          <span className="agent-row-preview">
+            {agent.agent} ·{' '}
             {agent.lastMessage || t('No messages yet.', 'Sin mensajes todavía.')}
           </span>
         </span>
