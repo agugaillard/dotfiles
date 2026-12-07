@@ -174,15 +174,15 @@ export default function Agents() {
       </div>
 
       {loading ? (
-        <div className="agent-grid mt">
-          <div className="card">
-            <Skeleton lines={4} />
+        <div className="agent-list mt">
+          <div className="agent-row-skeleton">
+            <Skeleton lines={2} />
           </div>
-          <div className="card">
-            <Skeleton lines={4} />
+          <div className="agent-row-skeleton">
+            <Skeleton lines={2} />
           </div>
-          <div className="card">
-            <Skeleton lines={4} />
+          <div className="agent-row-skeleton">
+            <Skeleton lines={2} />
           </div>
         </div>
       ) : visible.length === 0 ? (
@@ -205,51 +205,40 @@ export default function Agents() {
           />
         </div>
       ) : (
-        <div className="agent-grid mt">
+        <div className="agent-list mt">
           {visible.map((agent) => {
             const tone = stateTone(agent.state);
             return (
               <button
                 key={agent.id}
                 type="button"
-                className={`agent-card${selected?.id === agent.id ? ' is-selected' : ''}`}
+                className={`agent-row${selected?.id === agent.id ? ' is-selected' : ''}`}
                 onClick={() => setSelected(agent)}
               >
-                <span className="agent-card-head">
-                  <span className={`agent-avatar ${tone}`}>
-                    <Icon name="bot" width={17} height={17} />
-                  </span>
-                  <span className="agent-card-title">
+                <span className={`agent-avatar ${tone}`}>
+                  <Icon name="bot" width={16} height={16} />
+                </span>
+                <span className="agent-row-body">
+                  <span className="agent-row-top">
                     <strong>{agentTitle(agent)}</strong>
+                    <span className="agent-row-time">{agentAge(agent, t)}</span>
+                  </span>
+                  <span className="agent-row-meta">
+                    <span className={`agent-state ${tone}`}>
+                      <span className="agent-state-dot" />
+                      {stateLabel(agent.state, t)}
+                    </span>
                     <span>
                       {agent.agent} · {agent.kind}
+                      {agent.repo ? ` · ${agent.repo}` : ''}
+                      {agent.workspace ? ` · ${agent.workspace}` : ''}
+                      {agent.hostId ? ` · ${agent.hostId}` : ''}
                     </span>
                   </span>
-                  <span className={`agent-state ${tone}`}>
-                    <span className="agent-state-dot" />
-                    {stateLabel(agent.state, t)}
+                  <span className="agent-row-message">
+                    {agent.lastMessage ||
+                      t('No messages yet.', 'Sin mensajes todavía.')}
                   </span>
-                </span>
-
-                <span className="agent-card-tags">
-                  {agent.repo && (
-                    <span className="badge badge-neutral">{agent.repo}</span>
-                  )}
-                  {agent.workspace && (
-                    <span className="badge badge-neutral">{agent.workspace}</span>
-                  )}
-                  {agent.hostId && (
-                    <span className="badge badge-neutral">{agent.hostId}</span>
-                  )}
-                </span>
-
-                <span className="agent-card-message">
-                  {agent.lastMessage || t('No messages yet.', 'Sin mensajes todavía.')}
-                </span>
-
-                <span className="agent-card-foot">
-                  <span>{agentAge(agent, t)}</span>
-                  <span className="mono">{agent.id.slice(0, 12)}</span>
                 </span>
               </button>
             );

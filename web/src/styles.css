@@ -9409,51 +9409,57 @@ body.opencode-chat-open .shell {
 
 /* Agents ------------------------------------------------------------- */
 
-.agent-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
-  gap: 12px;
-}
-
-.agent-card {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  width: 100%;
-  min-width: 0;
-  padding: 15px;
+.agent-list {
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-panel);
+}
+
+.agent-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--border-soft);
+  background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease;
+  transition: background 120ms ease;
 }
 
-.agent-card:hover {
-  border-color: var(--border-strong);
+.agent-row:last-child {
+  border-bottom: 0;
+}
+
+.agent-row:hover {
   background: var(--bg-hover);
 }
 
-.agent-card.is-selected {
-  border-color: var(--accent-border);
+.agent-row.is-selected {
+  background: var(--bg-subtle);
+  box-shadow: inset 2px 0 0 var(--accent-ink);
 }
 
-.agent-card-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  min-width: 0;
+.agent-row-skeleton {
+  padding: 14px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.agent-row-skeleton:last-child {
+  border-bottom: 0;
 }
 
 .agent-avatar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
   border: 1px solid var(--border-soft);
   border-radius: 8px;
@@ -9473,29 +9479,59 @@ body.opencode-chat-open .shell {
   color: var(--danger-text);
 }
 
-.agent-card-title {
+.agent-row-body {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
 }
 
-.agent-card-title strong {
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--text);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.35;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+.agent-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
 }
 
-.agent-card-title > span {
+.agent-row-top strong {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-row-time {
+  flex-shrink: 0;
+  color: var(--text-dim);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.agent-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   overflow: hidden;
   color: var(--text-dim);
   font-size: 11px;
+  white-space: nowrap;
+}
+
+.agent-row-meta > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agent-row-message {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -9533,42 +9569,6 @@ body.opencode-chat-open .shell {
   height: 6px;
   border-radius: 50%;
   background: currentColor;
-}
-
-.agent-card-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.agent-card-message {
-  display: -webkit-box;
-  overflow: hidden;
-  min-height: 34px;
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 1.45;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.agent-card-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 4px;
-  overflow: hidden;
-  color: var(--text-dim);
-  font-size: 10.5px;
-  white-space: nowrap;
-}
-
-.agent-card-foot .mono {
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .agent-drawer {
@@ -9648,8 +9648,8 @@ body.opencode-chat-open .shell {
 }
 
 @media (max-width: 760px) {
-  .agent-grid {
-    grid-template-columns: 1fr;
+  .agent-row-top {
+    align-items: flex-start;
   }
 
   .agent-detail-grid {
