@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { profileStorageKey } from '../lib/profile';
 import { useI18n } from '../lib/i18n';
 import { useSearchParams } from 'react-router-dom';
-import { EmptyState, PageHeader, Skeleton } from '../components';
+import { EmptyState, Skeleton } from '../components';
 import { Icon } from '../icons';
 import CodeEditor from '../CodeEditor';
 import { parseCurlCommand } from '../lib/curl';
@@ -199,14 +199,14 @@ export default function Http() {
   const [searchParams] = useSearchParams();
   const requestParam = searchParams.get('request');
   const [initialDraft] = useState<StoredDraft | null>(readDraft);
-  const [panelCollapsed, setPanelCollapsed] = useState(() => {
+  const [panelCollapsed] = useState(() => {
     try {
       return localStorage.getItem(profileStorageKey('xj-http-panel-collapsed')) === '1';
     } catch {
       return false;
     }
   });
-  const [splitView, setSplitView] = useState(() => {
+  const [splitView] = useState(() => {
     try {
       return localStorage.getItem(SPLIT_KEY) === '1';
     } catch {
@@ -553,28 +553,6 @@ export default function Http() {
     }
   };
 
-  const openEnvModal = () => {
-    setEnvModalOpen(true);
-    setEnvError(null);
-    if (activeEnv) {
-      setEnvForm({
-        id: activeEnv.id,
-        name: activeEnv.name,
-        variables:
-          activeEnv.variables.length > 0 ? activeEnv.variables : [{ ...emptyEnvRow }],
-      });
-    } else if (environments[0]) {
-      const first = environments[0];
-      setEnvForm({
-        id: first.id,
-        name: first.name,
-        variables: first.variables.length > 0 ? first.variables : [{ ...emptyEnvRow }],
-      });
-    } else {
-      setEnvForm({ id: null, name: t('Local', 'Local'), variables: [{ ...emptyEnvRow }] });
-    }
-  };
-
   const saveEnvironment = async () => {
     if (!envForm) return;
     setSavingEnv(true);
@@ -898,54 +876,6 @@ export default function Http() {
 
   return (
     <div className="http-page">
-      <PageHeader
-        icon="http"
-        title="HTTP"
-        subtitle={t('Send requests, use {{variables}} per environment, and import/export cURL.', 'Envía solicitudes, usa {{variables}} por entorno e importa/exporta cURL.')}
-        actions={
-          <>
-            <select
-              className="http-env-select"
-              aria-label={t('HTTP environment', 'Entorno HTTP')}
-              title={t('Active environment', 'Entorno activo')}
-              value={selectedEnvId ?? ''}
-              onChange={(event) => {
-                const value = event.target.value ? Number(event.target.value) : null;
-                setSelectedEnvId(value);
-              }}
-            >
-              <option value="">{t('No environment', 'Sin entorno')}</option>
-              {environments.map((env) => (
-                <option key={env.id} value={env.id}>
-                  {t('Env: {name} ({count})', 'Entorno: {name} ({count})', {
-                    name: env.name,
-                    count: env.variables.filter((v) => v.enabled).length,
-                  })}
-                </option>
-              ))}
-            </select>
-            <button className="btn" type="button" onClick={openEnvModal}>
-              {t('Environments', 'Entornos')}
-            </button>
-            <button
-              className={`btn btn-icon-label http-split-toggle${splitView ? ' is-active' : ''}`}
-              type="button"
-              title={splitView ? t('Switch to stacked layout', 'Cambiar a diseño apilado') : t('Switch to side-by-side split layout', 'Cambiar a diseño dividido en paralelo')}
-              onClick={() => setSplitView((value) => !value)}
-            >
-              <Icon name="split" width={14} height={14} />
-              <span>{splitView ? t('Stacked', 'Apilado') : t('Split', 'Dividido')}</span>
-            </button>
-            <button
-              className="btn"
-              type="button"
-              onClick={() => setPanelCollapsed((value) => !value)}
-            >
-              {panelCollapsed ? t('Show panel', 'Mostrar panel') : t('Hide panel', 'Ocultar panel')}
-            </button>
-          </>
-        }
-      />
 
       <div className={`http-layout${panelCollapsed ? ' is-collapsed' : ''}`}>
         {!panelCollapsed && (

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { PageHeader } from '../components';
 import { useTheme } from '../theme';
 import { api, type TerminalStatus } from '../lib/api';
 import { activeProfileId, profileStorageKey } from '../lib/profile';
@@ -293,7 +292,6 @@ export default function TerminalPage() {
   if (!info && !error) {
     return (
       <>
-        <PageHeader icon="terminal" title={t('Terminal', 'Terminal')} />
         <p className="connection-empty">
           {t('Checking terminal status…', 'Comprobando el estado de la terminal…')}
         </p>
@@ -304,7 +302,6 @@ export default function TerminalPage() {
   if (error) {
     return (
       <>
-        <PageHeader icon="terminal" title={t('Terminal', 'Terminal')} />
         <div className="alert">{error}</div>
       </>
     );
@@ -313,7 +310,6 @@ export default function TerminalPage() {
   if (info && !info.enabled) {
     return (
       <>
-        <PageHeader icon="terminal" title={t('Terminal', 'Terminal')} />
         <section className="placeholder">
           <p>
             {t('The terminal is disabled. Enable it in', 'La terminal está deshabilitada. Habilitala en')}{' '}
@@ -330,7 +326,6 @@ export default function TerminalPage() {
 
   return (
     <div className="terminal-page">
-      <PageHeader icon="terminal" title={t('Terminal', 'Terminal')} />
 
       {info && !info.loopback && (
         <div className="alert">

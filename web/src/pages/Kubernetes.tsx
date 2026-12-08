@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AccountSelect, useIntegrationAccounts } from '../accounts';
-import { Card, PageHeader } from '../components';
+import { useIntegrationAccounts } from '../accounts';
+import { Card } from '../components';
 import { useI18n } from '../lib/i18n';
 import { useUI } from '../ui';
 import {
@@ -65,7 +65,7 @@ function SetupHelp() {
 export default function Kubernetes() {
   const { t } = useI18n();
   const ui = useUI();
-  const { accounts, accountId, setAccountId } = useIntegrationAccounts('k8s', 'xj-k8s-account');
+  const { accountId } = useIntegrationAccounts('k8s', 'xj-k8s-account');
   const [status, setStatus] = useState<KubeStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [context, setContext] = useState('');
@@ -90,7 +90,7 @@ export default function Kubernetes() {
   const [dataError, setDataError] = useState<string | null>(null);
   const [dataWarning, setDataWarning] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [, setLastUpdated] = useState<Date | null>(null);
   const [kubeconfigBusy, setKubeconfigBusy] = useState(false);
   const [kubeconfigNotice, setKubeconfigNotice] = useState<{
     ok: boolean;
@@ -547,25 +547,6 @@ export default function Kubernetes() {
   if (!statusLoading && status && !status.configured) {
     return (
       <>
-        <PageHeader
-          icon="kubernetes"
-          title="Kubernetes"
-          subtitle={t(
-            'List pods, deployments, and logs without leaving the dashboard.',
-            'Listá pods, deployments y logs sin salir del panel.',
-          )}
-          actions={
-            <>
-              <AccountSelect
-                accounts={accounts}
-                value={accountId}
-                onChange={setAccountId}
-                label={t('Kubeconfig', 'Kubeconfig')}
-              />
-              <span className="pill pill-bad">{t('no kubeconfig', 'sin kubeconfig')}</span>
-            </>
-          }
-        />
         <SetupHelp />
         {status.error && <div className="alert mt">{status.error}</div>}
       </>
@@ -574,62 +555,6 @@ export default function Kubernetes() {
 
   return (
     <>
-      <PageHeader
-        icon="kubernetes"
-        title="Kubernetes"
-        subtitle={
-          status?.reachable
-            ? `${status.context}${status.cluster ? ` · ${status.cluster}` : ''}${status.version ? ` · ${status.version}` : ''}`
-            : t('Connecting to the cluster…', 'Conectando al clúster…')
-        }
-        actions={
-          <>
-            <AccountSelect
-                accounts={accounts}
-                value={accountId}
-                onChange={setAccountId}
-                label={t('Kubeconfig', 'Kubeconfig')}
-              />
-            {lastUpdated && (
-              <span className="meta-info muted mono">
-                {dataLoading
-                  ? t('updating…', 'actualizando…')
-                  : t('updated {time}', 'actualizado {time}', {
-                      time: lastUpdated.toLocaleTimeString('en-US'),
-                    })}
-              </span>
-            )}
-            {status?.refreshMode !== 'none' && (
-              <button
-                className="btn"
-                type="button"
-                onClick={() => void refreshKubeconfig()}
-                disabled={kubeconfigBusy}
-                title={
-                  status?.refreshMode === 'custom'
-                    ? t('Run the configured refresh command', 'Ejecutar el comando de actualización configurado')
-                    : t(
-                        'aws eks update-kubeconfig (like the dia/dcp aliases)',
-                        'aws eks update-kubeconfig (como los alias dia/dcp)',
-                      )
-                }
-              >
-                {kubeconfigBusy ? t('Updating…', 'Actualizando…') : t('Update kubeconfig', 'Actualizar kubeconfig')}
-              </button>
-            )}
-            <button className="btn" onClick={() => void loadStatus(context)} disabled={statusLoading}>
-              {t('Reconnect', 'Reconectar')}
-            </button>
-            <span className={`pill ${status?.reachable ? 'pill-ok' : 'pill-bad'}`}>
-              {statusLoading
-                ? t('connecting', 'conectando')
-                : status?.reachable
-                  ? t('connected', 'conectado')
-                  : t('disconnected', 'desconectado')}
-            </span>
-          </>
-        }
-      />
 
       {status?.configured && !status.reachable && (
         <div className="alert">

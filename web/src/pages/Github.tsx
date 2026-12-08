@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useIntegrationAccounts } from '../accounts';
-import { Card, CopyLinkButton, PageHeader } from '../components';
+import { Card, CopyLinkButton } from '../components';
 import {
   api,
   formatAge,
@@ -282,7 +282,7 @@ function clearStoredReview(): void {
 
 export default function Github() {
   const ui = useUI();
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { accountId } = useIntegrationAccounts(
     'github',
     'xj-github-account',
@@ -306,7 +306,7 @@ export default function Github() {
   const [repo, setRepo] = useState('');
   const [runFilter, setRunFilter] = useState<RunFilter>('all');
   const [search, setSearch] = useState('');
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(
+  const [, setLastUpdated] = useState<Date | null>(
     initialOverview ? new Date(initialOverview.updatedAt) : null,
   );
   const [reviewTarget, setReviewTarget] = useState<GithubPullRequest | null>(() =>
@@ -410,8 +410,6 @@ export default function Github() {
   }, [status?.configured, status?.reachable, loadStatus]);
 
   const pullRequests = overview?.pullRequests ?? [];
-  const openPullRequests = pullRequests.filter((pr) => !isInactive(pr));
-  const archivedPullRequests = pullRequests.filter(isInactive);
   const runs = overview?.runs ?? [];
   const repos = overview?.repos ?? status?.repos ?? [];
 
@@ -524,90 +522,13 @@ export default function Github() {
   if (!statusLoading && status && !status.configured) {
     return (
       <>
-        <PageHeader
-          icon="git"
-          title="Git"
-          subtitle={t(
-            'Open PRs and GitHub Actions without leaving the dashboard.',
-            'Abre PRs y GitHub Actions sin salir del panel.',
-          )}
-          actions={
-            <>
-              <span className="pill pill-bad">{t('no token', 'sin token')}</span>
-            </>
-          }
-        />
         <SetupHelp error={status.error} />
       </>
     );
   }
 
-  const rate = overview?.rate ?? status?.rate;
-
   return (
     <>
-      <PageHeader
-        icon="git"
-        title="Git"
-        subtitle={
-          status?.reachable
-            ? t(
-                '@{login} · {repos} repos · {open} open PRs',
-                '@{login} · {repos} repos · {open} PRs abiertos',
-                {
-                  login: status.login ?? '—',
-                  repos: repos.length,
-                  open: openPullRequests.length,
-                },
-              ) +
-              (archivedPullRequests.length > 0
-                ? t(
-                    ' · {count} with saved reviews',
-                    ' · {count} con revisiones guardadas',
-                    { count: archivedPullRequests.length },
-                  )
-                : '')
-            : t('Connecting to GitHub…', 'Conectando con GitHub…')
-        }
-        actions={
-          <>
-            {rate && (
-              <span
-                className="meta-info muted mono"
-                title={t('API rate limit', 'Límite de peticiones de la API')}
-              >
-                API {rate.remaining}/{rate.limit}
-              </span>
-            )}
-            {lastUpdated && (
-              <span className="meta-info muted mono">
-                {loading
-                  ? t('updating…', 'actualizando…')
-                  : t('updated {time}', 'actualizado {time}', {
-                      time: lastUpdated.toLocaleTimeString(locale),
-                    })}
-              </span>
-            )}
-            <button
-              className="btn"
-              onClick={() => {
-                void loadStatus(true);
-                void loadOverview(true);
-              }}
-              disabled={loading}
-            >
-              {t('Refresh', 'Actualizar')}
-            </button>
-            <span className={`pill ${status?.reachable ? 'pill-ok' : 'pill-bad'}`}>
-              {statusLoading
-                ? t('connecting', 'conectando')
-                : status?.reachable
-                  ? t('connected', 'conectado')
-                  : t('disconnected', 'desconectado')}
-            </span>
-          </>
-        }
-      />
 
       {status?.configured && !status.reachable && (
         <div className="alert">

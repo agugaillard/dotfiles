@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { EmptyState, PageHeader, Skeleton } from '../components';
+import { EmptyState, Skeleton } from '../components';
 import { useUI } from '../ui';
 import { useI18n, type I18nContextValue } from '../lib/i18n';
 import {
@@ -80,8 +80,8 @@ export default function Redis() {
   const [loadingConnections, setLoadingConnections] = useState(true);
   const [selectedConnectionId, setSelectedConnectionId] = useState<number | null>(null);
 
-  const [info, setInfo] = useState<RedisServerInfo | null>(null);
-  const [loadingInfo, setLoadingInfo] = useState(false);
+  const [, setInfo] = useState<RedisServerInfo | null>(null);
+  const [, setLoadingInfo] = useState(false);
   const [infoError, setInfoError] = useState<string | null>(null);
 
   const [pattern, setPattern] = useState('*');
@@ -309,37 +309,6 @@ export default function Redis() {
 
   return (
     <div className="redis-page">
-      <PageHeader
-        icon="redis"
-        title="Redis"
-        subtitle={t('Key browser, value inspector, and command console.', 'Explorador de claves, inspector de valores y consola de comandos.')}
-        actions={
-          <>
-            {activeConnection?.readOnly && (
-              <span className="badge badge-warn">{t('Read-only', 'Solo lectura')}</span>
-            )}
-            {info && (
-              <span className="pill pill-ok">
-                {t('Connected · {latency} ms', 'Conectado · {latency} ms', { latency: info.latencyMs })}
-              </span>
-            )}
-            {infoError && !info && <span className="pill pill-bad">{t('Disconnected', 'Desconectado')}</span>}
-            <Link className="btn" to="/settings">
-              {t('Manage connections', 'Gestionar conexiones')}
-            </Link>
-            {selectedConnectionId && (
-              <button
-                className="btn"
-                type="button"
-                disabled={loadingInfo || scanning}
-                onClick={() => void loadConnection(selectedConnectionId, pattern)}
-              >
-                {t('Refresh', 'Actualizar')}
-              </button>
-            )}
-          </>
-        }
-      />
 
       {loadingConnections ? (
         <div className="card">

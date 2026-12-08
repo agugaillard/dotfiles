@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { EmptyState, PageHeader, Skeleton } from '../components';
+import { EmptyState, Skeleton } from '../components';
 import { Icon } from '../icons';
 import { useI18n, type I18nContextValue } from '../lib/i18n';
 import { useUI } from '../ui';
@@ -341,19 +341,6 @@ export default function Services() {
 
   return (
     <div className="services-page">
-      <PageHeader
-        icon="catalog"
-        title={t('Service Catalog', 'Catálogo de servicios')}
-        subtitle={t(
-          'Your repos, links, local paths, and frequent runbook commands in one place.',
-          'Tus repos, enlaces, rutas locales y comandos de runbook frecuentes en un solo lugar.',
-        )}
-        actions={
-          <button className="btn btn-primary" type="button" onClick={openCreate}>
-            {t('+ Service', '+ Servicio')}
-          </button>
-        }
-      />
 
       {error && <div className="alert">{error}</div>}
 

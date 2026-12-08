@@ -8,7 +8,7 @@ import {
 } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useIntegrationAccounts } from '../accounts';
-import { EmptyState, PageHeader, Skeleton } from '../components';
+import { EmptyState, Skeleton } from '../components';
 import { Icon, type IconName } from '../icons';
 import {
   api,
@@ -2527,25 +2527,6 @@ export default function Tasks() {
 
   return (
     <div className="tasks-page">
-      <PageHeader
-        icon="check"
-        title={t('Tasks', 'Tareas')}
-        subtitle={t(
-          'Dedicated investigation and delivery workspaces linked to services, Jira issues, and PRs.',
-          'Espacios de trabajo de investigación y entrega vinculados a servicios, tickets de Jira y PRs.',
-        )}
-        actions={
-          <button
-            className="btn btn-primary"
-            type="button"
-            onClick={createTask}
-            disabled={creating}
-          >
-            <Icon name="plus" width={15} height={15} />
-            {t('New task', 'Nueva tarea')}
-          </button>
-        }
-      />
 
       {error && <div className="alert">{error}</div>}
 

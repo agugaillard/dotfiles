@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { EmptyState, PageHeader, Skeleton } from '../components';
+import { EmptyState, Skeleton } from '../components';
 import { Icon, type IconName } from '../icons';
 import {
   api,
@@ -350,20 +350,6 @@ export default function Automations() {
 
   return (
     <div className="automations-page">
-      <PageHeader
-        icon="clock"
-        title={t('Automations', 'Automatizaciones')}
-        subtitle={t(
-          'Scheduled prompts, commands, and requests that keep your workflow moving.',
-          'Prompts, comandos y requests programados para mantener tu flujo en marcha.',
-        )}
-        actions={
-          <button className="btn btn-primary" type="button" onClick={openCreate}>
-            <Icon name="plus" width={13} height={13} />
-            {t('New automation', 'Nueva automatización')}
-          </button>
-        }
-      />
 
       {error && <div className="alert">{error}</div>}
 

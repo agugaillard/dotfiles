@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Card, PageHeader } from '../components';
+import { Card } from '../components';
 import { useTheme } from '../theme';
 import { useUI } from '../ui';
 import { useI18n, type I18nContextValue } from '../lib/i18n';
@@ -214,7 +214,7 @@ export default function DockerPage() {
   const [overview, setOverview] = useState<DockerOverview | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [, setLastUpdated] = useState<Date | null>(null);
 
   const [tab, setTab] = useState<'containers' | 'compose' | 'images' | 'volumes'>('containers');
   const [search, setSearch] = useState('');
@@ -967,17 +967,6 @@ export default function DockerPage() {
   if (!statusLoading && status && !status.available) {
     return (
       <>
-        <PageHeader
-          icon="docker"
-          title="Docker"
-          subtitle={t(
-            'Containers, Compose projects, logs, and stats.',
-            'Contenedores, proyectos de Compose, logs y estadísticas.',
-          )}
-          actions={
-            <span className="pill pill-bad">{t('not available', 'no disponible')}</span>
-          }
-        />
         <SetupHelp error={status.error} />
       </>
     );
@@ -995,47 +984,6 @@ export default function DockerPage() {
 
   return (
     <>
-      <PageHeader
-        icon="docker"
-        title="Docker"
-        subtitle={
-          status?.available
-            ? `Docker ${status.version ?? ''}${status.composeVersion ? ` · Compose ${status.composeVersion}` : ''}${status.context ? ` · ${status.context}` : ''}`
-            : t('Connecting to Docker…', 'Conectando con Docker…')
-        }
-        actions={
-          <>
-            {notice && <span className="pill pill-ok">{notice}</span>}
-            {lastUpdated && (
-              <span className="meta-info muted mono">
-                {loading
-                  ? t('updating…', 'actualizando…')
-                  : t('updated {time}', 'actualizado {time}', {
-                      time: lastUpdated.toLocaleTimeString('en-US'),
-                    })}
-              </span>
-            )}
-            <button
-              className="btn"
-              type="button"
-              onClick={() => {
-                void loadStatus(true);
-                void loadOverview();
-              }}
-              disabled={loading || statusLoading}
-            >
-              {t('Refresh', 'Actualizar')}
-            </button>
-            <span className={`pill ${status?.available ? 'pill-ok' : 'pill-bad'}`}>
-              {statusLoading
-                ? t('connecting', 'conectando')
-                : status?.available
-                  ? t('connected', 'conectado')
-                  : t('disconnected', 'desconectado')}
-            </span>
-          </>
-        }
-      />
 
       {error && <div className="alert">{error}</div>}
       {overview?.errors.stats && (

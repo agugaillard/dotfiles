@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { profileStorageKey } from '../lib/profile';
 import { Link, useSearchParams } from 'react-router-dom';
-import { EmptyState, PageHeader, Skeleton } from '../components';
+import { EmptyState, Skeleton } from '../components';
 import { Icon } from '../icons';
 import CodeEditor, { type SqlCompletionSchema } from '../CodeEditor';
 import { format as formatSql } from 'sql-formatter';
@@ -781,23 +781,6 @@ export default function Sql() {
 
   return (
     <>
-      <PageHeader
-        icon="database"
-        title="SQL"
-        subtitle={t(
-          'Read-only queries with schema-aware autocompletion.',
-          'Consultas de solo lectura con autocompletado basado en el esquema.',
-        )}
-        actions={
-          <button
-            className="btn"
-            type="button"
-            onClick={() => setPanelCollapsed((value) => !value)}
-          >
-            {panelCollapsed ? t('Show panel', 'Mostrar panel') : t('Hide panel', 'Ocultar panel')}
-          </button>
-        }
-      />
 
       <div className={`http-layout${panelCollapsed ? ' is-collapsed' : ''}`}>
         {!panelCollapsed && (

@@ -697,11 +697,11 @@ code {
 }
 
 .content {
-  padding: 24px 30px 76px;
-  max-width: 1680px;
+  padding: 12px 16px 40px;
+  max-width: none;
   width: 100%;
   min-width: 0;
-  margin: 0 auto;
+  margin: 0;
 }
 
 /* Header ------------------------------------------------------------- */
@@ -4549,7 +4549,7 @@ body.opencode-chat-open .pr-terminal-drawer {
   }
 
   .content {
-    padding: 32px 28px 48px;
+    padding: 12px 16px 40px;
   }
 }
 
@@ -4769,7 +4769,7 @@ body.opencode-chat-open .pr-terminal-drawer {
   }
 
   .content {
-    padding: 22px 16px 48px;
+    padding: 12px 16px 40px;
     max-width: none;
   }
 

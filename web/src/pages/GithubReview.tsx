@@ -7,11 +7,10 @@ import {
   type ReactNode,
 } from 'react';
 import { Link } from 'react-router-dom';
-import { Card, CopyLinkButton, EmptyState, PageHeader } from '../components';
+import { Card, EmptyState } from '../components';
 import { Icon } from '../icons';
 import {
   api,
-  pullRequestLabel,
   type GithubPullRequest,
   type GithubPullRequestFile,
   type GithubPullRequestReview,
@@ -928,7 +927,7 @@ function CommentsPanel({
 export default function GithubReview({
   pr,
   accountId,
-  onBack,
+  onBack: _onBack,
 }: {
   pr: GithubPullRequest;
   accountId?: number;
@@ -1163,60 +1162,6 @@ export default function GithubReview({
     };
   }, [commentsLoaded, pr.repo, pr.number, accountId, t]);
 
-  const analyzeAll = useCallback(async () => {
-    setBusy('analyze-all');
-    setActionError(null);
-    const [basicResult, guideResult, aiResult] = await Promise.allSettled([
-      api.github.generateReviewBasic(pr.repo, pr.number, accountId),
-      api.github.generateReviewDocument(pr.repo, pr.number, 'guide', accountId),
-      api.github.generateReviewDocument(pr.repo, pr.number, 'ai', accountId),
-    ]);
-    const errors: string[] = [];
-
-    if (basicResult.status === 'fulfilled') {
-      setBasicJob(basicResult.value.job);
-      if (
-        basicResult.value.job.status === 'error' &&
-        basicResult.value.job.error
-      ) {
-        errors.push(basicResult.value.job.error);
-      }
-    } else {
-      errors.push(
-        basicResult.reason instanceof Error
-          ? basicResult.reason.message
-          : t('Could not analyze the Basic tab.', 'No se pudo analizar la pestaña Básica.'),
-      );
-    }
-
-    const documents = [
-      ['guide', guideResult],
-      ['ai', aiResult],
-    ] as const;
-    for (const [kind, result] of documents) {
-      if (result.status === 'fulfilled') {
-        setJobs((current) => ({ ...current, [kind]: result.value.job }));
-        setDocumentsLoaded((current) => ({ ...current, [kind]: true }));
-        if (result.value.job.status === 'error' && result.value.job.error) {
-          errors.push(result.value.job.error);
-        }
-      } else {
-        errors.push(
-          result.reason instanceof Error
-            ? result.reason.message
-            : t(
-                'Could not analyze the {tab} tab.',
-                'No se pudo analizar la pestaña {tab}.',
-                { tab: kind === 'guide' ? t('Guided', 'Guiada') : t('AI', 'IA') },
-              ),
-        );
-      }
-    }
-
-    if (errors.length > 0) setActionError(errors.join(' · '));
-    setBusy(null);
-  }, [pr.repo, pr.number, accountId, t]);
-
   const addComment = useCallback(async () => {
     const body = draft.trim();
     if (!body) return;
@@ -1295,11 +1240,6 @@ export default function GithubReview({
   const generating = job?.status === 'running';
   const documentLoading = tab !== 'basic' && !documentsLoaded[tab];
   const basicGenerating = basicJob?.status === 'running';
-  const analysisRunning =
-    basicJob?.status === 'running' ||
-    jobs.guide?.status === 'running' ||
-    jobs.ai?.status === 'running' ||
-    busy === 'analyze-all';
   const verdict =
     tab === 'ai' && document ? parseVerdict(document.content) : null;
   const documentContent =
@@ -1320,41 +1260,6 @@ export default function GithubReview({
 
   return (
     <>
-      <PageHeader
-        icon="git"
-        title={pullRequestLabel(pr.repo, pr.number)}
-        subtitle={review?.title ?? pr.title}
-        titleAction={
-          <CopyLinkButton
-            url={pr.url}
-            label={t('Copy link to {pr}', 'Copiar enlace a {pr}', {
-              pr: pullRequestLabel(pr.repo, pr.number),
-            })}
-          />
-        }
-        actions={
-          <>
-            <button
-              className="btn btn-primary"
-              type="button"
-              onClick={() => void analyzeAll()}
-              disabled={analysisRunning}
-              title={t(
-                'Generate or regenerate the Basic, Guided and AI analyses',
-                'Generar o regenerar los análisis Básica, Guiada e IA',
-              )}
-            >
-              {analysisRunning ? t('Analyzing…', 'Analizando…') : t('Analyze PR', 'Analizar PR')}
-            </button>
-            <button className="btn" type="button" onClick={onBack}>
-              {t('Back to PRs', 'Volver a los PRs')}
-            </button>
-            <a className="btn" href={pr.url} target="_blank" rel="noreferrer">
-              {t('Open in GitHub ↗', 'Abrir en GitHub ↗')}
-            </a>
-          </>
-        }
-      />
 
       {loading && (
         <p className="connection-empty">

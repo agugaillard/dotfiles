@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react';
 import { useIntegrationAccounts } from '../accounts';
-import { PageHeader } from '../components';
 import { MarkdownPreview } from '../lib/markdown';
 import { readQueryCache, writeQueryCache } from '../lib/queryCache';
 import { useI18n, type I18nContextValue } from '../lib/i18n';
@@ -748,7 +747,7 @@ function SetupHelp({
 }
 
 export default function Jira() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { accountId } = useIntegrationAccounts('jira', 'xj-jira-account');
   const initialStatus = readQueryCache<JiraStatus>(
     jiraCacheKey('status', accountId),
@@ -768,7 +767,7 @@ export default function Jira() {
   const [tab, setTab] = useState<Tab>('assigned');
   const [project, setProject] = useState('');
   const [search, setSearch] = useState('');
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(
+  const [, setLastUpdated] = useState<Date | null>(
     initialOverview ? new Date(initialOverview.updatedAt) : null,
   );
   const [moveIssue, setMoveIssue] = useState<JiraIssue | null>(null);
@@ -915,16 +914,6 @@ export default function Jira() {
   if (!statusLoading && status && !status.configured) {
     return (
       <>
-        <PageHeader
-          icon="jira"
-          title="Jira"
-          subtitle={t('Your assigned and reported issues.', 'Tus incidencias asignadas e informadas.')}
-          actions={
-            <>
-              <span className="pill pill-bad">{t('no credentials', 'sin credenciales')}</span>
-            </>
-          }
-        />
         <SetupHelp error={status.error} t={t} />
       </>
     );
@@ -932,47 +921,6 @@ export default function Jira() {
 
   return (
     <>
-      <PageHeader
-        icon="jira"
-        title="Jira"
-        subtitle={
-          status?.reachable
-            ? `${status.name ?? '—'} · ${status.baseUrl ?? ''}`
-            : t('Connecting to Jira…', 'Conectando con Jira…')
-        }
-        actions={
-          <>
-            {moveNotice && <span className="scratchpad-status">{moveNotice}</span>}
-            {lastUpdated && (
-              <span className="meta-info muted mono">
-                {loading
-                  ? t('updating…', 'actualizando…')
-                  : t('updated {time}', 'actualizado {time}', {
-                      time: lastUpdated.toLocaleTimeString(locale),
-                    })}
-              </span>
-            )}
-            <button
-              className="btn"
-              type="button"
-              onClick={() => {
-                void loadStatus(true);
-                void loadOverview(true);
-              }}
-              disabled={loading}
-            >
-              {t('Refresh', 'Actualizar')}
-            </button>
-            <span className={`pill ${status?.reachable ? 'pill-ok' : 'pill-bad'}`}>
-              {statusLoading
-                ? t('connecting', 'conectando')
-                : status?.reachable
-                  ? t('connected', 'conectado')
-                  : t('disconnected', 'desconectado')}
-            </span>
-          </>
-        }
-      />
 
       {status?.configured && !status.reachable && (
         <div className="alert">

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { PageHeader, Skeleton } from '../components';
+import { Skeleton } from '../components';
 import { BrandIcon, type BrandIconName } from '../brandIcons';
 import { Icon } from '../icons';
 import {
@@ -415,7 +415,7 @@ export default function Orca() {
   const [agents, setAgents] = useState<OrcaAgent[]>([]);
   const [installedAgents, setInstalledAgents] = useState<OrcaInstalledAgent[]>([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const [, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
@@ -794,31 +794,6 @@ export default function Orca() {
       ),
     [orderedProjects, projectFilters],
   );
-  const visibleProjectIds = useMemo(
-    () => new Set(visibleProjects.map((project) => project.id)),
-    [visibleProjects],
-  );
-  const visibleAgents = useMemo(() => {
-    if (projectFilters.length === 0) return agents;
-    return agents.filter((agent) => {
-      const matched = findWorkspaceForAgent(agent);
-      if (matched) return visibleProjectIds.has(matched.project.id);
-      return projectFilters.some((filter) => {
-        const hostRegex = globRegExp(filter.host.trim() || '*');
-        const hosts = [
-          agent.hostName,
-          agent.hostId,
-          agent.hostId.replace(/^runtime:/i, ''),
-          agent.environment ?? 'local',
-        ].filter(Boolean);
-        return (
-          hosts.some((host) => hostRegex.test(host)) &&
-          orcaPathMatches(filter.path, agent.worktreePath)
-        );
-      });
-    });
-  }, [agents, projectFilters, findWorkspaceForAgent, visibleProjectIds]);
-
   // After loading, open the first workspace instead of showing an empty stage.
   useEffect(() => {
     if (selection.kind !== 'none') return;
@@ -842,14 +817,6 @@ export default function Orca() {
   }, [selection.kind, visibleProjects, workspaceAgentsMap]);
 
   // Stats
-  const workingCount = useMemo(
-    () => visibleAgents.filter((a) => a.state === 'working').length,
-    [visibleAgents],
-  );
-  const totalWorkspaces = useMemo(
-    () => visibleProjects.reduce((sum, p) => sum + p.workspaces.length, 0),
-    [visibleProjects],
-  );
 
   // Filtered projects & workspaces for Explorer Tree mode
   const filteredProjects = useMemo(() => {
@@ -1122,45 +1089,6 @@ export default function Orca() {
 
   return (
     <div className="orca-page">
-      <PageHeader
-        icon="orca"
-        title={t('Orca', 'Orca')}
-        subtitle={
-          loading
-            ? t(
-                'Projects, workspaces, and live agent sessions.',
-                'Proyectos, workspaces y sesiones de agentes en vivo.',
-              )
-            : t(
-                '{projects} projects · {workspaces} workspaces · {working} working',
-                '{projects} proyectos · {workspaces} workspaces · {working} trabajando',
-                {
-                  projects: visibleProjects.length,
-                  workspaces: totalWorkspaces,
-                  working: workingCount,
-                },
-              )
-        }
-        actions={
-          <div className="orca-header-actions">
-            <button
-              className="icon-btn"
-              type="button"
-              onClick={() => void loadAll(true)}
-              disabled={loading || refreshing}
-              title={t('Refresh Orca', 'Actualizar Orca')}
-              aria-label={t('Refresh Orca', 'Actualizar Orca')}
-            >
-              <Icon
-                name="refresh"
-                width={14}
-                height={14}
-                className={loading || refreshing ? 'is-spinning' : undefined}
-              />
-            </button>
-          </div>
-        }
-      />
 
       {error && <div className="alert orca-banner-alert">{error}</div>}
 

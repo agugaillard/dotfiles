@@ -37,40 +37,6 @@ export function CopyLinkButton({
   );
 }
 
-export function PageHeader({
-  title,
-  subtitle,
-  actions,
-  icon,
-  titleAction,
-}: {
-  title: string;
-  subtitle?: string;
-  actions?: ReactNode;
-  icon?: IconName;
-  titleAction?: ReactNode;
-}) {
-  return (
-    <header className="page-header">
-      <div className="page-heading">
-        {icon && (
-          <span className="page-icon">
-            <Icon name={icon} width={22} height={22} />
-          </span>
-        )}
-        <div>
-          <div className="page-title-row">
-            <h1>{title}</h1>
-            {titleAction}
-          </div>
-          {subtitle && <p className="page-subtitle">{subtitle}</p>}
-        </div>
-      </div>
-      {actions && <div className="page-actions">{actions}</div>}
-    </header>
-  );
-}
-
 export function Card({
   title,
   hint,

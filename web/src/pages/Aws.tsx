@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Card, PageHeader } from '../components';
+import { Card } from '../components';
 import { useI18n } from '../lib/i18n';
 import { pickSamlAccount, useSamlAccounts, useSamlLogin } from '../SamlLogin';
 import {
@@ -84,7 +84,7 @@ export default function Aws() {
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('ec2');
   const [search, setSearch] = useState('');
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [, setLastUpdated] = useState<Date | null>(null);
 
   const loadStatus = useCallback(async (nextProfile?: string, nextRegion?: string, silent = false) => {
     if (!silent) setStatusLoading(true);
@@ -211,70 +211,15 @@ export default function Aws() {
   if (!statusLoading && status && !status.configured) {
     return (
       <>
-        <PageHeader
-          icon="aws"
-          title="AWS"
-          subtitle={t(
-            'EC2, S3, Lambda, and CloudWatch alarms without leaving the dashboard.',
-            'EC2, S3, Lambda y alarmas de CloudWatch sin salir del panel.',
-          )}
-          actions={<span className="pill pill-bad">{t('no credentials', 'sin credenciales')}</span>}
-        />
         <SetupHelp error={status.error} />
       </>
     );
   }
 
-  const profileLabel = status?.profile ?? t('environment variables', 'variables de entorno');
   const activeTab: Tab = tab;
 
   return (
     <>
-      <PageHeader
-        icon="aws"
-        title="AWS"
-        subtitle={
-          status?.reachable
-            ? `${status.account ?? '—'} · ${profileLabel} · ${status.region}`
-            : t('Connecting to AWS…', 'Conectando a AWS…')
-        }
-        actions={
-          <>
-            {lastUpdated && (
-              <span className="meta-info muted mono">
-                {loading
-                  ? t('updating…', 'actualizando…')
-                  : t('updated {time}', 'actualizado {time}', {
-                      time: lastUpdated.toLocaleTimeString('en-US'),
-                    })}
-              </span>
-            )}
-            <button
-              className="btn"
-              onClick={() => {
-                void loadStatus(profile || undefined, region || undefined, true);
-                void loadResources();
-              }}
-              disabled={loading}
-            >
-              {t('Refresh', 'Actualizar')}
-            </button>
-            <span
-              className={`pill ${
-                status?.reachable ? 'pill-ok' : status?.configured === false ? 'pill-muted' : 'pill-bad'
-              }`}
-            >
-              {statusLoading
-                ? t('connecting', 'conectando')
-                : status?.reachable
-                  ? t('connected', 'conectado')
-                  : status?.configured === false
-                    ? t('no credentials', 'sin credenciales')
-                    : t('disconnected', 'desconectado')}
-            </span>
-          </>
-        }
-      />
 
       {status?.configured && !status.reachable && (
         <div className="alert">

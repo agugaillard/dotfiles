@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PageHeader, Skeleton, ToggleButton } from '../components';
+import { Skeleton, ToggleButton } from '../components';
 import { Icon } from '../icons';
 import { useAppSettings } from '../lib/appSettings';
 import { LanguagePicker, useI18n, type I18nContextValue } from '../lib/i18n';
@@ -1607,14 +1607,6 @@ export default function Settings() {
 
   return (
     <div className="settings-page">
-      <PageHeader
-        icon="settings"
-        title={t('Settings', 'Configuración')}
-        subtitle={t(
-          'Preferences and dashboard connections.',
-          'Preferencias y conexiones del dashboard.',
-        )}
-      />
 
       <div className="settings-layout">
         <div className="settings-main">

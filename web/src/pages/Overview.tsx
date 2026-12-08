@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useIntegrationAccounts } from '../accounts';
-import { CopyLinkButton, EmptyState, PageHeader, Skeleton } from '../components';
+import { CopyLinkButton, EmptyState, Skeleton } from '../components';
 import { Icon, type IconName } from '../icons';
 import {
   api,
-  formatAge,
   pullRequestLabel,
   type HomeAnalysis,
   type HomeTicketState,
@@ -277,7 +276,7 @@ export default function Overview() {
   const [jiraIssueKey, setJiraIssueKey] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(() => initialSnapshot === null);
-  const [analyzing, setAnalyzing] = useState(false);
+  const [, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -643,49 +642,12 @@ export default function Overview() {
       });
   };
 
-  const savedAgeLabel = useMemo(() => {
-    if (!savedAt) return null;
-    const ms = Date.now() - new Date(savedAt).getTime();
-    if (!Number.isFinite(ms) || ms < 0) return null;
-    const secs = Math.round(ms / 1000);
-    return secs < 45
-      ? t('just synced', 'recién sincronizado')
-      : t('{age} ago', 'hace {age}', { age: formatAge(secs) });
-  }, [savedAt, t]);
-
   const selectedDoneCount = selected
     ? selected.todos.filter((todo) => doneTodos.has(todoStorageId(selected.id, todo))).length
     : 0;
 
   return (
     <>
-      <PageHeader
-        icon="home"
-        title={t('Home', 'Inicio')}
-        actions={
-          <>
-            {savedAgeLabel && (
-              <span className="home-sync-stamp" title={savedAt ?? undefined}>
-                {savedAgeLabel}
-              </span>
-            )}
-            <button
-              className="btn btn-primary"
-              type="button"
-              onClick={() => void load()}
-              disabled={analyzing}
-            >
-              <Icon
-                name="refresh"
-                width={13}
-                height={13}
-                className={analyzing ? 'is-spinning' : undefined}
-              />
-              {analyzing ? t('Analyzing…', 'Analizando…') : t('Refresh', 'Actualizar')}
-            </button>
-          </>
-        }
-      />
 
       {error && (
         <div className="alert">
