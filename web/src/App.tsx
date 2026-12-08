@@ -5,6 +5,7 @@ import {
   Navigate,
   Route,
   Routes,
+  useLocation,
   useNavigate,
 } from 'react-router-dom';
 import { Icon, type IconName } from './icons';
@@ -243,6 +244,7 @@ function Shell({
   onOpenPalette: () => void;
 }) {
   const { t } = useI18n();
+  const { pathname } = useLocation();
   const { tasksEnabled, ready: settingsReady } = useAppSettings();
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const profileWrapRef = useRef<HTMLDivElement>(null);
@@ -469,7 +471,9 @@ function Shell({
         </div>
       </aside>
 
-      <main className="content">{children}</main>
+      <main className={`content${pathname === '/orca' ? ' is-orca' : ''}`}>
+        {children}
+      </main>
     </div>
   );
 }

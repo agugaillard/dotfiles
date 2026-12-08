@@ -9515,6 +9515,29 @@ body.opencode-chat-open .shell {
   min-height: 0;
 }
 
+@media (min-width: 861px) {
+  /* Let the Orca board reach the status bar instead of leaving the content
+     page's bottom padding empty. */
+  .content.is-orca {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 30px);
+    padding-bottom: 0;
+    overflow: hidden;
+  }
+
+  .content.is-orca .orca-page {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .content.is-orca .orca-shell {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
+}
+
 .orca-page .page-header {
   margin-bottom: 14px;
 }
