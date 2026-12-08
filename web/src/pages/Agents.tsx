@@ -665,17 +665,24 @@ export default function Orca() {
       .agentModels(agent, selectedWorkspaceId, selectedWorkspaceEnvironment)
       .then((result) => {
         if (!alive) return;
-        setLaunchModels(result.models);
         const configured = opencodeModel.split('#')[0];
-        setLaunchModelId(
-          result.models.find((model) => model.id === opencodeModel)?.id ??
-            result.models.find(
-              (model) => model.id.split('#')[0] === configured,
-            )?.id ??
-            result.models.find((model) => model.isDefault)?.id ??
-            result.models[0]?.id ??
-            '',
-        );
+        const preferred =
+          result.models.find((model) => model.id === opencodeModel) ??
+          result.models.find(
+            (model) => model.id.split('#')[0] === configured,
+          ) ??
+          result.models.find((model) => model.isDefault) ??
+          result.models[0];
+        if (preferred) {
+          setLaunchModels([
+            preferred,
+            ...result.models.filter((model) => model.id !== preferred.id),
+          ]);
+          setLaunchModelId(preferred.id);
+        } else {
+          setLaunchModels([]);
+          setLaunchModelId('');
+        }
       })
       .catch(() => {
         if (!alive) return;
