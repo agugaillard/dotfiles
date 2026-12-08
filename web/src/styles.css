@@ -10048,6 +10048,11 @@ body.opencode-chat-open .shell {
   color: var(--text);
 }
 
+.orca-tree-project-open.is-selected {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
 .orca-tree-project-toggle {
   flex: 1;
   min-width: 0;

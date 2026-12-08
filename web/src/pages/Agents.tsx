@@ -851,19 +851,21 @@ export default function Orca() {
     return visibleProjects
       .map((project) => {
         const projectMatch = !q || project.displayName.toLowerCase().includes(q) || project.path.toLowerCase().includes(q);
-        const matchingWorkspaces = project.workspaces.filter((ws) => {
-          const wsAgents = workspaceAgentsMap.get(ws.id) ?? [];
-          if (!q || projectMatch) return true;
-          const wsHit =
-            ws.displayName.toLowerCase().includes(q) ||
-            ws.branch.toLowerCase().includes(q);
-          const agentHit = wsAgents.some((a) =>
-            `${agentTitle(a)} ${a.agent} ${a.lastMessage ?? ''}`
-              .toLowerCase()
-              .includes(q),
-          );
-          return wsHit || agentHit;
-        });
+        const matchingWorkspaces = project.workspaces
+          .filter((ws) => !ws.isMainWorktree)
+          .filter((ws) => {
+            const wsAgents = workspaceAgentsMap.get(ws.id) ?? [];
+            if (!q || projectMatch) return true;
+            const wsHit =
+              ws.displayName.toLowerCase().includes(q) ||
+              ws.branch.toLowerCase().includes(q);
+            const agentHit = wsAgents.some((a) =>
+              `${agentTitle(a)} ${a.agent} ${a.lastMessage ?? ''}`
+                .toLowerCase()
+                .includes(q),
+            );
+            return wsHit || agentHit;
+          });
         return { project, workspaces: matchingWorkspaces };
       })
       .filter(({ project, workspaces }) => {
@@ -1204,6 +1206,13 @@ export default function Orca() {
                       {filteredProjects.map(({ project, workspaces }) => {
                         const collapsed =
                           !search.trim() && collapsedProjects.has(project.id);
+                        const mainWorkspace = project.workspaces.find(
+                          (workspace) => workspace.isMainWorktree,
+                        );
+                        const isMainSelected =
+                          selection.kind === 'workspace' &&
+                          selection.projectId === project.id &&
+                          mainWorkspace?.id === selection.workspaceId;
                         return (
                           <div
                             className={`orca-tree-project${
@@ -1291,7 +1300,9 @@ export default function Orca() {
                               </button>
                               <button
                                 type="button"
-                                className="orca-tree-project-open"
+                                className={`orca-tree-project-open${
+                                  isMainSelected ? ' is-selected' : ''
+                                }`}
                                 onClick={() => selectProjectMainWorkspace(project)}
                                 title={t(
                                   'Open main workspace',
@@ -1326,7 +1337,10 @@ export default function Orca() {
                               <div className="orca-tree-workspaces">
                                 {workspaces.length === 0 ? (
                                   <div className="orca-tree-ws-empty">
-                                    {t('No workspaces', 'Sin workspaces')}
+                                    {t(
+                                      'No additional workspaces',
+                                      'Sin workspaces adicionales',
+                                    )}
                                   </div>
                                 ) : (
                                   workspaces.map((ws) => {
