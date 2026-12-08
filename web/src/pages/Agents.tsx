@@ -425,7 +425,10 @@ export default function Orca() {
   );
   const [projectOrder, setProjectOrder] = useState<string[]>(readProjectOrder);
   const [draggedProjectId, setDraggedProjectId] = useState<string | null>(null);
-  const [dragOverProjectId, setDragOverProjectId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{
+    projectId: string;
+    position: 'before' | 'after';
+  } | null>(null);
 
   useEffect(() => {
     try {
@@ -902,7 +905,11 @@ export default function Orca() {
     });
   };
 
-  const reorderProjects = (sourceId: string, targetId: string) => {
+  const reorderProjects = (
+    sourceId: string,
+    targetId: string,
+    position: 'before' | 'after',
+  ) => {
     if (sourceId === targetId) return;
     const ids = orderedProjects.map((project) => project.id);
     const from = ids.indexOf(sourceId);
@@ -910,7 +917,9 @@ export default function Orca() {
     if (from === -1 || to === -1) return;
     const next = [...ids];
     next.splice(from, 1);
-    next.splice(to, 0, sourceId);
+    let insertAt = from < to ? to - 1 : to;
+    if (position === 'after') insertAt += 1;
+    next.splice(insertAt, 0, sourceId);
     setProjectOrder(next);
   };
 
@@ -1214,21 +1223,31 @@ export default function Orca() {
                             className={`orca-tree-project${
                               draggedProjectId === project.id ? ' is-dragging' : ''
                             }${
-                              dragOverProjectId === project.id ? ' is-drag-over' : ''
+                              dropTarget?.projectId === project.id
+                                ? ` is-drop-${dropTarget.position}`
+                                : ''
                             }`}
                             key={project.id}
                             onDragOver={(event) => {
                               event.preventDefault();
                               event.dataTransfer.dropEffect = 'move';
+                              if (!draggedProjectId || draggedProjectId === project.id) {
+                                return;
+                              }
+                              const rect = event.currentTarget.getBoundingClientRect();
+                              const position =
+                                event.clientY < rect.top + rect.height / 2
+                                  ? 'before'
+                                  : 'after';
+                              setDropTarget({ projectId: project.id, position });
                             }}
-                            onDragEnter={() => setDragOverProjectId(project.id)}
                             onDragLeave={(event) => {
                               if (
                                 !event.currentTarget.contains(
                                   event.relatedTarget as Node,
                                 )
                               ) {
-                                setDragOverProjectId(null);
+                                setDropTarget(null);
                               }
                             }}
                             onDrop={(event) => {
@@ -1236,38 +1255,32 @@ export default function Orca() {
                               const source =
                                 event.dataTransfer.getData('text/plain') ||
                                 draggedProjectId;
-                              if (source) reorderProjects(source, project.id);
+                              if (source && source !== project.id) {
+                                const rect =
+                                  event.currentTarget.getBoundingClientRect();
+                                const position =
+                                  event.clientY < rect.top + rect.height / 2
+                                    ? 'before'
+                                    : 'after';
+                                reorderProjects(source, project.id, position);
+                              }
                               setDraggedProjectId(null);
-                              setDragOverProjectId(null);
+                              setDropTarget(null);
                             }}
                           >
-                            <div className="orca-tree-project-row">
-                              <span
-                                className="orca-tree-drag-handle"
-                                draggable
-                                title={t(
-                                  'Drag to reorder',
-                                  'Arrastrá para reordenar',
-                                )}
-                                aria-label={t(
-                                  'Drag to reorder',
-                                  'Arrastrá para reordenar',
-                                )}
-                                onDragStart={(event) => {
-                                  event.dataTransfer.effectAllowed = 'move';
-                                  event.dataTransfer.setData(
-                                    'text/plain',
-                                    project.id,
-                                  );
-                                  setDraggedProjectId(project.id);
-                                }}
-                                onDragEnd={() => {
-                                  setDraggedProjectId(null);
-                                  setDragOverProjectId(null);
-                                }}
-                              >
-                                <Icon name="grip" width={12} height={12} />
-                              </span>
+                            <div
+                              className="orca-tree-project-row"
+                              draggable
+                              onDragStart={(event) => {
+                                event.dataTransfer.effectAllowed = 'move';
+                                event.dataTransfer.setData('text/plain', project.id);
+                                setDraggedProjectId(project.id);
+                              }}
+                              onDragEnd={() => {
+                                setDraggedProjectId(null);
+                                setDropTarget(null);
+                              }}
+                            >
                               <button
                                 type="button"
                                 className="orca-tree-project-toggle"

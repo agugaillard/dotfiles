@@ -9968,6 +9968,7 @@ body.opencode-chat-open .shell {
 }
 
 .orca-tree-project {
+  position: relative;
   display: flex;
   flex-direction: column;
 }
@@ -9976,32 +9977,28 @@ body.opencode-chat-open .shell {
   opacity: 0.45;
 }
 
-.orca-tree-project.is-drag-over > .orca-tree-project-row {
-  border-radius: var(--radius-xs);
-  background: var(--accent-soft);
+.orca-tree-project.is-drop-before::before,
+.orca-tree-project.is-drop-after::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  z-index: 1;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--accent);
 }
 
-.orca-tree-drag-handle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 15px;
-  height: 24px;
-  flex: none;
-  color: var(--text-dim);
-  opacity: 0.45;
-  cursor: grab;
+.orca-tree-project.is-drop-before::before {
+  top: -1px;
 }
 
-.orca-tree-project:hover .orca-tree-drag-handle {
-  opacity: 0.9;
-}
-
-.orca-tree-drag-handle:active {
-  cursor: grabbing;
+.orca-tree-project.is-drop-after::after {
+  bottom: -1px;
 }
 
 .orca-tree-project-row {
+  cursor: grab;
   display: flex;
   align-items: center;
   gap: 2px;
