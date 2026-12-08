@@ -483,7 +483,6 @@ export default function Orca() {
   const [launchModelsLoading, setLaunchModelsLoading] = useState(false);
   const [launchPrompt, setLaunchPrompt] = useState('');
   const [launching, setLaunching] = useState(false);
-  const [savingMeta, setSavingMeta] = useState(false);
 
   const loadAll = useCallback(
     async (silent = false) => {
@@ -1161,39 +1160,6 @@ export default function Orca() {
       );
     } finally {
       setLaunching(false);
-    }
-  };
-
-  const handleUpdateStatus = async (
-    workspace: OrcaWorkspaceSummary,
-    nextStatus: string,
-  ) => {
-    if (savingMeta || workspace.workspaceStatus === nextStatus) return;
-    setSavingMeta(true);
-    try {
-      await api.orca.updateWorkspace({
-        id: workspace.id,
-        workspaceStatus: nextStatus,
-        environment: workspace.environment,
-      });
-      setProjects((prev) =>
-        prev.map((p) => ({
-          ...p,
-          workspaces: p.workspaces.map((w) =>
-            w.id === workspace.id ? { ...w, workspaceStatus: nextStatus } : w,
-          ),
-        })),
-      );
-      ui.toast(t('Status updated', 'Estado actualizado'), 'ok');
-    } catch (err) {
-      ui.toast(
-        err instanceof Error
-          ? err.message
-          : t('Could not update status', 'No se pudo actualizar el estado'),
-        'danger',
-      );
-    } finally {
-      setSavingMeta(false);
     }
   };
 
@@ -2083,47 +2049,23 @@ export default function Orca() {
 
                   <div className="orca-ws-hub-scroll">
                     <div className="orca-ws-hub-inner">
-                      <div className="orca-ws-meta-line">
-                        <select
-                          className={`orca-status-select ${workspaceStatusTone(
-                            workspace.workspaceStatus || 'in-progress',
-                          )}`}
-                          value={workspace.workspaceStatus || 'in-progress'}
-                          disabled={savingMeta}
-                          aria-label={t('Workspace status', 'Estado del workspace')}
-                          onChange={(event) =>
-                            void handleUpdateStatus(workspace, event.target.value)
-                          }
-                        >
-                          {WORKSPACE_STATUSES.map((st) => (
-                            <option key={st.id} value={st.id}>
-                              {t(st.en, st.es)}
-                            </option>
+                      {workspace.linkedPrs && workspace.linkedPrs.length > 0 && (
+                        <div className="orca-ws-meta-line">
+                          {workspace.linkedPrs.map((pr) => (
+                            <a
+                              key={pr.url}
+                              href={pr.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="orca-pr-chip"
+                            >
+                              <Icon name="github" width={12} height={12} />
+                              <span>#{pr.number}</span>
+                              <Icon name="external" width={10} height={10} />
+                            </a>
                           ))}
-                        </select>
-                        {workspace.linkedPrs?.map((pr) => (
-                          <a
-                            key={pr.url}
-                            href={pr.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="orca-pr-chip"
-                          >
-                            <Icon name="github" width={12} height={12} />
-                            <span>#{pr.number}</span>
-                            <Icon name="external" width={10} height={10} />
-                          </a>
-                        ))}
-                        {wsAgents.length > 0 && (
-                          <span className="orca-meta-muted">
-                            {wsAgents.length === 1
-                              ? t('1 chat', '1 chat')
-                              : t('{count} chats', '{count} chats', {
-                                  count: wsAgents.length,
-                                })}
-                          </span>
-                        )}
-                      </div>
+                        </div>
+                      )}
 
                       {/* Launch new agent bar */}
                       {availableAgents.length > 0 && (
