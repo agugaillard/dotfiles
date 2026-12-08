@@ -354,7 +354,7 @@ export default function Automations() {
       {error && <div className="alert">{error}</div>}
 
       {loading ? (
-        <div className="automation-grid mt">
+        <div className="automation-grid">
           <div className="card">
             <Skeleton lines={4} />
           </div>
@@ -366,7 +366,7 @@ export default function Automations() {
           </div>
         </div>
       ) : automations.length === 0 ? (
-        <div className="mt">
+        <div>
           <EmptyState
             icon="clock"
             title={t('No automations yet', 'Aún no hay automatizaciones')}
@@ -382,7 +382,7 @@ export default function Automations() {
           />
         </div>
       ) : (
-        <div className="automation-grid mt">
+        <div className="automation-grid">
           {automations.map((automation) => {
             const kind = KIND_META[automation.kind];
             return (

@@ -1958,6 +1958,11 @@ button.home-calendar-day {
   box-shadow: var(--shadow-card);
 }
 
+.content > .toolbar:first-child,
+.services-page > .toolbar:first-child {
+  margin-top: 0;
+}
+
 .toolbar-group {
   display: flex;
   align-items: flex-end;
