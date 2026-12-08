@@ -1317,14 +1317,24 @@ export default function Orca() {
                                       );
                                     return (
                                       <div className="orca-tree-ws-block" key={ws.id}>
-                                        <button
-                                          type="button"
+                                        <div
+                                          role="button"
+                                          tabIndex={0}
                                           className={`orca-tree-ws-row${
                                             isWsSelected ? ' is-selected' : ''
                                           }${hasSelectedSession ? ' is-ancestor' : ''}`}
                                           onClick={() =>
                                             selectWorkspace(project.id, ws.id)
                                           }
+                                          onKeyDown={(event) => {
+                                            if (
+                                              event.key === 'Enter' ||
+                                              event.key === ' '
+                                            ) {
+                                              event.preventDefault();
+                                              selectWorkspace(project.id, ws.id);
+                                            }
+                                          }}
                                         >
                                           <span
                                             className={`orca-status-dot ${
@@ -1368,7 +1378,31 @@ export default function Orca() {
                                               </span>
                                             )}
                                           </span>
-                                        </button>
+                                          {!ws.isMainWorktree && (
+                                            <button
+                                              type="button"
+                                              className="orca-tree-ws-delete"
+                                              onClick={(event) => {
+                                                event.stopPropagation();
+                                                void handleDeleteWorkspace(ws);
+                                              }}
+                                              title={t(
+                                                'Delete workspace',
+                                                'Eliminar workspace',
+                                              )}
+                                              aria-label={t(
+                                                'Delete workspace',
+                                                'Eliminar workspace',
+                                              )}
+                                            >
+                                              <Icon
+                                                name="trash"
+                                                width={11}
+                                                height={11}
+                                              />
+                                            </button>
+                                          )}
+                                        </div>
 
                                       </div>
                                     );
@@ -1812,12 +1846,13 @@ export default function Orca() {
                       {!workspace.isMainWorktree && (
                         <button
                           type="button"
-                          className="icon-btn orca-danger-icon"
+                          className="btn orca-danger-btn"
                           onClick={() => void handleDeleteWorkspace(workspace)}
                           title={t('Delete workspace', 'Eliminar workspace')}
                           aria-label={t('Delete workspace', 'Eliminar workspace')}
                         >
                           <Icon name="trash" width={13} height={13} />
+                          {t('Delete', 'Eliminar')}
                         </button>
                       )}
                     </div>

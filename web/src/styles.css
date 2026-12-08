@@ -10119,6 +10119,32 @@ body.opencode-chat-open .shell {
   background: var(--accent-soft);
 }
 
+.orca-tree-ws-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease, color 120ms ease, background 120ms ease;
+}
+
+.orca-tree-ws-row:hover .orca-tree-ws-delete,
+.orca-tree-ws-row:focus-within .orca-tree-ws-delete {
+  opacity: 1;
+}
+
+.orca-tree-ws-delete:hover {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
 .orca-tree-ws-text {
   display: flex;
   flex-direction: column;
@@ -10469,6 +10495,17 @@ body.opencode-chat-open .shell {
   color: var(--danger-text) !important;
   border-color: var(--danger-border) !important;
   background: var(--danger-soft) !important;
+}
+
+.orca-danger-btn {
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
+.orca-danger-btn:hover:not(:disabled) {
+  background: var(--danger-soft);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
 }
 
 /* Overview Dashboard */
