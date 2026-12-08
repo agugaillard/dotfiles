@@ -49,7 +49,8 @@ export type IconName =
   | 'minimize'
   | 'trash'
   | 'send'
-  | 'branch';
+  | 'branch'
+  | 'grip';
 
 type IconProps = SVGProps<SVGSVGElement> & { name: IconName };
 
@@ -418,6 +419,17 @@ export function Icon({ name, ...props }: IconProps) {
           <circle cx="18" cy="6" r="3" />
           <circle cx="6" cy="18" r="3" />
           <path d="M18 9a9 9 0 0 1-9 9" />
+        </svg>
+      );
+    case 'grip':
+      return (
+        <svg {...stroke} fill="currentColor" stroke="none">
+          <circle cx="9" cy="6" r="1.2" />
+          <circle cx="15" cy="6" r="1.2" />
+          <circle cx="9" cy="12" r="1.2" />
+          <circle cx="15" cy="12" r="1.2" />
+          <circle cx="9" cy="18" r="1.2" />
+          <circle cx="15" cy="18" r="1.2" />
         </svg>
       );
   }

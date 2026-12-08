@@ -22,6 +22,20 @@ import { useUI } from '../ui';
 import { OrcaProjectModal, OrcaWorkspaceModal } from './OrcaWorkspaces';
 
 const COLLAPSED_PROJECTS_KEY = profileStorageKey('xj-orca-collapsed-projects');
+const PROJECT_ORDER_KEY = profileStorageKey('xj-orca-project-order');
+
+function readProjectOrder(): string[] {
+  try {
+    const raw = localStorage.getItem(PROJECT_ORDER_KEY);
+    if (raw === null) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 function readCollapsedProjects(): Set<string> {
   try {
@@ -409,6 +423,9 @@ export default function Orca() {
   const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(
     readCollapsedProjects,
   );
+  const [projectOrder, setProjectOrder] = useState<string[]>(readProjectOrder);
+  const [draggedProjectId, setDraggedProjectId] = useState<string | null>(null);
+  const [dragOverProjectId, setDragOverProjectId] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -420,6 +437,14 @@ export default function Orca() {
       // no localStorage
     }
   }, [collapsedProjects]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PROJECT_ORDER_KEY, JSON.stringify(projectOrder));
+    } catch {
+      // no localStorage
+    }
+  }, [projectOrder]);
   const [selection, setSelection] = useState<Selection>({ kind: 'none' });
 
   // Modals
@@ -734,9 +759,29 @@ export default function Orca() {
     el.style.height = `${Math.min(150, Math.max(40, el.scrollHeight))}px`;
   }, [draft, selectedAgentId]);
 
+  const orderedProjects = useMemo(() => {
+    const positions = new Map(
+      projectOrder.map((id, index) => [id, index] as const),
+    );
+    return [...projects].sort((a, b) => {
+      const aPos = positions.get(a.id);
+      const bPos = positions.get(b.id);
+      if (aPos !== undefined && bPos !== undefined) return aPos - bPos;
+      if (aPos !== undefined) return -1;
+      if (bPos !== undefined) return 1;
+      return (
+        a.hostName.localeCompare(b.hostName) ||
+        a.displayName.localeCompare(b.displayName)
+      );
+    });
+  }, [projects, projectOrder]);
+
   const visibleProjects = useMemo(
-    () => projects.filter((project) => projectMatchesFilters(project, projectFilters)),
-    [projects, projectFilters],
+    () =>
+      orderedProjects.filter((project) =>
+        projectMatchesFilters(project, projectFilters),
+      ),
+    [orderedProjects, projectFilters],
   );
   const visibleProjectIds = useMemo(
     () => new Set(visibleProjects.map((project) => project.id)),
@@ -855,6 +900,18 @@ export default function Orca() {
       else next.add(projectId);
       return next;
     });
+  };
+
+  const reorderProjects = (sourceId: string, targetId: string) => {
+    if (sourceId === targetId) return;
+    const ids = orderedProjects.map((project) => project.id);
+    const from = ids.indexOf(sourceId);
+    const to = ids.indexOf(targetId);
+    if (from === -1 || to === -1) return;
+    const next = [...ids];
+    next.splice(from, 1);
+    next.splice(to, 0, sourceId);
+    setProjectOrder(next);
   };
 
   const copyText = async (value: string, label: string) => {
@@ -1028,7 +1085,7 @@ export default function Orca() {
   };
 
   const openNewWorkspaceModal = (projectId: string | null) => {
-    setWorkspaceModalProjectId(projectId ?? projects[0]?.id ?? null);
+    setWorkspaceModalProjectId(projectId ?? orderedProjects[0]?.id ?? null);
     setWorkspaceModalOpen(true);
   };
 
@@ -1153,8 +1210,64 @@ export default function Orca() {
                         const collapsed =
                           !search.trim() && collapsedProjects.has(project.id);
                         return (
-                          <div className="orca-tree-project" key={project.id}>
+                          <div
+                            className={`orca-tree-project${
+                              draggedProjectId === project.id ? ' is-dragging' : ''
+                            }${
+                              dragOverProjectId === project.id ? ' is-drag-over' : ''
+                            }`}
+                            key={project.id}
+                            onDragOver={(event) => {
+                              event.preventDefault();
+                              event.dataTransfer.dropEffect = 'move';
+                            }}
+                            onDragEnter={() => setDragOverProjectId(project.id)}
+                            onDragLeave={(event) => {
+                              if (
+                                !event.currentTarget.contains(
+                                  event.relatedTarget as Node,
+                                )
+                              ) {
+                                setDragOverProjectId(null);
+                              }
+                            }}
+                            onDrop={(event) => {
+                              event.preventDefault();
+                              const source =
+                                event.dataTransfer.getData('text/plain') ||
+                                draggedProjectId;
+                              if (source) reorderProjects(source, project.id);
+                              setDraggedProjectId(null);
+                              setDragOverProjectId(null);
+                            }}
+                          >
                             <div className="orca-tree-project-row">
+                              <span
+                                className="orca-tree-drag-handle"
+                                draggable
+                                title={t(
+                                  'Drag to reorder',
+                                  'Arrastrá para reordenar',
+                                )}
+                                aria-label={t(
+                                  'Drag to reorder',
+                                  'Arrastrá para reordenar',
+                                )}
+                                onDragStart={(event) => {
+                                  event.dataTransfer.effectAllowed = 'move';
+                                  event.dataTransfer.setData(
+                                    'text/plain',
+                                    project.id,
+                                  );
+                                  setDraggedProjectId(project.id);
+                                }}
+                                onDragEnd={() => {
+                                  setDraggedProjectId(null);
+                                  setDragOverProjectId(null);
+                                }}
+                              >
+                                <Icon name="grip" width={12} height={12} />
+                              </span>
                               <button
                                 type="button"
                                 className="orca-tree-project-toggle"
@@ -1927,7 +2040,7 @@ export default function Orca() {
       {projectModalMode && (
         <OrcaProjectModal
           initialMode={projectModalMode}
-          projects={projects}
+          projects={orderedProjects}
           onClose={() => setProjectModalMode(null)}
           onCreated={() => {
             void loadAll(true);
@@ -1937,7 +2050,7 @@ export default function Orca() {
 
       {workspaceModalOpen && (
         <OrcaWorkspaceModal
-          projects={projects}
+          projects={orderedProjects}
           initialProjectId={workspaceModalProjectId}
           onClose={() => setWorkspaceModalOpen(false)}
           onCreated={async (workspaceId, projectId) => {

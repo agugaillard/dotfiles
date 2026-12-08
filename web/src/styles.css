@@ -9972,6 +9972,35 @@ body.opencode-chat-open .shell {
   flex-direction: column;
 }
 
+.orca-tree-project.is-dragging {
+  opacity: 0.45;
+}
+
+.orca-tree-project.is-drag-over > .orca-tree-project-row {
+  border-radius: var(--radius-xs);
+  background: var(--accent-soft);
+}
+
+.orca-tree-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 24px;
+  flex: none;
+  color: var(--text-dim);
+  opacity: 0.45;
+  cursor: grab;
+}
+
+.orca-tree-project:hover .orca-tree-drag-handle {
+  opacity: 0.9;
+}
+
+.orca-tree-drag-handle:active {
+  cursor: grabbing;
+}
+
 .orca-tree-project-row {
   display: flex;
   align-items: center;
