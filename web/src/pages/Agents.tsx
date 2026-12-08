@@ -1127,29 +1127,6 @@ export default function Orca() {
         actions={
           <div className="orca-header-actions">
             <button
-              className="btn"
-              type="button"
-              onClick={() => setProjectModalMode('new')}
-            >
-              <Icon name="folder" width={13} height={13} />
-              {t('Add project', 'Proyecto')}
-            </button>
-            <button
-              className="btn btn-primary"
-              type="button"
-              onClick={() =>
-                openNewWorkspaceModal(
-                  selectedWorkspaceContext?.project.id ??
-                    activeSessionWorkspace?.project.id ??
-                    null,
-                )
-              }
-              disabled={visibleProjects.length === 0}
-            >
-              <Icon name="plus" width={13} height={13} />
-              {t('New workspace', 'Nuevo workspace')}
-            </button>
-            <button
               className="icon-btn"
               type="button"
               onClick={() => void loadAll(true)}
