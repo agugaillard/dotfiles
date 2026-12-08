@@ -17,8 +17,24 @@ import {
 import { useAppSettings } from '../lib/appSettings';
 import { useI18n } from '../lib/i18n';
 import { MarkdownPreview } from '../lib/markdown';
+import { profileStorageKey } from '../lib/profile';
 import { useUI } from '../ui';
 import { OrcaProjectModal, OrcaWorkspaceModal } from './OrcaWorkspaces';
+
+const COLLAPSED_PROJECTS_KEY = profileStorageKey('xj-orca-collapsed-projects');
+
+function readCollapsedProjects(): Set<string> {
+  try {
+    const raw = localStorage.getItem(COLLAPSED_PROJECTS_KEY);
+    if (raw === null) return new Set();
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((item): item is string => typeof item === 'string'))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
 
 
 type Selection =
@@ -391,8 +407,19 @@ export default function Orca() {
   const [search, setSearch] = useState('');
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(
-    () => new Set(),
+    readCollapsedProjects,
   );
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        COLLAPSED_PROJECTS_KEY,
+        JSON.stringify([...collapsedProjects]),
+      );
+    } catch {
+      // no localStorage
+    }
+  }, [collapsedProjects]);
   const [selection, setSelection] = useState<Selection>({ kind: 'none' });
 
   // Modals
