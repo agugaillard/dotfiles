@@ -527,7 +527,9 @@ export default function Orca() {
         const preferred =
           res.agents.find((a) => a.isDefault)?.id ??
           res.agents.find((a) =>
-            ['antigravity', 'copilot', 'claude', 'codex', 'hermes'].includes(a.id),
+            ['opencode', 'antigravity', 'copilot', 'claude', 'codex', 'hermes'].includes(
+              a.id,
+            ),
           )?.id ??
           res.agents[0]?.id ??
           '';
@@ -1944,10 +1946,15 @@ export default function Orca() {
                           </form>
                           {!launchModelsLoading && launchModels.length === 0 && (
                             <p className="orca-launch-note">
-                              {t(
-                                'This agent does not accept a model from the launch CLI. Pick the model inside Orca.',
-                                'Este agente no acepta elegir el modelo desde el CLI. Elegilo dentro de Orca.',
-                              )}
+                              {activeLaunchAgent === 'opencode2'
+                                ? t(
+                                    'OpenCode 2 does not accept a model from the launch CLI. Enable OpenCode (legacy) in Orca to choose it here.',
+                                    'OpenCode 2 no acepta elegir el modelo desde el CLI. Habilitá OpenCode (legacy) en Orca para elegirlo acá.',
+                                  )
+                                : t(
+                                    'This agent does not accept a model from the launch CLI. Pick the model inside Orca.',
+                                    'Este agente no acepta elegir el modelo desde el CLI. Elegilo dentro de Orca.',
+                                  )}
                             </p>
                           )}
                         </section>
