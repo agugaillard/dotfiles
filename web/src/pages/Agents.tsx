@@ -1621,15 +1621,9 @@ export default function Orca() {
                           <Icon name="orca" width={12} height={12} />
                           <span>{project.displayName}</span>
                         </span>
-                        <span className="badge badge-neutral">{project.kind}</span>
                         <span className="orca-host-chip" title={project.hostId}>
                           {project.hostName}
                         </span>
-                        {workspace.isMainWorktree && (
-                          <span className="badge badge-neutral">
-                            {t('main checkout', 'principal')}
-                          </span>
-                        )}
                       </div>
                       <h2 className="orca-stage-title">{workspace.displayName}</h2>
                       <div className="orca-stage-sub">
