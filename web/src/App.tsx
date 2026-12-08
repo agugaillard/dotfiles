@@ -234,14 +234,10 @@ function Shell({
   children,
   collapsed,
   profiles,
-  onToggleCollapse,
-  onOpenPalette,
 }: {
   children: ReactNode;
   collapsed: boolean;
   profiles: SettingsProfile[];
-  onToggleCollapse: () => void;
-  onOpenPalette: () => void;
 }) {
   const { t } = useI18n();
   const { pathname } = useLocation();
@@ -370,21 +366,6 @@ function Shell({
               </div>
             )}
           </div>
-
-          <button
-            type="button"
-            className="sidebar-search-btn"
-            onClick={onOpenPalette}
-            title={t('Search & commands ({shortcut})', 'Búsqueda y comandos ({shortcut})', {
-              shortcut: `${MOD_SYMBOL}K`,
-            })}
-          >
-            <Icon name="search" width={14} height={14} />
-            <span className="sidebar-search-label">
-              {t('Search or jump…', 'Buscar o saltar…')}
-            </span>
-            <kbd className="sidebar-search-kbd">{MOD_SYMBOL}K</kbd>
-          </button>
         </div>
 
         <nav className="nav" aria-label={t('Main navigation', 'Navegación principal')}>
@@ -443,30 +424,6 @@ function Shell({
               </span>
               <span className="nav-text">{t('Settings', 'Configuración')}</span>
             </NavLink>
-
-            <div className="sidebar-utility-btns">
-              <button
-                type="button"
-                className="icon-btn sidebar-util-btn"
-                onClick={onToggleCollapse}
-                title={
-                  collapsed
-                    ? t('Expand sidebar ({shortcut})', 'Expandir barra lateral ({shortcut})', {
-                        shortcut: `${MOD_SYMBOL}B`,
-                      })
-                    : t('Collapse sidebar ({shortcut})', 'Contraer barra lateral ({shortcut})', {
-                        shortcut: `${MOD_SYMBOL}B`,
-                      })
-                }
-                aria-label={
-                  collapsed
-                    ? t('Expand sidebar', 'Expandir barra lateral')
-                    : t('Collapse sidebar', 'Contraer barra lateral')
-                }
-              >
-                <Icon name="sidebar" width={14} height={14} />
-              </button>
-            </div>
           </div>
         </div>
       </aside>
@@ -603,8 +560,6 @@ export default function App() {
       <Shell
         collapsed={sidebarCollapsed}
         profiles={profiles}
-        onToggleCollapse={() => setSidebarCollapsed((value) => !value)}
-        onOpenPalette={() => setPaletteOpen(true)}
       >
         <Suspense fallback={<p className="connection-empty">{t('Loading…', 'Cargando…')}</p>}>
           <Routes>
