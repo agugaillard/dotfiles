@@ -10004,6 +10004,50 @@ body.opencode-chat-open .shell {
   gap: 2px;
 }
 
+.orca-tree-project-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 24px;
+  flex: none;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.orca-tree-project-chevron:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.orca-tree-project-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.orca-tree-project-open:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
 .orca-tree-project-toggle {
   flex: 1;
   min-width: 0;

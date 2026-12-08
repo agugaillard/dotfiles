@@ -898,6 +898,13 @@ export default function Orca() {
     }
   };
 
+  const selectProjectMainWorkspace = (project: OrcaProject) => {
+    const workspace =
+      project.workspaces.find((item) => item.isMainWorktree) ??
+      project.workspaces[0];
+    if (workspace) selectWorkspace(project.id, workspace.id);
+  };
+
   const toggleProjectCollapse = (projectId: string) => {
     setCollapsedProjects((current) => {
       const next = new Set(current);
@@ -1262,15 +1269,35 @@ export default function Orca() {
                             >
                               <button
                                 type="button"
-                                className="orca-tree-project-toggle"
+                                className="orca-tree-project-chevron"
                                 onClick={() => toggleProjectCollapse(project.id)}
                                 aria-expanded={!collapsed}
+                                aria-label={
+                                  collapsed
+                                    ? t('Expand project', 'Expandir proyecto')
+                                    : t('Collapse project', 'Colapsar proyecto')
+                                }
+                                title={
+                                  collapsed
+                                    ? t('Expand project', 'Expandir proyecto')
+                                    : t('Collapse project', 'Colapsar proyecto')
+                                }
                               >
                                 <Icon
                                   name={collapsed ? 'chevron-right' : 'chevron-down'}
                                   width={11}
                                   height={11}
                                 />
+                              </button>
+                              <button
+                                type="button"
+                                className="orca-tree-project-open"
+                                onClick={() => selectProjectMainWorkspace(project)}
+                                title={t(
+                                  'Open main workspace',
+                                  'Abrir workspace principal',
+                                )}
+                              >
                                 <span className="orca-tree-project-name">
                                   {project.displayName}
                                 </span>
