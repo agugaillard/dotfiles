@@ -49,6 +49,7 @@ export type IconName =
   | 'minimize'
   | 'trash'
   | 'send'
+  | 'stop'
   | 'branch';
 
 type IconProps = SVGProps<SVGSVGElement> & { name: IconName };
@@ -409,6 +410,12 @@ export function Icon({ name, ...props }: IconProps) {
         <svg {...stroke}>
           <path d="M12 19V5" />
           <path d="m5 12 7-7 7 7" />
+        </svg>
+      );
+    case 'stop':
+      return (
+        <svg {...stroke}>
+          <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
         </svg>
       );
     case 'branch':

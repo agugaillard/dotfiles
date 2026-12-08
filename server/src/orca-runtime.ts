@@ -1,0 +1,433 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { connect } from 'node:net';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+type OrcaRuntimeTransport = {
+  kind?: string;
+  endpoint?: string;
+};
+
+type OrcaRuntimeMetadata = {
+  runtimeId?: string;
+  authToken?: string;
+  transports?: OrcaRuntimeTransport[];
+};
+
+export type OrcaQueuedMessage = {
+  messageId: string;
+  text: string;
+  kind: string;
+  state: string | null;
+};
+
+export type OrcaAgentRuntimeStatus = {
+  working: boolean;
+  fence: number | null;
+  queuedMessages: OrcaQueuedMessage[];
+  queuePaused: boolean;
+};
+
+type RuntimeRecord = Record<string, unknown>;
+
+function asRecord(value: unknown): RuntimeRecord {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as RuntimeRecord)
+    : {};
+}
+
+function asText(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+function runtimeMetadataPaths(): string[] {
+  const paths: string[] = [];
+  const explicit = process.env.ORCA_RUNTIME_METADATA?.trim();
+  if (explicit) paths.push(explicit);
+  const userData = process.env.ORCA_USER_DATA_PATH?.trim();
+  if (userData) paths.push(join(userData, 'orca-runtime.json'));
+  if (process.platform === 'darwin') {
+    paths.push(
+      join(homedir(), 'Library', 'Application Support', 'orca', 'orca-runtime.json'),
+    );
+  } else if (process.platform === 'win32') {
+    const appData = process.env.APPDATA?.trim();
+    if (appData) paths.push(join(appData, 'orca', 'orca-runtime.json'));
+  } else {
+    paths.push(join(homedir(), '.config', 'orca', 'orca-runtime.json'));
+  }
+  return [...new Set(paths)];
+}
+
+async function readRuntimeMetadata(): Promise<OrcaRuntimeMetadata> {
+  let lastError: unknown = null;
+  for (const metadataPath of runtimeMetadataPaths()) {
+    try {
+      const raw = await readFile(metadataPath, 'utf8');
+      const parsed = JSON.parse(raw) as OrcaRuntimeMetadata;
+      if (!parsed.authToken || !Array.isArray(parsed.transports)) {
+        throw new Error(`Orca runtime metadata is incomplete at ${metadataPath}.`);
+      }
+      return parsed;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw new Error(
+    lastError instanceof Error
+      ? lastError.message
+      : 'Orca runtime metadata is unavailable.',
+  );
+}
+
+async function sendLocalRuntimeRequest(
+  method: string,
+  params: unknown,
+  timeoutMs = 10_000,
+): Promise<unknown> {
+  const metadata = await readRuntimeMetadata();
+  const transport = metadata.transports?.find(
+    (item) =>
+      (item.kind === 'unix' || item.kind === 'named-pipe') &&
+      typeof item.endpoint === 'string',
+  );
+  if (!transport?.endpoint) {
+    throw new Error('Orca runtime has no local transport.');
+  }
+  const endpoint = transport.endpoint;
+  const authToken = metadata.authToken ?? '';
+  const requestId = randomBytes(16).toString('hex');
+
+  return await new Promise((resolve, reject) => {
+    const socket = connect(endpoint);
+    let buffer = '';
+    let settled = false;
+    const finish = (error: Error | null, result?: unknown) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      socket.destroy();
+      if (error) reject(error);
+      else resolve(result);
+    };
+    const timer = setTimeout(
+      () => finish(new Error('Orca runtime did not respond in time.')),
+      timeoutMs,
+    );
+    socket.setEncoding('utf8');
+    socket.once('error', (error) =>
+      finish(
+        error instanceof Error
+          ? error
+          : new Error('Could not reach the Orca runtime.'),
+      ),
+    );
+    socket.once('close', () => {
+      if (!settled) finish(new Error('Orca runtime closed the connection.'));
+    });
+    socket.on('connect', () => {
+      socket.write(
+        `${JSON.stringify({
+          id: requestId,
+          authToken,
+          method,
+          params,
+        })}\n`,
+      );
+    });
+    socket.on('data', (chunk: string) => {
+      buffer += chunk;
+      for (;;) {
+        const newline = buffer.indexOf('\n');
+        if (newline === -1) return;
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
+        if (!line) continue;
+        let frame: RuntimeRecord;
+        try {
+          frame = JSON.parse(line) as RuntimeRecord;
+        } catch {
+          finish(new Error('Orca runtime returned an invalid response.'));
+          return;
+        }
+        if (frame._keepalive === true) continue;
+        if (frame.id !== requestId) continue;
+        if (frame.ok === false) {
+          const error = asRecord(frame.error);
+          finish(
+            new Error(
+              asText(error.message) || 'The Orca runtime rejected the request.',
+            ),
+          );
+          return;
+        }
+        finish(null, frame.result);
+        return;
+      }
+    });
+  });
+}
+
+function runtimeHistoryPage(value: unknown): RuntimeRecord {
+  const result = asRecord(value);
+  if (result.ok === false) {
+    const refusal = asRecord(result.refusal);
+    throw new Error(
+      asText(refusal.message) || 'Orca could not read this chat session.',
+    );
+  }
+  return asRecord(result.page);
+}
+
+async function readHistoryPage(sessionId: string): Promise<RuntimeRecord> {
+  const result = await sendLocalRuntimeRequest('agentSession.history', {
+    sessionId,
+    direction: 'tail',
+    limit: 1,
+  });
+  return runtimeHistoryPage(result);
+}
+
+function queuedMessageText(body: RuntimeRecord): string {
+  const blocks = body.blocks;
+  if (Array.isArray(blocks)) {
+    const text = blocks
+      .map((block) => {
+        const item = asRecord(block);
+        return item.type === 'text' && typeof item.text === 'string'
+          ? item.text
+          : '';
+      })
+      .filter(Boolean)
+      .join('\n');
+    if (text) return text;
+  }
+  const command = asRecord(body.command);
+  return asText(command.name) || asText(body.text);
+}
+
+function mapQueuedMessages(value: unknown): OrcaQueuedMessage[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((raw) => {
+    const item = asRecord(raw);
+    const messageId = asText(item.messageId);
+    if (!messageId) return [];
+    const body = asRecord(item.body);
+    return [
+      {
+        messageId,
+        text: queuedMessageText(body),
+        kind: asText(body.kind) || 'message',
+        state: asText(item.state) || null,
+      },
+    ];
+  });
+}
+
+export function isLocalOrcaEnvironment(
+  environment?: string | null,
+): boolean {
+  const id = environment?.trim();
+  return !id || id === 'local';
+}
+
+export async function readOrcaRuntimeStatus(
+  sessionId: string,
+  environment?: string | null,
+): Promise<OrcaAgentRuntimeStatus | null> {
+  if (!isLocalOrcaEnvironment(environment)) return null;
+  try {
+    const page = await readHistoryPage(sessionId);
+    const fence = Number(page.fence);
+    return {
+      working: page.working === true,
+      fence: Number.isFinite(fence) && fence > 0 ? fence : null,
+      queuedMessages: mapQueuedMessages(page.queuedMessages),
+      queuePaused: page.queuePause != null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function stableJson(value: unknown): string {
+  if (typeof value !== 'object' || value === null) {
+    return JSON.stringify(value ?? null);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map(stableJson).join(',')}]`;
+  }
+  const record = value as RuntimeRecord;
+  return `{${Object.entries(record)
+    .filter(([, item]) => item !== undefined)
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+    .map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item)}`)
+    .join(',')}}`;
+}
+
+function operationId(): string {
+  return `${Date.now()}-${randomBytes(16).toString('hex')}`;
+}
+
+function envelope(
+  method: string,
+  sessionId: string,
+  fence: number,
+  fields: RuntimeRecord,
+): RuntimeRecord {
+  const fingerprint = createHash('sha256')
+    .update(stableJson({ method, sessionId, fields }))
+    .digest('hex');
+  return {
+    sessionId,
+    clientOperationId: operationId(),
+    expectedRuntimeFence: fence,
+    payloadFingerprint: fingerprint,
+  };
+}
+
+async function runtimeMutation(
+  sessionId: string,
+  method: string,
+  fields: RuntimeRecord,
+  knownFence?: number,
+): Promise<RuntimeRecord> {
+  const fence = knownFence ?? Number((await readHistoryPage(sessionId)).fence);
+  if (!Number.isFinite(fence) || fence <= 0) {
+    throw new Error('Orca has no writable runtime fence for this chat.');
+  }
+  const result = asRecord(
+    await sendLocalRuntimeRequest(method, {
+      envelope: envelope(method, sessionId, fence, fields),
+      ...fields,
+    }),
+  );
+  if (result.ok === false) {
+    const refusal = asRecord(result.refusal);
+    throw new Error(
+      asText(refusal.message) || 'Orca refused the chat operation.',
+    );
+  }
+  return asRecord(result.value);
+}
+
+export async function stopOrcaAgent(
+  sessionId: string,
+  environment?: string | null,
+): Promise<{ stopped: boolean; error?: string }> {
+  if (!isLocalOrcaEnvironment(environment)) {
+    return {
+      stopped: false,
+      error: 'Stopping a chat is only available for local Orca agents.',
+    };
+  }
+  try {
+    const page = await readHistoryPage(sessionId);
+    if (page.working !== true) return { stopped: false };
+    const fence = Number(page.fence);
+    const latestTurn = asRecord(page.latestTurn);
+    const turn = asRecord(latestTurn.turn);
+    const turnId = asText(turn.turnId);
+    const fields: RuntimeRecord = turnId ? { turnId } : {};
+    const value = await runtimeMutation(
+      sessionId,
+      'agentSession.cancel',
+      fields,
+      fence,
+    );
+    return { stopped: value.cancelled !== false };
+  } catch (error) {
+    return {
+      stopped: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Could not stop the Orca chat.',
+    };
+  }
+}
+
+export async function deleteOrcaQueuedMessage(
+  sessionId: string,
+  messageId: string,
+  environment?: string | null,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isLocalOrcaEnvironment(environment)) {
+    return {
+      ok: false,
+      error: 'Queue changes are only available for local Orca agents.',
+    };
+  }
+  try {
+    const value = await runtimeMutation(
+      sessionId,
+      'agentSession.queuedMessageDelete',
+      { messageId },
+    );
+    return { ok: value.deleted !== false };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Could not remove the queued message.',
+    };
+  }
+}
+
+export async function sendOrcaQueuedMessage(
+  sessionId: string,
+  messageId: string,
+  environment?: string | null,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isLocalOrcaEnvironment(environment)) {
+    return {
+      ok: false,
+      error: 'Queue changes are only available for local Orca agents.',
+    };
+  }
+  try {
+    await runtimeMutation(sessionId, 'agentSession.queuedMessageSend', {
+      messageId,
+    });
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Could not send the queued message.',
+    };
+  }
+}
+
+export async function resumeOrcaQueue(
+  sessionId: string,
+  environment?: string | null,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isLocalOrcaEnvironment(environment)) {
+    return {
+      ok: false,
+      error: 'Queue changes are only available for local Orca agents.',
+    };
+  }
+  try {
+    const value = await runtimeMutation(
+      sessionId,
+      'agentSession.queuedMessagesResume',
+      {},
+    );
+    return { ok: value.resumed !== false };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Could not resume the queued messages.',
+    };
+  }
+}

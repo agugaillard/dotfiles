@@ -468,6 +468,8 @@ export default function Orca() {
   const [expandAllTools, setExpandAllTools] = useState(false);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const [queueBusyId, setQueueBusyId] = useState<string | null>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [copiedMsgKey, setCopiedMsgKey] = useState<string | null>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
@@ -624,6 +626,13 @@ export default function Orca() {
     if (selection.kind !== 'session') return null;
     return agents.find((a) => a.id === selection.agentId) ?? null;
   }, [selection, agents]);
+
+  const isAgentWorking =
+    conversation?.runtime?.working === true ||
+    (conversation?.runtime?.working === undefined &&
+      selectedAgent?.state === 'working');
+  const queuedMessages = conversation?.runtime?.queuedMessages ?? [];
+  const queuePaused = conversation?.runtime?.queuePaused === true;
 
   const selectedWorkspaceContext = useMemo(() => {
     if (selection.kind !== 'workspace') return null;
@@ -947,7 +956,13 @@ export default function Orca() {
       }
       setDraft('');
       isNearBottomRef.current = true;
-      ui.toast(t('Message sent', 'Mensaje enviado'), 'ok');
+      const queued = result.delivery === 'admitted_queued';
+      ui.toast(
+        queued
+          ? t('Message queued', 'Mensaje encolado')
+          : t('Message sent', 'Mensaje enviado'),
+        'ok',
+      );
       window.setTimeout(() => {
         void loadConversation(
           selectedAgent.id,
@@ -955,7 +970,7 @@ export default function Orca() {
           true,
         );
         void loadAgentsOnly();
-      }, 750);
+      }, 500);
     } catch (err) {
       ui.toast(
         err instanceof Error
@@ -965,6 +980,147 @@ export default function Orca() {
       );
     } finally {
       setSending(false);
+    }
+  };
+
+  const stopAgent = async () => {
+    if (!selectedAgent || stopping) return;
+    setStopping(true);
+    try {
+      const result = await api.agents.stop(
+        selectedAgent.id,
+        selectedAgent.environment,
+      );
+      if (!result.stopped) {
+        if (result.error) throw new Error(result.error);
+        ui.toast(t('The agent is not working.', 'El agente no está trabajando.'));
+        return;
+      }
+      ui.toast(t('Agent stopped', 'Agente detenido'), 'ok');
+      setAgents((current) =>
+        current.map((item) =>
+          item.id === selectedAgent.id ? { ...item, state: 'done' } : item,
+        ),
+      );
+      setConversation((current) =>
+        current?.runtime
+          ? {
+              ...current,
+              runtime: { ...current.runtime, working: false },
+            }
+          : current,
+      );
+      await loadConversation(
+        selectedAgent.id,
+        selectedAgent.environment,
+        true,
+      );
+      window.setTimeout(() => void loadAgentsOnly(), 900);
+    } catch (err) {
+      ui.toast(
+        err instanceof Error
+          ? err.message
+          : t('Could not stop the agent', 'No se pudo detener el agente'),
+        'danger',
+      );
+    } finally {
+      setStopping(false);
+    }
+  };
+
+  const sendQueuedNow = async (messageId: string) => {
+    if (!selectedAgent || queueBusyId) return;
+    setQueueBusyId(messageId);
+    try {
+      const result = await api.agents.sendQueued(
+        selectedAgent.id,
+        messageId,
+        selectedAgent.environment,
+      );
+      if (!result.ok) {
+        throw new Error(
+          result.error ||
+            t('Could not send the queued message', 'No se pudo enviar el mensaje encolado'),
+        );
+      }
+      ui.toast(t('Queued message sent', 'Mensaje encolado enviado'), 'ok');
+      await loadConversation(
+        selectedAgent.id,
+        selectedAgent.environment,
+        true,
+      );
+    } catch (err) {
+      ui.toast(
+        err instanceof Error
+          ? err.message
+          : t('Could not send the queued message', 'No se pudo enviar el mensaje encolado'),
+        'danger',
+      );
+    } finally {
+      setQueueBusyId(null);
+    }
+  };
+
+  const removeQueued = async (messageId: string) => {
+    if (!selectedAgent || queueBusyId) return;
+    setQueueBusyId(messageId);
+    try {
+      const result = await api.agents.deleteQueued(
+        selectedAgent.id,
+        messageId,
+        selectedAgent.environment,
+      );
+      if (!result.ok) {
+        throw new Error(
+          result.error ||
+            t('Could not remove the queued message', 'No se pudo quitar el mensaje encolado'),
+        );
+      }
+      await loadConversation(
+        selectedAgent.id,
+        selectedAgent.environment,
+        true,
+      );
+    } catch (err) {
+      ui.toast(
+        err instanceof Error
+          ? err.message
+          : t('Could not remove the queued message', 'No se pudo quitar el mensaje encolado'),
+        'danger',
+      );
+    } finally {
+      setQueueBusyId(null);
+    }
+  };
+
+  const resumeQueue = async () => {
+    if (!selectedAgent || queueBusyId) return;
+    setQueueBusyId('resume');
+    try {
+      const result = await api.agents.resumeQueue(
+        selectedAgent.id,
+        selectedAgent.environment,
+      );
+      if (!result.ok) {
+        throw new Error(
+          result.error ||
+            t('Could not resume the queue', 'No se pudo reanudar la cola'),
+        );
+      }
+      await loadConversation(
+        selectedAgent.id,
+        selectedAgent.environment,
+        true,
+      );
+    } catch (err) {
+      ui.toast(
+        err instanceof Error
+          ? err.message
+          : t('Could not resume the queue', 'No se pudo reanudar la cola'),
+        'danger',
+      );
+    } finally {
+      setQueueBusyId(null);
     }
   };
 
@@ -1636,7 +1792,7 @@ export default function Orca() {
                             </article>
                           );
                         })}
-                        {selectedAgent.state === 'working' && (
+                        {isAgentWorking && (
                           <div className="orca-working-indicator">
                             <span className="orca-status-dot is-working" />
                             <ProviderBadge agent={selectedAgent.agent} />
@@ -1671,6 +1827,62 @@ export default function Orca() {
                 )}
               </div>
 
+              {(queuedMessages.length > 0 || queuePaused) && (
+                <div className="orca-queue">
+                  <div className="orca-queue-head">
+                    <div className="orca-queue-title">
+                      <Icon name="clock" width={12} height={12} />
+                      <span>{t('Queued messages', 'Mensajes en cola')}</span>
+                      <span className="orca-queue-count">
+                        {queuedMessages.length}
+                      </span>
+                    </div>
+                    {queuePaused && (
+                      <button
+                        type="button"
+                        className="orca-queue-resume"
+                        onClick={() => void resumeQueue()}
+                        disabled={queueBusyId !== null}
+                      >
+                        {t('Resume queue', 'Reanudar cola')}
+                      </button>
+                    )}
+                  </div>
+                  {queuedMessages.map((message) => (
+                    <div className="orca-queue-item" key={message.messageId}>
+                      <span className="orca-queue-text">
+                        {message.text ||
+                          (message.kind === 'command'
+                            ? t('Command', 'Comando')
+                            : t('Queued message', 'Mensaje encolado'))}
+                      </span>
+                      <div className="orca-queue-actions">
+                        <button
+                          type="button"
+                          className="orca-queue-action"
+                          onClick={() => void sendQueuedNow(message.messageId)}
+                          disabled={queueBusyId !== null}
+                          title={t('Send now', 'Enviar ahora')}
+                        >
+                          <Icon name="send" width={11} height={11} />
+                          {t('Send now', 'Enviar ahora')}
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-btn orca-queue-remove"
+                          onClick={() => void removeQueued(message.messageId)}
+                          disabled={queueBusyId !== null}
+                          title={t('Remove from queue', 'Quitar de la cola')}
+                          aria-label={t('Remove from queue', 'Quitar de la cola')}
+                        >
+                          <Icon name="trash" width={12} height={12} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <form
                 className="orca-composer-wrap"
                 onSubmit={(event) => {
@@ -1686,7 +1898,12 @@ export default function Orca() {
                     disabled={sending || selectedAgent.kind !== 'chat'}
                     placeholder={
                       selectedAgent.kind === 'chat'
-                        ? t('Message agent…', 'Escribile al agente…')
+                        ? isAgentWorking
+                          ? t(
+                              'Message agent… It will be queued.',
+                              'Escribile al agente… Se encolará.',
+                            )
+                          : t('Message agent…', 'Escribile al agente…')
                         : t(
                             'This terminal agent does not accept chat messages.',
                             'Este agente de terminal no acepta mensajes de chat.',
@@ -1702,21 +1919,45 @@ export default function Orca() {
                   />
                   <div className="orca-composer-foot">
                     <span className="orca-composer-hint">
-                      {t(
-                        'Enter to send · Shift+Enter for new line',
-                        'Enter para enviar · Shift+Enter nueva línea',
-                      )}
+                      {isAgentWorking
+                        ? t(
+                            'Agent working · new messages are queued',
+                            'Agente trabajando · los mensajes se encolan',
+                          )
+                        : t(
+                            'Enter to send · Shift+Enter for new line',
+                            'Enter para enviar · Shift+Enter nueva línea',
+                          )}
                     </span>
-                    <button
-                      className="btn btn-primary orca-send-btn"
-                      type="submit"
-                      disabled={
-                        sending || !draft.trim() || selectedAgent.kind !== 'chat'
-                      }
-                    >
-                      <Icon name="send" width={13} height={13} />
-                      {sending ? t('Sending…', 'Enviando…') : t('Send', 'Enviar')}
-                    </button>
+                    <div className="orca-composer-actions">
+                      {isAgentWorking && (
+                        <button
+                          className="btn orca-stop-btn"
+                          type="button"
+                          onClick={() => void stopAgent()}
+                          disabled={stopping}
+                        >
+                          <Icon name="stop" width={11} height={11} />
+                          {stopping
+                            ? t('Stopping…', 'Deteniendo…')
+                            : t('Stop', 'Detener')}
+                        </button>
+                      )}
+                      <button
+                        className="btn btn-primary orca-send-btn"
+                        type="submit"
+                        disabled={
+                          sending || !draft.trim() || selectedAgent.kind !== 'chat'
+                        }
+                      >
+                        <Icon name="send" width={13} height={13} />
+                        {sending
+                          ? t('Sending…', 'Enviando…')
+                          : isAgentWorking
+                            ? t('Queue', 'Encolar')
+                            : t('Send', 'Enviar')}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </form>

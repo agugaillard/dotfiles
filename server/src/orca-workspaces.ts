@@ -3,6 +3,10 @@ import fs from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import { getAppSettings } from './db.js';
+import {
+  readOrcaRuntimeStatus,
+  type OrcaAgentRuntimeStatus,
+} from './orca-runtime.js';
 
 const execFileAsync = promisify(execFile);
 const COMMAND_TIMEOUT_MS = 10_000;
@@ -133,6 +137,7 @@ export type OrcaAgentConversation = {
   state: string | null;
   limited: boolean;
   entries: OrcaAgentEntry[];
+  runtime?: OrcaAgentRuntimeStatus | null;
 };
 
 function orcaBin(): string {
@@ -523,6 +528,7 @@ export async function readOrcaAgent(
   environment?: string | null,
 ): Promise<{ conversation: OrcaAgentConversation; error?: string }> {
   const safeLimit = Number.isInteger(limit) ? Math.min(100, Math.max(1, limit)) : 100;
+  const runtime = await readOrcaRuntimeStatus(id, environment);
   try {
     const { stdout } = await execFileAsync(
       orcaBin(),
@@ -552,11 +558,12 @@ export async function readOrcaAgent(
         state: asText(result.state) || null,
         limited: result.limited === true,
         entries,
+        runtime,
       },
     };
   } catch (error) {
     return {
-      conversation: { id, state: null, limited: false, entries: [] },
+      conversation: { id, state: null, limited: false, entries: [], runtime },
       error: describeError(error),
     };
   }
@@ -566,7 +573,12 @@ export async function sendOrcaAgent(
   id: string,
   text: string,
   environment?: string | null,
-): Promise<{ sent: boolean; requestId: string | null; error?: string }> {
+): Promise<{
+  sent: boolean;
+  requestId: string | null;
+  delivery: string | null;
+  error?: string;
+}> {
   try {
     const { stdout } = await execFileAsync(
       orcaBin(),
@@ -577,12 +589,23 @@ export async function sendOrcaAgent(
       ok?: boolean;
       result?: Record<string, unknown>;
     };
+    const receipt =
+      parsed.result?.receipt && typeof parsed.result.receipt === 'object'
+        ? (parsed.result.receipt as Record<string, unknown>)
+        : {};
     return {
       sent: parsed.ok !== false,
-      requestId: asText(parsed.result?.requestId) || null,
+      requestId:
+        asText(parsed.result?.requestId) || asText(receipt.requestId) || null,
+      delivery: asText(receipt.delivery) || null,
     };
   } catch (error) {
-    return { sent: false, requestId: null, error: describeError(error) };
+    return {
+      sent: false,
+      requestId: null,
+      delivery: null,
+      error: describeError(error),
+    };
   }
 }
 

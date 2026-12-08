@@ -166,6 +166,12 @@ import {
   type OrcaCreateWorkspaceInput,
 } from './orca-workspaces.js';
 import {
+  deleteOrcaQueuedMessage,
+  resumeOrcaQueue,
+  sendOrcaQueuedMessage,
+  stopOrcaAgent,
+} from './orca-runtime.js';
+import {
   attachTerminal,
   terminalInfo,
   terminalStartupWarning,
@@ -313,6 +319,44 @@ app.post('/api/agents/:id/messages', (req, res) =>
       optionalEnvironment(body.environment),
     );
   }),
+);
+
+app.post('/api/agents/:id/stop', (req, res) =>
+  settingsRoute(res, () =>
+    stopOrcaAgent(
+      String(req.params.id ?? ''),
+      optionalEnvironment((req.body ?? {}).environment),
+    ),
+  ),
+);
+
+app.post('/api/agents/:id/queue/:messageId/send', (req, res) =>
+  settingsRoute(res, () =>
+    sendOrcaQueuedMessage(
+      String(req.params.id ?? ''),
+      String(req.params.messageId ?? ''),
+      optionalEnvironment((req.body ?? {}).environment),
+    ),
+  ),
+);
+
+app.delete('/api/agents/:id/queue/:messageId', (req, res) =>
+  settingsRoute(res, () =>
+    deleteOrcaQueuedMessage(
+      String(req.params.id ?? ''),
+      String(req.params.messageId ?? ''),
+      optionalEnvironment(req.query.environment),
+    ),
+  ),
+);
+
+app.post('/api/agents/:id/queue/resume', (req, res) =>
+  settingsRoute(res, () =>
+    resumeOrcaQueue(
+      String(req.params.id ?? ''),
+      optionalEnvironment((req.body ?? {}).environment),
+    ),
+  ),
 );
 
 app.get('/api/orca/projects', (_req, res) =>

@@ -1235,11 +1235,26 @@ export type OrcaAgentEntry = {
   state: string;
 };
 
+export type OrcaQueuedMessage = {
+  messageId: string;
+  text: string;
+  kind: string;
+  state: string | null;
+};
+
+export type OrcaAgentRuntimeStatus = {
+  working: boolean;
+  fence: number | null;
+  queuedMessages: OrcaQueuedMessage[];
+  queuePaused: boolean;
+};
+
 export type OrcaAgentConversation = {
   id: string;
   state: string | null;
   limited: boolean;
   entries: OrcaAgentEntry[];
+  runtime?: OrcaAgentRuntimeStatus | null;
 };
 
 export type OrcaAgentConversationPayload = {
@@ -1250,6 +1265,17 @@ export type OrcaAgentConversationPayload = {
 export type OrcaAgentSendResult = {
   sent: boolean;
   requestId: string | null;
+  delivery: string | null;
+  error?: string;
+};
+
+export type OrcaAgentStopResult = {
+  stopped: boolean;
+  error?: string;
+};
+
+export type OrcaQueueActionResult = {
+  ok: boolean;
   error?: string;
 };
 
@@ -1432,6 +1458,39 @@ export const api = {
         `/api/agents/${encodeURIComponent(id)}/messages`,
         'POST',
         { text, ...(environment ? { environment } : {}) },
+      ),
+    stop: (id: string, environment?: string | null) =>
+      sendJson<OrcaAgentStopResult>(
+        `/api/agents/${encodeURIComponent(id)}/stop`,
+        'POST',
+        { environment: environment ?? undefined },
+      ),
+    sendQueued: (
+      id: string,
+      messageId: string,
+      environment?: string | null,
+    ) =>
+      sendJson<OrcaQueueActionResult>(
+        `/api/agents/${encodeURIComponent(id)}/queue/${encodeURIComponent(messageId)}/send`,
+        'POST',
+        { environment: environment ?? undefined },
+      ),
+    deleteQueued: (
+      id: string,
+      messageId: string,
+      environment?: string | null,
+    ) =>
+      requestJson<OrcaQueueActionResult>(
+        `/api/agents/${encodeURIComponent(id)}/queue/${encodeURIComponent(messageId)}${
+          environment ? `?environment=${encodeURIComponent(environment)}` : ''
+        }`,
+        { method: 'DELETE' },
+      ),
+    resumeQueue: (id: string, environment?: string | null) =>
+      sendJson<OrcaQueueActionResult>(
+        `/api/agents/${encodeURIComponent(id)}/queue/resume`,
+        'POST',
+        { environment: environment ?? undefined },
       ),
   },
   orca: {
