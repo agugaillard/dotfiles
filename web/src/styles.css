@@ -163,11 +163,19 @@
 :root[data-accent='mono'] {
   --accent: #000000;
   --accent-contrast: #ffffff;
+  --mono-selected-bg: rgba(0, 0, 0, 0.06);
+  --mono-selected-border: rgba(0, 0, 0, 0.12);
+  --mono-chat-bg: rgba(0, 0, 0, 0.06);
+  --mono-chat-border: rgba(0, 0, 0, 0.12);
 }
 
 [data-theme='dark'][data-accent='mono'] {
   --accent: #ffffff;
   --accent-contrast: #111111;
+  --mono-selected-bg: rgba(255, 255, 255, 0.22);
+  --mono-selected-border: rgba(255, 255, 255, 0.28);
+  --mono-chat-bg: rgba(255, 255, 255, 0.22);
+  --mono-chat-border: rgba(255, 255, 255, 0.28);
 }
 
 * {
@@ -10049,7 +10057,7 @@ body.opencode-chat-open .shell {
 }
 
 .orca-tree-project-open.is-selected {
-  background: var(--accent-soft);
+  background: var(--mono-selected-bg, var(--accent-soft));
   color: var(--text);
 }
 
@@ -10165,7 +10173,7 @@ body.opencode-chat-open .shell {
 }
 
 .orca-tree-ws-row.is-selected {
-  background: var(--accent-soft);
+  background: var(--mono-selected-bg, var(--accent-soft));
 }
 
 .orca-tree-ws-delete {
@@ -11447,9 +11455,9 @@ body.opencode-chat-open .shell {
 .orca-msg-user {
   max-width: 78%;
   padding: 10px 14px;
-  border: 1px solid var(--accent-border);
+  border: 1px solid var(--mono-chat-border, var(--accent-border));
   border-radius: 14px 14px 4px 14px;
-  background: var(--accent-soft);
+  background: var(--mono-chat-bg, var(--accent-soft));
   color: var(--text);
   font-size: 13px;
   line-height: 1.55;
