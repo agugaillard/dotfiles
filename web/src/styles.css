@@ -11053,6 +11053,13 @@ body.opencode-chat-open .shell {
   font-size: 11.5px;
 }
 
+.orca-launch-note {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 .orca-launch-form {
   display: grid;
   grid-template-columns: 165px minmax(0, 1fr) auto;

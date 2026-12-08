@@ -1818,6 +1818,14 @@ export default function Orca() {
                                 : t('Launch', 'Iniciar')}
                             </button>
                           </form>
+                          {!launchModelsLoading && launchModels.length === 0 && (
+                            <p className="orca-launch-note">
+                              {t(
+                                'This agent does not support choosing a model when the chat is created. Pick the model inside the chat.',
+                                'Este agente no permite elegir el modelo al crear el chat. Elegilo dentro del chat.',
+                              )}
+                            </p>
+                          )}
                         </section>
                       )}
 
