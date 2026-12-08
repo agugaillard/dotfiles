@@ -402,7 +402,7 @@ function ToolCallGroup({
 
 export default function Orca() {
   const { t } = useI18n();
-  const { orcaProjectFilters, orcaShowToolCalls } = useAppSettings();
+  const { opencodeModel, orcaProjectFilters, orcaShowToolCalls } = useAppSettings();
   const projectFilters = useMemo(
     () => parseOrcaFilters(orcaProjectFilters),
     [orcaProjectFilters],
@@ -666,8 +666,13 @@ export default function Orca() {
       .then((result) => {
         if (!alive) return;
         setLaunchModels(result.models);
+        const configured = opencodeModel.split('#')[0];
         setLaunchModelId(
-          result.models.find((model) => model.isDefault)?.id ??
+          result.models.find((model) => model.id === opencodeModel)?.id ??
+            result.models.find(
+              (model) => model.id.split('#')[0] === configured,
+            )?.id ??
+            result.models.find((model) => model.isDefault)?.id ??
             result.models[0]?.id ??
             '',
         );
@@ -686,6 +691,7 @@ export default function Orca() {
   }, [
     installedAgents,
     launchAgentId,
+    opencodeModel,
     selectedWorkspaceEnvironment,
     selectedWorkspaceId,
   ]);

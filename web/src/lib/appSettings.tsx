@@ -16,10 +16,12 @@ type OrcaSettings = {
 
 type AppSettingsContextValue = {
   tasksEnabled: boolean;
+  opencodeModel: string;
   orcaProjectFilters: string;
   orcaShowToolCalls: boolean;
   ready: boolean;
   setTasksEnabled: (enabled: boolean) => void;
+  setOpencodeModel: (model: string) => void;
   setOrcaSettings: (settings: Partial<OrcaSettings>) => void;
 };
 
@@ -29,6 +31,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
   // Start hidden until the stored setting is known, so a disabled Tasks
   // section never flashes in the sidebar on load.
   const [tasksEnabled, setTasksEnabledState] = useState(false);
+  const [opencodeModel, setOpencodeModelState] = useState('');
   const [orcaProjectFilters, setOrcaProjectFilters] = useState('');
   const [orcaShowToolCalls, setOrcaShowToolCalls] = useState(false);
   const [ready, setReady] = useState(false);
@@ -40,6 +43,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
       .then((settings) => {
         if (!alive) return;
         setTasksEnabledState(settings.tasksEnabled);
+        setOpencodeModelState(settings.opencodeModel);
         setOrcaProjectFilters(settings.orcaProjectFilters);
         setOrcaShowToolCalls(settings.orcaShowToolCalls);
       })
@@ -58,6 +62,10 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     setTasksEnabledState(enabled);
   }, []);
 
+  const setOpencodeModel = useCallback((model: string) => {
+    setOpencodeModelState(model);
+  }, []);
+
   const setOrcaSettings = useCallback((settings: Partial<OrcaSettings>) => {
     if (settings.projectFilters !== undefined) {
       setOrcaProjectFilters(settings.projectFilters);
@@ -70,18 +78,22 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       tasksEnabled,
+      opencodeModel,
       orcaProjectFilters,
       orcaShowToolCalls,
       ready,
       setTasksEnabled,
+      setOpencodeModel,
       setOrcaSettings,
     }),
     [
       tasksEnabled,
+      opencodeModel,
       orcaProjectFilters,
       orcaShowToolCalls,
       ready,
       setTasksEnabled,
+      setOpencodeModel,
       setOrcaSettings,
     ],
   );

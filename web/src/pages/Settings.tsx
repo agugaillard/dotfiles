@@ -563,7 +563,7 @@ function ProfilePicker() {
 export default function Settings() {
   const ui = useUI();
   const { t } = useI18n();
-  const { setTasksEnabled, setOrcaSettings } = useAppSettings();
+  const { setTasksEnabled, setOrcaSettings, setOpencodeModel } = useAppSettings();
   const tRef = useRef(t);
   tRef.current = t;
   const [connections, setConnections] = useState<DbConnection[]>([]);
@@ -843,6 +843,7 @@ export default function Settings() {
           : current,
       );
       setTasksEnabled(updated.tasksEnabled);
+      setOpencodeModel(updated.opencodeModel);
       ui.toast(t('Application settings saved', 'Configuración de la aplicación guardada'), 'ok');
     } catch (err) {
       setAppError(
