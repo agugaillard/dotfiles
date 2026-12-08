@@ -1945,8 +1945,8 @@ export default function Orca() {
                           {!launchModelsLoading && launchModels.length === 0 && (
                             <p className="orca-launch-note">
                               {t(
-                                'This agent does not support choosing a model when the chat is created. Pick the model inside the chat.',
-                                'Este agente no permite elegir el modelo al crear el chat. Elegilo dentro del chat.',
+                                'This agent does not accept a model from the launch CLI. Pick the model inside Orca.',
+                                'Este agente no acepta elegir el modelo desde el CLI. Elegilo dentro de Orca.',
                               )}
                             </p>
                           )}
