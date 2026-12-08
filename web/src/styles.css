@@ -9522,7 +9522,7 @@ body.opencode-chat-open .shell {
     display: flex;
     flex-direction: column;
     height: calc(100vh - 30px);
-    padding-bottom: 0;
+    padding-bottom: 10px;
     overflow: hidden;
   }
 
