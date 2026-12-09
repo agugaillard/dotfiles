@@ -11359,6 +11359,7 @@ body.opencode-chat-open .shell {
 }
 
 .orca-session-arrow {
+  align-self: center;
   color: var(--text-dim);
 }
 
