@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Skeleton } from '../components';
 import { BrandIcon, type BrandIconName } from '../brandIcons';
@@ -23,6 +30,7 @@ import { OrcaProjectModal, OrcaWorkspaceModal } from './OrcaWorkspaces';
 
 const COLLAPSED_PROJECTS_KEY = profileStorageKey('xj-orca-collapsed-projects');
 const PROJECT_ORDER_KEY = profileStorageKey('xj-orca-project-order');
+const ARCHIVED_PROJECTS_KEY = profileStorageKey('xj-orca-archived-projects');
 
 function readProjectOrder(): string[] {
   try {
@@ -40,6 +48,19 @@ function readProjectOrder(): string[] {
 function readCollapsedProjects(): Set<string> {
   try {
     const raw = localStorage.getItem(COLLAPSED_PROJECTS_KEY);
+    if (raw === null) return new Set();
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((item): item is string => typeof item === 'string'))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function readArchivedProjects(): Set<string> {
+  try {
+    const raw = localStorage.getItem(ARCHIVED_PROJECTS_KEY);
     if (raw === null) return new Set();
     const parsed = JSON.parse(raw) as unknown;
     return Array.isArray(parsed)
@@ -423,6 +444,9 @@ export default function Orca() {
   const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(
     readCollapsedProjects,
   );
+  const [archivedProjects, setArchivedProjects] = useState<Set<string>>(
+    readArchivedProjects,
+  );
   const [projectOrder, setProjectOrder] = useState<string[]>(readProjectOrder);
   const [draggedProjectId, setDraggedProjectId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{
@@ -440,6 +464,17 @@ export default function Orca() {
       // no localStorage
     }
   }, [collapsedProjects]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        ARCHIVED_PROJECTS_KEY,
+        JSON.stringify([...archivedProjects]),
+      );
+    } catch {
+      // no localStorage
+    }
+  }, [archivedProjects]);
 
   useEffect(() => {
     try {
@@ -812,12 +847,16 @@ export default function Orca() {
   // After loading, open the first workspace instead of showing an empty stage.
   useEffect(() => {
     if (selection.kind !== 'none') return;
+    const active = visibleProjects.filter(
+      (item) => !archivedProjects.has(item.id),
+    );
+    const pool = active.length > 0 ? active : visibleProjects;
     const project =
-      visibleProjects.find((item) =>
+      pool.find((item) =>
         item.workspaces.some(
           (workspace) => (workspaceAgentsMap.get(workspace.id) ?? []).length > 0,
         ),
-      ) ?? visibleProjects.find((item) => item.workspaces.length > 0);
+      ) ?? pool.find((item) => item.workspaces.length > 0);
     const workspace =
       project?.workspaces.find(
         (workspace) => (workspaceAgentsMap.get(workspace.id) ?? []).length > 0,
@@ -829,7 +868,7 @@ export default function Orca() {
         workspaceId: workspace.id,
       });
     }
-  }, [selection.kind, visibleProjects, workspaceAgentsMap]);
+  }, [selection.kind, visibleProjects, workspaceAgentsMap, archivedProjects]);
 
   // Stats
 
@@ -865,6 +904,29 @@ export default function Orca() {
       });
   }, [visibleProjects, search, workspaceAgentsMap]);
 
+  const displayProjects = useMemo(() => {
+    const active = filteredProjects.filter(
+      ({ project }) => !archivedProjects.has(project.id),
+    );
+    const archived = filteredProjects.filter(({ project }) =>
+      archivedProjects.has(project.id),
+    );
+    return [...active, ...archived];
+  }, [filteredProjects, archivedProjects]);
+
+  const firstArchivedIndex = useMemo(
+    () =>
+      displayProjects.findIndex(({ project }) =>
+        archivedProjects.has(project.id),
+      ),
+    [displayProjects, archivedProjects],
+  );
+
+  const archivedCount =
+    firstArchivedIndex === -1
+      ? 0
+      : displayProjects.length - firstArchivedIndex;
+
   const groupedEntries = useMemo(
     () =>
       groupConversationEntries(conversation?.entries ?? [], orcaShowToolCalls),
@@ -897,6 +959,15 @@ export default function Orca() {
 
   const toggleProjectCollapse = (projectId: string) => {
     setCollapsedProjects((current) => {
+      const next = new Set(current);
+      if (next.has(projectId)) next.delete(projectId);
+      else next.add(projectId);
+      return next;
+    });
+  };
+
+  const toggleProjectArchived = (projectId: string) => {
+    setArchivedProjects((current) => {
       const next = new Set(current);
       if (next.has(projectId)) next.delete(projectId);
       else next.add(projectId);
@@ -1258,15 +1329,20 @@ export default function Orca() {
                 </div>
               ) : (
                 <>
-                  {filteredProjects.length === 0 ? (
+                  {displayProjects.length === 0 ? (
                     <div className="orca-rail-empty">
                       {projects.length === 0
                         ? t('No projects in Orca yet.', 'Todavía no hay proyectos en Orca.')
                         : t('No matching projects or workspaces.', 'Sin coincidencias.')}
                     </div>
                   ) : (
-                    <div className="orca-tree">
-                      {filteredProjects.map(({ project, workspaces }) => {
+                    <div
+                      className={`orca-tree${
+                        archivedCount > 0 ? ' has-archived' : ''
+                      }`}
+                    >
+                      {displayProjects.map(({ project, workspaces }, index) => {
+                        const archived = archivedProjects.has(project.id);
                         const collapsed =
                           !search.trim() && collapsedProjects.has(project.id);
                         const mainWorkspace = project.workspaces.find(
@@ -1277,68 +1353,84 @@ export default function Orca() {
                           selection.projectId === project.id &&
                           mainWorkspace?.id === selection.workspaceId;
                         return (
-                          <div
-                            className={`orca-tree-project${
-                              draggedProjectId === project.id ? ' is-dragging' : ''
-                            }${
-                              dropTarget?.projectId === project.id
-                                ? ` is-drop-${dropTarget.position}`
-                                : ''
-                            }`}
-                            key={project.id}
-                            onDragOver={(event) => {
-                              event.preventDefault();
-                              event.dataTransfer.dropEffect = 'move';
-                              if (!draggedProjectId || draggedProjectId === project.id) {
-                                return;
-                              }
-                              const rect = event.currentTarget.getBoundingClientRect();
-                              const position =
-                                event.clientY < rect.top + rect.height / 2
-                                  ? 'before'
-                                  : 'after';
-                              setDropTarget({ projectId: project.id, position });
-                            }}
-                            onDragLeave={(event) => {
-                              if (
-                                !event.currentTarget.contains(
-                                  event.relatedTarget as Node,
-                                )
-                              ) {
-                                setDropTarget(null);
-                              }
-                            }}
-                            onDrop={(event) => {
-                              event.preventDefault();
-                              const source =
-                                event.dataTransfer.getData('text/plain') ||
-                                draggedProjectId;
-                              if (source && source !== project.id) {
-                                const rect =
-                                  event.currentTarget.getBoundingClientRect();
+                          <Fragment key={project.id}>
+                            {index === firstArchivedIndex && (
+                              <div className="orca-archived-head">
+                                <Icon name="archive" width={11} height={11} />
+                                <span>{t('Archived', 'Archivados')}</span>
+                                <span className="orca-archived-count">
+                                  {archivedCount}
+                                </span>
+                              </div>
+                            )}
+                            <div
+                              className={`orca-tree-project${
+                                archived ? ' is-archived' : ''
+                              }${
+                                draggedProjectId === project.id
+                                  ? ' is-dragging'
+                                  : ''
+                              }${
+                                dropTarget?.projectId === project.id
+                                  ? ` is-drop-${dropTarget.position}`
+                                  : ''
+                              }`}
+                              onDragOver={(event) => {
+                                if (archived) return;
+                                event.preventDefault();
+                                event.dataTransfer.dropEffect = 'move';
+                                if (!draggedProjectId || draggedProjectId === project.id) {
+                                  return;
+                                }
+                                const rect = event.currentTarget.getBoundingClientRect();
                                 const position =
                                   event.clientY < rect.top + rect.height / 2
                                     ? 'before'
                                     : 'after';
-                                reorderProjects(source, project.id, position);
-                              }
-                              setDraggedProjectId(null);
-                              setDropTarget(null);
-                            }}
-                          >
-                            <div
-                              className="orca-tree-project-row"
-                              draggable
-                              onDragStart={(event) => {
-                                event.dataTransfer.effectAllowed = 'move';
-                                event.dataTransfer.setData('text/plain', project.id);
-                                setDraggedProjectId(project.id);
+                                setDropTarget({ projectId: project.id, position });
                               }}
-                              onDragEnd={() => {
+                              onDragLeave={(event) => {
+                                if (
+                                  !event.currentTarget.contains(
+                                    event.relatedTarget as Node,
+                                  )
+                                ) {
+                                  setDropTarget(null);
+                                }
+                              }}
+                              onDrop={(event) => {
+                                if (archived) return;
+                                event.preventDefault();
+                                const source =
+                                  event.dataTransfer.getData('text/plain') ||
+                                  draggedProjectId;
+                                if (source && source !== project.id) {
+                                  const rect =
+                                    event.currentTarget.getBoundingClientRect();
+                                  const position =
+                                    event.clientY < rect.top + rect.height / 2
+                                      ? 'before'
+                                      : 'after';
+                                  reorderProjects(source, project.id, position);
+                                }
                                 setDraggedProjectId(null);
                                 setDropTarget(null);
                               }}
                             >
+                              <div
+                                className="orca-tree-project-row"
+                                draggable={!archived}
+                                onDragStart={(event) => {
+                                  if (archived) return;
+                                  event.dataTransfer.effectAllowed = 'move';
+                                  event.dataTransfer.setData('text/plain', project.id);
+                                  setDraggedProjectId(project.id);
+                                }}
+                                onDragEnd={() => {
+                                  setDraggedProjectId(null);
+                                  setDropTarget(null);
+                                }}
+                              >
                               <button
                                 type="button"
                                 className="orca-tree-project-chevron"
@@ -1393,6 +1485,30 @@ export default function Orca() {
                                 )}
                               >
                                 <Icon name="plus" width={12} height={12} />
+                              </button>
+                              <button
+                                type="button"
+                                className="orca-tree-archive-btn"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  toggleProjectArchived(project.id);
+                                }}
+                                title={
+                                  archived
+                                    ? t('Unarchive project', 'Desarchivar proyecto')
+                                    : t('Archive project', 'Archivar proyecto')
+                                }
+                                aria-label={
+                                  archived
+                                    ? t('Unarchive project', 'Desarchivar proyecto')
+                                    : t('Archive project', 'Archivar proyecto')
+                                }
+                              >
+                                <Icon
+                                  name={archived ? 'archive-restore' : 'archive'}
+                                  width={12}
+                                  height={12}
+                                />
                               </button>
                             </div>
 
@@ -1514,7 +1630,8 @@ export default function Orca() {
                                 )}
                               </div>
                             )}
-                          </div>
+                            </div>
+                          </Fragment>
                         );
                       })}
                     </div>

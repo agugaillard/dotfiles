@@ -48,6 +48,8 @@ export type IconName =
   | 'maximize'
   | 'minimize'
   | 'trash'
+  | 'archive'
+  | 'archive-restore'
   | 'send'
   | 'stop'
   | 'branch';
@@ -403,6 +405,23 @@ export function Icon({ name, ...props }: IconProps) {
       return (
         <svg {...stroke}>
           <path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13h10l1-13M10 11v5M14 11v5" />
+        </svg>
+      );
+    case 'archive':
+      return (
+        <svg {...stroke}>
+          <rect x="3" y="4" width="18" height="4" rx="1" />
+          <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8" />
+          <path d="M10 12h4" />
+        </svg>
+      );
+    case 'archive-restore':
+      return (
+        <svg {...stroke}>
+          <rect x="3" y="4" width="18" height="4" rx="1" />
+          <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8" />
+          <path d="M12 18v-5" />
+          <path d="m9 15 3-3 3 3" />
         </svg>
       );
     case 'send':

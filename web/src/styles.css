@@ -9936,6 +9936,8 @@ body.opencode-chat-open .shell {
 }
 
 .orca-rail-scroll {
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -9997,6 +9999,44 @@ body.opencode-chat-open .shell {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-height: 100%;
+}
+
+.orca-tree.has-archived {
+  flex: 1;
+}
+
+.orca-archived-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding: 10px 6px 4px;
+  border-top: 1px solid var(--border-soft);
+  color: var(--text-dim);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.orca-archived-count {
+  min-width: 16px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: 9.5px;
+  letter-spacing: 0;
+  text-align: center;
+}
+
+.orca-tree-project.is-archived .orca-tree-project-open {
+  color: var(--text-dim);
+}
+
+.orca-tree-project.is-archived .orca-tree-project-row {
+  cursor: default;
 }
 
 .orca-tree-project {
@@ -10128,7 +10168,8 @@ body.opencode-chat-open .shell {
   font-variant-numeric: tabular-nums;
 }
 
-.orca-tree-add-btn {
+.orca-tree-add-btn,
+.orca-tree-archive-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -10144,11 +10185,15 @@ body.opencode-chat-open .shell {
 }
 
 .orca-tree-project-row:hover .orca-tree-add-btn,
-.orca-tree-add-btn:focus-visible {
+.orca-tree-project-row:hover .orca-tree-archive-btn,
+.orca-tree-add-btn:focus-visible,
+.orca-tree-archive-btn:focus-visible,
+.orca-tree-project.is-archived .orca-tree-archive-btn {
   opacity: 1;
 }
 
-.orca-tree-add-btn:hover {
+.orca-tree-add-btn:hover,
+.orca-tree-archive-btn:hover {
   background: var(--bg-hover);
   color: var(--text);
 }
