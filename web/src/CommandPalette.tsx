@@ -160,14 +160,12 @@ export default function CommandPalette({
       path: string,
       label: string,
       icon: IconName,
-      shortcut?: string,
       keywords = '',
     ): Command => ({
       id: `nav-${path}`,
       category: 'Navigation',
       label,
       hint: t('Section', 'Sección'),
-      shortcut,
       trackRecent: true,
       searchText: `${label} ${path} ${keywords} go to navigate ir a navegar`.toLowerCase(),
       icon,
@@ -182,98 +180,84 @@ export default function CommandPalette({
         '/',
         t('Home', 'Inicio'),
         'home',
-        '⌥1',
         'overview tickets focus calendar resumen tickets calendario',
       ),
       go(
         '/orca',
         t('Orca', 'Orca'),
         'orca',
-        undefined,
         'agents orca codex copilot opencode sesiones agentes workspaces proyectos',
       ),
       go(
         '/tasks',
         t('Tasks & Dashboards', 'Tareas y tableros'),
         'check',
-        '⌥2',
         'boards workspace blocks tableros bloques',
       ),
       go(
         '/automations',
         t('Automations', 'Automatizaciones'),
         'clock',
-        undefined,
         'schedules cron jobs tareas programadas automatizaciones',
       ),
       go(
         '/github',
         t('Git · PRs & Actions', 'Git · PRs y Actions'),
         'git',
-        '⌥3',
         'pull requests review ci revisiones',
       ),
       go(
         '/jira',
         t('Jira Issues', 'Issues de Jira'),
         'jira',
-        '⌥4',
         'sprint backlog assigned sprint asignados',
       ),
       go(
         '/services',
         t('Service Catalog', 'Catálogo de servicios'),
         'catalog',
-        '⌥5',
         'repos runbooks links enlaces',
       ),
       go(
         '/docker',
         t('Docker Containers', 'Contenedores Docker'),
         'docker',
-        '⌥6',
         'compose images volumes imágenes volúmenes',
       ),
       go(
         '/kubernetes',
         t('Kubernetes Cluster', 'Clúster de Kubernetes'),
         'kubernetes',
-        '⌥7',
         'pods deployments tunnels k8s pods despliegues túneles',
       ),
       go(
         '/aws',
         t('AWS Cloud', 'AWS Cloud'),
         'aws',
-        '⌥8',
         'ec2 lambda s3 cloudwatch',
       ),
       go(
         '/sql',
         t('SQL Workbench', 'Banco de trabajo SQL'),
         'database',
-        '⌥9',
         'postgres mysql sqlite query consulta',
       ),
       go(
         '/redis',
         t('Redis Inspector', 'Inspector de Redis'),
         'redis',
-        undefined,
         'cache keys ttl console claves consola',
       ),
       go(
         '/http',
         t('HTTP Client', 'Cliente HTTP'),
         'http',
-        undefined,
         'rest api curl environments entornos',
       ),
       go(
         '/settings',
         t('Settings & Connections', 'Configuración y conexiones'),
         'settings',
-        undefined,
         'profiles tokens prompts perfiles',
       ),
     ] as Command[]).filter(
@@ -644,7 +628,16 @@ export default function CommandPalette({
 
     const tokens = normalized.split(/\s+/).filter(Boolean);
     const matches = (cmd: Command) => tokens.every((token) => cmd.searchText.includes(token));
-    return allCommands.filter(matches).slice(0, 45);
+    const matched = allCommands.filter(matches);
+    const nonOrca = matched.filter((cmd) => cmd.category !== 'Orca');
+    const orca = matched.filter((cmd) => cmd.category === 'Orca');
+    const limit = 45;
+    if (orca.length === 0) return nonOrca.slice(0, limit);
+    const nonOrcaLimit = Math.max(0, limit - Math.min(orca.length, limit));
+    return [...nonOrca.slice(0, nonOrcaLimit), ...orca.slice(0, limit)].slice(
+      0,
+      limit,
+    );
   }, [allCommands, staticCommands, dynamicCommands, normalized, recentIds]);
 
   useEffect(() => {
