@@ -312,6 +312,40 @@ async function runtimeMutation(
   return asRecord(result.value);
 }
 
+export async function closeOrcaAgent(
+  sessionId: string,
+  environment?: string | null,
+): Promise<{ closed: boolean; error?: string }> {
+  if (!isLocalOrcaEnvironment(environment)) {
+    return {
+      closed: false,
+      error: 'Closing a session is only available for local Orca agents.',
+    };
+  }
+  try {
+    const result = asRecord(
+      await sendLocalRuntimeRequest('agentSession.close', { sessionId }),
+    );
+    if (result.ok === false) {
+      const refusal = asRecord(result.refusal);
+      return {
+        closed: false,
+        error:
+          asText(refusal.message) || 'Orca refused to close the session.',
+      };
+    }
+    return { closed: true };
+  } catch (error) {
+    return {
+      closed: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Could not close the Orca session.',
+    };
+  }
+}
+
 export async function stopOrcaAgent(
   sessionId: string,
   environment?: string | null,

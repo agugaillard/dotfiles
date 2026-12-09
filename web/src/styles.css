@@ -11366,6 +11366,58 @@ body.opencode-chat-open .shell {
   color: var(--text);
 }
 
+.orca-session-item {
+  position: relative;
+}
+
+.orca-session-close {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.orca-session-item:hover .orca-session-close,
+.orca-session-close:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.orca-session-item:hover .orca-session-arrow {
+  opacity: 0;
+}
+
+.orca-session-close:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+.orca-session-close:disabled {
+  opacity: 1;
+  pointer-events: auto;
+  cursor: default;
+}
+
+.orca-session-close-busy {
+  font-size: 13px;
+  line-height: 1;
+}
+
 .orca-session-card {
   display: flex;
   flex-direction: column;

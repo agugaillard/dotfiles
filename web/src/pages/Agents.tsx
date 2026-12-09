@@ -524,6 +524,7 @@ export default function Orca() {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const [closingAgentId, setClosingAgentId] = useState<string | null>(null);
   const [queueBusyId, setQueueBusyId] = useState<string | null>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [copiedMsgKey, setCopiedMsgKey] = useState<string | null>(null);
@@ -1115,6 +1116,52 @@ export default function Orca() {
       );
     } finally {
       setStopping(false);
+    }
+  };
+
+  const closeAgent = async (
+    agent: OrcaAgent,
+    projectId: string,
+    workspaceId: string,
+  ) => {
+    if (closingAgentId) return;
+    if (agent.state === 'working') {
+      const confirmed = await ui.confirm({
+        title: t('Close session', 'Cerrar sesión'),
+        message: t(
+          '"{name}" is still working. Close its session anyway?',
+          '"{name}" todavía está trabajando. ¿Cerrar la sesión igual?',
+          { name: agentTitle(agent) },
+        ),
+        confirmLabel: t('Close session', 'Cerrar sesión'),
+        cancelLabel: t('Cancel', 'Cancelar'),
+        danger: true,
+      });
+      if (!confirmed) return;
+    }
+    setClosingAgentId(agent.id);
+    try {
+      const result = await api.agents.close(agent.id, agent.environment);
+      if (!result.closed) {
+        throw new Error(
+          result.error ||
+            t('Could not close the session', 'No se pudo cerrar la sesión'),
+        );
+      }
+      ui.toast(t('Session closed', 'Sesión cerrada'), 'ok');
+      if (selection.kind === 'session' && selection.agentId === agent.id) {
+        setSelection({ kind: 'workspace', projectId, workspaceId });
+      }
+      await loadAll(true);
+    } catch (err) {
+      ui.toast(
+        err instanceof Error
+          ? err.message
+          : t('Could not close the session', 'No se pudo cerrar la sesión'),
+        'danger',
+      );
+    } finally {
+      setClosingAgentId(null);
     }
   };
 
@@ -2352,34 +2399,63 @@ export default function Orca() {
                               const tone = stateTone(agent.state);
                               const preview = stripMarkdown(agent.lastMessage);
                               return (
-                                <button
-                                  key={agent.id}
-                                  type="button"
-                                  className="orca-session-row"
-                                  onClick={() => selectSession(agent)}
-                                >
-                                  <span className={`orca-status-dot sm ${tone}`} />
-                                  <ProviderBadge agent={agent.agent} />
-                                  <span className="orca-session-main">
-                                    <span className="orca-session-title">
-                                      {agentTitle(agent)}
-                                    </span>
-                                    {preview && (
-                                      <span className="orca-session-preview">
-                                        {preview}
+                                <div className="orca-session-item" key={agent.id}>
+                                  <button
+                                    type="button"
+                                    className="orca-session-row"
+                                    onClick={() => selectSession(agent)}
+                                  >
+                                    <span className={`orca-status-dot sm ${tone}`} />
+                                    <ProviderBadge agent={agent.agent} />
+                                    <span className="orca-session-main">
+                                      <span className="orca-session-title">
+                                        {agentTitle(agent)}
                                       </span>
-                                    )}
-                                  </span>
-                                  <span className="orca-session-time">
-                                    {relativeTime(agent.updatedAt, t)}
-                                  </span>
-                                  <Icon
-                                    name="chevron-right"
-                                    width={13}
-                                    height={13}
-                                    className="orca-session-arrow"
-                                  />
-                                </button>
+                                      {preview && (
+                                        <span className="orca-session-preview">
+                                          {preview}
+                                        </span>
+                                      )}
+                                    </span>
+                                    <span className="orca-session-time">
+                                      {relativeTime(agent.updatedAt, t)}
+                                    </span>
+                                    <Icon
+                                      name="chevron-right"
+                                      width={13}
+                                      height={13}
+                                      className="orca-session-arrow"
+                                    />
+                                  </button>
+                                  {agent.kind === 'chat' && (
+                                    <button
+                                      type="button"
+                                      className="orca-session-close"
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        void closeAgent(
+                                          agent,
+                                          project.id,
+                                          workspace.id,
+                                        );
+                                      }}
+                                      disabled={closingAgentId === agent.id}
+                                      title={t('Close session', 'Cerrar sesión')}
+                                      aria-label={t(
+                                        'Close session',
+                                        'Cerrar sesión',
+                                      )}
+                                    >
+                                      {closingAgentId === agent.id ? (
+                                        <span className="orca-session-close-busy">
+                                          …
+                                        </span>
+                                      ) : (
+                                        <Icon name="x" width={12} height={12} />
+                                      )}
+                                    </button>
+                                  )}
+                                </div>
                               );
                             })}
                           </div>

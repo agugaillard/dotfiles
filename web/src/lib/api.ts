@@ -1274,6 +1274,11 @@ export type OrcaAgentStopResult = {
   error?: string;
 };
 
+export type OrcaAgentCloseResult = {
+  closed: boolean;
+  error?: string;
+};
+
 export type OrcaQueueActionResult = {
   ok: boolean;
   error?: string;
@@ -1462,6 +1467,12 @@ export const api = {
     stop: (id: string, environment?: string | null) =>
       sendJson<OrcaAgentStopResult>(
         `/api/agents/${encodeURIComponent(id)}/stop`,
+        'POST',
+        { environment: environment ?? undefined },
+      ),
+    close: (id: string, environment?: string | null) =>
+      sendJson<OrcaAgentCloseResult>(
+        `/api/agents/${encodeURIComponent(id)}/close`,
         'POST',
         { environment: environment ?? undefined },
       ),

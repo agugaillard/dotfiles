@@ -166,6 +166,7 @@ import {
   type OrcaCreateWorkspaceInput,
 } from './orca-workspaces.js';
 import {
+  closeOrcaAgent,
   deleteOrcaQueuedMessage,
   resumeOrcaQueue,
   sendOrcaQueuedMessage,
@@ -324,6 +325,15 @@ app.post('/api/agents/:id/messages', (req, res) =>
 app.post('/api/agents/:id/stop', (req, res) =>
   settingsRoute(res, () =>
     stopOrcaAgent(
+      String(req.params.id ?? ''),
+      optionalEnvironment((req.body ?? {}).environment),
+    ),
+  ),
+);
+
+app.post('/api/agents/:id/close', (req, res) =>
+  settingsRoute(res, () =>
+    closeOrcaAgent(
       String(req.params.id ?? ''),
       optionalEnvironment((req.body ?? {}).environment),
     ),
