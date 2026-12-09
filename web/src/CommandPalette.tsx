@@ -27,7 +27,8 @@ type CommandCategory =
   | 'Services'
   | 'Data & APIs'
   | 'Navigation'
-  | 'Workspace & Theme';
+  | 'Workspace & Theme'
+  | 'Settings';
 
 const CATEGORY_ES: Record<CommandCategory, string> = {
   Recent: 'Recientes',
@@ -38,6 +39,7 @@ const CATEGORY_ES: Record<CommandCategory, string> = {
   'Data & APIs': 'Datos y APIs',
   Navigation: 'Navegación',
   'Workspace & Theme': 'Espacio de trabajo y tema',
+  Settings: 'Configuración',
 };
 
 type Command = {
@@ -161,9 +163,10 @@ export default function CommandPalette({
       label: string,
       icon: IconName,
       keywords = '',
+      category: CommandCategory = 'Navigation',
     ): Command => ({
       id: `nav-${path}`,
-      category: 'Navigation',
+      category,
       label,
       hint: t('Section', 'Sección'),
       trackRecent: true,
@@ -253,12 +256,6 @@ export default function CommandPalette({
         t('HTTP Client', 'Cliente HTTP'),
         'http',
         'rest api curl environments entornos',
-      ),
-      go(
-        '/settings',
-        t('Settings & Connections', 'Configuración y conexiones'),
-        'settings',
-        'profiles tokens prompts perfiles',
       ),
     ] as Command[]).filter(
       (command) =>
@@ -384,6 +381,16 @@ export default function CommandPalette({
         icon: 'refresh',
         run: () => window.location.reload(),
       },
+    );
+
+    commands.push(
+      go(
+        '/settings',
+        t('Settings & Connections', 'Configuración y conexiones'),
+        'settings',
+        'profiles tokens prompts perfiles',
+        'Settings',
+      ),
     );
 
     return commands;
