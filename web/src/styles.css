@@ -535,18 +535,6 @@ code {
   white-space: nowrap;
 }
 
-.nav-shortcut {
-  font-size: 10.5px;
-  font-family: var(--mono);
-  color: var(--text-dim);
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-
-.nav-link:hover .nav-shortcut {
-  opacity: 0.75;
-}
-
 @media (min-width: 861px) {
   .shell {
     transition: grid-template-columns 180ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -573,8 +561,7 @@ code {
   .sidebar.is-collapsed .sidebar-search-label,
   .sidebar.is-collapsed .sidebar-search-kbd,
   .sidebar.is-collapsed .nav-group-label,
-  .sidebar.is-collapsed .nav-text,
-  .sidebar.is-collapsed .nav-shortcut {
+  .sidebar.is-collapsed .nav-text {
     display: none;
   }
 
@@ -4598,8 +4585,7 @@ body.opencode-chat-open .pr-terminal-drawer {
     flex: 1;
   }
 
-  .nav-group-label,
-  .nav-shortcut {
+  .nav-group-label {
     display: none;
   }
 

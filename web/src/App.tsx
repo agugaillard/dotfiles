@@ -6,7 +6,6 @@ import {
   Route,
   Routes,
   useLocation,
-  useNavigate,
 } from 'react-router-dom';
 import { Icon, type IconName } from './icons';
 import { NotificationsPanel } from './Notifications';
@@ -44,7 +43,6 @@ type NavItem = {
   label: [string, string];
   icon: IconName;
   end?: boolean;
-  altShortcut?: string;
 };
 
 type NavGroup = {
@@ -56,8 +54,8 @@ const navGroups: NavGroup[] = [
   {
     title: ['Workspace', 'Espacio de trabajo'],
     items: [
-      { to: '/', label: ['Home', 'Inicio'], icon: 'home', end: true, altShortcut: '1' },
-      { to: '/tasks', label: ['Tasks', 'Tareas'], icon: 'check', altShortcut: '2' },
+      { to: '/', label: ['Home', 'Inicio'], icon: 'home', end: true },
+      { to: '/tasks', label: ['Tasks', 'Tareas'], icon: 'check' },
       {
         to: '/automations',
         label: ['Automations', 'Automatizaciones'],
@@ -69,30 +67,27 @@ const navGroups: NavGroup[] = [
     title: ['Delivery', 'Entrega'],
     items: [
       { to: '/orca', label: ['Orca', 'Orca'], icon: 'orca' },
-      { to: '/github', label: ['Git', 'Git'], icon: 'git', altShortcut: '3' },
-      { to: '/jira', label: ['Jira', 'Jira'], icon: 'jira', altShortcut: '4' },
-      { to: '/services', label: ['Services', 'Servicios'], icon: 'catalog', altShortcut: '5' },
+      { to: '/github', label: ['Git', 'Git'], icon: 'git' },
+      { to: '/jira', label: ['Jira', 'Jira'], icon: 'jira' },
+      { to: '/services', label: ['Services', 'Servicios'], icon: 'catalog' },
     ],
   },
   {
     title: ['Infrastructure & Data', 'Infraestructura y datos'],
     items: [
-      { to: '/docker', label: ['Docker', 'Docker'], icon: 'docker', altShortcut: '6' },
+      { to: '/docker', label: ['Docker', 'Docker'], icon: 'docker' },
       {
         to: '/kubernetes',
         label: ['Kubernetes', 'Kubernetes'],
         icon: 'kubernetes',
-        altShortcut: '7',
       },
-      { to: '/aws', label: ['AWS', 'AWS'], icon: 'aws', altShortcut: '8' },
-      { to: '/sql', label: ['SQL', 'SQL'], icon: 'database', altShortcut: '9' },
+      { to: '/aws', label: ['AWS', 'AWS'], icon: 'aws' },
+      { to: '/sql', label: ['SQL', 'SQL'], icon: 'database' },
       { to: '/redis', label: ['Redis', 'Redis'], icon: 'redis' },
       { to: '/http', label: ['HTTP', 'HTTP'], icon: 'http' },
     ],
   },
 ];
-
-const flatNavItems = navGroups.flatMap((group) => group.items);
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -136,17 +131,6 @@ function ShortcutsModal({ onClose }: { onClose: () => void }) {
           label: t('Show keyboard shortcuts', 'Mostrar atajos de teclado'),
           keys: ['?'],
         },
-      ],
-    },
-    {
-      title: t('Navigation', 'Navegación'),
-      rows: [
-        { label: t('Go to Home', 'Ir a Inicio'), keys: ['Alt', '1'] },
-        { label: t('Go to Tasks', 'Ir a Tareas'), keys: ['Alt', '2'] },
-        { label: t('Go to Git PRs & Actions', 'Ir a PRs y Actions de Git'), keys: ['Alt', '3'] },
-        { label: t('Go to Jira', 'Ir a Jira'), keys: ['Alt', '4'] },
-        { label: t('Go to Service Catalog', 'Ir al catálogo de servicios'), keys: ['Alt', '5'] },
-        { label: t('Go to Docker', 'Ir a Docker'), keys: ['Alt', '6'] },
       ],
     },
     {
@@ -384,24 +368,13 @@ function Shell({
                   key={item.to}
                   to={item.to}
                   end={item.end}
-                  title={
-                    collapsed
-                      ? item.altShortcut
-                        ? `${itemLabel} (Alt+${item.altShortcut})`
-                        : itemLabel
-                      : undefined
-                  }
+                  title={collapsed ? itemLabel : undefined}
                   className={({ isActive }) => `nav-link${isActive ? ' is-active' : ''}`}
                 >
                   <span className="nav-icon">
                     <Icon name={item.icon} />
                   </span>
                   <span className="nav-text">{itemLabel}</span>
-                  {item.altShortcut && (
-                    <span className="nav-shortcut" aria-hidden="true">
-                      ⌥{item.altShortcut}
-                    </span>
-                  )}
                 </NavLink>
                 );
               })}
@@ -436,7 +409,6 @@ function Shell({
 }
 
 export default function App() {
-  const navigate = useNavigate();
   const { t } = useI18n();
   const { tasksEnabled, ready: settingsReady } = useAppSettings();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -530,27 +502,6 @@ export default function App() {
       }
 
       if (
-        event.altKey &&
-        !mod &&
-        !event.shiftKey &&
-        /^[1-9]$/.test(event.code.replace(/^Digit/, '')) &&
-        !(event.target instanceof HTMLElement && event.target.closest('.terminal-host'))
-      ) {
-        const digit = event.code.replace(/^Digit/, '');
-        const match = flatNavItems.find(
-          (item) =>
-            item.altShortcut === digit &&
-            ((settingsReady && tasksEnabled) || item.to !== '/tasks'),
-        );
-        if (match) {
-          event.preventDefault();
-          event.stopPropagation();
-          navigate(match.to);
-          return;
-        }
-      }
-
-      if (
         event.key === '?' &&
         !mod &&
         !event.altKey &&
@@ -563,7 +514,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [navigate, paletteOpen, settingsReady, tasksEnabled]);
+  }, [paletteOpen]);
 
   return (
     <>
