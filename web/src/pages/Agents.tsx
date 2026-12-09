@@ -987,13 +987,36 @@ export default function Orca() {
     });
   };
 
-  const toggleProjectArchived = (projectId: string) => {
+  const toggleProjectArchived = async (
+    projectId: string,
+    projectName: string,
+  ) => {
+    const archiving = !archivedProjects.has(projectId);
+    if (archiving) {
+      const confirmed = await ui.confirm({
+        title: t('Archive project', 'Archivar proyecto'),
+        message: t(
+          'Archive "{name}"? It will move to the bottom of the project list.',
+          '¿Archivar "{name}"? Se va a mover al final de la lista de proyectos.',
+          { name: projectName },
+        ),
+        confirmLabel: t('Archive', 'Archivar'),
+        cancelLabel: t('Cancel', 'Cancelar'),
+      });
+      if (!confirmed) return;
+    }
     setArchivedProjects((current) => {
       const next = new Set(current);
       if (next.has(projectId)) next.delete(projectId);
       else next.add(projectId);
       return next;
     });
+    ui.toast(
+      archiving
+        ? t('Project archived', 'Proyecto archivado')
+        : t('Project unarchived', 'Proyecto desarchivado'),
+      'ok',
+    );
   };
 
   const reorderProjects = (
@@ -1125,20 +1148,25 @@ export default function Orca() {
     workspaceId: string,
   ) => {
     if (closingAgentId) return;
-    if (agent.state === 'working') {
-      const confirmed = await ui.confirm({
-        title: t('Close session', 'Cerrar sesión'),
-        message: t(
-          '"{name}" is still working. Close its session anyway?',
-          '"{name}" todavía está trabajando. ¿Cerrar la sesión igual?',
-          { name: agentTitle(agent) },
-        ),
-        confirmLabel: t('Close session', 'Cerrar sesión'),
-        cancelLabel: t('Cancel', 'Cancelar'),
-        danger: true,
-      });
-      if (!confirmed) return;
-    }
+    const confirmed = await ui.confirm({
+      title: t('Close session', 'Cerrar sesión'),
+      message:
+        agent.state === 'working'
+          ? t(
+              '"{name}" is still working. Close its session anyway?',
+              '"{name}" todavía está trabajando. ¿Cerrar la sesión igual?',
+              { name: agentTitle(agent) },
+            )
+          : t(
+              'Close the session "{name}"?',
+              '¿Cerrar la sesión "{name}"?',
+              { name: agentTitle(agent) },
+            ),
+      confirmLabel: t('Close session', 'Cerrar sesión'),
+      cancelLabel: t('Cancel', 'Cancelar'),
+      danger: true,
+    });
+    if (!confirmed) return;
     setClosingAgentId(agent.id);
     try {
       const result = await api.agents.close(agent.id, agent.environment);
@@ -1320,8 +1348,8 @@ export default function Orca() {
     const confirmed = await ui.confirm({
       title: t('Delete workspace', 'Eliminar workspace'),
       message: t(
-        'Delete "{name}" and its folder? Uncommitted changes will be lost.',
-        '¿Eliminar "{name}" y su carpeta? Los cambios sin commitear se van a perder.',
+        'Delete "{name}" and its folder? Its sessions will be closed and uncommitted changes will be lost.',
+        '¿Eliminar "{name}" y su carpeta? Se cerrarán sus sesiones y se perderán los cambios sin commitear.',
         { name },
       ),
       confirmLabel: t('Delete', 'Eliminar'),
@@ -1580,7 +1608,10 @@ export default function Orca() {
                                 className="orca-tree-archive-btn"
                                 onClick={(event) => {
                                   event.stopPropagation();
-                                  toggleProjectArchived(project.id);
+                                  void toggleProjectArchived(
+                                    project.id,
+                                    project.displayName,
+                                  );
                                 }}
                                 title={
                                   archived
