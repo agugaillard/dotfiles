@@ -6534,6 +6534,25 @@ body.opencode-chat-open .pr-terminal-drawer {
   margin-bottom: 0;
 }
 
+.profile-name-form {
+  margin-top: 12px;
+}
+
+.profile-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-name-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-name-row .btn {
+  flex-shrink: 0;
+}
+
 .profile-color {
   display: flex;
   flex-direction: column;

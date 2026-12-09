@@ -474,6 +474,16 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const reloadProfiles = () => {
+      void api.settings.profiles.list().then(setProfiles).catch(() => {
+        // Keep the current names when the server is unavailable.
+      });
+    };
+    window.addEventListener('xj-profiles-changed', reloadProfiles);
+    return () => window.removeEventListener('xj-profiles-changed', reloadProfiles);
+  }, []);
+
+  useEffect(() => {
     try {
       localStorage.setItem(SIDEBAR_KEY, sidebarCollapsed ? '1' : '0');
     } catch {

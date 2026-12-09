@@ -137,7 +137,10 @@ function summary(connection: DbConnection, t: I18nContextValue['t']): string {
 
 function ProfilePicker() {
   const { t } = useI18n();
+  const ui = useUI();
   const [profiles, setProfiles] = useState<SettingsProfile[]>([]);
+  const [profileName, setProfileName] = useState('');
+  const [savingName, setSavingName] = useState(false);
   const [newName, setNewName] = useState<string | null>(null);
   const [newIsWork, setNewIsWork] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -161,6 +164,36 @@ function ProfilePicker() {
 
   const currentProfile = profiles.find((profile) => profile.id === activeProfileId);
   const profileColor = normalizeProfileColor(currentProfile?.color ?? null);
+
+  useEffect(() => {
+    setProfileName(currentProfile?.name ?? '');
+  }, [currentProfile?.id, currentProfile?.name]);
+
+  const renameProfile = async () => {
+    const name = profileName.trim();
+    if (!currentProfile || savingName || !name || name === currentProfile.name) {
+      return;
+    }
+    setSavingName(true);
+    setError(null);
+    try {
+      const updated = await api.settings.profiles.update(activeProfileId, { name });
+      setProfiles((list) =>
+        list.map((profile) => (profile.id === updated.id ? updated : profile)),
+      );
+      setProfileName(updated.name);
+      window.dispatchEvent(new Event('xj-profiles-changed'));
+      ui.toast(t('Profile renamed', 'Perfil renombrado'), 'ok');
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not rename the profile', 'No se pudo renombrar el perfil'),
+      );
+    } finally {
+      setSavingName(false);
+    }
+  };
   const monoColor = profileColor === MONO_ACCENT;
   const customColor = Boolean(
     profileColor &&
@@ -386,6 +419,39 @@ function ProfilePicker() {
           ))}
         </select>
       </label>
+      <form
+        className="profile-name-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void renameProfile();
+        }}
+      >
+        <label className="field">
+          <span>{t('Profile name', 'Nombre del perfil')}</span>
+          <div className="profile-name-row">
+            <input
+              value={profileName}
+              maxLength={80}
+              disabled={!currentProfile || savingName}
+              onChange={(event) => setProfileName(event.target.value)}
+            />
+            <button
+              className="btn"
+              type="submit"
+              disabled={
+                !currentProfile ||
+                savingName ||
+                !profileName.trim() ||
+                profileName.trim() === currentProfile.name
+              }
+            >
+              {savingName
+                ? t('Saving…', 'Guardando…')
+                : t('Save name', 'Guardar nombre')}
+            </button>
+          </div>
+        </label>
+      </form>
       <div className="profile-color">
         <div className="profile-color-head">
           <span className="profile-color-title">{t('Color', 'Color')}</span>
