@@ -31,6 +31,7 @@ import { OrcaProjectModal, OrcaWorkspaceModal } from './OrcaWorkspaces';
 const COLLAPSED_PROJECTS_KEY = profileStorageKey('xj-orca-collapsed-projects');
 const PROJECT_ORDER_KEY = profileStorageKey('xj-orca-project-order');
 const ARCHIVED_PROJECTS_KEY = profileStorageKey('xj-orca-archived-projects');
+const ARCHIVED_COLLAPSED_KEY = profileStorageKey('xj-orca-archived-collapsed');
 
 function readProjectOrder(): string[] {
   try {
@@ -68,6 +69,14 @@ function readArchivedProjects(): Set<string> {
       : new Set();
   } catch {
     return new Set();
+  }
+}
+
+function readArchivedCollapsed(): boolean {
+  try {
+    return localStorage.getItem(ARCHIVED_COLLAPSED_KEY) === '1';
+  } catch {
+    return false;
   }
 }
 
@@ -447,6 +456,9 @@ export default function Orca() {
   const [archivedProjects, setArchivedProjects] = useState<Set<string>>(
     readArchivedProjects,
   );
+  const [archivedCollapsed, setArchivedCollapsed] = useState(
+    readArchivedCollapsed,
+  );
   const [projectOrder, setProjectOrder] = useState<string[]>(readProjectOrder);
   const [draggedProjectId, setDraggedProjectId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{
@@ -475,6 +487,14 @@ export default function Orca() {
       // no localStorage
     }
   }, [archivedProjects]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(ARCHIVED_COLLAPSED_KEY, archivedCollapsed ? '1' : '0');
+    } catch {
+      // no localStorage
+    }
+  }, [archivedCollapsed]);
 
   useEffect(() => {
     try {
@@ -1355,14 +1375,36 @@ export default function Orca() {
                         return (
                           <Fragment key={project.id}>
                             {index === firstArchivedIndex && (
-                              <div className="orca-archived-head">
+                              <button
+                                type="button"
+                                className="orca-archived-head"
+                                onClick={() =>
+                                  setArchivedCollapsed((value) => !value)
+                                }
+                                aria-expanded={!archivedCollapsed}
+                                title={
+                                  archivedCollapsed
+                                    ? t('Expand archived projects', 'Expandir archivados')
+                                    : t('Collapse archived projects', 'Colapsar archivados')
+                                }
+                              >
+                                <Icon
+                                  name={
+                                    archivedCollapsed
+                                      ? 'chevron-right'
+                                      : 'chevron-down'
+                                  }
+                                  width={10}
+                                  height={10}
+                                />
                                 <Icon name="archive" width={11} height={11} />
                                 <span>{t('Archived', 'Archivados')}</span>
                                 <span className="orca-archived-count">
                                   {archivedCount}
                                 </span>
-                              </div>
+                              </button>
                             )}
+                            {archived && archivedCollapsed ? null : (
                             <div
                               className={`orca-tree-project${
                                 archived ? ' is-archived' : ''
@@ -1631,6 +1673,7 @@ export default function Orca() {
                               </div>
                             )}
                             </div>
+                            )}
                           </Fragment>
                         );
                       })}

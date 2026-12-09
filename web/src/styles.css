@@ -10010,14 +10010,24 @@ body.opencode-chat-open .shell {
   display: flex;
   align-items: center;
   gap: 6px;
+  width: 100%;
   margin-top: auto;
   padding: 10px 6px 4px;
+  border: 0;
   border-top: 1px solid var(--border-soft);
+  background: transparent;
   color: var(--text-dim);
+  font: inherit;
   font-size: 10px;
   font-weight: 650;
   letter-spacing: 0.05em;
+  text-align: left;
   text-transform: uppercase;
+  cursor: pointer;
+}
+
+.orca-archived-head:hover {
+  color: var(--text-muted);
 }
 
 .orca-archived-count {
