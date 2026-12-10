@@ -589,27 +589,6 @@ export default function Orca() {
     }
   }, [agentParam, agents]);
 
-  // Keep the selected session in the URL so the side panel can tell which
-  // Orca session is being read.
-  useEffect(() => {
-    if (selection.kind === 'session') {
-      if (agentParam === selection.agentId) return;
-      setSearchParams({ id: selection.agentId }, { replace: true });
-      return;
-    }
-    if (selection.kind === 'workspace') {
-      if (agentParam) setSearchParams({}, { replace: true });
-      return;
-    }
-    if (
-      agentParam &&
-      !loading &&
-      !agents.some((agent) => agent.id === agentParam)
-    ) {
-      setSearchParams({}, { replace: true });
-    }
-  }, [selection, agentParam, setSearchParams, loading, agents]);
-
   const selectedAgent = useMemo(() => {
     if (selection.kind !== 'session') return null;
     return agents.find((a) => a.id === selection.agentId) ?? null;
@@ -938,15 +917,30 @@ export default function Orca() {
   );
 
   // Actions
+  const applySessionSelection = (agentId: string) => {
+    setSelection({ kind: 'session', agentId });
+    if (agentParam !== agentId) {
+      setSearchParams({ id: agentId }, { replace: true });
+    }
+  };
+
+  const applyWorkspaceSelection = (
+    projectId: string,
+    workspaceId: string,
+  ) => {
+    setSelection({ kind: 'workspace', projectId, workspaceId });
+    if (agentParam) setSearchParams({}, { replace: true });
+  };
+
   const selectSession = (agent: OrcaAgent) => {
-    setSelection({ kind: 'session', agentId: agent.id });
+    applySessionSelection(agent.id);
     if (window.matchMedia('(max-width: 900px)').matches) {
       setRailCollapsed(true);
     }
   };
 
   const selectWorkspace = (projectId: string, workspaceId: string) => {
-    setSelection({ kind: 'workspace', projectId, workspaceId });
+    applyWorkspaceSelection(projectId, workspaceId);
     if (window.matchMedia('(max-width: 900px)').matches) {
       setRailCollapsed(true);
     }
@@ -1159,7 +1153,7 @@ export default function Orca() {
       }
       ui.toast(t('Session closed', 'Sesión cerrada'), 'ok');
       if (selection.kind === 'session' && selection.agentId === agent.id) {
-        setSelection({ kind: 'workspace', projectId, workspaceId });
+        applyWorkspaceSelection(projectId, workspaceId);
       }
       await loadAll(true);
     } catch (err) {
@@ -1296,7 +1290,7 @@ export default function Orca() {
       ui.toast(t('Agent session launched', 'Sesión de agente iniciada'), 'ok');
       await loadAll(true);
       if (res.sessionId) {
-        setSelection({ kind: 'session', agentId: res.sessionId });
+        applySessionSelection(res.sessionId);
       }
     } catch (err) {
       ui.toast(
@@ -1342,6 +1336,7 @@ export default function Orca() {
       await api.orca.deleteWorkspace(workspace.id, workspace.environment);
       ui.toast(t('Workspace deleted', 'Workspace eliminado'), 'ok');
       setSelection({ kind: 'none' });
+      if (agentParam) setSearchParams({}, { replace: true });
       await loadAll(true);
     } catch (err) {
       ui.toast(
@@ -2517,7 +2512,7 @@ export default function Orca() {
           onCreated={async (workspaceId, projectId) => {
             await loadAll(true);
             if (workspaceId) {
-              setSelection({ kind: 'workspace', projectId, workspaceId });
+              applyWorkspaceSelection(projectId, workspaceId);
             }
           }}
         />
