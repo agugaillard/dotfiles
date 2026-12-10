@@ -297,8 +297,10 @@ export function Icon({ name, ...props }: IconProps) {
     case 'bot':
       return (
         <svg {...stroke}>
-          <rect x="3" y="8" width="18" height="12" rx="3" />
-          <path d="M12 4v4M8 13h.01M16 13h.01M9 17h6" />
+          <rect x="5" y="6" width="14" height="13" rx="3.5" />
+          <path d="M12 3v3" />
+          <circle cx="12" cy="2.2" r="1" fill="currentColor" stroke="none" />
+          <path d="M9 11h.01M15 11h.01M9.5 15h5M8 19v2M16 19v2" />
         </svg>
       );
     case 'sparkles':
