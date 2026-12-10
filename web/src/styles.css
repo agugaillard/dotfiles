@@ -589,11 +589,20 @@ code {
   white-space: nowrap;
 }
 
-.agents-sidebar-meta {
+.agents-sidebar-preview {
   overflow: hidden;
   color: var(--text-muted);
   font-size: 10.5px;
   line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agents-sidebar-meta {
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: 9.5px;
+  line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -41,6 +41,17 @@ function agentTitle(agent: OrcaAgent): string {
   return agent.title || agent.workspace || agent.repo || agent.agent;
 }
 
+function previewText(raw: string | null | undefined): string {
+  if (!raw) return '';
+  return raw
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[`*_~#>]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function agentAge(
   agent: OrcaAgent,
   t: ReturnType<typeof useI18n>['t'],
@@ -427,6 +438,11 @@ export default function OrcaAgentsSidebar() {
               const meta = [agent.agent, agent.workspace || agent.repo, age]
                 .filter(Boolean)
                 .join(' · ');
+              const preview =
+                agent.state === 'working'
+                  ? t('Thinking...', 'Pensando...')
+                  : previewText(agent.lastMessage) ||
+                    t('No messages yet', 'Sin mensajes todavía');
               const active = agent.id === activeAgentId;
               return (
                 <button
@@ -450,6 +466,7 @@ export default function OrcaAgentsSidebar() {
                     <span className="agents-sidebar-title">
                       {agentTitle(agent)}
                     </span>
+                    <span className="agents-sidebar-preview">{preview}</span>
                     <span className="agents-sidebar-meta">{meta}</span>
                   </span>
                   {agent.state === 'working' && (
