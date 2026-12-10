@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Skeleton } from './components';
 import { BrandIcon, type BrandIconName } from './brandIcons';
 import { Icon, type IconName } from './icons';
@@ -368,12 +368,6 @@ export default function OrcaAgentsSidebar() {
         <SideChatsPanel />
       )}
 
-      <footer className="agents-sidebar-foot">
-        <Link to="/orca" className="agents-sidebar-open">
-          <Icon name="orca" width={13} height={13} />
-          {t('Open Orca', 'Abrir Orca')}
-        </Link>
-      </footer>
     </aside>
   );
 }
