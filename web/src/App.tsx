@@ -10,7 +10,6 @@ import {
 import { Icon, type IconName } from './icons';
 import { NotificationsPanel } from './Notifications';
 import CommandPalette from './CommandPalette';
-import OpenCodeChat from './OpenCodeChat';
 import OrcaAgentsSidebar from './OrcaAgentsSidebar';
 import StatusBar from './StatusBar';
 import { api, type SettingsProfile } from './lib/api';
@@ -221,15 +220,11 @@ function Shell({
   collapsed,
   profiles,
   agentsSidebarOpen,
-  sideChatOpen,
-  onToggleSideChat,
 }: {
   children: ReactNode;
   collapsed: boolean;
   profiles: SettingsProfile[];
   agentsSidebarOpen: boolean;
-  sideChatOpen: boolean;
-  onToggleSideChat: () => void;
 }) {
   const { t } = useI18n();
   const { pathname } = useLocation();
@@ -417,12 +412,7 @@ function Shell({
         {children}
       </main>
 
-      {agentsSidebarOpen && (
-        <OrcaAgentsSidebar
-          sideChatOpen={sideChatOpen}
-          onToggleSideChat={onToggleSideChat}
-        />
-      )}
+      {agentsSidebarOpen && <OrcaAgentsSidebar />}
     </div>
   );
 }
@@ -431,7 +421,6 @@ export default function App() {
   const { t } = useI18n();
   const { tasksEnabled, ready: settingsReady } = useAppSettings();
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [agentsSidebarOpen, setAgentsSidebarOpen] = useState(() => {
     try {
@@ -556,8 +545,6 @@ export default function App() {
         collapsed={sidebarCollapsed}
         profiles={profiles}
         agentsSidebarOpen={agentsSidebarOpen}
-        sideChatOpen={chatOpen}
-        onToggleSideChat={() => setChatOpen((open) => !open)}
       >
         <Suspense fallback={<p className="connection-empty">{t('Loading…', 'Cargando…')}</p>}>
           <Routes>
@@ -591,22 +578,16 @@ export default function App() {
           </Routes>
         </Suspense>
       </Shell>
-      <StatusBar
-        onToggleChat={() => setChatOpen((open) => !open)}
-        chatOpen={chatOpen}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
-      />
+      <StatusBar onOpenShortcuts={() => setShortcutsOpen(true)} />
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
         onToggleSidebar={() => setSidebarCollapsed((value) => !value)}
-        onToggleChat={() => setChatOpen((open) => !open)}
         onToggleAgentsSidebar={() => setAgentsSidebarOpen((open) => !open)}
         agentsSidebarOpen={agentsSidebarOpen}
         onOpenShortcuts={() => setShortcutsOpen(true)}
         profiles={profiles}
       />
-      <OpenCodeChat open={chatOpen} onOpenChange={setChatOpen} />
       <NotificationsPanel />
       {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
     </>

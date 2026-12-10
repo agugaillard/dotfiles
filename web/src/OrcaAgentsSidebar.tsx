@@ -6,8 +6,22 @@ import { Icon, type IconName } from './icons';
 import { api, formatAge, type NotificationItem, type OrcaAgent } from './lib/api';
 import { useI18n } from './lib/i18n';
 import { useNotifications } from './Notifications';
+import SideChatsPanel from './SideChatsPanel';
 
 const REFRESH_MS = 15_000;
+const PANEL_TAB_KEY = 'xj-agents-sidebar-tab';
+
+type PanelTab = 'agents' | 'sidechats';
+
+function readPanelTab(): PanelTab {
+  try {
+    return localStorage.getItem(PANEL_TAB_KEY) === 'sidechats'
+      ? 'sidechats'
+      : 'agents';
+  } catch {
+    return 'agents';
+  }
+}
 
 function providerBrand(agent: string): BrandIconName | null {
   const key = agent.trim().toLowerCase();
@@ -58,13 +72,7 @@ function notificationAge(
   return t('{age} ago', 'hace {age}', { age: formatAge(seconds) });
 }
 
-export default function OrcaAgentsSidebar({
-  onToggleSideChat,
-  sideChatOpen = false,
-}: {
-  onToggleSideChat?: () => void;
-  sideChatOpen?: boolean;
-}) {
+export default function OrcaAgentsSidebar() {
   const { t } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
@@ -76,6 +84,7 @@ export default function OrcaAgentsSidebar({
     setOpen: setNotificationsOpen,
     markRead,
   } = useNotifications();
+  const [tab, setTab] = useState<PanelTab>(readPanelTab);
   const [agents, setAgents] = useState<OrcaAgent[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -99,6 +108,14 @@ export default function OrcaAgentsSidebar({
       setRefreshing(false);
     }
   }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PANEL_TAB_KEY, tab);
+    } catch {
+      // ignore storage failures
+    }
+  }, [tab]);
 
   useEffect(() => {
     void load(false);
@@ -146,25 +163,52 @@ export default function OrcaAgentsSidebar({
       <header className="agents-sidebar-head">
         <div className="agents-sidebar-heading">
           <Icon name="orca" width={14} height={14} />
-          <span>{t('Agents & chats', 'Agentes y chats')}</span>
-          <span className="agents-sidebar-count">{sessions.length}</span>
+          <span>{t('Orca panel', 'Panel de Orca')}</span>
+          {tab === 'agents' && (
+            <span className="agents-sidebar-count">{sessions.length}</span>
+          )}
         </div>
+        {tab === 'agents' && (
+          <button
+            type="button"
+            className="icon-btn agents-sidebar-refresh"
+            onClick={() => void load(true)}
+            disabled={refreshing}
+            title={t('Refresh agents', 'Actualizar agentes')}
+            aria-label={t('Refresh agents', 'Actualizar agentes')}
+          >
+            <Icon
+              name="refresh"
+              width={13}
+              height={13}
+              className={refreshing ? 'is-spinning' : undefined}
+            />
+          </button>
+        )}
+      </header>
+
+      <div className="agents-sidebar-tabs" role="tablist" aria-label={t('Panel view', 'Vista del panel')}>
         <button
           type="button"
-          className="icon-btn agents-sidebar-refresh"
-          onClick={() => void load(true)}
-          disabled={refreshing}
-          title={t('Refresh agents', 'Actualizar agentes')}
-          aria-label={t('Refresh agents', 'Actualizar agentes')}
+          role="tab"
+          aria-selected={tab === 'agents'}
+          className={`agents-sidebar-tab${tab === 'agents' ? ' is-active' : ''}`}
+          onClick={() => setTab('agents')}
         >
-          <Icon
-            name="refresh"
-            width={13}
-            height={13}
-            className={refreshing ? 'is-spinning' : undefined}
-          />
+          <Icon name="orca" width={12} height={12} />
+          {t('Agents', 'Agentes')}
         </button>
-      </header>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'sidechats'}
+          className={`agents-sidebar-tab${tab === 'sidechats' ? ' is-active' : ''}`}
+          onClick={() => setTab('sidechats')}
+        >
+          <Icon name="sparkles" width={12} height={12} />
+          {t('Side chats', 'Side chats')}
+        </button>
+      </div>
 
       <section
         className="agents-notifications"
@@ -232,8 +276,9 @@ export default function OrcaAgentsSidebar({
         </div>
       </section>
 
-      <div className="agents-sidebar-scroll">
-        {loading && agents.length === 0 ? (
+      {tab === 'agents' ? (
+        <div className="agents-sidebar-scroll">
+          {loading && agents.length === 0 ? (
           <div className="agents-sidebar-skeleton">
             <Skeleton lines={2} />
             <Skeleton lines={2} />
@@ -296,27 +341,13 @@ export default function OrcaAgentsSidebar({
               </button>
             );
           })
-        )}
-      </div>
+          )}
+        </div>
+      ) : (
+        <SideChatsPanel />
+      )}
 
       <footer className="agents-sidebar-foot">
-        {onToggleSideChat && (
-          <button
-            type="button"
-            className="agents-sidebar-open agents-sidebar-sidechat"
-            onClick={onToggleSideChat}
-            title={
-              sideChatOpen
-                ? t('Close side chat', 'Cerrar side chat')
-                : t('Start a side chat', 'Empezar un side chat')
-            }
-          >
-            <Icon name="sparkles" width={13} height={13} />
-            {sideChatOpen
-              ? t('Close side chat', 'Cerrar side chat')
-              : t('Side chat', 'Side chat')}
-          </button>
-        )}
         <Link to="/orca" className="agents-sidebar-open">
           <Icon name="orca" width={13} height={13} />
           {t('Open Orca', 'Abrir Orca')}

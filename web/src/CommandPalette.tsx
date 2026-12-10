@@ -98,7 +98,6 @@ export default function CommandPalette({
   open,
   onClose,
   onToggleSidebar,
-  onToggleChat,
   onToggleAgentsSidebar,
   agentsSidebarOpen = true,
   onOpenShortcuts,
@@ -107,7 +106,6 @@ export default function CommandPalette({
   open: boolean;
   onClose: () => void;
   onToggleSidebar?: () => void;
-  onToggleChat?: () => void;
   onToggleAgentsSidebar?: () => void;
   agentsSidebarOpen?: boolean;
   onOpenShortcuts?: () => void;
@@ -286,21 +284,6 @@ export default function CommandPalette({
       });
     }
 
-    if (onToggleChat) {
-      commands.push({
-        id: 'action-opencode',
-        category: 'Workspace & Theme',
-        label: t('Toggle OpenCode AI Assistant', 'Mostrar u ocultar el asistente OpenCode AI'),
-        hint: t('AI Chat', 'Chat AI'),
-        searchText: 'opencode ai chat assistant ask prompt asistente preguntar',
-        icon: 'sparkles',
-        run: () => {
-          onClose();
-          onToggleChat();
-        },
-      });
-    }
-
     if (onToggleSidebar) {
       commands.push({
         id: 'action-sidebar',
@@ -422,7 +405,6 @@ export default function CommandPalette({
     onClose,
     setMode,
     mode,
-    onToggleChat,
     onToggleAgentsSidebar,
     agentsSidebarOpen,
     onToggleSidebar,

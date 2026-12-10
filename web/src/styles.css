@@ -332,6 +332,43 @@ code {
   flex: none;
 }
 
+.agents-sidebar-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  flex: none;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.agents-sidebar-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.agents-sidebar-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.agents-sidebar-tab.is-active {
+  border-color: var(--border);
+  background: var(--bg-panel);
+  color: var(--text);
+}
+
 .agents-notifications {
   display: flex;
   flex-direction: column;
@@ -601,17 +638,7 @@ code {
   color: var(--text);
 }
 
-.agents-sidebar-sidechat {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
 
-.agents-sidebar-sidechat:hover {
-  border-color: var(--accent-ink);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
 
 .sidebar-top {
   display: flex;
@@ -3748,10 +3775,6 @@ button.row-link {
   background: var(--bg-panel);
   border-top: 1px solid var(--border);
   box-shadow: 0 -14px 44px rgba(0, 0, 0, 0.28);
-}
-
-body.opencode-chat-open .pr-terminal-drawer {
-  right: 392px;
 }
 
 .shell.is-sidebar-collapsed .pr-terminal-drawer {
@@ -9190,87 +9213,7 @@ button.task-assoc-chip {
   opacity: 0.7;
 }
 
-/* OpenCode sidebar ----------------------------------------------------- */
-
-body.opencode-chat-open .shell {
-  margin-right: 392px;
-}
-
-.opencode-sidebar {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 30px;
-  z-index: 125;
-  display: flex;
-  flex-direction: column;
-  width: 392px;
-  border-left: 1px solid var(--border);
-  background: var(--bg-panel);
-  box-shadow: var(--shadow-drawer);
-  animation: slide-in 150ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-
-
-@media (max-width: 1100px) {
-  body.opencode-chat-open .shell {
-    margin-right: 0;
-  }
-
-  .opencode-sidebar {
-    width: min(400px, 100vw);
-  }
-}
-
-.opencode-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 11px 12px 11px 14px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-raised);
-}
-
-.opencode-chat-title-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.opencode-chat-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
-  color: var(--accent-ink);
-}
-
-.opencode-chat-title {
-  font-family: var(--font-display);
-  font-size: 13.5px;
-  font-weight: 700;
-}
-
-.opencode-session-pill {
-  font-size: 10.5px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--ok-soft);
-  border: 1px solid var(--ok-border);
-  color: var(--ok-text);
-}
-
-.opencode-chat-actions {
-  display: flex;
-  gap: 4px;
-}
+/* Side chats ----------------------------------------------------------- */
 
 .opencode-chat-messages {
   flex: 1;
@@ -9498,12 +9441,6 @@ body.opencode-chat-open .shell {
   40% {
     transform: translateY(-4px);
     opacity: 1;
-  }
-}
-
-@media (max-width: 600px) {
-  .opencode-sidebar {
-    width: 100vw;
   }
 }
 
@@ -12459,6 +12396,17 @@ body.opencode-chat-open .shell {
   }
 }
 
+.side-chats-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.side-chats-panel .opencode-chat-messages {
+  padding: 10px 8px;
+}
+
 .opencode-conversations {
   display: flex;
   align-items: center;
@@ -12485,42 +12433,6 @@ body.opencode-chat-open .shell {
   width: 26px;
   height: 26px;
   flex-shrink: 0;
-}
-
-.opencode-chat-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 124;
-  background: rgba(15, 15, 15, 0.38);
-  backdrop-filter: blur(4px);
-  animation: fade 120ms ease;
-}
-
-.opencode-sidebar.is-maximized {
-  top: 5vh;
-  right: auto;
-  bottom: 5vh;
-  left: 50%;
-  width: min(980px, 94vw);
-  height: auto;
-  transform: translateX(-50%);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-drawer);
-  animation: fade 120ms ease;
-}
-
-@media (max-width: 1100px) {
-  .opencode-sidebar.is-maximized {
-    top: 0;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    width: 100vw;
-    transform: none;
-    border: 0;
-    border-radius: 0;
-  }
 }
 
 .settings-experimental {

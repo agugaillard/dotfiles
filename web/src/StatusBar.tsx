@@ -15,12 +15,8 @@ function summarizeList(items: string[], emptyLabel: string, maxInline = 2): stri
 }
 
 export default function StatusBar({
-  onToggleChat,
-  chatOpen = false,
   onOpenShortcuts,
 }: {
-  onToggleChat?: () => void;
-  chatOpen?: boolean;
   onOpenShortcuts?: () => void;
 }) {
   const location = useLocation();
@@ -547,17 +543,6 @@ export default function StatusBar({
             </Link>
           )}
           <NotificationBell variant="status" />
-          {onToggleChat && (
-            <button
-              type="button"
-              className={`status-item${chatOpen ? ' is-open' : ''}`}
-              onClick={onToggleChat}
-              title={t('Toggle OpenCode AI', 'Mostrar u ocultar OpenCode AI')}
-            >
-              <Icon name="sparkles" width={11} height={11} />
-              <span>AI</span>
-            </button>
-          )}
           {onOpenShortcuts && (
             <button
               type="button"
