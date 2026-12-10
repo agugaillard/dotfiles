@@ -1961,7 +1961,6 @@ export default function Orca() {
                           return (
                             <article className="orca-msg-assistant" key={item.key}>
                               <div className="orca-msg-assistant-head">
-                                <ProviderBadge agent={selectedAgent.agent} />
                                 <button
                                   type="button"
                                   className="orca-msg-copy-btn"

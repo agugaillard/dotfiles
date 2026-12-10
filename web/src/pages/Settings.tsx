@@ -11,6 +11,7 @@ import {
   applyAccent,
   cacheAccent,
   currentAccent,
+  DEFAULT_ACCENT,
   MONO_ACCENT,
   normalizeProfileColor,
   PASTEL_COLORS,
@@ -467,7 +468,9 @@ function ProfilePicker() {
           {PASTEL_COLORS.map((color) => (
             <button
               key={color.hex}
-              className={`profile-swatch${profileColor === color.hex ? ' is-active' : ''}`}
+              className={`profile-swatch${
+                (profileColor ?? DEFAULT_ACCENT) === color.hex ? ' is-active' : ''
+              }`}
               type="button"
               title={color.name}
               aria-label={color.name}

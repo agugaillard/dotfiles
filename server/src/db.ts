@@ -1317,6 +1317,11 @@ defaultDatabase.prepare(
 ).run(DEFAULT_PROFILE_ID, 'Invenco');
 importProfileDatabases(defaultDatabase, databasePath);
 
+// Cobalt was retired from the profile palette. Fold any saved profile onto
+// the default blue instead of leaving it as an orphaned custom colour.
+defaultDatabase
+  .prepare("UPDATE settings_profiles SET color = '#4f46e5' WHERE lower(color) = '#60a5fa'")
+  .run();
 
 export function listSettingsProfiles(): SettingsProfile[] {
   const rows = defaultDatabase
