@@ -474,13 +474,6 @@ export default function OrcaAgentsSidebar() {
                     <span className="agents-sidebar-preview">{preview}</span>
                     <span className="agents-sidebar-meta">{meta}</span>
                   </span>
-                  {agent.state === 'working' && (
-                    <span
-                      className="agents-sidebar-live"
-                      title={t('Working now', 'Trabajando ahora')}
-                      aria-label={t('Working now', 'Trabajando ahora')}
-                    />
-                  )}
                 </button>
               );
             })

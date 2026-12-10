@@ -607,15 +607,6 @@ code {
   white-space: nowrap;
 }
 
-.agents-sidebar-live {
-  width: 6px;
-  height: 6px;
-  margin-top: 6px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--ok-text);
-}
-
 .agents-sidebar-skeleton {
   display: flex;
   flex-direction: column;
@@ -9507,10 +9498,14 @@ button.task-assoc-chip {
 @keyframes orca-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok-text) 45%, transparent);
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--ok-text) 24%, transparent),
+      0 0 5px color-mix(in srgb, var(--ok-text) 55%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok-text) 0%, transparent);
+    box-shadow:
+      0 0 0 6px color-mix(in srgb, var(--ok-text) 0%, transparent),
+      0 0 12px color-mix(in srgb, var(--ok-text) 75%, transparent);
   }
 }
 
@@ -9589,8 +9584,10 @@ button.task-assoc-chip {
 }
 
 .orca-status-dot.is-working {
+  width: 8px;
+  height: 8px;
   background: var(--ok-text);
-  animation: orca-pulse 1.9s ease-in-out infinite;
+  animation: orca-pulse 1.35s ease-in-out infinite;
 }
 
 .orca-status-dot.is-error {
@@ -9672,6 +9669,15 @@ button.task-assoc-chip {
   font-size: 10.5px;
   font-weight: 600;
   white-space: nowrap;
+}
+
+.orca-live-pill-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+  animation: orca-pulse 1.4s ease-in-out infinite;
 }
 
 .orca-agent-model {

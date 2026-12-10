@@ -2369,6 +2369,10 @@ export default function Orca() {
                           </strong>
                           {wsWorking > 0 && (
                             <span className="orca-live-pill">
+                              <span
+                                className="orca-live-pill-dot"
+                                aria-hidden
+                              />
                               {wsWorking} {t('working now', 'trabajando')}
                             </span>
                           )}
