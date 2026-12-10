@@ -457,6 +457,7 @@ export default function OrcaAgentsSidebar() {
               }
 
               const agent = item.agent;
+              const tone = stateTone(agent.state);
               const brand = providerBrand(agent.agent);
               const age = agentAge(agent, t);
               const meta = [agent.workspace || agent.repo, age]
@@ -476,9 +477,11 @@ export default function OrcaAgentsSidebar() {
                   onClick={() => openAgent(agent)}
                   title={`${agentTitle(agent)}${meta ? `\n${meta}` : ''}`}
                 >
-                  <span
-                    className={`orca-status-dot sm ${stateTone(agent.state)}`}
-                  />
+                  {tone === 'is-done' ? (
+                    <span className="agents-sidebar-dot-placeholder" />
+                  ) : (
+                    <span className={`orca-status-dot sm ${tone}`} />
+                  )}
                   <span className="agents-sidebar-provider">
                     {brand ? (
                       <BrandIcon name={brand} width={14} height={14} />
