@@ -6,7 +6,6 @@ import { Icon, type IconName } from './icons';
 import {
   api,
   formatAge,
-  modelLabel,
   type NotificationItem,
   type OrcaAgent,
 } from './lib/api';
@@ -441,11 +440,7 @@ export default function OrcaAgentsSidebar() {
             sessions.map((agent) => {
               const brand = providerBrand(agent.agent);
               const age = agentAge(agent, t);
-              const meta = [
-                modelLabel(agent.model) || agent.agent,
-                agent.workspace || agent.repo,
-                age,
-              ]
+              const meta = [agent.agent, agent.workspace || agent.repo, age]
                 .filter(Boolean)
                 .join(' · ');
               const preview =
