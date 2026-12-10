@@ -353,41 +353,38 @@ code {
   flex: none;
 }
 
-.agents-sidebar-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px;
-  flex: none;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--border-soft);
-}
-
-.agents-sidebar-tab {
-  display: inline-flex;
+.agents-sidebar-new-sidechat {
+  display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  height: 24px;
-  border: 1px solid transparent;
+  gap: 5px;
+  flex: none;
+  height: 28px;
+  margin: 2px 0 6px;
+  border: 1px dashed var(--border-strong);
   border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
-.agents-sidebar-tab:hover {
-  background: var(--bg-hover);
-  color: var(--text);
+.agents-sidebar-new-sidechat:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 
-.agents-sidebar-tab.is-active {
-  border-color: var(--border);
-  background: var(--bg-panel);
-  color: var(--text);
+.agents-sidebar-dot-placeholder {
+  width: 8px;
+  height: 8px;
+}
+
+.agents-sidebar-sidechat-row .agents-sidebar-provider {
+  color: var(--accent-ink);
 }
 
 .agents-notifications {
@@ -12043,36 +12040,35 @@ button.task-assoc-chip {
   min-height: 0;
 }
 
-.side-chats-panel .opencode-chat-messages {
-  padding: 10px 8px;
-}
-
-.opencode-conversations {
+.side-chat-head {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 8px 10px;
+  gap: 6px;
+  flex: none;
+  padding: 7px 8px;
   border-bottom: 1px solid var(--border-soft);
-  background: var(--bg-panel);
 }
 
-.opencode-conversation-select {
+.side-chat-back,
+.side-chat-delete {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+
+.side-chat-head-title {
   flex: 1;
   min-width: 0;
-  height: 28px;
-  padding: 0 6px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--bg-input);
+  overflow: hidden;
   color: var(--text);
-  font: inherit;
   font-size: 11.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.opencode-conversation-btn {
-  width: 26px;
-  height: 26px;
-  flex-shrink: 0;
+.side-chats-panel .opencode-chat-messages {
+  padding: 10px 8px;
 }
 
 .settings-experimental {

@@ -5,23 +5,11 @@ import { BrandIcon, type BrandIconName } from './brandIcons';
 import { Icon, type IconName } from './icons';
 import { api, formatAge, type NotificationItem, type OrcaAgent } from './lib/api';
 import { useI18n } from './lib/i18n';
+import { useSideChats } from './lib/sideChats';
 import { useNotifications } from './Notifications';
 import SideChatsPanel from './SideChatsPanel';
 
 const REFRESH_MS = 15_000;
-const PANEL_TAB_KEY = 'xj-agents-sidebar-tab';
-
-type PanelTab = 'agents' | 'sidechats';
-
-function readPanelTab(): PanelTab {
-  try {
-    return localStorage.getItem(PANEL_TAB_KEY) === 'sidechats'
-      ? 'sidechats'
-      : 'agents';
-  } catch {
-    return 'agents';
-  }
-}
 
 function providerBrand(agent: string): BrandIconName | null {
   const key = agent.trim().toLowerCase();
@@ -72,6 +60,15 @@ function notificationAge(
   return t('{age} ago', 'hace {age}', { age: formatAge(seconds) });
 }
 
+function conversationAge(
+  updatedAt: number,
+  t: ReturnType<typeof useI18n>['t'],
+): string {
+  if (!Number.isFinite(updatedAt) || updatedAt <= 0) return '';
+  const seconds = Math.max(0, Math.floor((Date.now() - updatedAt) / 1000));
+  return t('{age} ago', 'hace {age}', { age: formatAge(seconds) });
+}
+
 export default function OrcaAgentsSidebar() {
   const { t } = useI18n();
   const location = useLocation();
@@ -84,7 +81,8 @@ export default function OrcaAgentsSidebar() {
     markRead,
     markAllRead,
   } = useNotifications();
-  const [tab, setTab] = useState<PanelTab>(readPanelTab);
+  const sideChats = useSideChats();
+  const [sideChatOpen, setSideChatOpen] = useState(false);
   const [showAllNotifications, setShowAllNotifications] = useState(false);
   const [agents, setAgents] = useState<OrcaAgent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -109,14 +107,6 @@ export default function OrcaAgentsSidebar() {
       setRefreshing(false);
     }
   }, []);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(PANEL_TAB_KEY, tab);
-    } catch {
-      // ignore storage failures
-    }
-  }, [tab]);
 
   useEffect(() => {
     void load(false);
@@ -157,6 +147,24 @@ export default function OrcaAgentsSidebar() {
     navigate(item.href);
   };
 
+  const sortedSideChats = useMemo(
+    () =>
+      [...sideChats.conversations].sort(
+        (left, right) => right.updatedAt - left.updatedAt,
+      ),
+    [sideChats.conversations],
+  );
+
+  const openSideChat = (id: string) => {
+    sideChats.setActiveId(id);
+    setSideChatOpen(true);
+  };
+
+  const createSideChat = () => {
+    sideChats.createConversation();
+    setSideChatOpen(true);
+  };
+
   return (
     <aside
       className="agents-sidebar"
@@ -166,11 +174,13 @@ export default function OrcaAgentsSidebar() {
         <div className="agents-sidebar-heading">
           <Icon name="orca" width={14} height={14} />
           <span>{t('Orca panel', 'Panel de Orca')}</span>
-          {tab === 'agents' && (
-            <span className="agents-sidebar-count">{sessions.length}</span>
+          {!sideChatOpen && (
+            <span className="agents-sidebar-count">
+              {sessions.length + sideChats.conversations.length}
+            </span>
           )}
         </div>
-        {tab === 'agents' && (
+        {!sideChatOpen && (
           <button
             type="button"
             className="icon-btn agents-sidebar-refresh"
@@ -189,29 +199,7 @@ export default function OrcaAgentsSidebar() {
         )}
       </header>
 
-      <div className="agents-sidebar-tabs" role="tablist" aria-label={t('Panel view', 'Vista del panel')}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'agents'}
-          className={`agents-sidebar-tab${tab === 'agents' ? ' is-active' : ''}`}
-          onClick={() => setTab('agents')}
-        >
-          <Icon name="orca" width={12} height={12} />
-          {t('Agents', 'Agentes')}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'sidechats'}
-          className={`agents-sidebar-tab${tab === 'sidechats' ? ' is-active' : ''}`}
-          onClick={() => setTab('sidechats')}
-        >
-          <Icon name="sparkles" width={12} height={12} />
-          {t('Side chats', 'Side chats')}
-        </button>
-      </div>
-
+      {!sideChatOpen && (
       <section
         className="agents-notifications"
         aria-label={t('Notifications', 'Notificaciones')}
@@ -296,76 +284,115 @@ export default function OrcaAgentsSidebar() {
           )}
         </div>
       </section>
+      )}
 
-      {tab === 'agents' ? (
+      {sideChatOpen ? (
+        <SideChatsPanel
+          sideChats={sideChats}
+          onBack={() => setSideChatOpen(false)}
+        />
+      ) : (
         <div className="agents-sidebar-scroll">
-          {loading && agents.length === 0 ? (
-          <div className="agents-sidebar-skeleton">
-            <Skeleton lines={2} />
-            <Skeleton lines={2} />
-            <Skeleton lines={2} />
-          </div>
-        ) : sessions.length === 0 ? (
-          <div className="agents-sidebar-empty">
-            <Icon name="bot" width={18} height={18} />
-            <span>
-              {error
-                ? t(
-                    'Could not load Orca sessions.',
-                    'No se pudieron cargar las sesiones de Orca.',
-                  )
-                : t(
-                    'No open agents or chats.',
-                    'No hay agentes ni chats abiertos.',
-                  )}
-            </span>
-          </div>
-        ) : (
-          sessions.map((agent) => {
-            const brand = providerBrand(agent.agent);
-            const age = agentAge(agent, t);
-            const meta = [agent.agent, agent.workspace || agent.repo, age]
-              .filter(Boolean)
-              .join(' · ');
-            const active = agent.id === activeAgentId;
+          <button
+            type="button"
+            className="agents-sidebar-new-sidechat"
+            onClick={createSideChat}
+          >
+            <Icon name="plus" width={12} height={12} />
+            {t('New side chat', 'Nuevo side chat')}
+          </button>
+
+          {sortedSideChats.map((conversation) => {
+            const age = conversationAge(conversation.updatedAt, t);
+            const title = sideChats.titleFor(conversation);
             return (
               <button
-                key={agent.id}
+                key={conversation.id}
                 type="button"
-                className={`agents-sidebar-row${active ? ' is-active' : ''}`}
-                onClick={() => openAgent(agent)}
-                title={`${agentTitle(agent)}${meta ? `\n${meta}` : ''}`}
+                className="agents-sidebar-row agents-sidebar-sidechat-row"
+                onClick={() => openSideChat(conversation.id)}
+                title={`${title}${age ? `\n${age}` : ''}`}
               >
-                <span
-                  className={`orca-status-dot sm ${stateTone(agent.state)}`}
-                />
+                <span className="agents-sidebar-dot-placeholder" />
                 <span className="agents-sidebar-provider">
-                  {brand ? (
-                    <BrandIcon name={brand} width={14} height={14} />
-                  ) : (
-                    <Icon name="bot" width={13} height={13} />
-                  )}
+                  <Icon name="sparkles" width={14} height={14} />
                 </span>
                 <span className="agents-sidebar-main">
-                  <span className="agents-sidebar-title">
-                    {agentTitle(agent)}
+                  <span className="agents-sidebar-title">{title}</span>
+                  <span className="agents-sidebar-meta">
+                    {t('Side chat', 'Side chat')}
+                    {age ? ` · ${age}` : ''}
                   </span>
-                  <span className="agents-sidebar-meta">{meta}</span>
                 </span>
-                {agent.state === 'working' && (
-                  <span
-                    className="agents-sidebar-live"
-                    title={t('Working now', 'Trabajando ahora')}
-                    aria-label={t('Working now', 'Trabajando ahora')}
-                  />
-                )}
               </button>
             );
-          })
+          })}
+
+          {loading && agents.length === 0 ? (
+            <div className="agents-sidebar-skeleton">
+              <Skeleton lines={2} />
+              <Skeleton lines={2} />
+              <Skeleton lines={2} />
+            </div>
+          ) : sessions.length === 0 && sortedSideChats.length === 0 ? (
+            <div className="agents-sidebar-empty">
+              <Icon name="bot" width={18} height={18} />
+              <span>
+                {error
+                  ? t(
+                      'Could not load Orca sessions.',
+                      'No se pudieron cargar las sesiones de Orca.',
+                    )
+                  : t(
+                      'No open agents or chats.',
+                      'No hay agentes ni chats abiertos.',
+                    )}
+              </span>
+            </div>
+          ) : (
+            sessions.map((agent) => {
+              const brand = providerBrand(agent.agent);
+              const age = agentAge(agent, t);
+              const meta = [agent.agent, agent.workspace || agent.repo, age]
+                .filter(Boolean)
+                .join(' · ');
+              const active = agent.id === activeAgentId;
+              return (
+                <button
+                  key={agent.id}
+                  type="button"
+                  className={`agents-sidebar-row${active ? ' is-active' : ''}`}
+                  onClick={() => openAgent(agent)}
+                  title={`${agentTitle(agent)}${meta ? `\n${meta}` : ''}`}
+                >
+                  <span
+                    className={`orca-status-dot sm ${stateTone(agent.state)}`}
+                  />
+                  <span className="agents-sidebar-provider">
+                    {brand ? (
+                      <BrandIcon name={brand} width={14} height={14} />
+                    ) : (
+                      <Icon name="bot" width={13} height={13} />
+                    )}
+                  </span>
+                  <span className="agents-sidebar-main">
+                    <span className="agents-sidebar-title">
+                      {agentTitle(agent)}
+                    </span>
+                    <span className="agents-sidebar-meta">{meta}</span>
+                  </span>
+                  {agent.state === 'working' && (
+                    <span
+                      className="agents-sidebar-live"
+                      title={t('Working now', 'Trabajando ahora')}
+                      aria-label={t('Working now', 'Trabajando ahora')}
+                    />
+                  )}
+                </button>
+              );
+            })
           )}
         </div>
-      ) : (
-        <SideChatsPanel />
       )}
 
     </aside>
