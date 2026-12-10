@@ -284,7 +284,7 @@ code {
 }
 
 .shell.has-agents-sidebar {
-  grid-template-columns: 244px minmax(0, 1fr) 300px;
+  grid-template-columns: 244px minmax(0, 1fr) 360px;
 }
 
 .sidebar {
@@ -910,7 +910,7 @@ code {
   }
 
   .shell.has-agents-sidebar.is-sidebar-collapsed {
-    grid-template-columns: 62px minmax(0, 1fr) 300px;
+    grid-template-columns: 62px minmax(0, 1fr) 360px;
   }
 
   .sidebar.is-collapsed {
