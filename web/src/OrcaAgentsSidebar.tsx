@@ -229,13 +229,27 @@ export default function OrcaAgentsSidebar() {
     navigate(item.href);
   };
 
-  const sortedSideChats = useMemo(
-    () =>
-      [...sideChats.conversations].sort(
-        (left, right) => right.updatedAt - left.updatedAt,
-      ),
-    [sideChats.conversations],
-  );
+  const listItems = useMemo(() => {
+    const sideChatItems = sideChats.conversations.map((conversation) => ({
+      kind: 'sidechat' as const,
+      id: `sidechat:${conversation.id}`,
+      updatedAt: conversation.updatedAt,
+      working: false,
+      conversation,
+    }));
+    const agentItems = sessions.map((agent) => ({
+      kind: 'agent' as const,
+      id: `agent:${agent.id}`,
+      updatedAt: Date.parse(agent.updatedAt ?? '') || 0,
+      working: agent.state === 'working',
+      agent,
+    }));
+    return [...sideChatItems, ...agentItems].sort((left, right) => {
+      const workingRank = Number(right.working) - Number(left.working);
+      if (workingRank !== 0) return workingRank;
+      return right.updatedAt - left.updatedAt;
+    });
+  }, [sideChats.conversations, sessions]);
 
   const openSideChat = (id: string) => {
     sideChats.setActiveId(id);
@@ -389,39 +403,13 @@ export default function OrcaAgentsSidebar() {
             {t('New side chat', 'Nuevo side chat')}
           </button>
 
-          {sortedSideChats.map((conversation) => {
-            const age = conversationAge(conversation.updatedAt, t);
-            const title = sideChats.titleFor(conversation);
-            return (
-              <button
-                key={conversation.id}
-                type="button"
-                className="agents-sidebar-row agents-sidebar-sidechat-row"
-                onClick={() => openSideChat(conversation.id)}
-                title={`${title}${age ? `\n${age}` : ''}`}
-              >
-                <span className="agents-sidebar-dot-placeholder" />
-                <span className="agents-sidebar-provider">
-                  <Icon name="sparkles" width={14} height={14} />
-                </span>
-                <span className="agents-sidebar-main">
-                  <span className="agents-sidebar-title">{title}</span>
-                  <span className="agents-sidebar-meta">
-                    {t('Side chat', 'Side chat')}
-                    {age ? ` · ${age}` : ''}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-
-          {(loading || filterLoading) && sessions.length === 0 ? (
+          {(loading || filterLoading) && listItems.length === 0 ? (
             <div className="agents-sidebar-skeleton">
               <Skeleton lines={2} />
               <Skeleton lines={2} />
               <Skeleton lines={2} />
             </div>
-          ) : sessions.length === 0 && sortedSideChats.length === 0 ? (
+          ) : listItems.length === 0 ? (
             <div className="agents-sidebar-empty">
               <Icon name="bot" width={18} height={18} />
               <span>
@@ -437,7 +425,35 @@ export default function OrcaAgentsSidebar() {
               </span>
             </div>
           ) : (
-            sessions.map((agent) => {
+            listItems.map((item) => {
+              if (item.kind === 'sidechat') {
+                const conversation = item.conversation;
+                const age = conversationAge(conversation.updatedAt, t);
+                const title = sideChats.titleFor(conversation);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="agents-sidebar-row agents-sidebar-sidechat-row"
+                    onClick={() => openSideChat(conversation.id)}
+                    title={`${title}${age ? `\n${age}` : ''}`}
+                  >
+                    <span className="agents-sidebar-dot-placeholder" />
+                    <span className="agents-sidebar-provider">
+                      <Icon name="sparkles" width={14} height={14} />
+                    </span>
+                    <span className="agents-sidebar-main">
+                      <span className="agents-sidebar-title">{title}</span>
+                      <span className="agents-sidebar-meta">
+                        {t('Side chat', 'Side chat')}
+                        {age ? ` · ${age}` : ''}
+                      </span>
+                    </span>
+                  </button>
+                );
+              }
+
+              const agent = item.agent;
               const brand = providerBrand(agent.agent);
               const age = agentAge(agent, t);
               const meta = [agent.agent, agent.workspace || agent.repo, age]
@@ -451,7 +467,7 @@ export default function OrcaAgentsSidebar() {
               const active = agent.id === activeAgentId;
               return (
                 <button
-                  key={agent.id}
+                  key={item.id}
                   type="button"
                   className={`agents-sidebar-row${active ? ' is-active' : ''}`}
                   onClick={() => openAgent(agent)}
