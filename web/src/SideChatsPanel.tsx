@@ -3,6 +3,7 @@ import { Icon } from './icons';
 import { useI18n } from './lib/i18n';
 import { MarkdownPreview } from './lib/markdown';
 import type { useSideChats } from './lib/sideChats';
+import { useSideChatContext, viewContextLabel } from './lib/viewContext';
 
 type SideChatsController = ReturnType<typeof useSideChats>;
 
@@ -29,6 +30,8 @@ export default function SideChatsPanel({
   onBack: () => void;
 }) {
   const { t } = useI18n();
+  const { context, enabled: contextEnabled, setEnabled } =
+    useSideChatContext();
   const {
     active,
     messages,
@@ -170,6 +173,40 @@ export default function SideChatsPanel({
           </div>
         )}
       </div>
+
+      {active && (
+        <div className="side-chat-context">
+          <button
+            type="button"
+            className={`side-chat-context-toggle${
+              contextEnabled ? ' is-on' : ''
+            }`}
+            onClick={() => setEnabled(!contextEnabled)}
+            title={
+              contextEnabled
+                ? t(
+                    'The current view is shared with each message. Click to stop sharing it.',
+                    'La vista actual se comparte con cada mensaje. Hacé clic para dejar de compartirla.',
+                  )
+                : t(
+                    'Share the current view with each message.',
+                    'Compartir la vista actual con cada mensaje.',
+                  )
+            }
+            aria-pressed={contextEnabled}
+          >
+            <span className="side-chat-context-switch" aria-hidden />
+            <span className="side-chat-context-label">
+              {t('Context', 'Contexto')}
+            </span>
+            <span className="side-chat-context-value">
+              {contextEnabled
+                ? viewContextLabel(context)
+                : t('Off', 'Desactivado')}
+            </span>
+          </button>
+        </div>
+      )}
 
       {active && (
         <form

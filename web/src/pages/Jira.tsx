@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'r
 import { useIntegrationAccounts } from '../accounts';
 import { MarkdownPreview } from '../lib/markdown';
 import { readQueryCache, writeQueryCache } from '../lib/queryCache';
+import { useSetViewContext } from '../lib/viewContext';
 import { useI18n, type I18nContextValue } from '../lib/i18n';
 import {
   api,
@@ -82,6 +83,38 @@ export function IssueDetailPanel({
   const [commentDraft, setCommentDraft] = useState('');
   const [sendingComment, setSendingComment] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
+
+  useSetViewContext(
+    detail
+      ? {
+          page: 'Jira',
+          route: `/jira?issue=${encodeURIComponent(detail.key)}`,
+          summary: `${detail.key} · ${detail.summary}`,
+          details: {
+            Status: detail.status,
+            Type: detail.type,
+            Priority: detail.priority,
+            Project: detail.project,
+            Assignee: detail.assignee || undefined,
+            Reporter: detail.reporter || undefined,
+            Sprint: detail.sprint?.name,
+            Estimate:
+              detail.estimate === null ? undefined : String(detail.estimate),
+            Description: detail.description
+              .replace(/\s+/g, ' ')
+              .trim()
+              .slice(0, 2_000),
+          },
+          recent: detail.comments
+            .filter((comment) => comment.body.trim())
+            .slice(-3)
+            .map(
+              (comment) =>
+                `${comment.author}: ${comment.body.trim().slice(0, 700)}`,
+            ),
+        }
+      : null,
+  );
 
   useEffect(() => {
     let alive = true;

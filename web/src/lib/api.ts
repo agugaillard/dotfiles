@@ -1440,8 +1440,11 @@ export const api = {
   },
   opencode: {
     models: () => getJson<OpenCodeModels>('/api/opencode/models'),
-    chat: (input: { message: string; sessionId?: string | null }) =>
-      sendJson<OpenCodeChatResult>('/api/opencode/chat', 'POST', input),
+    chat: (input: {
+      message: string;
+      sessionId?: string | null;
+      context?: string;
+    }) => sendJson<OpenCodeChatResult>('/api/opencode/chat', 'POST', input),
     deleteSession: (sessionId: string) =>
       requestJson<{ ok: boolean }>(
         `/api/opencode/sessions/${encodeURIComponent(sessionId)}`,

@@ -30,6 +30,7 @@ import {
   projectMatchesFilters,
 } from '../lib/orcaFilters';
 import { profileStorageKey } from '../lib/profile';
+import { useSetViewContext, type ViewContext } from '../lib/viewContext';
 import { useUI } from '../ui';
 import { OrcaProjectModal, OrcaWorkspaceModal } from './OrcaWorkspaces';
 
@@ -609,6 +610,50 @@ export default function Orca() {
     if (!project || !workspace) return null;
     return { project, workspace };
   }, [selection, projects]);
+
+  const pageViewContext = useMemo<ViewContext | null>(() => {
+    if (selectedAgent) {
+      const recent = (conversation?.entries ?? [])
+        .filter((entry) => entry.kind === 'message' && entry.text.trim())
+        .map((entry) => {
+          const role = entry.role ? `${entry.role}: ` : '';
+          return `${role}${entry.text.trim()}`;
+        });
+      return {
+        page: 'Orca',
+        route: selectedAgent.id ? `/orca?id=${selectedAgent.id}` : '/orca',
+        summary: agentTitle(selectedAgent),
+        details: {
+          Agent: selectedAgent.agent,
+          State: selectedAgent.state,
+          Model: selectedAgent.model ?? undefined,
+          Workspace: selectedAgent.workspace || undefined,
+          Repo: selectedAgent.repo || undefined,
+          Host: selectedAgent.hostName || undefined,
+          'Worktree path': selectedAgent.worktreePath || undefined,
+        },
+        recent,
+      };
+    }
+    if (selectedWorkspaceContext) {
+      const { project, workspace } = selectedWorkspaceContext;
+      return {
+        page: 'Orca',
+        route: '/orca',
+        summary: `${project.displayName} / ${workspace.displayName}`,
+        details: {
+          Project: project.displayName,
+          Workspace: workspace.displayName,
+          Branch: workspace.branch || undefined,
+          Path: workspace.path || undefined,
+          Host: workspace.hostName || project.hostName || undefined,
+          Status: workspace.workspaceStatus || undefined,
+        },
+      };
+    }
+    return null;
+  }, [selectedAgent, selectedWorkspaceContext, conversation]);
+  useSetViewContext(pageViewContext);
 
   // Reset the inline launch prompt when the workspace changes.
   useEffect(() => {

@@ -28,6 +28,7 @@ import { highlightedCode } from '../lib/highlight';
 import { useI18n, type I18nContextValue } from '../lib/i18n';
 import { MarkdownPreview } from '../lib/markdown';
 import { profileStorageKey } from '../lib/profile';
+import { useSetViewContext } from '../lib/viewContext';
 import { useTheme } from '../theme';
 import { useUI } from '../ui';
 import { storeReview } from './Github';
@@ -2392,6 +2393,29 @@ export default function Tasks() {
   }, []);
 
   const selected = tasks.find((task) => task.id === selectedId) ?? null;
+  const selectedService = services.find(
+    (service) => service.id === selected?.serviceId,
+  );
+
+  useSetViewContext(
+    selected
+      ? {
+          page: 'Tasks',
+          route: `/tasks?task=${selected.id}`,
+          summary: selected.title,
+          details: {
+            Task: `#${selected.id} · ${selected.title}`,
+            Service: selectedService?.name,
+            Description: selected.description
+              .replace(/\s+/g, ' ')
+              .trim()
+              .slice(0, 2_000),
+            Jira: selected.jiraTickets,
+            'Pull requests': selected.prs,
+          },
+        }
+      : null,
+  );
 
   const replaceTask = (updated: Task) => {
     setTasks((current) =>

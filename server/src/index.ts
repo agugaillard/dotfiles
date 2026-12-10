@@ -503,10 +503,13 @@ app.post('/api/opencode/chat', (req, res) =>
       typeof body.sessionId === 'string' && body.sessionId.trim()
         ? body.sessionId.trim()
         : null;
+    const context =
+      typeof body.context === 'string' ? body.context.trim() : '';
     const settings = getAppSettings();
     return runOpenCode({
       prompt: message,
       sessionId,
+      ...(context ? { context } : {}),
       ...(settings.opencodeModel ? { model: settings.opencodeModel } : {}),
       ...(sessionId ? {} : { title: 'xj · OpenCode chat' }),
       timeoutMs: 300_000,

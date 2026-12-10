@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { EmptyState, Skeleton } from '../components';
 import { Icon } from '../icons';
 import { useI18n, type I18nContextValue } from '../lib/i18n';
+import { useSetViewContext } from '../lib/viewContext';
 import { useUI } from '../ui';
 import {
   api,
@@ -192,6 +193,35 @@ export default function Services() {
   const selected = useMemo(
     () => services.find((item) => item.id === selectedId) ?? null,
     [services, selectedId],
+  );
+
+  useSetViewContext(
+    selected
+      ? {
+          page: 'Services',
+          route: `/services?id=${selected.id}`,
+          summary: selected.name,
+          details: {
+            Service: selected.name,
+            Environment: selected.environment || undefined,
+            Owner: selected.owner || undefined,
+            Description: selected.description
+              .replace(/\s+/g, ' ')
+              .trim()
+              .slice(0, 2_000),
+            Repo: selected.repoUrl || undefined,
+            'Local path': selected.localPath || undefined,
+            Prod: selected.prodUrl || undefined,
+            Staging: selected.stagingUrl || undefined,
+            Docs: selected.docsUrl || undefined,
+            Logs: selected.logsUrl || undefined,
+            Metrics: selected.metricsUrl || undefined,
+            Alerts: selected.alertsUrl || undefined,
+            Tags: selected.tags,
+            Notes: selected.notes.replace(/\s+/g, ' ').trim().slice(0, 2_000),
+          },
+        }
+      : null,
   );
 
   const copyText = async (label: string, text: string) => {

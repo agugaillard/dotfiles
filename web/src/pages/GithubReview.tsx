@@ -24,6 +24,7 @@ import {
 import { MarkdownPreview } from '../lib/markdown';
 import { profileStorageKey } from '../lib/profile';
 import { useI18n, type I18nContextValue } from '../lib/i18n';
+import { useSetViewContext } from '../lib/viewContext';
 import { useTheme } from '../theme';
 import {
   findNoiseLines,
@@ -965,6 +966,31 @@ export default function GithubReview({
   const [commentsLoaded, setCommentsLoaded] = useState(false);
   const [draft, setDraft] = useState('');
   const [terminalOpen, setTerminalOpen] = useState(false);
+
+  useSetViewContext({
+    page: 'GitHub',
+    route: `/github?pr=${encodeURIComponent(pr.repo)}#${pr.number}`,
+    summary: `${pr.repo}#${pr.number} · ${pr.title}`,
+    details: {
+      Repo: pr.repo,
+      PullRequest: `#${pr.number}`,
+      Author: pr.author,
+      State: review?.state ?? pr.state,
+      Draft: pr.isDraft ? 'yes' : 'no',
+      Review: pr.reviewDecision ?? undefined,
+      Checks: pr.checks ?? undefined,
+      Branch: review ? `${review.headRef} → ${review.baseRef}` : undefined,
+      Changes: review
+        ? `+${review.additions} / -${review.deletions} across ${review.changedFiles} files`
+        : undefined,
+      'Local path':
+        review?.workspace?.checkoutPath ??
+        review?.workspace?.localPath,
+      Tab: tab,
+      Description: review?.body.replace(/\s+/g, ' ').trim().slice(0, 2_000),
+    },
+  });
+
   const selectTab = (next: Tab) => {
     setTab(next);
     writeTab(pr.repo, pr.number, next);

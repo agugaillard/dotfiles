@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { EmptyState, Skeleton } from '../components';
 import { useUI } from '../ui';
 import { useI18n, type I18nContextValue } from '../lib/i18n';
+import { useSetViewContext } from '../lib/viewContext';
 import {
   api,
   formatBytes,
@@ -209,6 +210,33 @@ export default function Redis() {
     () => connections.find((item) => item.id === selectedConnectionId) ?? null,
     [connections, selectedConnectionId],
   );
+
+  useSetViewContext({
+    page: 'Redis',
+    route: `/redis${
+      selectedConnectionId ? `?connection=${selectedConnectionId}` : ''
+    }`,
+    summary: activeConnection?.name ?? 'Redis',
+    details: {
+      Connection: activeConnection?.name,
+      Host: activeConnection
+        ? `${activeConnection.host}:${activeConnection.port}/${activeConnection.db}`
+        : undefined,
+      Pattern: pattern,
+      Key: selectedKey ?? undefined,
+      Type: keyDetail?.type,
+      TTL: keyDetail ? String(keyDetail.ttl) : undefined,
+      Command: commandInput.trim() || undefined,
+      'Last result': consoleLog.length
+        ? `${consoleLog[consoleLog.length - 1]?.input}: ${
+            consoleLog[consoleLog.length - 1]?.output ?? ''
+          }`.slice(0, 1_000)
+        : undefined,
+      Value: keyDetail
+        ? JSON.stringify(keyDetail.value).slice(0, 1_500)
+        : undefined,
+    },
+  });
 
   const copyDetailValue = async () => {
     if (!keyDetail) return;

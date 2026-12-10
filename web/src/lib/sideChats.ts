@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { useI18n } from './i18n';
 import { profileStorageKey } from './profile';
+import { formatViewContext, useSideChatContext } from './viewContext';
 import { useUI } from '../ui';
 
 export type SideChatRole = 'user' | 'assistant';
@@ -131,6 +132,7 @@ function writeActiveConversationId(id: string | null): void {
 export function useSideChats() {
   const { t, locale } = useI18n();
   const ui = useUI();
+  const { context: viewContext, enabled: contextEnabled } = useSideChatContext();
   const [conversations, setConversations] = useState<SideChatConversation[]>(
     readConversations,
   );
@@ -232,6 +234,9 @@ export function useSideChats() {
       const result = await api.opencode.chat({
         message: text,
         sessionId: active.sessionId,
+        ...(contextEnabled
+          ? { context: formatViewContext(viewContext) }
+          : {}),
       });
       const answer =
         [result.text, result.error].filter(Boolean).join('\n\n') ||

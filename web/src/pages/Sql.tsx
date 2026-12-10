@@ -7,6 +7,7 @@ import CodeEditor, { type SqlCompletionSchema } from '../CodeEditor';
 import { format as formatSql } from 'sql-formatter';
 import { useUI } from '../ui';
 import { useI18n } from '../lib/i18n';
+import { useSetViewContext } from '../lib/viewContext';
 import {
   api,
   type DbConnection,
@@ -88,6 +89,36 @@ export default function Sql() {
   const [deleteInput, setDeleteInput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+
+  const selectedConnection = connections.find(
+    (connection) => String(connection.id) === selection,
+  );
+
+  useSetViewContext({
+    page: 'SQL',
+    route: `/sql?connection=${encodeURIComponent(selection)}`,
+    summary:
+      selection === 'config'
+        ? 'Local configuration'
+        : selectedConnection?.name ?? `Connection ${selection}`,
+    details: {
+      Connection:
+        selection === 'config'
+          ? 'Local configuration'
+          : selectedConnection?.name,
+      Driver: selectedConnection?.driver,
+      Database: selectedConnection?.database ?? undefined,
+      'Saved query': queries.find((query) => query.id === selectedQueryId)?.name,
+      Limit: String(limit),
+      SQL: sql.trim().slice(0, 4_000),
+      Result: result
+        ? `${result.rows.length} rows in ${result.elapsedMs} ms${
+            result.truncated ? ' (truncated)' : ''
+          }`
+        : undefined,
+      Error: error ?? undefined,
+    },
+  });
 
   const buildConfigSchema = (info: Awaited<ReturnType<typeof api.sql.config>>): SqlSchema => ({
     kind: 'sqlite',

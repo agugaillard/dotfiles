@@ -6,6 +6,7 @@ import { EmptyState, Skeleton } from '../components';
 import { Icon } from '../icons';
 import CodeEditor from '../CodeEditor';
 import { parseCurlCommand } from '../lib/curl';
+import { useSetViewContext } from '../lib/viewContext';
 import { useUI } from '../ui';
 import {
   api,
@@ -260,6 +261,26 @@ export default function Http() {
     if (!url.includes('{{')) return null;
     return resolveTemplate(url, activeEnv, true);
   }, [url, activeEnv]);
+
+  useSetViewContext({
+    page: 'HTTP',
+    route: `/http${selectedId ? `?request=${selectedId}` : ''}`,
+    summary: `${method} ${url || name || 'New request'}`,
+    details: {
+      Request: name || undefined,
+      Method: method,
+      URL: urlPreview?.value ?? url,
+      Environment: activeEnv?.name,
+      Headers: headers
+        .filter((header) => header.key.trim())
+        .map((header) => `${header.key}: ${header.value}`),
+      Body: body.trim().slice(0, 2_000) || undefined,
+      Response: result
+        ? `${result.status} ${result.statusText} · ${result.durationMs} ms · ${result.size} bytes`
+        : undefined,
+      Error: error ?? undefined,
+    },
+  });
 
   const newRequest = (targetFolder: number | null = activeFolderId) => {
     setSelectedId(null);
