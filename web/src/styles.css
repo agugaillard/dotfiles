@@ -75,6 +75,17 @@
   --radius-sm: 7px;
   --radius: 10px;
   --radius-lg: 14px;
+
+  --agent-icon-ink: #1f1f1f;
+  --agent-icon-oc-shade: #d2d2d2;
+  --agent-icon-claude: #d97757;
+  --agent-icon-ag-1: #3186ff;
+  --agent-icon-ag-2: #00b95c;
+  --agent-icon-ag-3: #ffe432;
+  --agent-icon-ag-4: #fc413d;
+  --agent-icon-hermes-1: #e21680;
+  --agent-icon-hermes-2: #ff633a;
+
   color-scheme: light;
 }
 
@@ -103,6 +114,16 @@
   --accent-border: rgba(255, 255, 255, 0.22);
   --ring: rgba(255, 255, 255, 0.2);
   --profile-mono: #ffffff;
+
+  --agent-icon-ink: #ffffff;
+  --agent-icon-oc-shade: #4b4b4b;
+  --agent-icon-claude: #ffffff;
+  --agent-icon-ag-1: #ffffff;
+  --agent-icon-ag-2: #ffffff;
+  --agent-icon-ag-3: #ffffff;
+  --agent-icon-ag-4: #ffffff;
+  --agent-icon-hermes-1: #ffffff;
+  --agent-icon-hermes-2: #ffffff;
 
   --ok-soft: rgba(34, 197, 94, 0.14);
   --ok-text: #4ade80;
@@ -550,7 +571,7 @@ code {
   justify-content: center;
   width: 22px;
   height: 22px;
-  color: var(--text);
+  color: var(--agent-icon-ink);
 }
 
 .agents-sidebar-main {
@@ -9571,7 +9592,7 @@ button.task-assoc-chip {
   border-radius: 999px;
   border: 1px solid transparent;
   background: transparent;
-  color: var(--text);
+  color: var(--agent-icon-ink);
   white-space: nowrap;
   flex: none;
 }

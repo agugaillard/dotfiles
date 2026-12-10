@@ -21,7 +21,7 @@ const VIEW_BOXES: Record<BrandIconName, string> = {
   claude: '0 0 24 24',
   codex: '0 0 24 24',
   copilot: '0 0 24 24',
-  opencode: '0 0 24 24',
+  opencode: '0 0 240 300',
   antigravity: '0 0 112 112',
   hermes: '0 0 24 24',
 };
@@ -53,8 +53,14 @@ export function BrandIcon({
   if (name === 'opencode') {
     return (
       <svg {...svgProps}>
-        <rect x="2" y="0" width="20" height="24" fill="#F1ECEC" />
-        <rect x="7" y="4.8" width="10" height="14.4" fill="#4B4646" />
+        <path
+          d="M180 240H60V120H180V240Z"
+          fill="var(--agent-icon-oc-shade)"
+        />
+        <path
+          d="M180 60H60V240H180V60ZM240 300H0V0H240V300Z"
+          fill="var(--agent-icon-ink)"
+        />
       </svg>
     );
   }
@@ -70,10 +76,10 @@ export function BrandIcon({
             x2="1"
             y2="1"
           >
-            <stop offset="0%" stopColor="#3186FF" />
-            <stop offset="38%" stopColor="#00B95C" />
-            <stop offset="70%" stopColor="#FFE432" />
-            <stop offset="100%" stopColor="#FC413D" />
+            <stop offset="0%" stopColor="var(--agent-icon-ag-1)" />
+            <stop offset="38%" stopColor="var(--agent-icon-ag-2)" />
+            <stop offset="70%" stopColor="var(--agent-icon-ag-3)" />
+            <stop offset="100%" stopColor="var(--agent-icon-ag-4)" />
           </linearGradient>
         </defs>
         <path d={BRAND_PATHS[name]} fill={`url(#${gradientId})`} />
@@ -93,8 +99,8 @@ export function BrandIcon({
             y2="12"
             gradientUnits="userSpaceOnUse"
           >
-            <stop offset="0%" stopColor="#E21680" />
-            <stop offset="100%" stopColor="#FF633A" />
+            <stop offset="0%" stopColor="var(--agent-icon-hermes-1)" />
+            <stop offset="100%" stopColor="var(--agent-icon-hermes-2)" />
           </linearGradient>
         </defs>
         <path d={BRAND_PATHS[name]} fill={`url(#${gradientId})`} />
@@ -106,7 +112,7 @@ export function BrandIcon({
     <svg {...svgProps} fill="currentColor">
       <path
         d={BRAND_PATHS[name]}
-        fill={name === 'claude' ? '#D97757' : 'currentColor'}
+        fill={name === 'claude' ? 'var(--agent-icon-claude)' : 'currentColor'}
       />
     </svg>
   );
