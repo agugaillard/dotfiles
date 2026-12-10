@@ -11,6 +11,7 @@ import { Icon, type IconName } from './icons';
 import { NotificationsPanel } from './Notifications';
 import CommandPalette from './CommandPalette';
 import OpenCodeChat from './OpenCodeChat';
+import OrcaAgentsSidebar from './OrcaAgentsSidebar';
 import StatusBar from './StatusBar';
 import { api, type SettingsProfile } from './lib/api';
 import { applyAccent, cacheAccent, profileColorBackground } from './lib/accent';
@@ -257,7 +258,11 @@ function Shell({
   }, [profileMenuOpen]);
 
   return (
-    <div className={`shell${collapsed ? ' is-sidebar-collapsed' : ''}`}>
+    <div
+      className={`shell has-agents-sidebar${
+        collapsed ? ' is-sidebar-collapsed' : ''
+      }`}
+    >
       <aside className={`sidebar${collapsed ? ' is-collapsed' : ''}`}>
         <div className="sidebar-top">
           <div className="sidebar-brand-row" ref={profileWrapRef}>
@@ -404,6 +409,8 @@ function Shell({
       <main className={`content${pathname === '/orca' ? ' is-orca' : ''}`}>
         {children}
       </main>
+
+      <OrcaAgentsSidebar />
     </div>
   );
 }

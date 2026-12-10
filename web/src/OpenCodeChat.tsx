@@ -611,25 +611,7 @@ export default function OpenCodeChat({
             )}
           </aside>
         </>
-      ) : (
-        <button
-          className={`opencode-fab${
-            conversations.some((conversation) => conversation.sessionId || conversation.messages.length > 0)
-              ? ' has-session'
-              : ''
-          }`}
-          type="button"
-          onClick={() => setOpen(true)}
-          title={t('Open OpenCode AI ({shortcut})', 'Abrir OpenCode AI ({shortcut})', {
-            shortcut: `${MOD_SYMBOL}I`,
-          })}
-          aria-label={t('Open chat with OpenCode', 'Abrir chat con OpenCode')}
-        >
-          <Icon name="sparkles" width={15} height={15} />
-          <span>OpenCode</span>
-          <kbd className="opencode-fab-kbd">{MOD_SYMBOL}I</kbd>
-        </button>
-      )}
+      ) : null}
     </>
   );
 }

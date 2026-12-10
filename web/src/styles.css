@@ -262,6 +262,10 @@ code {
   background: var(--bg);
 }
 
+.shell.has-agents-sidebar {
+  grid-template-columns: 244px minmax(0, 1fr) 300px;
+}
+
 .sidebar {
   position: sticky;
   top: 0;
@@ -273,6 +277,186 @@ code {
   background: var(--bg-sidebar);
   border-right: 1px solid var(--border);
   z-index: 20;
+}
+
+/* Right-hand Orca agents & chats rail --------------------------------- */
+
+.agents-sidebar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: calc(100vh - 30px);
+  background: var(--bg-sidebar);
+  border-left: 1px solid var(--border);
+  z-index: 20;
+}
+
+.agents-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 12px 10px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.agents-sidebar-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.agents-sidebar-count {
+  min-width: 17px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--text-dim);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-align: center;
+}
+
+.agents-sidebar-refresh {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+
+.agents-sidebar-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-height: 0;
+  padding: 8px 8px 12px;
+  overflow-y: auto;
+}
+
+.agents-sidebar-row {
+  display: grid;
+  grid-template-columns: 8px 22px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.agents-sidebar-row:hover {
+  background: var(--bg-hover);
+}
+
+.agents-sidebar-row.is-active {
+  background: var(--mono-selected-bg, var(--accent-soft));
+}
+
+.agents-sidebar-row .orca-status-dot {
+  margin-top: 5px;
+}
+
+.agents-sidebar-provider {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  color: var(--text-muted);
+}
+
+.agents-sidebar-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.agents-sidebar-title {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agents-sidebar-meta {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agents-sidebar-live {
+  width: 6px;
+  height: 6px;
+  margin-top: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ok-text);
+}
+
+.agents-sidebar-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px;
+}
+
+.agents-sidebar-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 36px 16px;
+  color: var(--text-dim);
+  font-size: 11.5px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.agents-sidebar-foot {
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.agents-sidebar-open {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 120ms ease, color 120ms ease;
+}
+
+.agents-sidebar-open:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
 }
 
 .sidebar-top {
@@ -544,6 +728,10 @@ code {
 
   .shell.is-sidebar-collapsed {
     grid-template-columns: 62px minmax(0, 1fr);
+  }
+
+  .shell.has-agents-sidebar.is-sidebar-collapsed {
+    grid-template-columns: 62px minmax(0, 1fr) 300px;
   }
 
   .sidebar.is-collapsed {
@@ -4545,6 +4733,20 @@ body.opencode-chat-open .pr-terminal-drawer {
 
 /* Responsive ---------------------------------------------------------- */
 
+@media (max-width: 980px) {
+  .shell.has-agents-sidebar {
+    grid-template-columns: 244px minmax(0, 1fr);
+  }
+
+  .shell.has-agents-sidebar.is-sidebar-collapsed {
+    grid-template-columns: 62px minmax(0, 1fr);
+  }
+
+  .agents-sidebar {
+    display: none;
+  }
+}
+
 @media (max-width: 1120px) {
   .grid-4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4556,7 +4758,9 @@ body.opencode-chat-open .pr-terminal-drawer {
 }
 
 @media (max-width: 860px) {
-  .shell {
+  .shell,
+  .shell.has-agents-sidebar,
+  .shell.has-agents-sidebar.is-sidebar-collapsed {
     grid-template-columns: 1fr;
   }
 
@@ -8853,60 +9057,7 @@ body.opencode-chat-open .shell {
   animation: slide-in 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.opencode-fab {
-  position: fixed;
-  right: 16px;
-  bottom: 40px;
-  z-index: 75;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 33px;
-  padding: 0 11px;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--bg-panel) 90%, transparent);
-  backdrop-filter: blur(10px);
-  color: var(--text);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  box-shadow: var(--shadow-elevated);
-  transition:
-    transform 140ms ease,
-    border-color 140ms ease,
-    background 140ms ease;
-}
 
-.opencode-fab svg {
-  color: var(--accent-ink);
-}
-
-.opencode-fab.has-session::after {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ok-text);
-}
-
-.opencode-fab:hover {
-  transform: translateY(-1.5px);
-  border-color: var(--accent-ink);
-  background: var(--bg-raised);
-}
-
-.opencode-fab-kbd {
-  font-family: var(--font);
-  font-size: 10px;
-  font-weight: 500;
-  padding: 1px 5px;
-  border-radius: 4px;
-  border: 1px solid var(--border);
-  background: var(--bg-subtle);
-  color: var(--text-dim);
-}
 
 @media (max-width: 1100px) {
   body.opencode-chat-open .shell {
