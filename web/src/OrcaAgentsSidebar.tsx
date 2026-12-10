@@ -104,8 +104,8 @@ export default function OrcaAgentsSidebar() {
     markRead,
     markAllRead,
   } = useNotifications();
-  const sideChats = useSideChats();
   const [sideChatOpen, setSideChatOpen] = useState(false);
+  const sideChats = useSideChats(sideChatOpen);
   const [showAllNotifications, setShowAllNotifications] = useState(false);
   const [agents, setAgents] = useState<OrcaAgent[]>([]);
   const [visibleScope, setVisibleScope] = useState<{
@@ -252,6 +252,7 @@ export default function OrcaAgentsSidebar() {
   }, [sideChats.conversations, sessions]);
 
   const openSideChat = (id: string) => {
+    sideChats.markRead(id);
     sideChats.setActiveId(id);
     setSideChatOpen(true);
   };
@@ -434,7 +435,9 @@ export default function OrcaAgentsSidebar() {
                   <button
                     key={item.id}
                     type="button"
-                    className="agents-sidebar-row agents-sidebar-sidechat-row"
+                    className={`agents-sidebar-row agents-sidebar-sidechat-row${
+                      conversation.unread ? ' is-unread' : ''
+                    }`}
                     onClick={() => openSideChat(conversation.id)}
                     title={`${title}${age ? `\n${age}` : ''}`}
                   >

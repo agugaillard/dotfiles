@@ -21,6 +21,7 @@ export type SideChatConversation = {
   messages: SideChatMessage[];
   createdAt: number;
   updatedAt: number;
+  unread?: boolean;
 };
 
 const CONVERSATIONS_KEY = profileStorageKey('xj-opencode-chat-conversations');
@@ -50,7 +51,9 @@ function validConversation(value: unknown): value is SideChatConversation {
     Array.isArray(conversation.messages) &&
     conversation.messages.every(validMessage) &&
     typeof conversation.createdAt === 'number' &&
-    typeof conversation.updatedAt === 'number'
+    typeof conversation.updatedAt === 'number' &&
+    (conversation.unread === undefined ||
+      typeof conversation.unread === 'boolean')
   );
 }
 
@@ -129,7 +132,7 @@ function writeActiveConversationId(id: string | null): void {
   }
 }
 
-export function useSideChats() {
+export function useSideChats(viewing = false) {
   const { t, locale } = useI18n();
   const ui = useUI();
   const { context: viewContext, enabled: contextEnabled } = useSideChatContext();
@@ -143,6 +146,10 @@ export function useSideChats() {
   const [sending, setSending] = useState(false);
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const nextId = useRef(Date.now());
+  const activeIdRef = useRef(activeId);
+  const viewingRef = useRef(viewing);
+  activeIdRef.current = activeId;
+  viewingRef.current = viewing;
 
   const active =
     conversations.find((conversation) => conversation.id === activeId) ??
@@ -177,6 +184,7 @@ export function useSideChats() {
       messages: [],
       createdAt: now,
       updatedAt: now,
+      unread: false,
     };
     setConversations((current) => [conversation, ...current]);
     setActiveId(id);
@@ -207,6 +215,23 @@ export function useSideChats() {
     return true;
   };
 
+  const markRead = (id: string) => {
+    setConversations((current) => {
+      if (
+        !current.some(
+          (conversation) => conversation.id === id && conversation.unread,
+        )
+      ) {
+        return current;
+      }
+      return current.map((conversation) =>
+        conversation.id === id
+          ? { ...conversation, unread: false }
+          : conversation,
+      );
+    });
+  };
+
   const sendText = async (rawText: string) => {
     const text = rawText.trim();
     if (!text || sending || !active) return;
@@ -224,6 +249,7 @@ export function useSideChats() {
               title: conversation.title || text.slice(0, 80),
               messages: [...conversation.messages, userMessage],
               updatedAt: Date.now(),
+              unread: false,
             }
           : conversation,
       ),
@@ -250,6 +276,9 @@ export function useSideChats() {
         text: answer,
         error: Boolean(result.error),
       };
+      const unread = !(
+        viewingRef.current && activeIdRef.current === conversationId
+      );
       setConversations((current) =>
         current.map((conversation) =>
           conversation.id === conversationId
@@ -258,6 +287,7 @@ export function useSideChats() {
                 sessionId: result.sessionId ?? conversation.sessionId,
                 messages: [...conversation.messages, assistantMessage],
                 updatedAt: Date.now(),
+                unread,
               }
             : conversation,
         ),
@@ -275,6 +305,9 @@ export function useSideChats() {
               ),
         error: true,
       };
+      const unread = !(
+        viewingRef.current && activeIdRef.current === conversationId
+      );
       setConversations((current) =>
         current.map((conversation) =>
           conversation.id === conversationId
@@ -282,6 +315,7 @@ export function useSideChats() {
                 ...conversation,
                 messages: [...conversation.messages, errorMessage],
                 updatedAt: Date.now(),
+                unread,
               }
             : conversation,
         ),
@@ -322,6 +356,7 @@ export function useSideChats() {
     copiedId,
     createConversation,
     deleteConversation,
+    markRead,
     sendText,
     copyMessage,
     titleFor,

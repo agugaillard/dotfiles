@@ -378,6 +378,10 @@ code {
   color: var(--accent-ink);
 }
 
+.agents-sidebar-sidechat-row.is-unread .agents-sidebar-title {
+  font-weight: 700;
+}
+
 .agents-notifications {
   display: flex;
   flex-direction: column;
