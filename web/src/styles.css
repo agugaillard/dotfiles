@@ -379,7 +379,15 @@ code {
 }
 
 .agents-sidebar-row.is-unread .agents-sidebar-title {
-  font-weight: 700;
+  font-weight: 800;
+}
+
+.agents-sidebar-unread-dot {
+  width: 6px;
+  height: 6px;
+  margin-top: 7px;
+  border-radius: 50%;
+  background: var(--accent-ink);
 }
 
 .agents-notifications {
