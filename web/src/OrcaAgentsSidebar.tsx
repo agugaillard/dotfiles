@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Skeleton } from './components';
 import { BrandIcon, type BrandIconName } from './brandIcons';
-import { Icon } from './icons';
-import { api, formatAge, type OrcaAgent } from './lib/api';
+import { Icon, type IconName } from './icons';
+import { api, formatAge, type NotificationItem, type OrcaAgent } from './lib/api';
 import { useI18n } from './lib/i18n';
+import { useNotifications } from './Notifications';
 
 const REFRESH_MS = 15_000;
 
@@ -47,10 +48,34 @@ function agentAge(
   return t('{age} ago', 'hace {age}', { age: formatAge(seconds) });
 }
 
-export default function OrcaAgentsSidebar() {
+function notificationAge(
+  item: NotificationItem,
+  t: ReturnType<typeof useI18n>['t'],
+): string {
+  const createdAt = Date.parse(item.createdAt);
+  if (!Number.isFinite(createdAt)) return '';
+  const seconds = Math.max(0, Math.floor((Date.now() - createdAt) / 1000));
+  return t('{age} ago', 'hace {age}', { age: formatAge(seconds) });
+}
+
+export default function OrcaAgentsSidebar({
+  onToggleSideChat,
+  sideChatOpen = false,
+}: {
+  onToggleSideChat?: () => void;
+  sideChatOpen?: boolean;
+}) {
   const { t } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
+  const {
+    notifications,
+    unreadCount,
+    loading: notificationsLoading,
+    error: notificationsError,
+    setOpen: setNotificationsOpen,
+    markRead,
+  } = useNotifications();
   const [agents, setAgents] = useState<OrcaAgent[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -99,8 +124,18 @@ export default function OrcaAgentsSidebar() {
     });
   }, [agents]);
 
+  const recentNotifications = useMemo(
+    () => notifications.slice(0, 3),
+    [notifications],
+  );
+
   const openAgent = (agent: OrcaAgent) => {
     navigate(`/orca?id=${encodeURIComponent(agent.id)}`);
+  };
+
+  const openNotification = (item: NotificationItem) => {
+    markRead(item.id);
+    navigate(item.href);
   };
 
   return (
@@ -130,6 +165,72 @@ export default function OrcaAgentsSidebar() {
           />
         </button>
       </header>
+
+      <section
+        className="agents-notifications"
+        aria-label={t('Notifications', 'Notificaciones')}
+      >
+        <div className="agents-notifications-head">
+          <div className="agents-notifications-title">
+            <Icon name="bell" width={12} height={12} />
+            <span>{t('Notifications', 'Notificaciones')}</span>
+            {unreadCount > 0 && (
+              <span className="agents-sidebar-count">{unreadCount}</span>
+            )}
+          </div>
+          <button
+            type="button"
+            className="agents-notifications-open"
+            onClick={() => setNotificationsOpen(true)}
+          >
+            {t('View all', 'Ver todas')}
+          </button>
+        </div>
+        <div className="agents-notifications-list">
+          {notificationsLoading && notifications.length === 0 ? (
+            <span className="agents-notifications-empty">
+              {t('Loading notifications…', 'Cargando notificaciones…')}
+            </span>
+          ) : recentNotifications.length === 0 ? (
+            <span className="agents-notifications-empty">
+              {notificationsError
+                ? t(
+                    'Could not load notifications.',
+                    'No se pudieron cargar las notificaciones.',
+                  )
+                : t('You are all caught up.', 'Todo al día.')}
+            </span>
+          ) : (
+            recentNotifications.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`agents-notification${item.read ? '' : ' is-unread'}`}
+                onClick={() => openNotification(item)}
+                title={t(item.body.en, item.body.es)}
+              >
+                <span className={`agents-notification-icon is-${item.tone}`}>
+                  <Icon name={item.icon as IconName} width={12} height={12} />
+                </span>
+                <span className="agents-notification-main">
+                  <span className="agents-notification-title">
+                    {t(item.title.en, item.title.es)}
+                  </span>
+                  <span className="agents-notification-meta">
+                    {t(item.source.en, item.source.es)}
+                    {notificationAge(item, t)
+                      ? ` · ${notificationAge(item, t)}`
+                      : ''}
+                  </span>
+                </span>
+                {!item.read && (
+                  <span className="agents-notification-dot" aria-hidden="true" />
+                )}
+              </button>
+            ))
+          )}
+        </div>
+      </section>
 
       <div className="agents-sidebar-scroll">
         {loading && agents.length === 0 ? (
@@ -199,6 +300,23 @@ export default function OrcaAgentsSidebar() {
       </div>
 
       <footer className="agents-sidebar-foot">
+        {onToggleSideChat && (
+          <button
+            type="button"
+            className="agents-sidebar-open agents-sidebar-sidechat"
+            onClick={onToggleSideChat}
+            title={
+              sideChatOpen
+                ? t('Close side chat', 'Cerrar side chat')
+                : t('Start a side chat', 'Empezar un side chat')
+            }
+          >
+            <Icon name="sparkles" width={13} height={13} />
+            {sideChatOpen
+              ? t('Close side chat', 'Cerrar side chat')
+              : t('Side chat', 'Side chat')}
+          </button>
+        )}
         <Link to="/orca" className="agents-sidebar-open">
           <Icon name="orca" width={13} height={13} />
           {t('Open Orca', 'Abrir Orca')}

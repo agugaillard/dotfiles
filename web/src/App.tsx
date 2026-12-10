@@ -221,11 +221,15 @@ function Shell({
   collapsed,
   profiles,
   agentsSidebarOpen,
+  sideChatOpen,
+  onToggleSideChat,
 }: {
   children: ReactNode;
   collapsed: boolean;
   profiles: SettingsProfile[];
   agentsSidebarOpen: boolean;
+  sideChatOpen: boolean;
+  onToggleSideChat: () => void;
 }) {
   const { t } = useI18n();
   const { pathname } = useLocation();
@@ -413,7 +417,12 @@ function Shell({
         {children}
       </main>
 
-      {agentsSidebarOpen && <OrcaAgentsSidebar />}
+      {agentsSidebarOpen && (
+        <OrcaAgentsSidebar
+          sideChatOpen={sideChatOpen}
+          onToggleSideChat={onToggleSideChat}
+        />
+      )}
     </div>
   );
 }
@@ -547,6 +556,8 @@ export default function App() {
         collapsed={sidebarCollapsed}
         profiles={profiles}
         agentsSidebarOpen={agentsSidebarOpen}
+        sideChatOpen={chatOpen}
+        onToggleSideChat={() => setChatOpen((open) => !open)}
       >
         <Suspense fallback={<p className="connection-empty">{t('Loading…', 'Cargando…')}</p>}>
           <Routes>
