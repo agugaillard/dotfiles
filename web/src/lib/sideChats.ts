@@ -195,9 +195,10 @@ export function useSideChats(viewing = false) {
     return id;
   };
 
-  const deleteConversation = async (): Promise<boolean> => {
-    if (!active) return false;
-    const title = active.title || t('New side chat', 'Nuevo side chat');
+  const deleteConversationById = async (id: string): Promise<boolean> => {
+    const conversation = conversations.find((item) => item.id === id);
+    if (!conversation) return false;
+    const title = conversation.title || t('New side chat', 'Nuevo side chat');
     const confirmed = await ui.confirm({
       title: t('Delete side chat', 'Eliminar side chat'),
       message: t('Delete "{title}"?', '¿Eliminar "{title}"?', { title }),
@@ -206,17 +207,23 @@ export function useSideChats(viewing = false) {
       danger: true,
     });
     if (!confirmed) return false;
-    const session = active.sessionId;
     setConversations((current) =>
-      current.filter((conversation) => conversation.id !== active.id),
+      current.filter((item) => item.id !== id),
     );
-    if (session) {
-      void api.opencode.deleteSession(session).catch(() => {
+    if (activeId === id) {
+      setDraft('');
+      setActiveId(null);
+    }
+    if (conversation.sessionId) {
+      void api.opencode.deleteSession(conversation.sessionId).catch(() => {
         // deleting the local conversation is still useful
       });
     }
     return true;
   };
+
+  const deleteConversation = async (): Promise<boolean> =>
+    active ? deleteConversationById(active.id) : false;
 
   const discardEmpty = (id: string | null = activeId) => {
     if (!id) return;
@@ -381,6 +388,7 @@ export function useSideChats(viewing = false) {
     copiedId,
     createConversation,
     deleteConversation,
+    deleteConversationById,
     discardEmpty,
     markRead,
     sendText,

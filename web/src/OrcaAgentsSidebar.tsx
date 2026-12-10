@@ -496,29 +496,41 @@ export default function OrcaAgentsSidebar() {
                     : previewText(lastMessage?.text) ||
                       t('No messages yet', 'Sin mensajes todavía');
                 return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`agents-sidebar-row agents-sidebar-sidechat-row${
-                      conversation.unread ? ' is-unread' : ''
-                    }`}
-                    onClick={() => openSideChat(conversation.id)}
-                    title={`${title}${preview ? `\n${preview}` : ''}${
-                      age ? `\n${age}` : ''
-                    }`}
-                  >
-                    <span className="agents-sidebar-dot-placeholder" />
-                    <span className="agents-sidebar-provider">
-                      <Icon name="sparkles" width={14} height={14} />
-                    </span>
-                    <span className="agents-sidebar-main">
-                      <span className="agents-sidebar-title">{title}</span>
-                      <span className="agents-sidebar-preview">{preview}</span>
-                      {age && (
-                        <span className="agents-sidebar-meta">{age}</span>
-                      )}
-                    </span>
-                  </button>
+                  <div className="agents-sidebar-sidechat-wrap" key={item.id}>
+                    <button
+                      type="button"
+                      className={`agents-sidebar-row agents-sidebar-sidechat-row${
+                        conversation.unread ? ' is-unread' : ''
+                      }`}
+                      onClick={() => openSideChat(conversation.id)}
+                      title={`${title}${preview ? `\n${preview}` : ''}${
+                        age ? `\n${age}` : ''
+                      }`}
+                    >
+                      <span className="agents-sidebar-dot-placeholder" />
+                      <span className="agents-sidebar-provider">
+                        <Icon name="sparkles" width={14} height={14} />
+                      </span>
+                      <span className="agents-sidebar-main">
+                        <span className="agents-sidebar-title">{title}</span>
+                        <span className="agents-sidebar-preview">{preview}</span>
+                        {age && (
+                          <span className="agents-sidebar-meta">{age}</span>
+                        )}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="agents-sidebar-sidechat-delete"
+                      onClick={() =>
+                        void sideChats.deleteConversationById(conversation.id)
+                      }
+                      title={t('Delete side chat', 'Eliminar side chat')}
+                      aria-label={t('Delete side chat', 'Eliminar side chat')}
+                    >
+                      <Icon name="trash" width={12} height={12} />
+                    </button>
+                  </div>
                 );
               }
 

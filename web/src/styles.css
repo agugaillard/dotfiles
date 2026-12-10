@@ -378,6 +378,43 @@ code {
   color: var(--accent-ink);
 }
 
+.agents-sidebar-sidechat-wrap {
+  position: relative;
+}
+
+.agents-sidebar-sidechat-wrap .agents-sidebar-sidechat-row {
+  padding-right: 26px;
+}
+
+.agents-sidebar-sidechat-delete {
+  position: absolute;
+  top: 7px;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-dim);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.agents-sidebar-sidechat-wrap:hover .agents-sidebar-sidechat-delete,
+.agents-sidebar-sidechat-delete:focus-visible {
+  opacity: 1;
+}
+
+.agents-sidebar-sidechat-delete:hover {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
 .agents-sidebar-row.is-unread {
   background: var(--bg-raised);
 }
