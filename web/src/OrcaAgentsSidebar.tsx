@@ -456,7 +456,7 @@ export default function OrcaAgentsSidebar() {
               const agent = item.agent;
               const brand = providerBrand(agent.agent);
               const age = agentAge(agent, t);
-              const meta = [agent.agent, agent.workspace || agent.repo, age]
+              const meta = [agent.workspace || agent.repo, age]
                 .filter(Boolean)
                 .join(' · ');
               const preview =
