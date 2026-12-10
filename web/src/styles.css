@@ -378,7 +378,7 @@ code {
   color: var(--accent-ink);
 }
 
-.agents-sidebar-sidechat-row.is-unread .agents-sidebar-title {
+.agents-sidebar-row.is-unread .agents-sidebar-title {
   font-weight: 700;
 }
 

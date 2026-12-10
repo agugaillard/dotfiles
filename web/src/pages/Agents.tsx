@@ -589,6 +589,27 @@ export default function Orca() {
     }
   }, [agentParam, agents]);
 
+  // Keep the selected session in the URL so the side panel can tell which
+  // Orca session is being read.
+  useEffect(() => {
+    if (selection.kind === 'session') {
+      if (agentParam === selection.agentId) return;
+      setSearchParams({ id: selection.agentId }, { replace: true });
+      return;
+    }
+    if (selection.kind === 'workspace') {
+      if (agentParam) setSearchParams({}, { replace: true });
+      return;
+    }
+    if (
+      agentParam &&
+      !loading &&
+      !agents.some((agent) => agent.id === agentParam)
+    ) {
+      setSearchParams({}, { replace: true });
+    }
+  }, [selection, agentParam, setSearchParams, loading, agents]);
+
   const selectedAgent = useMemo(() => {
     if (selection.kind !== 'session') return null;
     return agents.find((a) => a.id === selection.agentId) ?? null;
@@ -823,7 +844,7 @@ export default function Orca() {
   );
   // After loading, open the first workspace instead of showing an empty stage.
   useEffect(() => {
-    if (selection.kind !== 'none') return;
+    if (agentParam || selection.kind !== 'none') return;
     const active = visibleProjects.filter(
       (item) => !archivedProjects.has(item.id),
     );
@@ -845,7 +866,13 @@ export default function Orca() {
         workspaceId: workspace.id,
       });
     }
-  }, [selection.kind, visibleProjects, workspaceAgentsMap, archivedProjects]);
+  }, [
+    agentParam,
+    selection.kind,
+    visibleProjects,
+    workspaceAgentsMap,
+    archivedProjects,
+  ]);
 
   // Stats
 
@@ -913,7 +940,6 @@ export default function Orca() {
   // Actions
   const selectSession = (agent: OrcaAgent) => {
     setSelection({ kind: 'session', agentId: agent.id });
-    if (agentParam) setSearchParams({}, { replace: true });
     if (window.matchMedia('(max-width: 900px)').matches) {
       setRailCollapsed(true);
     }
@@ -921,7 +947,6 @@ export default function Orca() {
 
   const selectWorkspace = (projectId: string, workspaceId: string) => {
     setSelection({ kind: 'workspace', projectId, workspaceId });
-    if (agentParam) setSearchParams({}, { replace: true });
     if (window.matchMedia('(max-width: 900px)').matches) {
       setRailCollapsed(true);
     }
