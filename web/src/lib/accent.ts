@@ -65,6 +65,9 @@ export function cacheAccent(profileId: number, value: unknown): void {
   }
 }
 
+/** Default theme accent when a profile has no custom colour. */
+export const DEFAULT_ACCENT = '#4f46e5';
+
 /** The colour the picker should show: the profile's own, or the theme default. */
 export function currentAccent(): string {
   const fromTheme = getComputedStyle(document.documentElement)
@@ -75,8 +78,8 @@ export function currentAccent(): string {
 
 /** Preset accents offered in Settings; curated for crisp contrast in both themes. */
 export const PASTEL_COLORS: { name: string; hex: string }[] = [
+  { name: 'Blue', hex: DEFAULT_ACCENT },
   { name: 'Sky', hex: '#b7d8f0' },
-  { name: 'Cobalt', hex: '#60a5fa' },
   { name: 'Indigo', hex: '#818cf8' },
   { name: 'Periwinkle', hex: '#c3c9f2' },
   { name: 'Lavender', hex: '#d8cbf0' },
