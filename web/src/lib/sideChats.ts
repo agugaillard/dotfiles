@@ -144,6 +144,9 @@ export function useSideChats(viewing = false) {
   );
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [sendingConversationId, setSendingConversationId] = useState<
+    string | null
+  >(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const nextId = useRef(Date.now());
   const activeIdRef = useRef(activeId);
@@ -215,6 +218,25 @@ export function useSideChats(viewing = false) {
     return true;
   };
 
+  const discardEmpty = (id: string | null = activeId) => {
+    if (!id) return;
+    const conversation = conversations.find((item) => item.id === id);
+    if (
+      !conversation ||
+      conversation.messages.length > 0 ||
+      conversation.sessionId
+    ) {
+      return;
+    }
+    setConversations((current) =>
+      current.filter((item) => item.id !== id),
+    );
+    if (activeId === id) {
+      setDraft('');
+      setActiveId(null);
+    }
+  };
+
   const markRead = (id: string) => {
     setConversations((current) => {
       if (
@@ -256,6 +278,7 @@ export function useSideChats(viewing = false) {
     );
     setDraft('');
     setSending(true);
+    setSendingConversationId(conversationId);
     try {
       const result = await api.opencode.chat({
         message: text,
@@ -322,6 +345,7 @@ export function useSideChats(viewing = false) {
       );
     } finally {
       setSending(false);
+      setSendingConversationId(null);
     }
   };
 
@@ -353,9 +377,11 @@ export function useSideChats(viewing = false) {
     draft,
     setDraft,
     sending,
+    sendingConversationId,
     copiedId,
     createConversation,
     deleteConversation,
+    discardEmpty,
     markRead,
     sendText,
     copyMessage,

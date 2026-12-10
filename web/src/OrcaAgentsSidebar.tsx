@@ -312,6 +312,11 @@ export default function OrcaAgentsSidebar() {
     setSideChatOpen(true);
   };
 
+  const closeSideChat = () => {
+    sideChats.discardEmpty();
+    setSideChatOpen(false);
+  };
+
   const createSideChat = () => {
     sideChats.createConversation();
     setSideChatOpen(true);
@@ -444,10 +449,7 @@ export default function OrcaAgentsSidebar() {
       )}
 
       {sideChatOpen ? (
-        <SideChatsPanel
-          sideChats={sideChats}
-          onBack={() => setSideChatOpen(false)}
-        />
+        <SideChatsPanel sideChats={sideChats} onBack={closeSideChat} />
       ) : (
         <div className="agents-sidebar-scroll">
           <button
@@ -486,6 +488,13 @@ export default function OrcaAgentsSidebar() {
                 const conversation = item.conversation;
                 const age = conversationAge(conversation.updatedAt, t);
                 const title = sideChats.titleFor(conversation);
+                const lastMessage =
+                  conversation.messages[conversation.messages.length - 1];
+                const preview =
+                  sideChats.sendingConversationId === conversation.id
+                    ? t('Thinking...', 'Pensando...')
+                    : previewText(lastMessage?.text) ||
+                      t('No messages yet', 'Sin mensajes todavía');
                 return (
                   <button
                     key={item.id}
@@ -494,7 +503,9 @@ export default function OrcaAgentsSidebar() {
                       conversation.unread ? ' is-unread' : ''
                     }`}
                     onClick={() => openSideChat(conversation.id)}
-                    title={`${title}${age ? `\n${age}` : ''}`}
+                    title={`${title}${preview ? `\n${preview}` : ''}${
+                      age ? `\n${age}` : ''
+                    }`}
                   >
                     <span className="agents-sidebar-dot-placeholder" />
                     <span className="agents-sidebar-provider">
@@ -502,10 +513,10 @@ export default function OrcaAgentsSidebar() {
                     </span>
                     <span className="agents-sidebar-main">
                       <span className="agents-sidebar-title">{title}</span>
-                      <span className="agents-sidebar-meta">
-                        {t('Side chat', 'Side chat')}
-                        {age ? ` · ${age}` : ''}
-                      </span>
+                      <span className="agents-sidebar-preview">{preview}</span>
+                      {age && (
+                        <span className="agents-sidebar-meta">{age}</span>
+                      )}
                     </span>
                     {conversation.unread && (
                       <span
