@@ -99,6 +99,8 @@ export default function CommandPalette({
   onClose,
   onToggleSidebar,
   onToggleChat,
+  onToggleAgentsSidebar,
+  agentsSidebarOpen = true,
   onOpenShortcuts,
   profiles = [],
 }: {
@@ -106,6 +108,8 @@ export default function CommandPalette({
   onClose: () => void;
   onToggleSidebar?: () => void;
   onToggleChat?: () => void;
+  onToggleAgentsSidebar?: () => void;
+  agentsSidebarOpen?: boolean;
   onOpenShortcuts?: () => void;
   profiles?: SettingsProfile[];
 }) {
@@ -262,13 +266,32 @@ export default function CommandPalette({
         (settingsReady && tasksEnabled) || command.id !== 'nav-/tasks',
     );
 
+    if (onToggleAgentsSidebar) {
+      commands.push({
+        id: 'action-agents-sidebar',
+        category: 'Workspace & Theme',
+        label: t(
+          'Toggle Orca agents & chats',
+          'Mostrar u ocultar agentes y chats de Orca',
+        ),
+        hint: agentsSidebarOpen ? t('Visible', 'Visible') : t('Hidden', 'Oculto'),
+        shortcut: `${MOD_SYMBOL}I`,
+        searchText:
+          'orca agents chats sessions sidebar panel agentes chats sesiones barra lateral',
+        icon: 'orca',
+        run: () => {
+          onClose();
+          onToggleAgentsSidebar();
+        },
+      });
+    }
+
     if (onToggleChat) {
       commands.push({
         id: 'action-opencode',
         category: 'Workspace & Theme',
         label: t('Toggle OpenCode AI Assistant', 'Mostrar u ocultar el asistente OpenCode AI'),
         hint: t('AI Chat', 'Chat AI'),
-        shortcut: `${MOD_SYMBOL}I`,
         searchText: 'opencode ai chat assistant ask prompt asistente preguntar',
         icon: 'sparkles',
         run: () => {
@@ -400,6 +423,8 @@ export default function CommandPalette({
     setMode,
     mode,
     onToggleChat,
+    onToggleAgentsSidebar,
+    agentsSidebarOpen,
     onToggleSidebar,
     onOpenShortcuts,
     profiles,

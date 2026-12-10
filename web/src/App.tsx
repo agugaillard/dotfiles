@@ -35,6 +35,7 @@ const AutomationsPage = lazy(() => import('./pages/Automations'));
 const OrcaPage = lazy(() => import('./pages/Agents'));
 
 const SIDEBAR_KEY = profileStorageKey('xj-sidebar-collapsed');
+const AGENTS_SIDEBAR_KEY = 'xj-agents-sidebar-open';
 const IS_MAC =
   typeof navigator !== 'undefined' && /mac|iphone|ipad|ipod/i.test(navigator.platform);
 export const MOD_SYMBOL = IS_MAC ? '⌘' : 'Ctrl+';
@@ -121,7 +122,7 @@ function ShortcutsModal({ onClose }: { onClose: () => void }) {
           keys: [`${MOD_SYMBOL}K`],
         },
         {
-          label: t('Toggle OpenCode AI assistant', 'Mostrar u ocultar el asistente OpenCode AI'),
+          label: t('Collapse / expand agents & chats', 'Contraer o expandir agentes y chats'),
           keys: [`${MOD_SYMBOL}I`],
         },
         {
@@ -219,10 +220,12 @@ function Shell({
   children,
   collapsed,
   profiles,
+  agentsSidebarOpen,
 }: {
   children: ReactNode;
   collapsed: boolean;
   profiles: SettingsProfile[];
+  agentsSidebarOpen: boolean;
 }) {
   const { t } = useI18n();
   const { pathname } = useLocation();
@@ -259,7 +262,7 @@ function Shell({
 
   return (
     <div
-      className={`shell has-agents-sidebar${
+      className={`shell${agentsSidebarOpen ? ' has-agents-sidebar' : ''}${
         collapsed ? ' is-sidebar-collapsed' : ''
       }`}
     >
@@ -410,7 +413,7 @@ function Shell({
         {children}
       </main>
 
-      <OrcaAgentsSidebar />
+      {agentsSidebarOpen && <OrcaAgentsSidebar />}
     </div>
   );
 }
@@ -421,6 +424,13 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [agentsSidebarOpen, setAgentsSidebarOpen] = useState(() => {
+    try {
+      return localStorage.getItem(AGENTS_SIDEBAR_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  });
   const [profiles, setProfiles] = useState<SettingsProfile[]>([]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
@@ -471,6 +481,14 @@ export default function App() {
   }, [sidebarCollapsed]);
 
   useEffect(() => {
+    try {
+      localStorage.setItem(AGENTS_SIDEBAR_KEY, agentsSidebarOpen ? '1' : '0');
+    } catch {
+      // no localStorage
+    }
+  }, [agentsSidebarOpen]);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
@@ -504,7 +522,7 @@ export default function App() {
       ) {
         event.preventDefault();
         event.stopPropagation();
-        setChatOpen((open) => !open);
+        setAgentsSidebarOpen((open) => !open);
         return;
       }
 
@@ -528,6 +546,7 @@ export default function App() {
       <Shell
         collapsed={sidebarCollapsed}
         profiles={profiles}
+        agentsSidebarOpen={agentsSidebarOpen}
       >
         <Suspense fallback={<p className="connection-empty">{t('Loading…', 'Cargando…')}</p>}>
           <Routes>
@@ -571,6 +590,8 @@ export default function App() {
         onClose={() => setPaletteOpen(false)}
         onToggleSidebar={() => setSidebarCollapsed((value) => !value)}
         onToggleChat={() => setChatOpen((open) => !open)}
+        onToggleAgentsSidebar={() => setAgentsSidebarOpen((open) => !open)}
+        agentsSidebarOpen={agentsSidebarOpen}
         onOpenShortcuts={() => setShortcutsOpen(true)}
         profiles={profiles}
       />

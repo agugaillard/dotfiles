@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { MOD_SYMBOL } from './App';
 import { NotificationBell } from './Notifications';
 import { Icon } from './icons';
 import { api, type AppStatusPayload } from './lib/api';
@@ -553,9 +552,7 @@ export default function StatusBar({
               type="button"
               className={`status-item${chatOpen ? ' is-open' : ''}`}
               onClick={onToggleChat}
-              title={t('Toggle OpenCode AI ({shortcut})', 'Mostrar u ocultar OpenCode AI ({shortcut})', {
-                shortcut: `${MOD_SYMBOL}I`,
-              })}
+              title={t('Toggle OpenCode AI', 'Mostrar u ocultar OpenCode AI')}
             >
               <Icon name="sparkles" width={11} height={11} />
               <span>AI</span>

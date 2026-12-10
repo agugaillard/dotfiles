@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { MOD_SYMBOL } from './App';
 import { Icon } from './icons';
 import { api } from './lib/api';
 import { useI18n } from './lib/i18n';
@@ -444,9 +443,7 @@ export default function OpenCodeChat({
                   className="icon-btn"
                   type="button"
                   onClick={() => setOpen(false)}
-                  title={t('Close ({shortcut} / Esc)', 'Cerrar ({shortcut} / Esc)', {
-                    shortcut: `${MOD_SYMBOL}I`,
-                  })}
+                  title={t('Close (Esc)', 'Cerrar (Esc)')}
                   aria-label={t('Close', 'Cerrar')}
                 >
                   <Icon name="x" width={14} height={14} />
