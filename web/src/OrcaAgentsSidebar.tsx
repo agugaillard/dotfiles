@@ -85,6 +85,7 @@ export default function OrcaAgentsSidebar() {
     markAllRead,
   } = useNotifications();
   const [tab, setTab] = useState<PanelTab>(readPanelTab);
+  const [showAllNotifications, setShowAllNotifications] = useState(false);
   const [agents, setAgents] = useState<OrcaAgent[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -142,8 +143,9 @@ export default function OrcaAgentsSidebar() {
   }, [agents]);
 
   const recentNotifications = useMemo(
-    () => notifications.slice(0, 3),
-    [notifications],
+    () =>
+      showAllNotifications ? notifications : notifications.slice(0, 3),
+    [notifications, showAllNotifications],
   );
 
   const openAgent = (agent: OrcaAgent) => {
@@ -222,17 +224,34 @@ export default function OrcaAgentsSidebar() {
               <span className="agents-sidebar-count">{unreadCount}</span>
             )}
           </div>
-          {unreadCount > 0 && (
-            <button
-              type="button"
-              className="agents-notifications-open"
-              onClick={markAllRead}
-            >
-              {t('Mark all read', 'Marcar leídas')}
-            </button>
-          )}
+          <div className="agents-notifications-actions">
+            {notifications.length > 3 && (
+              <button
+                type="button"
+                className="agents-notifications-open"
+                onClick={() => setShowAllNotifications((value) => !value)}
+              >
+                {showAllNotifications
+                  ? t('Show less', 'Ver menos')
+                  : t('Show all', 'Ver todas')}
+              </button>
+            )}
+            {unreadCount > 0 && (
+              <button
+                type="button"
+                className="agents-notifications-open"
+                onClick={markAllRead}
+              >
+                {t('Mark all read', 'Marcar leídas')}
+              </button>
+            )}
+          </div>
         </div>
-        <div className="agents-notifications-list">
+        <div
+          className={`agents-notifications-list${
+            showAllNotifications ? ' is-expanded' : ''
+          }`}
+        >
           {notificationsLoading && notifications.length === 0 ? (
             <span className="agents-notifications-empty">
               {t('Loading notifications…', 'Cargando notificaciones…')}

@@ -417,6 +417,12 @@ code {
   text-transform: uppercase;
 }
 
+.agents-notifications-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .agents-notifications-open {
   padding: 0;
   border: 0;
@@ -435,6 +441,11 @@ code {
   display: flex;
   flex-direction: column;
   gap: 1px;
+}
+
+.agents-notifications-list.is-expanded {
+  max-height: 240px;
+  overflow-y: auto;
 }
 
 .agents-notifications-empty {
