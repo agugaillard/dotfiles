@@ -4,6 +4,7 @@ import { isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import { getAppSettings } from './db.js';
 import {
+  readOrcaAgentHistory,
   readOrcaAgentModel,
   readOrcaRuntimeStatus,
   type OrcaAgentRuntimeStatus,
@@ -534,6 +535,49 @@ function toAgentEntry(raw: unknown): OrcaAgentEntry | null {
   };
 }
 
+function toRuntimeAgentEntry(raw: unknown): OrcaAgentEntry | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const item = raw as Record<string, unknown>;
+  const body =
+    item.body && typeof item.body === 'object'
+      ? (item.body as Record<string, unknown>)
+      : null;
+  if (!body) return null;
+  const kind = asText(body.kind);
+  if (kind === 'message') {
+    const role = asText(body.role);
+    if (role !== 'user' && role !== 'assistant') return null;
+    const blocks = Array.isArray(body.blocks) ? body.blocks : [];
+    const text = blocks
+      .map((block) =>
+        block && typeof block === 'object'
+          ? asText((block as Record<string, unknown>).text)
+          : '',
+      )
+      .filter(Boolean)
+      .join('\n')
+      .trim();
+    if (!text) return null;
+    return {
+      kind: 'message',
+      role,
+      text,
+      name: '',
+      state: '',
+    };
+  }
+  if (kind === 'tool-call' || kind === 'tool') {
+    return {
+      kind: 'tool',
+      role: null,
+      text: '',
+      name: asText(body.name),
+      state: asText(body.state),
+    };
+  }
+  return null;
+}
+
 export async function readOrcaAgent(
   id: string,
   limit = 100,
@@ -541,6 +585,21 @@ export async function readOrcaAgent(
 ): Promise<{ conversation: OrcaAgentConversation; error?: string }> {
   const safeLimit = Number.isInteger(limit) ? Math.min(100, Math.max(1, limit)) : 100;
   const runtime = await readOrcaRuntimeStatus(id, environment);
+  const fullHistory = await readOrcaAgentHistory(id, environment);
+  if (fullHistory) {
+    const entries = fullHistory.items
+      .map(toRuntimeAgentEntry)
+      .filter((entry): entry is OrcaAgentEntry => entry !== null);
+    return {
+      conversation: {
+        id,
+        state: null,
+        limited: !fullHistory.complete,
+        entries,
+        runtime,
+      },
+    };
+  }
   try {
     const { stdout } = await execFileAsync(
       orcaBin(),

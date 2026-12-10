@@ -1909,8 +1909,8 @@ export default function Orca() {
                         {conversation?.limited && (
                           <div className="orca-chat-limited-pill">
                             {t(
-                              'Showing the latest 100 entries',
-                              'Mostrando las últimas 100 entradas',
+                              'Showing partial history',
+                              'Mostrando historial parcial',
                             )}
                           </div>
                         )}

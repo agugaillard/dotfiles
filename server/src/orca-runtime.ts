@@ -189,6 +189,54 @@ async function readHistoryPage(sessionId: string): Promise<RuntimeRecord> {
   return runtimeHistoryPage(result);
 }
 
+const HISTORY_PAGE_LIMIT = 200;
+const MAX_HISTORY_PAGES = 250;
+
+/**
+ * Reads the complete local chat history, paging backwards from the newest
+ * entries. Returns null when the Orca runtime is unavailable or refuses.
+ */
+export async function readOrcaAgentHistory(
+  sessionId: string,
+  environment?: string | null,
+): Promise<{ items: unknown[]; complete: boolean } | null> {
+  if (!isLocalOrcaEnvironment(environment)) return null;
+  try {
+    let page = runtimeHistoryPage(
+      await sendLocalRuntimeRequest('agentSession.history', {
+        sessionId,
+        direction: 'tail',
+        limit: HISTORY_PAGE_LIMIT,
+      }),
+    );
+    const pages: unknown[][] = [];
+    let complete = false;
+    for (let count = 0; count < MAX_HISTORY_PAGES; count += 1) {
+      pages.push(Array.isArray(page.items) ? page.items : []);
+      if (page.hasOlder !== true) {
+        complete = true;
+        break;
+      }
+      const window = asRecord(page.window);
+      const cursor = asRecord(window.nextCursor);
+      const epoch = asText(cursor.epoch);
+      const sequence = Number(cursor.sequence);
+      if (!epoch || !Number.isFinite(sequence)) break;
+      page = runtimeHistoryPage(
+        await sendLocalRuntimeRequest('agentSession.history', {
+          sessionId,
+          direction: 'before',
+          cursor: { epoch, sequence },
+          limit: HISTORY_PAGE_LIMIT,
+        }),
+      );
+    }
+    return { items: pages.reverse().flat(), complete };
+  } catch {
+    return null;
+  }
+}
+
 function queuedMessageText(body: RuntimeRecord): string {
   const blocks = body.blocks;
   if (Array.isArray(blocks)) {

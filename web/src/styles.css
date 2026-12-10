@@ -378,16 +378,12 @@ code {
   color: var(--accent-ink);
 }
 
-.agents-sidebar-row.is-unread .agents-sidebar-title {
-  font-weight: 800;
+.agents-sidebar-row.is-unread {
+  background: var(--bg-raised);
 }
 
-.agents-sidebar-unread-dot {
-  width: 6px;
-  height: 6px;
-  margin-top: 7px;
-  border-radius: 50%;
-  background: var(--accent-ink);
+.agents-sidebar-row.is-unread .agents-sidebar-title {
+  font-weight: 700;
 }
 
 .agents-notifications {
@@ -596,7 +592,7 @@ code {
   overflow: hidden;
   color: var(--text);
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

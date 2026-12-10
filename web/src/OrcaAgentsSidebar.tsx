@@ -518,13 +518,6 @@ export default function OrcaAgentsSidebar() {
                         <span className="agents-sidebar-meta">{age}</span>
                       )}
                     </span>
-                    {conversation.unread && (
-                      <span
-                        className="agents-sidebar-unread-dot"
-                        title={t('Unread', 'Sin leer')}
-                        aria-label={t('Unread', 'Sin leer')}
-                      />
-                    )}
                   </button>
                 );
               }
@@ -571,13 +564,6 @@ export default function OrcaAgentsSidebar() {
                     <span className="agents-sidebar-preview">{preview}</span>
                     <span className="agents-sidebar-meta">{meta}</span>
                   </span>
-                  {item.unread && (
-                    <span
-                      className="agents-sidebar-unread-dot"
-                      title={t('Unread', 'Sin leer')}
-                      aria-label={t('Unread', 'Sin leer')}
-                    />
-                  )}
                 </button>
               );
             })
