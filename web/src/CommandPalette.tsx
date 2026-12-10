@@ -189,7 +189,7 @@ export default function CommandPalette({
         '/orca',
         t('Orca', 'Orca'),
         'orca',
-        'agents orca codex copilot opencode sesiones agentes workspaces proyectos',
+        'orca codex copilot opencode sesiones workspaces proyectos',
       ),
       go(
         '/tasks',
@@ -225,7 +225,7 @@ export default function CommandPalette({
         '/docker',
         t('Docker Containers', 'Contenedores Docker'),
         'docker',
-        'compose images volumes imágenes volúmenes',
+        'compose volumes imágenes volúmenes',
       ),
       go(
         '/kubernetes',
@@ -273,7 +273,7 @@ export default function CommandPalette({
         hint: agentsSidebarOpen ? t('Visible', 'Visible') : t('Hidden', 'Oculto'),
         shortcut: `${MOD_SYMBOL}I`,
         searchText:
-          'orca agents chats sessions sidebar panel agentes chats sesiones barra lateral',
+          'orca chats sessions sidebar panel sesiones barra lateral',
         icon: 'orca',
         run: () => {
           onClose();
