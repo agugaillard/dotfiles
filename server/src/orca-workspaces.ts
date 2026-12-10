@@ -4,6 +4,7 @@ import { isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import { getAppSettings } from './db.js';
 import {
+  readOrcaAgentModel,
   readOrcaRuntimeStatus,
   type OrcaAgentRuntimeStatus,
 } from './orca-runtime.js';
@@ -116,6 +117,7 @@ export type OrcaAgent = {
   repo: string;
   title: string;
   lastMessage: string | null;
+  model: string | null;
   updatedAt: string | null;
   worktreeId: string;
   worktreePath: string;
@@ -438,6 +440,7 @@ function toAgent(
     repo: asText(item.repo),
     title: asText(item.title),
     lastMessage: lastMessage ? lastMessage.slice(0, 2_000) : null,
+    model: asText(item.model) || null,
     updatedAt: Number.isFinite(updated) ? new Date(updated).toISOString() : null,
     worktreeId,
     worktreePath: worktreeId.split('::')[1] ?? '',
@@ -468,10 +471,19 @@ export async function listOrcaAgents(): Promise<{
           16 * 1024 * 1024,
         );
         const rows = Array.isArray(result.agents) ? result.agents : [];
-        for (const raw of rows) {
-          const agent = toAgent(raw, target.environment ? target : null, hostNames);
-          if (agent) agents.push(agent);
+        const mapped = rows
+          .map((raw) =>
+            toAgent(raw, target.environment ? target : null, hostNames),
+          )
+          .filter((agent): agent is OrcaAgent => agent !== null);
+        if (!target.environment) {
+          await Promise.all(
+            mapped.map(async (agent) => {
+              agent.model = await readOrcaAgentModel(agent.id, null);
+            }),
+          );
         }
+        agents.push(...mapped);
       } catch (error) {
         errors.push(`${target.name}: ${describeError(error)}`);
       }

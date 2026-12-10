@@ -232,6 +232,22 @@ export function isLocalOrcaEnvironment(
   return !id || id === 'local';
 }
 
+export async function readOrcaAgentModel(
+  sessionId: string,
+  environment?: string | null,
+): Promise<string | null> {
+  if (!isLocalOrcaEnvironment(environment)) return null;
+  try {
+    const result = asRecord(
+      await sendLocalRuntimeRequest('agentSession.options', { sessionId }),
+    );
+    const current = asRecord(result.current);
+    return asText(current.model) || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function readOrcaRuntimeStatus(
   sessionId: string,
   environment?: string | null,

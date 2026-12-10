@@ -1214,6 +1214,7 @@ export type OrcaAgent = {
   repo: string;
   title: string;
   lastMessage: string | null;
+  model: string | null;
   updatedAt: string | null;
   worktreeId?: string;
   worktreePath: string;
@@ -2136,6 +2137,13 @@ export function formatDuration(seconds: number): string {
   if (days > 0) return `${days}d ${hours}h`;
   if (hours > 0) return `${hours}h ${minutes}m`;
   return `${minutes}m ${seconds % 60}s`;
+}
+
+export function modelLabel(model: string | null | undefined): string {
+  if (!model) return '';
+  const base = model.split('#')[0] ?? model;
+  const parts = base.split('/');
+  return parts.length > 1 ? parts.slice(1).join('/') : base;
 }
 
 export function formatAge(seconds: number): string {

@@ -13,6 +13,7 @@ import { Icon } from '../icons';
 import {
   api,
   formatAge,
+  modelLabel,
   type OrcaAgent,
   type OrcaAgentConversation,
   type OrcaAgentEntry,
@@ -1740,6 +1741,14 @@ export default function Orca() {
                     )}
 
                     <ProviderBadge agent={selectedAgent.agent} />
+                    {selectedAgent.model && (
+                      <span
+                        className="orca-agent-model"
+                        title={selectedAgent.model}
+                      >
+                        {modelLabel(selectedAgent.model)}
+                      </span>
+                    )}
 
                     <span
                       className={`orca-state-pill ${stateTone(selectedAgent.state)}`}
@@ -2351,6 +2360,14 @@ export default function Orca() {
                                       <span className="orca-session-title">
                                         {agentTitle(agent)}
                                       </span>
+                                      {agent.model && (
+                                        <span
+                                          className="orca-session-model"
+                                          title={agent.model}
+                                        >
+                                          {modelLabel(agent.model)}
+                                        </span>
+                                      )}
                                       {preview && (
                                         <span className="orca-session-preview">
                                           {preview}

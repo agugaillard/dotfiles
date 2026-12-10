@@ -3,7 +3,13 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Skeleton } from './components';
 import { BrandIcon, type BrandIconName } from './brandIcons';
 import { Icon, type IconName } from './icons';
-import { api, formatAge, type NotificationItem, type OrcaAgent } from './lib/api';
+import {
+  api,
+  formatAge,
+  modelLabel,
+  type NotificationItem,
+  type OrcaAgent,
+} from './lib/api';
 import { useAppSettings } from './lib/appSettings';
 import { useI18n } from './lib/i18n';
 import { parseOrcaFilters, projectMatchesFilters } from './lib/orcaFilters';
@@ -435,7 +441,11 @@ export default function OrcaAgentsSidebar() {
             sessions.map((agent) => {
               const brand = providerBrand(agent.agent);
               const age = agentAge(agent, t);
-              const meta = [agent.agent, agent.workspace || agent.repo, age]
+              const meta = [
+                modelLabel(agent.model) || agent.agent,
+                agent.workspace || agent.repo,
+                age,
+              ]
                 .filter(Boolean)
                 .join(' · ');
               const preview =
