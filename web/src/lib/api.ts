@@ -1263,6 +1263,11 @@ export type OrcaAgentConversationPayload = {
   error?: string;
 };
 
+export type OrcaAgentRuntimePayload = {
+  runtime: OrcaAgentRuntimeStatus | null;
+  error?: string;
+};
+
 export type OrcaAgentSendResult = {
   sent: boolean;
   requestId: string | null;
@@ -1455,6 +1460,12 @@ export const api = {
     getJson<AppStatusPayload>(`/api/app/status${refresh ? '?refresh=1' : ''}`),
   agents: {
     list: () => getJson<OrcaAgentsPayload>('/api/agents'),
+    runtime: (id: string, environment?: string | null) =>
+      getJson<OrcaAgentRuntimePayload>(
+        `/api/agents/${encodeURIComponent(id)}/runtime${query({
+          environment: environment ?? undefined,
+        })}`,
+      ),
     messages: (id: string, limit = 100, environment?: string | null) =>
       getJson<OrcaAgentConversationPayload>(
         `/api/agents/${encodeURIComponent(id)}/messages${query({

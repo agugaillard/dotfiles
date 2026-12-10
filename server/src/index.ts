@@ -168,6 +168,7 @@ import {
 import {
   closeOrcaAgent,
   deleteOrcaQueuedMessage,
+  readOrcaRuntimeStatus,
   resumeOrcaQueue,
   sendOrcaQueuedMessage,
   stopOrcaAgent,
@@ -296,6 +297,15 @@ app.delete('/api/notifications/:id', (req, res) =>
 
 app.get('/api/agents', (_req, res) =>
   serviceRoute(res, () => listOrcaAgents()),
+);
+
+app.get('/api/agents/:id/runtime', (req, res) =>
+  settingsRoute(res, async () => ({
+    runtime: await readOrcaRuntimeStatus(
+      String(req.params.id ?? ''),
+      optionalEnvironment(req.query.environment),
+    ),
+  })),
 );
 
 app.get('/api/agents/:id/messages', (req, res) =>

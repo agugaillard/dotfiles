@@ -135,6 +135,9 @@ export default function OrcaAgentsSidebar() {
   const sideChats = useSideChats(sideChatOpen);
   const [showAllNotifications, setShowAllNotifications] = useState(false);
   const [agents, setAgents] = useState<OrcaAgent[]>([]);
+  const [activeRuntimeWorking, setActiveRuntimeWorking] = useState<
+    boolean | null
+  >(null);
   const [agentReads, setAgentReads] = useState(readAgentReads);
   const [visibleScope, setVisibleScope] = useState<{
     ids: Set<string>;
@@ -240,6 +243,34 @@ export default function OrcaAgentsSidebar() {
     markAgentRead(agent.id, agent.updatedAt);
   }, [activeAgentId, agents, markAgentRead]);
 
+  const activeAgentEnvironment =
+    agents.find((item) => item.id === activeAgentId)?.environment ?? null;
+
+  useEffect(() => {
+    setActiveRuntimeWorking(null);
+    if (!activeAgentId) return;
+    let alive = true;
+    const load = async () => {
+      try {
+        const result = await api.agents.runtime(
+          activeAgentId,
+          activeAgentEnvironment,
+        );
+        if (alive) setActiveRuntimeWorking(result.runtime?.working ?? null);
+      } catch {
+        if (alive) setActiveRuntimeWorking(null);
+      }
+    };
+    void load();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void load();
+    }, 4_000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [activeAgentId, activeAgentEnvironment]);
+
   const visibleAgents = useMemo(() => {
     if (projectFilters.length === 0) return agents;
     if (!visibleScope) return [];
@@ -290,12 +321,20 @@ export default function OrcaAgentsSidebar() {
     }));
     const agentItems = sessions.map((agent) => {
       const updatedAt = Date.parse(agent.updatedAt ?? '') || 0;
+      const runtimeWorking =
+        agent.id === activeAgentId ? activeRuntimeWorking : null;
+      const working = runtimeWorking ?? agent.state === 'working';
       return {
         kind: 'agent' as const,
         id: `agent:${agent.id}`,
         updatedAt,
         unread: updatedAt > (agentReads[agent.id] ?? 0),
-        working: agent.state === 'working',
+        working,
+        tone: working
+          ? 'is-working'
+          : runtimeWorking === false
+            ? 'is-done'
+            : stateTone(agent.state),
         agent,
       };
     });
@@ -304,7 +343,13 @@ export default function OrcaAgentsSidebar() {
       if (workingRank !== 0) return workingRank;
       return right.updatedAt - left.updatedAt;
     });
-  }, [sideChats.conversations, sessions, agentReads]);
+  }, [
+    sideChats.conversations,
+    sessions,
+    agentReads,
+    activeAgentId,
+    activeRuntimeWorking,
+  ]);
 
   const openSideChat = (id: string) => {
     sideChats.markRead(id);
@@ -535,17 +580,16 @@ export default function OrcaAgentsSidebar() {
               }
 
               const agent = item.agent;
-              const tone = stateTone(agent.state);
+              const tone = item.tone;
               const brand = providerBrand(agent.agent);
               const age = agentAge(agent, t);
               const meta = [agent.workspace || agent.repo, age]
                 .filter(Boolean)
                 .join(' · ');
-              const preview =
-                agent.state === 'working'
-                  ? t('Thinking...', 'Pensando...')
-                  : previewText(agent.lastMessage) ||
-                    t('No messages yet', 'Sin mensajes todavía');
+              const preview = item.working
+                ? t('Thinking...', 'Pensando...')
+                : previewText(agent.lastMessage) ||
+                  t('No messages yet', 'Sin mensajes todavía');
               const active = agent.id === activeAgentId;
               return (
                 <button
