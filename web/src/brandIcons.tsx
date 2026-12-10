@@ -1,4 +1,5 @@
 import { useId, type CSSProperties } from 'react';
+import { ANTIGRAVITY_ICON_URL } from './antigravityIcon';
 
 export type BrandIconName =
   | 'claude'
@@ -67,23 +68,15 @@ export function BrandIcon({
 
   if (name === 'antigravity') {
     return (
-      <svg {...svgProps}>
-        <defs>
-          <linearGradient
-            id={gradientId}
-            x1="0"
-            y1="0"
-            x2="1"
-            y2="1"
-          >
-            <stop offset="0%" stopColor="var(--agent-icon-ag-1)" />
-            <stop offset="38%" stopColor="var(--agent-icon-ag-2)" />
-            <stop offset="70%" stopColor="var(--agent-icon-ag-3)" />
-            <stop offset="100%" stopColor="var(--agent-icon-ag-4)" />
-          </linearGradient>
-        </defs>
-        <path d={BRAND_PATHS[name]} fill={`url(#${gradientId})`} />
-      </svg>
+      <img
+        src={ANTIGRAVITY_ICON_URL}
+        width={width}
+        height={height}
+        className={className}
+        style={style}
+        alt=""
+        aria-hidden="true"
+      />
     );
   }
 
