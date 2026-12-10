@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MOD_SYMBOL } from './App';
-import { useNotifications } from './Notifications';
 import { Icon, type IconName } from './icons';
 import {
   api,
@@ -115,7 +114,6 @@ export default function CommandPalette({
   const { mode, setMode } = useTheme();
   const { t } = useI18n();
   const { tasksEnabled, ready: settingsReady } = useAppSettings();
-  const { setOpen: setNotificationsOpen, unreadCount } = useNotifications();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [index, setIndex] = useState<GlobalSearchIndex | null>(null);
@@ -300,22 +298,6 @@ export default function CommandPalette({
       });
     }
 
-    commands.push({
-      id: 'action-notifications',
-      category: 'Workspace & Theme',
-      label: t('Open notifications', 'Abrir notificaciones'),
-      hint:
-        unreadCount > 0
-          ? t('{count} unread', '{count} sin leer', { count: unreadCount })
-          : t('Inbox', 'Bandeja'),
-      searchText: 'notifications alerts inbox notificaciones alertas bandeja',
-      icon: 'bell',
-      run: () => {
-        onClose();
-        setNotificationsOpen(true);
-      },
-    });
-
     if (onOpenShortcuts) {
       commands.push({
         id: 'action-shortcuts',
@@ -413,8 +395,6 @@ export default function CommandPalette({
     t,
     tasksEnabled,
     settingsReady,
-    unreadCount,
-    setNotificationsOpen,
   ]);
 
   const dynamicCommands = useMemo<Command[]>(() => {

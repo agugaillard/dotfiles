@@ -8,7 +8,6 @@ import {
   useLocation,
 } from 'react-router-dom';
 import { Icon, type IconName } from './icons';
-import { NotificationsPanel } from './Notifications';
 import CommandPalette from './CommandPalette';
 import OrcaAgentsSidebar from './OrcaAgentsSidebar';
 import StatusBar from './StatusBar';
@@ -588,7 +587,6 @@ export default function App() {
         onOpenShortcuts={() => setShortcutsOpen(true)}
         profiles={profiles}
       />
-      <NotificationsPanel />
       {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
     </>
   );

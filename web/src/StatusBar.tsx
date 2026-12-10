@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { NotificationBell } from './Notifications';
+
 import { Icon } from './icons';
 import { api, type AppStatusPayload } from './lib/api';
 import { useI18n } from './lib/i18n';
@@ -542,7 +542,6 @@ export default function StatusBar({
               </span>
             </Link>
           )}
-          <NotificationBell variant="status" />
           {onOpenShortcuts && (
             <button
               type="button"

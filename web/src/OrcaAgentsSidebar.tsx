@@ -81,8 +81,8 @@ export default function OrcaAgentsSidebar() {
     unreadCount,
     loading: notificationsLoading,
     error: notificationsError,
-    setOpen: setNotificationsOpen,
     markRead,
+    markAllRead,
   } = useNotifications();
   const [tab, setTab] = useState<PanelTab>(readPanelTab);
   const [agents, setAgents] = useState<OrcaAgent[]>([]);
@@ -222,13 +222,15 @@ export default function OrcaAgentsSidebar() {
               <span className="agents-sidebar-count">{unreadCount}</span>
             )}
           </div>
-          <button
-            type="button"
-            className="agents-notifications-open"
-            onClick={() => setNotificationsOpen(true)}
-          >
-            {t('View all', 'Ver todas')}
-          </button>
+          {unreadCount > 0 && (
+            <button
+              type="button"
+              className="agents-notifications-open"
+              onClick={markAllRead}
+            >
+              {t('Mark all read', 'Marcar leídas')}
+            </button>
+          )}
         </div>
         <div className="agents-notifications-list">
           {notificationsLoading && notifications.length === 0 ? (
