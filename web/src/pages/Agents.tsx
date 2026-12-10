@@ -2345,19 +2345,16 @@ export default function Orca() {
                                 : t('Launch', 'Iniciar')}
                             </button>
                           </form>
-                          {!launchModelsLoading && launchModels.length === 0 && (
-                            <p className="orca-launch-note">
-                              {activeLaunchAgent === 'opencode2'
-                                ? t(
-                                    'OpenCode 2 does not accept a model from the launch CLI. Enable OpenCode (legacy) in Orca to choose it here.',
-                                    'OpenCode 2 no acepta elegir el modelo desde el CLI. Habilitá OpenCode (legacy) en Orca para elegirlo acá.',
-                                  )
-                                : t(
-                                    'This agent does not accept a model from the launch CLI. Pick the model inside Orca.',
-                                    'Este agente no acepta elegir el modelo desde el CLI. Elegilo dentro de Orca.',
-                                  )}
-                            </p>
-                          )}
+                          {!launchModelsLoading &&
+                            launchModels.length === 0 &&
+                            activeLaunchAgent !== 'opencode2' && (
+                              <p className="orca-launch-note">
+                                {t(
+                                  'This agent does not accept a model from the launch CLI. Pick the model inside Orca.',
+                                  'Este agente no acepta elegir el modelo desde el CLI. Elegilo dentro de Orca.',
+                                )}
+                              </p>
+                            )}
                         </section>
                       )}
 
