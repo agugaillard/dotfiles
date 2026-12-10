@@ -4,7 +4,9 @@ import { Skeleton } from './components';
 import { BrandIcon, type BrandIconName } from './brandIcons';
 import { Icon, type IconName } from './icons';
 import { api, formatAge, type NotificationItem, type OrcaAgent } from './lib/api';
+import { useAppSettings } from './lib/appSettings';
 import { useI18n } from './lib/i18n';
+import { parseOrcaFilters, projectMatchesFilters } from './lib/orcaFilters';
 import { useSideChats } from './lib/sideChats';
 import { useNotifications } from './Notifications';
 import SideChatsPanel from './SideChatsPanel';
@@ -71,6 +73,11 @@ function conversationAge(
 
 export default function OrcaAgentsSidebar() {
   const { t } = useI18n();
+  const { orcaProjectFilters } = useAppSettings();
+  const projectFilters = useMemo(
+    () => parseOrcaFilters(orcaProjectFilters),
+    [orcaProjectFilters],
+  );
   const location = useLocation();
   const navigate = useNavigate();
   const {
@@ -85,6 +92,12 @@ export default function OrcaAgentsSidebar() {
   const [sideChatOpen, setSideChatOpen] = useState(false);
   const [showAllNotifications, setShowAllNotifications] = useState(false);
   const [agents, setAgents] = useState<OrcaAgent[]>([]);
+  const [visibleScope, setVisibleScope] = useState<{
+    ids: Set<string>;
+    paths: Set<string>;
+  } | null>(null);
+  const [filterLoading, setFilterLoading] = useState(false);
+  const [filterError, setFilterError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -108,6 +121,42 @@ export default function OrcaAgentsSidebar() {
     }
   }, []);
 
+  const loadVisibleProjects = useCallback(async () => {
+    if (projectFilters.length === 0) {
+      setVisibleScope(null);
+      setFilterError(null);
+      setFilterLoading(false);
+      return;
+    }
+    setFilterLoading(true);
+    try {
+      const result = await api.orca.projects();
+      const visible = result.projects.filter((project) =>
+        projectMatchesFilters(project, projectFilters),
+      );
+      const ids = new Set<string>();
+      const paths = new Set<string>();
+      for (const project of visible) {
+        paths.add(project.path);
+        for (const workspace of project.workspaces) {
+          ids.add(workspace.id);
+          paths.add(workspace.path);
+        }
+      }
+      setVisibleScope({ ids, paths });
+      setFilterError(result.error ?? null);
+    } catch (err) {
+      setFilterError(
+        err instanceof Error
+          ? err.message
+          : 'Could not load the filtered Orca projects.',
+      );
+      setVisibleScope({ ids: new Set(), paths: new Set() });
+    } finally {
+      setFilterLoading(false);
+    }
+  }, [projectFilters]);
+
   useEffect(() => {
     void load(false);
     const timer = window.setInterval(() => {
@@ -116,21 +165,38 @@ export default function OrcaAgentsSidebar() {
     return () => window.clearInterval(timer);
   }, [load]);
 
+  useEffect(() => {
+    void loadVisibleProjects();
+  }, [loadVisibleProjects]);
+
   const activeAgentId =
     location.pathname === '/orca'
       ? new URLSearchParams(location.search).get('id')
       : null;
 
+  const visibleAgents = useMemo(() => {
+    if (projectFilters.length === 0) return agents;
+    if (!visibleScope) return [];
+    return agents.filter((agent) => {
+      if (agent.worktreeId && visibleScope.ids.has(agent.worktreeId)) {
+        return true;
+      }
+      return Boolean(
+        agent.worktreePath && visibleScope.paths.has(agent.worktreePath),
+      );
+    });
+  }, [agents, projectFilters, visibleScope]);
+
   const sessions = useMemo(() => {
     const rank = (agent: OrcaAgent) => (agent.state === 'working' ? 0 : 1);
-    return [...agents].sort((left, right) => {
+    return [...visibleAgents].sort((left, right) => {
       const stateRank = rank(left) - rank(right);
       if (stateRank !== 0) return stateRank;
       const leftTime = Date.parse(left.updatedAt ?? '') || 0;
       const rightTime = Date.parse(right.updatedAt ?? '') || 0;
       return rightTime - leftTime;
     });
-  }, [agents]);
+  }, [visibleAgents]);
 
   const recentNotifications = useMemo(
     () =>
@@ -184,8 +250,11 @@ export default function OrcaAgentsSidebar() {
           <button
             type="button"
             className="icon-btn agents-sidebar-refresh"
-            onClick={() => void load(true)}
-            disabled={refreshing}
+            onClick={() => {
+              void load(true);
+              void loadVisibleProjects();
+            }}
+            disabled={refreshing || filterLoading}
             title={t('Refresh agents', 'Actualizar agentes')}
             aria-label={t('Refresh agents', 'Actualizar agentes')}
           >
@@ -193,7 +262,9 @@ export default function OrcaAgentsSidebar() {
               name="refresh"
               width={13}
               height={13}
-              className={refreshing ? 'is-spinning' : undefined}
+              className={
+                refreshing || filterLoading ? 'is-spinning' : undefined
+              }
             />
           </button>
         )}
@@ -328,7 +399,7 @@ export default function OrcaAgentsSidebar() {
             );
           })}
 
-          {loading && agents.length === 0 ? (
+          {(loading || filterLoading) && sessions.length === 0 ? (
             <div className="agents-sidebar-skeleton">
               <Skeleton lines={2} />
               <Skeleton lines={2} />
@@ -338,7 +409,7 @@ export default function OrcaAgentsSidebar() {
             <div className="agents-sidebar-empty">
               <Icon name="bot" width={18} height={18} />
               <span>
-                {error
+                {error || filterError
                   ? t(
                       'Could not load Orca sessions.',
                       'No se pudieron cargar las sesiones de Orca.',
