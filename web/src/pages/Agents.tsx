@@ -2165,15 +2165,6 @@ export default function Orca() {
                 <div className="orca-ws-hub">
                   <header className="orca-stage-head orca-ws-head">
                     <div className="orca-stage-head-main">
-                      <div className="orca-breadcrumb-row">
-                        <span className="orca-breadcrumb-btn">
-                          <Icon name="orca" width={12} height={12} />
-                          <span>{project.displayName}</span>
-                        </span>
-                        <span className="orca-host-chip" title={project.hostId}>
-                          {project.hostName}
-                        </span>
-                      </div>
                       <h2 className="orca-stage-title">{workspace.displayName}</h2>
                       <div className="orca-stage-sub">
                         <button
