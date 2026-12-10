@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useId, type CSSProperties } from 'react';
 
 export type BrandIconName =
   | 'claude'
@@ -39,17 +39,75 @@ export function BrandIcon({
   className?: string;
   style?: CSSProperties;
 }) {
+  const rawId = useId();
+  const gradientId = `brand-${name}-${rawId.replace(/:/g, '')}`;
+  const svgProps = {
+    width,
+    height,
+    viewBox: VIEW_BOXES[name],
+    className,
+    style,
+    'aria-hidden': true,
+  } as const;
+
+  if (name === 'opencode') {
+    return (
+      <svg {...svgProps}>
+        <rect x="2" y="0" width="20" height="24" fill="#F1ECEC" />
+        <rect x="7" y="4.8" width="10" height="14.4" fill="#4B4646" />
+      </svg>
+    );
+  }
+
+  if (name === 'antigravity') {
+    return (
+      <svg {...svgProps}>
+        <defs>
+          <linearGradient
+            id={gradientId}
+            x1="0"
+            y1="0"
+            x2="1"
+            y2="1"
+          >
+            <stop offset="0%" stopColor="#3186FF" />
+            <stop offset="38%" stopColor="#00B95C" />
+            <stop offset="70%" stopColor="#FFE432" />
+            <stop offset="100%" stopColor="#FC413D" />
+          </linearGradient>
+        </defs>
+        <path d={BRAND_PATHS[name]} fill={`url(#${gradientId})`} />
+      </svg>
+    );
+  }
+
+  if (name === 'hermes') {
+    return (
+      <svg {...svgProps}>
+        <defs>
+          <linearGradient
+            id={gradientId}
+            x1="0"
+            y1="12"
+            x2="24"
+            y2="12"
+            gradientUnits="userSpaceOnUse"
+          >
+            <stop offset="0%" stopColor="#E21680" />
+            <stop offset="100%" stopColor="#FF633A" />
+          </linearGradient>
+        </defs>
+        <path d={BRAND_PATHS[name]} fill={`url(#${gradientId})`} />
+      </svg>
+    );
+  }
+
   return (
-    <svg
-      width={width}
-      height={height}
-      viewBox={VIEW_BOXES[name]}
-      fill="currentColor"
-      className={className}
-      style={style}
-      aria-hidden="true"
-    >
-      <path d={BRAND_PATHS[name]} />
+    <svg {...svgProps} fill="currentColor">
+      <path
+        d={BRAND_PATHS[name]}
+        fill={name === 'claude' ? '#D97757' : 'currentColor'}
+      />
     </svg>
   );
 }
