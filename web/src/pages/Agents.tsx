@@ -775,9 +775,25 @@ export default function Orca() {
 
   const messagesRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const historyIndexRef = useRef(0);
+  const historyStackRef = useRef<string[]>([]);
+  const historyDraftRef = useRef('');
   const launchPromptRef = useRef<HTMLTextAreaElement>(null);
   const chatSearchInputRef = useRef<HTMLInputElement>(null);
   const isNearBottomRef = useRef(true);
+
+  const historyMessages = useMemo(
+    () =>
+      (conversation?.entries ?? [])
+        .filter(
+          (entry) =>
+            entry.kind === 'message' &&
+            entry.role === 'user' &&
+            entry.text.trim(),
+        )
+        .map((entry) => entry.text),
+    [conversation?.entries],
+  );
 
   // Workspace Hub inline actions
   const [launchAgentId, setLaunchAgentId] = useState('');
@@ -1103,6 +1119,12 @@ export default function Orca() {
 
   // Load conversation when a session is selected
   const selectedAgentId = selectedAgent?.id ?? null;
+
+  useEffect(() => {
+    historyIndexRef.current = 0;
+    historyStackRef.current = [];
+    historyDraftRef.current = '';
+  }, [selectedAgentId]);
 
   const loadConversation = useCallback(
     async (id: string, environment: string | null, silent = false) => {
@@ -1536,7 +1558,12 @@ export default function Orca() {
             t('Could not send the message', 'No se pudo enviar el mensaje'),
         );
       }
-      if (!overrideText) setDraft('');
+      if (!overrideText) {
+        setDraft('');
+        historyIndexRef.current = 0;
+        historyStackRef.current = [];
+        historyDraftRef.current = '';
+      }
       isNearBottomRef.current = true;
       window.setTimeout(() => {
         void loadConversation(
@@ -2926,11 +2953,84 @@ export default function Orca() {
                               'Este agente de terminal no acepta mensajes de chat.',
                             )
                       }
-                      onChange={(event) => setDraft(event.target.value)}
+                      onChange={(event) => {
+                        setDraft(event.target.value);
+                        if (historyIndexRef.current !== 0) {
+                          historyIndexRef.current = 0;
+                          historyStackRef.current = [];
+                        }
+                      }}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter' && !event.shiftKey) {
                           event.preventDefault();
                           void sendMessage();
+                          return;
+                        }
+                        if (
+                          event.shiftKey ||
+                          event.altKey ||
+                          event.metaKey ||
+                          event.ctrlKey
+                        ) {
+                          return;
+                        }
+                        if (event.key === 'ArrowUp' && historyMessages.length > 0) {
+                          const textarea = event.currentTarget;
+                          const atStart =
+                            textarea.selectionStart === 0 &&
+                            textarea.selectionEnd === 0;
+                          if (
+                            draft.trim() &&
+                            !atStart &&
+                            draft.includes('\n') &&
+                            historyIndexRef.current === 0
+                          ) {
+                            return;
+                          }
+                          event.preventDefault();
+                          if (historyIndexRef.current === 0) {
+                            historyStackRef.current = [...historyMessages];
+                            historyDraftRef.current = draft;
+                          }
+                          const next = Math.min(
+                            historyIndexRef.current + 1,
+                            historyStackRef.current.length,
+                          );
+                          historyIndexRef.current = next;
+                          setDraft(
+                            historyStackRef.current[
+                              historyStackRef.current.length - next
+                            ] ?? '',
+                          );
+                          window.requestAnimationFrame(() => {
+                            const el = composerRef.current;
+                            if (!el) return;
+                            el.selectionStart = el.value.length;
+                            el.selectionEnd = el.value.length;
+                          });
+                          return;
+                        }
+                        if (
+                          event.key === 'ArrowDown' &&
+                          historyIndexRef.current > 0
+                        ) {
+                          event.preventDefault();
+                          const next = historyIndexRef.current - 1;
+                          historyIndexRef.current = next;
+                          setDraft(
+                            next === 0
+                              ? historyDraftRef.current
+                              : (historyStackRef.current[
+                                  historyStackRef.current.length - next
+                                ] ?? ''),
+                          );
+                          if (next === 0) historyStackRef.current = [];
+                          window.requestAnimationFrame(() => {
+                            const el = composerRef.current;
+                            if (!el) return;
+                            el.selectionStart = el.value.length;
+                            el.selectionEnd = el.value.length;
+                          });
                         }
                       }}
                     />
