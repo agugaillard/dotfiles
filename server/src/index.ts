@@ -160,6 +160,7 @@ import {
   listOrcaProjects,
   listOrcaRefs,
   readOrcaAgent,
+  readOrcaAgentVisual,
   sendOrcaAgent,
   updateOrcaWorkspace,
   type OrcaCreateProjectInput,
@@ -308,6 +309,21 @@ app.get('/api/agents/:id/runtime', (req, res) =>
     ),
   })),
 );
+
+app.get('/api/agents/:id/visuals/:file', async (req, res) => {
+  const visual = await readOrcaAgentVisual(
+    String(req.params.id ?? ''),
+    String(req.params.file ?? ''),
+    optionalEnvironment(req.query.environment),
+  );
+  if (!visual) {
+    res.status(404).type('text/plain').send('Visual not found.');
+    return;
+  }
+  res.set('Cache-Control', 'no-store');
+  res.setHeader('Content-Type', visual.contentType);
+  res.sendFile(visual.path);
+});
 
 app.patch('/api/agents/:id/title', (req, res) =>
   settingsRoute(res, async () => {

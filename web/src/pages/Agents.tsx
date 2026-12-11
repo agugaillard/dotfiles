@@ -24,7 +24,7 @@ import {
 } from '../lib/api';
 import { useAppSettings } from '../lib/appSettings';
 import { useI18n } from '../lib/i18n';
-import { MarkdownPreview } from '../lib/markdown';
+import { AgentMessageContent } from '../AgentMessage';
 import {
   parseOrcaFilters,
   projectMatchesFilters,
@@ -2035,7 +2035,11 @@ export default function Orca() {
                                 </button>
                               </div>
                               <div className="orca-msg-assistant-body">
-                                <MarkdownPreview content={item.entry.text} />
+                                <AgentMessageContent
+                                  content={item.entry.text}
+                                  agentId={selectedAgent.id}
+                                  environment={selectedAgent.environment}
+                                />
                               </div>
                             </article>
                           );

@@ -1478,6 +1478,10 @@ export const api = {
         'PATCH',
         { title, ...(environment ? { environment } : {}) },
       ),
+    visualUrl: (id: string, file: string, environment?: string | null) =>
+      `/api/agents/${encodeURIComponent(id)}/visuals/${encodeURIComponent(
+        file,
+      )}${query({ environment: environment ?? undefined })}`,
     messages: (id: string, limit = 100, environment?: string | null) =>
       getJson<OrcaAgentConversationPayload>(
         `/api/agents/${encodeURIComponent(id)}/messages${query({

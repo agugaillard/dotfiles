@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, extname, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import { getAppSettings } from './db.js';
 import {
@@ -204,6 +205,124 @@ type OrcaTarget = {
 function environmentArgs(environment?: string | null): string[] {
   const id = environment?.trim();
   return id && id !== 'local' ? ['--environment', id] : [];
+}
+
+const agentChatDirs = new Map<string, string>();
+
+function orcaUserDataDir(): string {
+  const explicit = process.env.ORCA_USER_DATA_PATH?.trim();
+  if (explicit) return explicit;
+  if (process.platform === 'darwin') {
+    return join(homedir(), 'Library', 'Application Support', 'orca');
+  }
+  if (process.platform === 'win32') {
+    const appData = process.env.APPDATA?.trim();
+    return join(appData || join(homedir(), 'AppData', 'Roaming'), 'orca');
+  }
+  return join(homedir(), '.config', 'orca');
+}
+
+async function orcaAgentChatDir(
+  id: string,
+  environment?: string | null,
+): Promise<string | null> {
+  const key = `${id}\0${environment ?? ''}`;
+  const cached = agentChatDirs.get(key);
+  if (cached) return cached;
+  try {
+    const { stdout } = await execFileAsync(
+      orcaBin(),
+      ['agent', 'show', id, ...environmentArgs(environment), '--json'],
+      { timeout: COMMAND_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 },
+    );
+    const parsed = JSON.parse(stdout) as { result?: Record<string, unknown> };
+    const places = Array.isArray(parsed.result?.places) ? parsed.result.places : [];
+    const paneKey = places
+      .map((place) =>
+        place && typeof place === 'object'
+          ? asText((place as Record<string, unknown>).paneKey)
+          : '',
+      )
+      .find(Boolean);
+    const chatId = paneKey?.split(':').pop()?.trim() ?? '';
+    if (!chatId) return null;
+    const dir = join(
+      orcaUserDataDir(),
+      'chat-scratch',
+      chatId.replace(/-/g, ''),
+    );
+    agentChatDirs.set(key, dir);
+    return dir;
+  } catch {
+    return null;
+  }
+}
+
+const visualContentTypes: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.htm': 'text/html; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.avif': 'image/avif',
+  '.bmp': 'image/bmp',
+  '.svg': 'image/svg+xml',
+};
+
+async function existingFile(path: string): Promise<string | null> {
+  try {
+    const stat = await fs.promises.stat(path);
+    return stat.isFile() ? path : null;
+  } catch {
+    return null;
+  }
+}
+
+async function findVisualInChatScratch(name: string): Promise<string | null> {
+  const root = join(orcaUserDataDir(), 'chat-scratch');
+  let best: { path: string; mtime: number } | null = null;
+  try {
+    const entries = await fs.promises.readdir(root, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const target = join(root, entry.name, name);
+      try {
+        const stat = await fs.promises.stat(target);
+        if (stat.isFile() && (!best || stat.mtimeMs > best.mtime)) {
+          best = { path: target, mtime: stat.mtimeMs };
+        }
+      } catch {
+        // keep looking
+      }
+    }
+  } catch {
+    return null;
+  }
+  return best?.path ?? null;
+}
+
+export async function readOrcaAgentVisual(
+  id: string,
+  file: string,
+  environment?: string | null,
+): Promise<{ path: string; contentType: string } | null> {
+  const name = basename(file);
+  if (name !== file || !/^[A-Za-z0-9._-]+$/.test(name)) return null;
+  const contentType = visualContentTypes[extname(name).toLowerCase()];
+  if (!contentType) return null;
+  const dir = await orcaAgentChatDir(id, environment);
+  let target = dir ? await existingFile(join(dir, name)) : null;
+  target ??= await findVisualInChatScratch(name);
+  if (!target) return null;
+  try {
+    const stat = await fs.promises.stat(target);
+    if (!stat.isFile() || stat.size > 16 * 1024 * 1024) return null;
+    return { path: target, contentType };
+  } catch {
+    return null;
+  }
 }
 
 function wildcardMatch(pattern: string, value: string): boolean {
