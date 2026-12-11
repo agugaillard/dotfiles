@@ -1268,6 +1268,12 @@ export type OrcaAgentRuntimePayload = {
   error?: string;
 };
 
+export type OrcaAgentRenameResult = {
+  renamed: boolean;
+  name: string | null;
+  error?: string;
+};
+
 export type OrcaAgentSendResult = {
   sent: boolean;
   requestId: string | null;
@@ -1465,6 +1471,12 @@ export const api = {
         `/api/agents/${encodeURIComponent(id)}/runtime${query({
           environment: environment ?? undefined,
         })}`,
+      ),
+    rename: (id: string, title: string, environment?: string | null) =>
+      sendJson<OrcaAgentRenameResult>(
+        `/api/agents/${encodeURIComponent(id)}/title`,
+        'PATCH',
+        { title, ...(environment ? { environment } : {}) },
       ),
     messages: (id: string, limit = 100, environment?: string | null) =>
       getJson<OrcaAgentConversationPayload>(

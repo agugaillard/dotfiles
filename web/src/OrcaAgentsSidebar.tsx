@@ -213,6 +213,25 @@ export default function OrcaAgentsSidebar() {
   }, [load]);
 
   useEffect(() => {
+    const onRenamed = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ id?: string; title?: string }>
+      ).detail;
+      const id = detail?.id;
+      const title = detail?.title;
+      if (!id || !title) return;
+      setAgents((current) =>
+        current.map((agent) =>
+          agent.id === id ? { ...agent, title } : agent,
+        ),
+      );
+    };
+    window.addEventListener('xj-orca-agent-renamed', onRenamed);
+    return () =>
+      window.removeEventListener('xj-orca-agent-renamed', onRenamed);
+  }, []);
+
+  useEffect(() => {
     void loadVisibleProjects();
   }, [loadVisibleProjects]);
 

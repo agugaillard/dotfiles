@@ -169,6 +169,7 @@ import {
   closeOrcaAgent,
   deleteOrcaQueuedMessage,
   readOrcaRuntimeStatus,
+  renameOrcaAgent,
   resumeOrcaQueue,
   sendOrcaQueuedMessage,
   stopOrcaAgent,
@@ -306,6 +307,24 @@ app.get('/api/agents/:id/runtime', (req, res) =>
       optionalEnvironment(req.query.environment),
     ),
   })),
+);
+
+app.patch('/api/agents/:id/title', (req, res) =>
+  settingsRoute(res, async () => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const title = typeof body.title === 'string' ? body.title.trim() : '';
+    if (!title) throw new ConfigError('Title is required.');
+    if (title.length > 120) throw new ConfigError('Title is too long.');
+    const result = await renameOrcaAgent(
+      String(req.params.id ?? ''),
+      title,
+      optionalEnvironment(body.environment),
+    );
+    if (!result.renamed) {
+      throw new ConfigError(result.error ?? 'Could not rename the session.');
+    }
+    return result;
+  }),
 );
 
 app.get('/api/agents/:id/messages', (req, res) =>

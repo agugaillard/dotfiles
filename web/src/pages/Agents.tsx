@@ -946,6 +946,52 @@ export default function Orca() {
     }
   };
 
+  const renameAgent = async (agent: OrcaAgent) => {
+    const currentTitle = agent.title || agentTitle(agent);
+    const nextTitle = await ui.prompt({
+      title: t('Rename session', 'Renombrar sesión'),
+      label: t('Session title', 'Título de la sesión'),
+      placeholder: t('Session title', 'Título de la sesión'),
+      initialValue: currentTitle,
+      confirmLabel: t('Save', 'Guardar'),
+    });
+    if (nextTitle === null) return;
+    const title = nextTitle.trim();
+    if (!title || title === currentTitle) return;
+    try {
+      const result = await api.agents.rename(
+        agent.id,
+        title,
+        agent.environment,
+      );
+      if (!result.renamed) {
+        throw new Error(
+          result.error ??
+            t('Could not rename the session', 'No se pudo renombrar la sesión'),
+        );
+      }
+      const saved = result.name ?? title;
+      setAgents((current) =>
+        current.map((item) =>
+          item.id === agent.id ? { ...item, title: saved } : item,
+        ),
+      );
+      window.dispatchEvent(
+        new CustomEvent('xj-orca-agent-renamed', {
+          detail: { id: agent.id, title: saved },
+        }),
+      );
+      ui.toast(t('Session renamed', 'Sesión renombrada'), 'ok');
+    } catch (err) {
+      ui.toast(
+        err instanceof Error
+          ? err.message
+          : t('Could not rename the session', 'No se pudo renombrar la sesión'),
+        'danger',
+      );
+    }
+  };
+
   const selectProjectMainWorkspace = (project: OrcaProject) => {
     const workspace =
       project.workspaces.find((item) => item.isMainWorktree) ??
@@ -1824,7 +1870,22 @@ export default function Orca() {
                       {stateLabel(selectedAgent.state, t)}
                     </span>
                   </div>
-                  <h2 className="orca-stage-title">{agentTitle(selectedAgent)}</h2>
+                  <div className="orca-stage-title-row">
+                    <h2 className="orca-stage-title">
+                      {agentTitle(selectedAgent)}
+                    </h2>
+                    {selectedAgent.kind === 'chat' && (
+                      <button
+                        type="button"
+                        className="icon-btn orca-title-edit"
+                        onClick={() => void renameAgent(selectedAgent)}
+                        title={t('Rename session', 'Renombrar sesión')}
+                        aria-label={t('Rename session', 'Renombrar sesión')}
+                      >
+                        <Icon name="edit" width={12} height={12} />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="orca-stage-actions">
@@ -2441,6 +2502,23 @@ export default function Orca() {
                                       className="orca-session-arrow"
                                     />
                                   </button>
+                                  {agent.kind === 'chat' && (
+                                    <button
+                                      type="button"
+                                      className="orca-session-rename"
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        void renameAgent(agent);
+                                      }}
+                                      title={t('Rename session', 'Renombrar sesión')}
+                                      aria-label={t(
+                                        'Rename session',
+                                        'Renombrar sesión',
+                                      )}
+                                    >
+                                      <Icon name="edit" width={11} height={11} />
+                                    </button>
+                                  )}
                                   {agent.kind === 'chat' && (
                                     <button
                                       type="button"

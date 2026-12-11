@@ -280,6 +280,45 @@ export function isLocalOrcaEnvironment(
   return !id || id === 'local';
 }
 
+export async function renameOrcaAgent(
+  sessionId: string,
+  name: string,
+  environment?: string | null,
+): Promise<{ renamed: boolean; name: string | null; error?: string }> {
+  if (!isLocalOrcaEnvironment(environment)) {
+    return {
+      renamed: false,
+      name: null,
+      error: 'Renaming is only available for local Orca agents.',
+    };
+  }
+  const title = name.trim();
+  if (!title) {
+    return { renamed: false, name: null, error: 'Title is required.' };
+  }
+  try {
+    const result = asRecord(
+      await sendLocalRuntimeRequest('agentSession.rename', {
+        sessionId,
+        name: title,
+      }),
+    );
+    return {
+      renamed: result.applied !== false,
+      name: asText(result.name) || title,
+    };
+  } catch (error) {
+    return {
+      renamed: false,
+      name: null,
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Could not rename the Orca session.',
+    };
+  }
+}
+
 export async function readOrcaAgentModel(
   sessionId: string,
   environment?: string | null,
