@@ -12705,6 +12705,39 @@ button.task-assoc-chip {
   word-break: break-word;
 }
 
+.orca-msg-user.is-interrupted {
+  border-style: dashed;
+  border-color: var(--warn-border);
+  background: color-mix(in srgb, var(--warn-soft) 55%, var(--bg-panel));
+  opacity: 0.86;
+}
+
+.orca-msg-user-status {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 5px;
+}
+
+.orca-msg-interrupted-row {
+  display: flex;
+  align-items: center;
+  margin-top: -6px;
+}
+
+.orca-msg-interrupted-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--warn-border);
+  background: var(--warn-soft);
+  color: var(--warn-text);
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+
 .orca-msg-user-actions {
   position: absolute;
   right: 2px;
@@ -12712,6 +12745,12 @@ button.task-assoc-chip {
   display: flex;
   justify-content: flex-end;
   pointer-events: none;
+}
+
+.orca-msg-user-actions.is-shifted {
+  right: auto;
+  left: -68px;
+  bottom: 2px;
 }
 
 .orca-msg-user-col:hover .orca-msg-user-actions,

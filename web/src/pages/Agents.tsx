@@ -184,7 +184,13 @@ type Selection =
 type SessionFilter = 'all' | 'working';
 
 type GroupedEntry =
-  | { kind: 'message'; entry: OrcaAgentEntry; key: string }
+  | {
+      kind: 'message';
+      entry: OrcaAgentEntry;
+      key: string;
+      cancelledWithoutReply?: boolean;
+    }
+  | { kind: 'interrupted'; key: string }
   | { kind: 'other'; entry: OrcaAgentEntry; key: string }
   | { kind: 'tool-group'; items: OrcaAgentEntry[]; key: string };
 
@@ -335,6 +341,15 @@ function groupConversationEntries(
     }
     if (entry.kind === 'message') {
       out.push({ kind: 'message', entry, key: `msg-${i}` });
+      continue;
+    }
+    if (entry.kind === 'interrupted') {
+      const last = out[out.length - 1];
+      if (last && last.kind === 'message' && last.entry.role === 'user') {
+        last.cancelledWithoutReply = true;
+      } else if (last?.kind !== 'interrupted') {
+        out.push({ kind: 'interrupted', key: `interrupted-${i}` });
+      }
       continue;
     }
     if (entry.text) {
@@ -1306,6 +1321,9 @@ export default function Orca() {
         return item.items.some((tool) =>
           `${tool.name} ${tool.state}`.toLowerCase().includes(q),
         );
+      }
+      if (item.kind === 'interrupted') {
+        return 'interrupted interrumpido cancelled cancelado'.includes(q);
       }
       return item.entry.text.toLowerCase().includes(q);
     });
@@ -2598,6 +2616,22 @@ export default function Orca() {
                                 />
                               );
                             }
+                            if (item.kind === 'interrupted') {
+                              return (
+                                <div
+                                  className="orca-msg-interrupted-row"
+                                  key={item.key}
+                                >
+                                  <span className="orca-msg-interrupted-pill">
+                                    <Icon name="stop" width={9} height={9} />
+                                    {t(
+                                      'Response interrupted',
+                                      'Respuesta interrumpida',
+                                    )}
+                                  </span>
+                                </div>
+                              );
+                            }
                             if (item.kind === 'other') {
                               return (
                                 <div className="orca-msg-system" key={item.key}>
@@ -2608,13 +2642,32 @@ export default function Orca() {
                             const isUser = item.entry.role === 'user';
                             const isCopied = copiedMsgKey === item.key;
                             if (isUser) {
+                              const isCancelledPrompt = Boolean(
+                                item.cancelledWithoutReply,
+                              );
                               return (
                                 <div className="orca-msg-user-wrap" key={item.key}>
                                   <div className="orca-msg-user-col">
-                                    <div className="orca-msg-user">
+                                    <div
+                                      className={`orca-msg-user${
+                                        isCancelledPrompt ? ' is-interrupted' : ''
+                                      }`}
+                                    >
                                       <p>{item.entry.text}</p>
                                     </div>
-                                    <div className="orca-msg-user-actions">
+                                    {isCancelledPrompt && (
+                                      <div className="orca-msg-user-status">
+                                        <span className="orca-msg-interrupted-pill">
+                                          <Icon name="stop" width={9} height={9} />
+                                          {t('Interrupted', 'Interrumpido')}
+                                        </span>
+                                      </div>
+                                    )}
+                                    <div
+                                      className={`orca-msg-user-actions${
+                                        isCancelledPrompt ? ' is-shifted' : ''
+                                      }`}
+                                    >
                                       <button
                                         type="button"
                                         className={`orca-msg-copy-btn${
@@ -2652,6 +2705,7 @@ export default function Orca() {
                             const prev = index > 0 ? visibleEntries[index - 1] : null;
                             const isTurnStart =
                               !prev ||
+                              prev.kind === 'interrupted' ||
                               (prev.kind === 'message' &&
                                 prev.entry.role === 'user');
                             const agentMeta = providerMeta(selectedAgent.agent);

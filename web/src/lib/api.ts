@@ -1242,11 +1242,12 @@ export type OrcaAgentsPayload = {
 };
 
 export type OrcaAgentEntry = {
-  kind: 'message' | 'tool' | 'other';
+  kind: 'message' | 'tool' | 'interrupted' | 'other';
   role: string | null;
   text: string;
   name: string;
   state: string;
+  interrupted?: boolean;
 };
 
 export type OrcaQueuedMessage = {

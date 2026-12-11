@@ -129,11 +129,12 @@ export type OrcaAgent = {
 };
 
 export type OrcaAgentEntry = {
-  kind: 'message' | 'tool' | 'other';
+  kind: 'message' | 'tool' | 'interrupted' | 'other';
   role: string | null;
   text: string;
   name: string;
   state: string;
+  interrupted?: boolean;
 };
 
 export type OrcaAgentConversation = {
@@ -638,15 +639,30 @@ export async function listOrcaAgents(): Promise<{
   };
 }
 
+function isInterruptedMessageText(text: string): boolean {
+  return /^\[request interrupted\b/i.test(text.trim());
+}
+
 function toAgentEntry(raw: unknown): OrcaAgentEntry | null {
   if (!raw || typeof raw !== 'object') return null;
   const item = raw as Record<string, unknown>;
   const kind = asText(item.kind);
   if (kind === 'message') {
+    const role = asText(item.role) || null;
+    const text = asText(item.text);
+    if (role === 'user' && isInterruptedMessageText(text)) {
+      return {
+        kind: 'interrupted',
+        role: null,
+        text: '',
+        name: '',
+        state: 'partial',
+      };
+    }
     return {
       kind: 'message',
-      role: asText(item.role) || null,
-      text: asText(item.text),
+      role,
+      text,
       name: '',
       state: '',
     };
@@ -667,6 +683,136 @@ function toAgentEntry(raw: unknown): OrcaAgentEntry | null {
     name: asText(item.name),
     state: asText(item.state),
   };
+}
+
+function isInterruptedTurnBody(body: Record<string, unknown>): boolean {
+  if (asText(body.kind) !== 'turn') return false;
+  const state = asText(body.state).toLowerCase();
+  const outcome =
+    typeof body.outcome === 'string'
+      ? body.outcome.toLowerCase()
+      : body.outcome && typeof body.outcome === 'object'
+        ? asText((body.outcome as Record<string, unknown>).kind).toLowerCase()
+        : '';
+  return (
+    state === 'interrupted' ||
+    state === 'cancelled' ||
+    state === 'canceled' ||
+    outcome === 'cancellation' ||
+    outcome === 'cancelled' ||
+    outcome === 'canceled' ||
+    outcome === 'interrupted'
+  );
+}
+
+function mapRuntimeHistoryEntries(items: unknown[]): OrcaAgentEntry[] {
+  const interruptedTurnIds = new Set<string>();
+  const interruptedUserIds = new Set<string>();
+  const lastIndexByTurnId = new Map<string, number>();
+
+  for (let i = 0; i < items.length; i += 1) {
+    const raw = items[i];
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const itemId = asText(item.itemId);
+    const body =
+      item.body && typeof item.body === 'object'
+        ? (item.body as Record<string, unknown>)
+        : null;
+    if (!body) continue;
+    const turnScope =
+      item.turnScope && typeof item.turnScope === 'object'
+        ? (item.turnScope as Record<string, unknown>)
+        : null;
+    const scopedTurnId = asText(turnScope?.turnItemId);
+    if (scopedTurnId) {
+      lastIndexByTurnId.set(scopedTurnId, i);
+    }
+    if (isInterruptedTurnBody(body) && itemId) {
+      interruptedTurnIds.add(itemId);
+      const userItemId = asText(body.userItemId);
+      if (userItemId) interruptedUserIds.add(userItemId);
+      if (!lastIndexByTurnId.has(itemId)) {
+        lastIndexByTurnId.set(itemId, i);
+      }
+    }
+  }
+
+  const interruptedEndIndices = new Map<number, string[]>();
+  for (const turnId of interruptedTurnIds) {
+    const endIndex = lastIndexByTurnId.get(turnId);
+    if (endIndex === undefined) continue;
+    const list = interruptedEndIndices.get(endIndex) ?? [];
+    list.push(turnId);
+    interruptedEndIndices.set(endIndex, list);
+  }
+
+  const entries: OrcaAgentEntry[] = [];
+  const turnHasOutput = new Set<string>();
+
+  for (let i = 0; i < items.length; i += 1) {
+    const raw = items[i];
+    const item =
+      raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
+    const itemId = item ? asText(item.itemId) : '';
+    const turnScope =
+      item?.turnScope && typeof item.turnScope === 'object'
+        ? (item.turnScope as Record<string, unknown>)
+        : null;
+    const scopedTurnId = asText(turnScope?.turnItemId);
+
+    const entry = toRuntimeAgentEntry(raw);
+    if (entry) {
+      if (
+        entry.kind === 'message' &&
+        entry.role === 'user' &&
+        isInterruptedMessageText(entry.text)
+      ) {
+        if (entries[entries.length - 1]?.kind !== 'interrupted') {
+          entries.push({
+            kind: 'interrupted',
+            role: null,
+            text: '',
+            name: '',
+            state: 'partial',
+          });
+        }
+      } else {
+        if (
+          entry.kind === 'message' &&
+          entry.role === 'user' &&
+          itemId &&
+          interruptedUserIds.has(itemId)
+        ) {
+          entry.interrupted = true;
+        }
+        if (
+          scopedTurnId &&
+          interruptedTurnIds.has(scopedTurnId) &&
+          (entry.kind === 'message' || entry.kind === 'tool')
+        ) {
+          turnHasOutput.add(scopedTurnId);
+        }
+        entries.push(entry);
+      }
+    }
+
+    const endedTurns = interruptedEndIndices.get(i);
+    if (endedTurns) {
+      for (const turnId of endedTurns) {
+        if (entries[entries.length - 1]?.kind === 'interrupted') continue;
+        entries.push({
+          kind: 'interrupted',
+          role: null,
+          text: '',
+          name: '',
+          state: turnHasOutput.has(turnId) ? 'partial' : 'cancelled',
+        });
+      }
+    }
+  }
+
+  return entries;
 }
 
 function toRuntimeAgentEntry(raw: unknown): OrcaAgentEntry | null {
@@ -721,9 +867,7 @@ export async function readOrcaAgent(
   const runtime = await readOrcaRuntimeStatus(id, environment);
   const fullHistory = await readOrcaAgentHistory(id, environment);
   if (fullHistory) {
-    const entries = fullHistory.items
-      .map(toRuntimeAgentEntry)
-      .filter((entry): entry is OrcaAgentEntry => entry !== null);
+    const entries = mapRuntimeHistoryEntries(fullHistory.items);
     return {
       conversation: {
         id,
