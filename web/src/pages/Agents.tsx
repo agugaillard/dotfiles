@@ -620,7 +620,7 @@ export default function Orca() {
           return `${role}${entry.text.trim()}`;
         });
       return {
-        page: 'Orca',
+        page: 'Agents',
         route: selectedAgent.id ? `/orca?id=${selectedAgent.id}` : '/orca',
         summary: agentTitle(selectedAgent),
         details: {
@@ -638,7 +638,7 @@ export default function Orca() {
     if (selectedWorkspaceContext) {
       const { project, workspace } = selectedWorkspaceContext;
       return {
-        page: 'Orca',
+        page: 'Agents',
         route: '/orca',
         summary: `${project.displayName} / ${workspace.displayName}`,
         details: {
@@ -1411,7 +1411,7 @@ export default function Orca() {
 
       <div className={`orca-shell${railCollapsed ? ' is-rail-collapsed' : ''}`}>
         {!railCollapsed && (
-          <aside className="orca-rail" aria-label={t('Orca navigator', 'Navegador de Orca')}>
+          <aside className="orca-rail" aria-label={t('Agents navigator', 'Navegador de agentes')}>
             <div className="orca-rail-top">
               <div className="orca-rail-search">
                 <Icon name="search" width={13} height={13} />
@@ -1421,7 +1421,7 @@ export default function Orca() {
                     'Filter projects, branches, chats…',
                     'Filtrar proyectos, ramas, chats…',
                   )}
-                  aria-label={t('Search Orca', 'Buscar en Orca')}
+                  aria-label={t('Search agents', 'Buscar agentes')}
                   onChange={(event) => setSearch(event.target.value)}
                 />
                 {search && (
@@ -1449,7 +1449,7 @@ export default function Orca() {
                   {displayProjects.length === 0 ? (
                     <div className="orca-rail-empty">
                       {projects.length === 0
-                        ? t('No projects in Orca yet.', 'Todavía no hay proyectos en Orca.')
+                        ? t('No projects yet.', 'Todavía no hay proyectos.')
                         : t('No matching projects or workspaces.', 'Sin coincidencias.')}
                     </div>
                   ) : (

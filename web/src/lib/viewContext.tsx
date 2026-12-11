@@ -34,7 +34,7 @@ const CONTEXT_ENABLED_KEY = profileStorageKey('xj-side-chat-context-enabled');
 
 const PAGE_LABELS: Record<string, string> = {
   '/': 'Home',
-  '/orca': 'Orca',
+  '/orca': 'Agents',
   '/github': 'GitHub',
   '/jira': 'Jira',
   '/services': 'Services',

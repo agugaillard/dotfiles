@@ -66,7 +66,7 @@ const navGroups: NavGroup[] = [
   {
     title: ['Delivery', 'Entrega'],
     items: [
-      { to: '/orca', label: ['Orca', 'Orca'], icon: 'orca' },
+      { to: '/orca', label: ['Agents', 'Agentes'], icon: 'orca' },
       { to: '/github', label: ['Git', 'Git'], icon: 'git' },
       { to: '/jira', label: ['Jira', 'Jira'], icon: 'jira' },
       { to: '/services', label: ['Services', 'Servicios'], icon: 'catalog' },

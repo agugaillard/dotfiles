@@ -160,7 +160,7 @@ export default function OrcaAgentsSidebar() {
       setError(
         err instanceof Error
           ? err.message
-          : 'Could not load Orca agents.',
+          : 'Could not load agents.',
       );
     } finally {
       setLoading(false);
@@ -196,7 +196,7 @@ export default function OrcaAgentsSidebar() {
       setFilterError(
         err instanceof Error
           ? err.message
-          : 'Could not load the filtered Orca projects.',
+          : 'Could not load the filtered projects.',
       );
       setVisibleScope({ ids: new Set(), paths: new Set() });
     } finally {
@@ -389,12 +389,12 @@ export default function OrcaAgentsSidebar() {
   return (
     <aside
       className="agents-sidebar"
-      aria-label={t('Orca agents and chats', 'Agentes y chats de Orca')}
+      aria-label={t('Agents and chats', 'Agentes y chats')}
     >
       <header className="agents-sidebar-head">
         <div className="agents-sidebar-heading">
           <Icon name="orca" width={14} height={14} />
-          <span>{t('Orca panel', 'Panel de Orca')}</span>
+          <span>{t('Agents panel', 'Panel de agentes')}</span>
           {!sideChatOpen && (
             <span className="agents-sidebar-count">
               {sessions.length + sideChats.conversations.length}
@@ -537,8 +537,8 @@ export default function OrcaAgentsSidebar() {
               <span>
                 {error || filterError
                   ? t(
-                      'Could not load Orca sessions.',
-                      'No se pudieron cargar las sesiones de Orca.',
+                      'Could not load agents.',
+                      'No se pudieron cargar los agentes.',
                     )
                   : t(
                       'No open agents or chats.',

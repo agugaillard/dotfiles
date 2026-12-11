@@ -947,12 +947,12 @@ export default function Settings() {
         projectFilters: updated.orcaProjectFilters,
         showToolCalls: updated.orcaShowToolCalls,
       });
-      ui.toast(t('Orca settings saved', 'Configuración de Orca guardada'), 'ok');
+      ui.toast(t('Agents settings saved', 'Configuración de agentes guardada'), 'ok');
     } catch (err) {
       setOrcaError(
         err instanceof Error
           ? err.message
-          : t('Could not save Orca settings', 'No se pudo guardar la configuración de Orca'),
+          : t('Could not save agents settings', 'No se pudo guardar la configuración de agentes'),
       );
     } finally {
       setSavingOrca(false);
@@ -1575,7 +1575,7 @@ export default function Settings() {
       items.push({ id: 'settings-application', label: t('Application', 'Aplicación') });
     }
     if (showOrca) {
-      items.push({ id: 'settings-orca', label: t('Orca', 'Orca') });
+      items.push({ id: 'settings-orca', label: t('Agents', 'Agentes') });
     }
     if (showExperimental) {
       items.push({ id: 'settings-experimental', label: t('Experimental', 'Experimental') });
@@ -1904,7 +1904,7 @@ export default function Settings() {
       <section id="settings-orca" className="settings-block" hidden={!showOrca}>
         <div className="settings-block-head settings-block-head-row">
           <div>
-            <h2>{t('Orca', 'Orca')}</h2>
+            <h2>{t('Agents', 'Agentes')}</h2>
             <p>
               {t(
                 'Choose which Orca hosts and projects to show, and whether agent chats include tool calls.',
@@ -1926,7 +1926,7 @@ export default function Settings() {
           >
             {savingOrca
               ? t('Saving…', 'Guardando…')
-              : t('Save Orca settings', 'Guardar configuración de Orca')}
+              : t('Save agents settings', 'Guardar configuración de agentes')}
           </button>
         </div>
 

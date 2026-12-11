@@ -21,7 +21,7 @@ import { useTheme } from './theme';
 type CommandCategory =
   | 'Recent'
   | 'Tasks'
-  | 'Orca'
+  | 'Agents'
   | 'Tickets & PRs'
   | 'Services'
   | 'Data & APIs'
@@ -32,7 +32,7 @@ type CommandCategory =
 const CATEGORY_ES: Record<CommandCategory, string> = {
   Recent: 'Recientes',
   Tasks: 'Tareas',
-  Orca: 'Orca',
+  Agents: 'Agentes',
   'Tickets & PRs': 'Tickets y PRs',
   Services: 'Servicios',
   'Data & APIs': 'Datos y APIs',
@@ -187,7 +187,7 @@ export default function CommandPalette({
       ),
       go(
         '/orca',
-        t('Orca', 'Orca'),
+        t('Agents', 'Agentes'),
         'orca',
         'orca codex copilot opencode sesiones workspaces proyectos',
       ),
@@ -267,8 +267,8 @@ export default function CommandPalette({
         id: 'action-agents-sidebar',
         category: 'Workspace & Theme',
         label: t(
-          'Toggle Orca agents & chats',
-          'Mostrar u ocultar agentes y chats de Orca',
+          'Toggle agents & chats',
+          'Mostrar u ocultar agentes y chats',
         ),
         hint: agentsSidebarOpen ? t('Visible', 'Visible') : t('Hidden', 'Oculto'),
         shortcut: `${MOD_SYMBOL}I`,
@@ -432,7 +432,7 @@ export default function CommandPalette({
         .join(' · ');
       list.push({
         id: `agent-${agent.id}`,
-        category: 'Orca',
+        category: 'Agents',
         label,
         subtitle: subtitle || undefined,
         hint: t('Agent', 'Agente'),
@@ -623,12 +623,18 @@ export default function CommandPalette({
     const tokens = normalized.split(/\s+/).filter(Boolean);
     const matches = (cmd: Command) => tokens.every((token) => cmd.searchText.includes(token));
     const matched = allCommands.filter(matches);
-    const nonOrca = matched.filter((cmd) => cmd.category !== 'Orca');
-    const orca = matched.filter((cmd) => cmd.category === 'Orca');
+    const nonAgents = matched.filter((cmd) => cmd.category !== 'Agents');
+    const agentCommands = matched.filter((cmd) => cmd.category === 'Agents');
     const limit = 45;
-    if (orca.length === 0) return nonOrca.slice(0, limit);
-    const nonOrcaLimit = Math.max(0, limit - Math.min(orca.length, limit));
-    return [...nonOrca.slice(0, nonOrcaLimit), ...orca.slice(0, limit)].slice(
+    if (agentCommands.length === 0) return nonAgents.slice(0, limit);
+    const nonAgentsLimit = Math.max(
+      0,
+      limit - Math.min(agentCommands.length, limit),
+    );
+    return [
+      ...nonAgents.slice(0, nonAgentsLimit),
+      ...agentCommands.slice(0, limit),
+    ].slice(
       0,
       limit,
     );
