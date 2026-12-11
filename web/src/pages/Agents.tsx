@@ -42,6 +42,64 @@ const COLLAPSED_PROJECTS_KEY = profileStorageKey('xj-orca-collapsed-projects');
 const PROJECT_ORDER_KEY = profileStorageKey('xj-orca-project-order');
 const ARCHIVED_PROJECTS_KEY = profileStorageKey('xj-orca-archived-projects');
 const ARCHIVED_COLLAPSED_KEY = profileStorageKey('xj-orca-archived-collapsed');
+const PROJECTS_CACHE_KEY = profileStorageKey('xj-orca-projects-cache-v1');
+const AGENTS_CACHE_KEY = profileStorageKey('xj-orca-agents-cache-v1');
+
+function readCachedProjects(): OrcaProject[] {
+  try {
+    const raw = localStorage.getItem(PROJECTS_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (item): item is OrcaProject =>
+            !!item &&
+            typeof item === 'object' &&
+            typeof (item as OrcaProject).id === 'string' &&
+            typeof (item as OrcaProject).path === 'string' &&
+            Array.isArray((item as OrcaProject).workspaces),
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedProjects(projects: OrcaProject[]): void {
+  try {
+    localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify(projects));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+function readCachedAgents(): OrcaAgent[] {
+  try {
+    const raw = localStorage.getItem(AGENTS_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (item): item is OrcaAgent =>
+            !!item &&
+            typeof item === 'object' &&
+            typeof (item as OrcaAgent).id === 'string' &&
+            typeof (item as OrcaAgent).agent === 'string' &&
+            typeof (item as OrcaAgent).state === 'string',
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedAgents(agents: OrcaAgent[]): void {
+  try {
+    localStorage.setItem(AGENTS_CACHE_KEY, JSON.stringify(agents));
+  } catch {
+    // ignore storage failures
+  }
+}
 
 function readProjectOrder(): string[] {
   try {
@@ -357,8 +415,8 @@ export default function Orca() {
   const [searchParams, setSearchParams] = useSearchParams();
   const agentParam = searchParams.get('id');
 
-  const [projects, setProjects] = useState<OrcaProject[]>([]);
-  const [agents, setAgents] = useState<OrcaAgent[]>([]);
+  const [projects, setProjects] = useState<OrcaProject[]>(readCachedProjects);
+  const [agents, setAgents] = useState<OrcaAgent[]>(readCachedAgents);
   const [installedAgents, setInstalledAgents] = useState<OrcaInstalledAgent[]>([]);
   const [loading, setLoading] = useState(true);
   const [, setRefreshing] = useState(false);
@@ -455,6 +513,14 @@ export default function Orca() {
   const [launchModelsLoading, setLaunchModelsLoading] = useState(false);
   const [launchPrompt, setLaunchPrompt] = useState('');
   const [launching, setLaunching] = useState(false);
+
+  useEffect(() => {
+    writeCachedProjects(projects);
+  }, [projects]);
+
+  useEffect(() => {
+    writeCachedAgents(agents);
+  }, [agents]);
 
   const loadAll = useCallback(
     async (silent = false) => {
@@ -1454,7 +1520,7 @@ export default function Orca() {
             </div>
 
             <div className="orca-rail-scroll">
-              {loading ? (
+              {loading && projects.length === 0 ? (
                 <div className="orca-rail-skeleton">
                   <Skeleton lines={2} />
                   <Skeleton lines={2} />

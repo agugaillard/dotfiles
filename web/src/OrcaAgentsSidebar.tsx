@@ -22,6 +22,7 @@ const RUNTIME_REFRESH_MS = 2_000;
 const DEFAULT_NOTIFICATIONS_LIMIT = 4;
 const AGENT_READS_KEY = profileStorageKey('xj-orca-agent-reads-v2');
 const AGENTS_CACHE_KEY = profileStorageKey('xj-orca-agents-cache-v1');
+const VISIBLE_SCOPE_KEY = profileStorageKey('xj-orca-visible-scope-v1');
 const NOTIFICATIONS_COLLAPSED_KEY = 'xj-right-notifications-collapsed';
 
 type FeedFilter = 'all' | 'agents' | 'chats';
@@ -74,6 +75,53 @@ function readCachedAgents(): OrcaAgent[] {
 function writeCachedAgents(agents: OrcaAgent[]): void {
   try {
     localStorage.setItem(AGENTS_CACHE_KEY, JSON.stringify(agents));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+type VisibleScope = { ids: Set<string>; paths: Set<string> };
+
+function readCachedVisibleScope(filtersKey: string): VisibleScope | null {
+  try {
+    const raw = localStorage.getItem(VISIBLE_SCOPE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const record = parsed as {
+      filters?: unknown;
+      ids?: unknown;
+      paths?: unknown;
+    };
+    if (record.filters !== filtersKey) return null;
+    const ids = Array.isArray(record.ids)
+      ? record.ids.filter((value): value is string => typeof value === 'string')
+      : [];
+    const paths = Array.isArray(record.paths)
+      ? record.paths.filter(
+          (value): value is string => typeof value === 'string',
+        )
+      : [];
+    return { ids: new Set(ids), paths: new Set(paths) };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedVisibleScope(
+  filtersKey: string,
+  ids: Set<string>,
+  paths: Set<string>,
+): void {
+  try {
+    localStorage.setItem(
+      VISIBLE_SCOPE_KEY,
+      JSON.stringify({
+        filters: filtersKey,
+        ids: [...ids],
+        paths: [...paths],
+      }),
+    );
   } catch {
     // ignore storage failures
   }
@@ -152,6 +200,7 @@ export default function OrcaAgentsSidebar() {
     () => parseOrcaFilters(orcaProjectFilters),
     [orcaProjectFilters],
   );
+  const filtersKey = useMemo(() => JSON.stringify(projectFilters), [projectFilters]);
   const location = useLocation();
   const navigate = useNavigate();
   const {
@@ -178,10 +227,9 @@ export default function OrcaAgentsSidebar() {
     boolean | null
   >(null);
   const [agentReads, setAgentReads] = useState(readAgentReads);
-  const [visibleScope, setVisibleScope] = useState<{
-    ids: Set<string>;
-    paths: Set<string>;
-  } | null>(null);
+  const [visibleScope, setVisibleScope] = useState<VisibleScope | null>(() =>
+    readCachedVisibleScope(filtersKey),
+  );
   const [filterLoading, setFilterLoading] = useState(false);
   const [filterError, setFilterError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -224,6 +272,7 @@ export default function OrcaAgentsSidebar() {
           paths.add(workspace.path);
         }
       }
+      writeCachedVisibleScope(filtersKey, ids, paths);
       setVisibleScope({ ids, paths });
       setFilterError(result.error ?? null);
     } catch (err) {
@@ -232,11 +281,13 @@ export default function OrcaAgentsSidebar() {
           ? err.message
           : 'Could not load the filtered projects.',
       );
-      setVisibleScope({ ids: new Set(), paths: new Set() });
+      setVisibleScope((current) =>
+        current ?? { ids: new Set(), paths: new Set() },
+      );
     } finally {
       setFilterLoading(false);
     }
-  }, [projectFilters]);
+  }, [filtersKey, projectFilters]);
 
   useEffect(() => {
     void load(false);
@@ -264,6 +315,10 @@ export default function OrcaAgentsSidebar() {
     return () =>
       window.removeEventListener('xj-orca-agent-renamed', onRenamed);
   }, []);
+
+  useEffect(() => {
+    setVisibleScope(readCachedVisibleScope(filtersKey));
+  }, [filtersKey]);
 
   useEffect(() => {
     void loadVisibleProjects();
