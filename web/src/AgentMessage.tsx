@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Icon } from './icons';
 import { api } from './lib/api';
 import { useI18n } from './lib/i18n';
 import { MarkdownPreview } from './lib/markdown';
@@ -30,27 +31,66 @@ function VisualBlock({
   visual: Visual;
 }) {
   const { t } = useI18n();
+  const [expanded, setExpanded] = useState(false);
   const url = api.agents.visualUrl(agentId, visual.file, environment);
   const title = visual.title || visual.file;
   const isImage = /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(visual.file);
 
   return (
-    <figure className="agent-visual-block">
+    <figure className={`agent-visual-block${expanded ? ' is-expanded' : ''}`}>
       <figcaption className="agent-visual-head">
-        <span className="agent-visual-title" title={title}>
-          {title}
+        <span className="agent-visual-title-wrap">
+          <Icon name={isImage ? 'eye' : 'sparkles'} width={12} height={12} />
+          <span className="agent-visual-title" title={title}>
+            {title}
+          </span>
         </span>
+        <span className="agent-visual-actions">
+          {!isImage && (
+            <button
+              type="button"
+              className="agent-visual-btn"
+              onClick={() => setExpanded((value) => !value)}
+              title={
+                expanded
+                  ? t('Collapse height', 'Reducir altura')
+                  : t('Expand height', 'Expandir altura')
+              }
+            >
+              <Icon
+                name={expanded ? 'minimize' : 'maximize'}
+                width={11}
+                height={11}
+              />
+              {expanded ? t('Compact', 'Compactar') : t('Expand', 'Expandir')}
+            </button>
+          )}
+          <a
+            className="agent-visual-open"
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t('Open', 'Abrir')}
+            <Icon name="external" width={11} height={11} />
+          </a>
+        </span>
+      </figcaption>
+      {isImage ? (
         <a
-          className="agent-visual-open"
+          className="agent-visual-image-link"
           href={url}
           target="_blank"
           rel="noreferrer"
+          title={t('Open full image', 'Abrir imagen completa')}
         >
-          {t('Open', 'Abrir')}
+          <img
+            className="agent-visual-image"
+            src={url}
+            alt={title}
+            loading="lazy"
+          />
         </a>
-      </figcaption>
-      {isImage ? (
-        <img className="agent-visual-image" src={url} alt={title} loading="lazy" />
       ) : (
         <iframe
           className="agent-visual-frame"

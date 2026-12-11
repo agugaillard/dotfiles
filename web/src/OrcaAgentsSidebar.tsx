@@ -143,6 +143,7 @@ function providerBrand(agent: string): BrandIconName | null {
   if (key.includes('codex')) return 'codex';
   if (key.includes('claude')) return 'claude';
   if (key.includes('hermes')) return 'hermes';
+  if (key === 'dsh' || key.includes('deepseek')) return 'deepseek';
   return null;
 }
 
@@ -560,10 +561,9 @@ export default function OrcaAgentsSidebar() {
       const lastMessage =
         conversation.messages[conversation.messages.length - 1];
       const msgCount = conversation.messages.length;
-      const preview = item.working
-        ? t('Thinking…', 'Pensando…')
-        : previewText(lastMessage?.text) ||
-          t('No messages yet', 'Sin mensajes todavía');
+      const preview =
+        previewText(lastMessage?.text) ||
+        (item.working ? '' : t('No messages yet', 'Sin mensajes todavía'));
 
       return (
         <div className="agents-sidebar-sidechat-wrap" key={item.id}>
@@ -606,13 +606,9 @@ export default function OrcaAgentsSidebar() {
                   )}
                 </span>
               </span>
-              <span
-                className={`agents-sidebar-preview${
-                  item.working ? ' is-thinking' : ''
-                }`}
-              >
-                {preview}
-              </span>
+              {preview && (
+                <span className="agents-sidebar-preview">{preview}</span>
+              )}
               <span className="agents-sidebar-tags">
                 <span className="agents-meta-chip is-accent">
                   <Icon name="sparkles" width={10} height={10} />
@@ -653,10 +649,9 @@ export default function OrcaAgentsSidebar() {
     const tooltipMeta = [agent.repo, agent.workspace, ageFull]
       .filter(Boolean)
       .join(' · ');
-    const preview = item.working
-      ? t('Thinking…', 'Pensando…')
-      : previewText(agent.lastMessage) ||
-        t('No messages yet', 'Sin mensajes todavía');
+    const preview =
+      previewText(agent.lastMessage) ||
+      (item.working ? '' : t('No messages yet', 'Sin mensajes todavía'));
     const active = agent.id === activeAgentId;
 
     return (
@@ -705,13 +700,9 @@ export default function OrcaAgentsSidebar() {
               )}
             </span>
           </span>
-          <span
-            className={`agents-sidebar-preview${
-              item.working ? ' is-thinking' : ''
-            }`}
-          >
-            {preview}
-          </span>
+          {preview && (
+            <span className="agents-sidebar-preview">{preview}</span>
+          )}
           {(agent.repo || agent.workspace) && (
             <span className="agents-sidebar-tags">
               {agent.repo && (
