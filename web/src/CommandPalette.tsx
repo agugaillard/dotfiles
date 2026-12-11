@@ -183,7 +183,7 @@ export default function CommandPalette({
         '/',
         t('Home', 'Inicio'),
         'home',
-        'overview tickets focus calendar resumen tickets calendario',
+        'overview tickets focus resumen',
       ),
       go(
         '/orca',
