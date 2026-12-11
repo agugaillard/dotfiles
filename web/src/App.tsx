@@ -265,7 +265,52 @@ function Shell({
       }`}
     >
       <aside className={`sidebar${collapsed ? ' is-collapsed' : ''}`}>
-        <div className="sidebar-top">
+        <nav className="nav" aria-label={t('Main navigation', 'Navegación principal')}>
+          {navGroups.map((group) => {
+            const groupTitle = t(group.title[0], group.title[1]);
+            const items = group.items.filter(
+              (item) => (settingsReady && tasksEnabled) || item.to !== '/tasks',
+            );
+            return (
+            <div key={groupTitle} className="nav-group">
+              <div className="nav-group-label">{groupTitle}</div>
+              {items.map((item) => {
+                const itemLabel = t(item.label[0], item.label[1]);
+                return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  title={collapsed ? itemLabel : undefined}
+                  className={({ isActive }) => `nav-link${isActive ? ' is-active' : ''}`}
+                >
+                  <span className="nav-icon">
+                    <Icon name={item.icon} />
+                  </span>
+                  <span className="nav-text">{itemLabel}</span>
+                </NavLink>
+                );
+              })}
+            </div>
+            );
+          })}
+        </nav>
+
+        <div className="sidebar-bottom">
+          <div className="sidebar-bottom-row">
+            <NavLink
+              to="/settings"
+              title={collapsed ? t('Settings', 'Configuración') : undefined}
+              className={({ isActive }) =>
+                `nav-link sidebar-settings-link${isActive ? ' is-active' : ''}`
+              }
+            >
+              <span className="nav-icon">
+                <Icon name="settings" />
+              </span>
+              <span className="nav-text">{t('Settings', 'Configuración')}</span>
+            </NavLink>
+          </div>
           <div className="sidebar-brand-row" ref={profileWrapRef}>
             <button
               type="button"
@@ -355,54 +400,6 @@ function Shell({
                 </div>
               </div>
             )}
-          </div>
-        </div>
-
-        <nav className="nav" aria-label={t('Main navigation', 'Navegación principal')}>
-          {navGroups.map((group) => {
-            const groupTitle = t(group.title[0], group.title[1]);
-            const items = group.items.filter(
-              (item) => (settingsReady && tasksEnabled) || item.to !== '/tasks',
-            );
-            return (
-            <div key={groupTitle} className="nav-group">
-              <div className="nav-group-label">{groupTitle}</div>
-              {items.map((item) => {
-                const itemLabel = t(item.label[0], item.label[1]);
-                return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  title={collapsed ? itemLabel : undefined}
-                  className={({ isActive }) => `nav-link${isActive ? ' is-active' : ''}`}
-                >
-                  <span className="nav-icon">
-                    <Icon name={item.icon} />
-                  </span>
-                  <span className="nav-text">{itemLabel}</span>
-                </NavLink>
-                );
-              })}
-            </div>
-            );
-          })}
-        </nav>
-
-        <div className="sidebar-bottom">
-          <div className="sidebar-bottom-row">
-            <NavLink
-              to="/settings"
-              title={collapsed ? t('Settings', 'Configuración') : undefined}
-              className={({ isActive }) =>
-                `nav-link sidebar-settings-link${isActive ? ' is-active' : ''}`
-              }
-            >
-              <span className="nav-icon">
-                <Icon name="settings" />
-              </span>
-              <span className="nav-text">{t('Settings', 'Configuración')}</span>
-            </NavLink>
           </div>
         </div>
       </aside>
