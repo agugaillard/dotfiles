@@ -21,6 +21,7 @@ const REFRESH_MS = 15_000;
 const RUNTIME_REFRESH_MS = 2_000;
 const DEFAULT_NOTIFICATIONS_LIMIT = 4;
 const AGENT_READS_KEY = profileStorageKey('xj-orca-agent-reads-v2');
+const AGENTS_CACHE_KEY = profileStorageKey('xj-orca-agents-cache-v1');
 const NOTIFICATIONS_COLLAPSED_KEY = 'xj-right-notifications-collapsed';
 
 type FeedFilter = 'all' | 'agents' | 'chats';
@@ -45,6 +46,34 @@ function readAgentReads(): Record<string, number> {
 function writeAgentReads(reads: Record<string, number>): void {
   try {
     localStorage.setItem(AGENT_READS_KEY, JSON.stringify(reads));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+function readCachedAgents(): OrcaAgent[] {
+  try {
+    const raw = localStorage.getItem(AGENTS_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (item): item is OrcaAgent =>
+            !!item &&
+            typeof item === 'object' &&
+            typeof (item as OrcaAgent).id === 'string' &&
+            typeof (item as OrcaAgent).agent === 'string' &&
+            typeof (item as OrcaAgent).state === 'string',
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedAgents(agents: OrcaAgent[]): void {
+  try {
+    localStorage.setItem(AGENTS_CACHE_KEY, JSON.stringify(agents));
   } catch {
     // ignore storage failures
   }
@@ -144,7 +173,7 @@ export default function OrcaAgentsSidebar() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const [agents, setAgents] = useState<OrcaAgent[]>([]);
+  const [agents, setAgents] = useState<OrcaAgent[]>(readCachedAgents);
   const [activeRuntimeWorking, setActiveRuntimeWorking] = useState<
     boolean | null
   >(null);
@@ -243,6 +272,10 @@ export default function OrcaAgentsSidebar() {
   useEffect(() => {
     writeAgentReads(agentReads);
   }, [agentReads]);
+
+  useEffect(() => {
+    writeCachedAgents(agents);
+  }, [agents]);
 
   useEffect(() => {
     try {
