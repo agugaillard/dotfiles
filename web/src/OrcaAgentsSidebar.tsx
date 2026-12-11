@@ -602,7 +602,7 @@ export default function OrcaAgentsSidebar() {
               const tone = item.tone;
               const brand = providerBrand(agent.agent);
               const age = agentAge(agent, t);
-              const meta = [agent.workspace || agent.repo, age]
+              const meta = [agent.repo, agent.workspace, age]
                 .filter(Boolean)
                 .join(' · ');
               const preview = item.working
