@@ -357,6 +357,19 @@ function orcaHostFilters(): string[] | null {
   return filters.length > 0 ? filters : null;
 }
 
+function isUnreachableRemoteError(error: unknown): boolean {
+  const message = describeError(error).toLowerCase();
+  return [
+    'could not connect to the remote orca runtime',
+    'econnrefused',
+    'etimedout',
+    'timed out',
+    'enotfound',
+    'ehostunreach',
+    'network is unreachable',
+  ].some((part) => message.includes(part));
+}
+
 function targetMatchesHostFilters(
   target: OrcaTarget,
   hostNames: Map<string, string>,
@@ -605,7 +618,9 @@ export async function listOrcaAgents(): Promise<{
         }
         agents.push(...mapped);
       } catch (error) {
-        errors.push(`${target.name}: ${describeError(error)}`);
+        if (!target.environment || !isUnreachableRemoteError(error)) {
+          errors.push(`${target.name}: ${describeError(error)}`);
+        }
       }
     }),
   );
@@ -829,7 +844,9 @@ async function collectOrcaWorktrees(): Promise<CollectedWorktrees> {
           if (workspace) workspaces.push(workspace);
         }
       } catch (error) {
-        errors.push(`${target.name}: ${describeError(error)}`);
+        if (!target.environment || !isUnreachableRemoteError(error)) {
+          errors.push(`${target.name}: ${describeError(error)}`);
+        }
       }
     }),
   );
@@ -954,7 +971,9 @@ export async function listOrcaProjects(): Promise<{
           if (setup) setups.push(setup);
         }
       } catch (error) {
-        errors.push(`${target.name}: ${describeError(error)}`);
+        if (!target.environment || !isUnreachableRemoteError(error)) {
+          errors.push(`${target.name}: ${describeError(error)}`);
+        }
       }
     }),
   );
@@ -1254,7 +1273,9 @@ export async function listInstalledOrcaAgents(): Promise<{
           });
         }
       } catch (error) {
-        errors.push(`${target.name}: ${describeError(error)}`);
+        if (!target.environment || !isUnreachableRemoteError(error)) {
+          errors.push(`${target.name}: ${describeError(error)}`);
+        }
       }
     }),
   );
