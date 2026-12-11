@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Skeleton } from './components';
 import { BrandIcon, type BrandIconName } from './brandIcons';
@@ -18,7 +18,12 @@ import { useNotifications } from './Notifications';
 import SideChatsPanel from './SideChatsPanel';
 
 const REFRESH_MS = 15_000;
+const RUNTIME_REFRESH_MS = 2_000;
+const DEFAULT_NOTIFICATIONS_LIMIT = 4;
 const AGENT_READS_KEY = profileStorageKey('xj-orca-agent-reads-v2');
+const NOTIFICATIONS_COLLAPSED_KEY = 'xj-right-notifications-collapsed';
+
+type FeedFilter = 'all' | 'agents' | 'chats';
 
 function readAgentReads(): Record<string, number> {
   try {
@@ -42,6 +47,14 @@ function writeAgentReads(reads: Record<string, number>): void {
     localStorage.setItem(AGENT_READS_KEY, JSON.stringify(reads));
   } catch {
     // ignore storage failures
+  }
+}
+
+function readNotificationsCollapsed(): boolean {
+  try {
+    return localStorage.getItem(NOTIFICATIONS_COLLAPSED_KEY) === '1';
+  } catch {
+    return false;
   }
 }
 
@@ -84,33 +97,22 @@ function previewText(raw: string | null | undefined): string {
     .trim();
 }
 
-function agentAge(
-  agent: OrcaAgent,
+function shortAge(
+  timestamp: number,
   t: ReturnType<typeof useI18n>['t'],
 ): string {
-  if (!agent.updatedAt) return '';
-  const updatedAt = Date.parse(agent.updatedAt);
-  if (!Number.isFinite(updatedAt)) return '';
-  const seconds = Math.max(0, Math.floor((Date.now() - updatedAt) / 1000));
-  return t('{age} ago', 'hace {age}', { age: formatAge(seconds) });
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return '';
+  const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+  if (seconds < 45) return t('now', 'ahora');
+  return formatAge(seconds);
 }
 
-function notificationAge(
-  item: NotificationItem,
+function fullAge(
+  timestamp: number,
   t: ReturnType<typeof useI18n>['t'],
 ): string {
-  const createdAt = Date.parse(item.createdAt);
-  if (!Number.isFinite(createdAt)) return '';
-  const seconds = Math.max(0, Math.floor((Date.now() - createdAt) / 1000));
-  return t('{age} ago', 'hace {age}', { age: formatAge(seconds) });
-}
-
-function conversationAge(
-  updatedAt: number,
-  t: ReturnType<typeof useI18n>['t'],
-): string {
-  if (!Number.isFinite(updatedAt) || updatedAt <= 0) return '';
-  const seconds = Math.max(0, Math.floor((Date.now() - updatedAt) / 1000));
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return '';
+  const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
   return t('{age} ago', 'hace {age}', { age: formatAge(seconds) });
 }
 
@@ -130,10 +132,18 @@ export default function OrcaAgentsSidebar() {
     error: notificationsError,
     markRead,
     markAllRead,
+    dismiss,
   } = useNotifications();
   const [sideChatOpen, setSideChatOpen] = useState(false);
   const sideChats = useSideChats(sideChatOpen);
   const [showAllNotifications, setShowAllNotifications] = useState(false);
+  const [notificationsCollapsed, setNotificationsCollapsed] = useState(
+    readNotificationsCollapsed,
+  );
+  const [feedFilter, setFeedFilter] = useState<FeedFilter>('all');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [agents, setAgents] = useState<OrcaAgent[]>([]);
   const [activeRuntimeWorking, setActiveRuntimeWorking] = useState<
     boolean | null
@@ -146,25 +156,20 @@ export default function OrcaAgentsSidebar() {
   const [filterLoading, setFilterLoading] = useState(false);
   const [filterError, setFilterError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async (silent = false) => {
-    if (silent) setRefreshing(true);
-    else setLoading(true);
+    if (!silent) setLoading(true);
     try {
       const result = await api.agents.list();
       setAgents(result.agents);
       setError(result.error ?? null);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : 'Could not load agents.',
+        err instanceof Error ? err.message : 'Could not load agents.',
       );
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, []);
 
@@ -239,6 +244,24 @@ export default function OrcaAgentsSidebar() {
     writeAgentReads(agentReads);
   }, [agentReads]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        NOTIFICATIONS_COLLAPSED_KEY,
+        notificationsCollapsed ? '1' : '0',
+      );
+    } catch {
+      // ignore storage failures
+    }
+  }, [notificationsCollapsed]);
+
+  useEffect(() => {
+    if (searchOpen) {
+      const timer = window.setTimeout(() => searchInputRef.current?.focus(), 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [searchOpen]);
+
   const markAgentRead = useCallback(
     (id: string, updatedAt: string | null) => {
       const stamp = Date.parse(updatedAt ?? '') || Date.now();
@@ -269,7 +292,7 @@ export default function OrcaAgentsSidebar() {
     setActiveRuntimeWorking(null);
     if (!activeAgentId) return;
     let alive = true;
-    const load = async () => {
+    const loadRuntime = async () => {
       try {
         const result = await api.agents.runtime(
           activeAgentId,
@@ -280,10 +303,10 @@ export default function OrcaAgentsSidebar() {
         if (alive) setActiveRuntimeWorking(null);
       }
     };
-    void load();
+    void loadRuntime();
     const timer = window.setInterval(() => {
-      if (!document.hidden) void load();
-    }, 4_000);
+      if (!document.hidden) void loadRuntime();
+    }, RUNTIME_REFRESH_MS);
     return () => {
       alive = false;
       window.clearInterval(timer);
@@ -316,7 +339,9 @@ export default function OrcaAgentsSidebar() {
 
   const recentNotifications = useMemo(
     () =>
-      showAllNotifications ? notifications : notifications.slice(0, 3),
+      showAllNotifications
+        ? notifications
+        : notifications.slice(0, DEFAULT_NOTIFICATIONS_LIMIT),
     [notifications, showAllNotifications],
   );
 
@@ -330,12 +355,13 @@ export default function OrcaAgentsSidebar() {
     navigate(item.href);
   };
 
-  const listItems = useMemo(() => {
+  const allListItems = useMemo(() => {
     const sideChatItems = sideChats.conversations.map((conversation) => ({
       kind: 'sidechat' as const,
       id: `sidechat:${conversation.id}`,
       updatedAt: conversation.updatedAt,
-      working: false,
+      working: sideChats.sendingConversationId === conversation.id,
+      unread: Boolean(conversation.unread),
       conversation,
     }));
     const agentItems = sessions.map((agent) => {
@@ -350,9 +376,9 @@ export default function OrcaAgentsSidebar() {
         unread: updatedAt > (agentReads[agent.id] ?? 0),
         working,
         tone: working
-          ? 'is-working'
+          ? ('is-working' as const)
           : runtimeWorking === false
-            ? 'is-done'
+            ? ('is-done' as const)
             : stateTone(agent.state),
         agent,
       };
@@ -364,11 +390,55 @@ export default function OrcaAgentsSidebar() {
     });
   }, [
     sideChats.conversations,
+    sideChats.sendingConversationId,
     sessions,
     agentReads,
     activeAgentId,
     activeRuntimeWorking,
   ]);
+
+  const agentsCount = sessions.length;
+  const chatsCount = sideChats.conversations.length;
+  const workingCount = useMemo(
+    () => allListItems.filter((item) => item.working).length,
+    [allListItems],
+  );
+
+  const filteredItems = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return allListItems.filter((item) => {
+      if (feedFilter === 'agents' && item.kind !== 'agent') return false;
+      if (feedFilter === 'chats' && item.kind !== 'sidechat') return false;
+      if (!query) return true;
+      if (item.kind === 'sidechat') {
+        const title = sideChats.titleFor(item.conversation).toLowerCase();
+        const last =
+          item.conversation.messages[item.conversation.messages.length - 1]
+            ?.text ?? '';
+        return title.includes(query) || last.toLowerCase().includes(query);
+      }
+      const agent = item.agent;
+      const haystack = [
+        agentTitle(agent),
+        agent.repo,
+        agent.workspace,
+        agent.agent,
+        agent.lastMessage ?? '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(query);
+    });
+  }, [allListItems, feedFilter, searchQuery, sideChats]);
+
+  const workingItems = useMemo(
+    () => filteredItems.filter((item) => item.working),
+    [filteredItems],
+  );
+  const idleItems = useMemo(
+    () => filteredItems.filter((item) => !item.working),
+    [filteredItems],
+  );
 
   const openSideChat = (id: string) => {
     sideChats.markRead(id);
@@ -386,232 +456,585 @@ export default function OrcaAgentsSidebar() {
     setSideChatOpen(true);
   };
 
+  const toggleSearch = () => {
+    setSearchOpen((open) => {
+      if (open) setSearchQuery('');
+      return !open;
+    });
+  };
+
+  const renderFeedItem = (item: (typeof allListItems)[number]) => {
+    if (item.kind === 'sidechat') {
+      const conversation = item.conversation;
+      const ageShort = shortAge(conversation.updatedAt, t);
+      const ageFull = fullAge(conversation.updatedAt, t);
+      const title = sideChats.titleFor(conversation);
+      const lastMessage =
+        conversation.messages[conversation.messages.length - 1];
+      const msgCount = conversation.messages.length;
+      const preview = item.working
+        ? t('Thinking…', 'Pensando…')
+        : previewText(lastMessage?.text) ||
+          t('No messages yet', 'Sin mensajes todavía');
+
+      return (
+        <div className="agents-sidebar-sidechat-wrap" key={item.id}>
+          <button
+            type="button"
+            className={`agents-sidebar-row agents-sidebar-sidechat-row${
+              item.unread ? ' is-unread' : ''
+            }${item.working ? ' is-working' : ''}`}
+            onClick={() => openSideChat(conversation.id)}
+            title={`${title}${preview ? `\n${preview}` : ''}${
+              ageFull ? `\n${ageFull}` : ''
+            }`}
+          >
+            <span className="agents-sidebar-avatar is-sidechat">
+              <Icon name="sparkles" width={14} height={14} />
+              {item.working && (
+                <span className="agents-avatar-badge is-working" />
+              )}
+            </span>
+            <span className="agents-sidebar-main">
+              <span className="agents-sidebar-top">
+                <span className="agents-sidebar-title">{title}</span>
+                <span className="agents-sidebar-right">
+                  {item.working ? (
+                    <span className="agents-live-pill">
+                      {t('Active', 'Activo')}
+                    </span>
+                  ) : (
+                    <>
+                      {item.unread && (
+                        <span
+                          className="agents-unread-dot"
+                          aria-label={t('Unread', 'Sin leer')}
+                        />
+                      )}
+                      {ageShort && (
+                        <span className="agents-sidebar-age">{ageShort}</span>
+                      )}
+                    </>
+                  )}
+                </span>
+              </span>
+              <span
+                className={`agents-sidebar-preview${
+                  item.working ? ' is-thinking' : ''
+                }`}
+              >
+                {preview}
+              </span>
+              <span className="agents-sidebar-tags">
+                <span className="agents-meta-chip is-accent">
+                  <Icon name="sparkles" width={10} height={10} />
+                  {t('Side chat', 'Side chat')}
+                </span>
+                {msgCount > 0 && (
+                  <span className="agents-meta-chip">
+                    {msgCount === 1
+                      ? t('1 msg', '1 msg')
+                      : t('{count} msgs', '{count} msgs', { count: msgCount })}
+                  </span>
+                )}
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            className="agents-sidebar-sidechat-delete"
+            onClick={(event) => {
+              event.stopPropagation();
+              void sideChats.deleteConversationById(conversation.id);
+            }}
+            title={t('Delete side chat', 'Eliminar side chat')}
+            aria-label={t('Delete side chat', 'Eliminar side chat')}
+          >
+            <Icon name="trash" width={12} height={12} />
+          </button>
+        </div>
+      );
+    }
+
+    const agent = item.agent;
+    const tone = item.tone;
+    const brand = providerBrand(agent.agent);
+    const updatedMs = item.updatedAt;
+    const ageShort = shortAge(updatedMs, t);
+    const ageFull = fullAge(updatedMs, t);
+    const tooltipMeta = [agent.repo, agent.workspace, ageFull]
+      .filter(Boolean)
+      .join(' · ');
+    const preview = item.working
+      ? t('Thinking…', 'Pensando…')
+      : previewText(agent.lastMessage) ||
+        t('No messages yet', 'Sin mensajes todavía');
+    const active = agent.id === activeAgentId;
+
+    return (
+      <button
+        key={item.id}
+        type="button"
+        className={`agents-sidebar-row${active ? ' is-active' : ''}${
+          item.unread ? ' is-unread' : ''
+        }${item.working ? ' is-working' : ''}${
+          tone === 'is-error' ? ' is-error' : ''
+        }`}
+        onClick={() => openAgent(agent)}
+        title={`${agentTitle(agent)}${tooltipMeta ? `\n${tooltipMeta}` : ''}`}
+      >
+        <span className="agents-sidebar-avatar">
+          {brand ? (
+            <BrandIcon name={brand} width={15} height={15} />
+          ) : (
+            <Icon name="bot" width={14} height={14} />
+          )}
+          {tone !== 'is-done' && (
+            <span className={`agents-avatar-badge ${tone}`} />
+          )}
+        </span>
+        <span className="agents-sidebar-main">
+          <span className="agents-sidebar-top">
+            <span className="agents-sidebar-title">{agentTitle(agent)}</span>
+            <span className="agents-sidebar-right">
+              {item.working ? (
+                <span className="agents-live-pill">
+                  <span className="agents-live-pill-dot" />
+                  {t('Running', 'En curso')}
+                </span>
+              ) : (
+                <>
+                  {item.unread && (
+                    <span
+                      className="agents-unread-dot"
+                      aria-label={t('Unread', 'Sin leer')}
+                    />
+                  )}
+                  {ageShort && (
+                    <span className="agents-sidebar-age">{ageShort}</span>
+                  )}
+                </>
+              )}
+            </span>
+          </span>
+          <span
+            className={`agents-sidebar-preview${
+              item.working ? ' is-thinking' : ''
+            }`}
+          >
+            {preview}
+          </span>
+          {(agent.repo || agent.workspace) && (
+            <span className="agents-sidebar-tags">
+              {agent.repo && (
+                <span className="agents-meta-chip is-repo">{agent.repo}</span>
+              )}
+              {agent.workspace && (
+                <span className="agents-meta-chip is-branch">
+                  <Icon name="branch" width={10} height={10} />
+                  <span>{agent.workspace}</span>
+                </span>
+              )}
+            </span>
+          )}
+        </span>
+      </button>
+    );
+  };
+
   return (
     <aside
       className="agents-sidebar"
       aria-label={t('Agents and chats', 'Agentes y chats')}
     >
       {!sideChatOpen && (
-      <section
-        className="agents-notifications"
-        aria-label={t('Notifications', 'Notificaciones')}
-      >
-        <div className="agents-notifications-head">
-          <div className="agents-notifications-title">
-            <Icon name="bell" width={12} height={12} />
-            <span>{t('Notifications', 'Notificaciones')}</span>
-            {unreadCount > 0 && (
-              <span className="agents-sidebar-count">{unreadCount}</span>
-            )}
-          </div>
-          <div className="agents-notifications-actions">
-            {notifications.length > 3 && (
-              <button
-                type="button"
-                className="agents-notifications-open"
-                onClick={() => setShowAllNotifications((value) => !value)}
-              >
-                {showAllNotifications
-                  ? t('Show less', 'Ver menos')
-                  : t('Show all', 'Ver todas')}
-              </button>
-            )}
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                className="agents-notifications-open"
-                onClick={markAllRead}
-              >
-                {t('Mark all read', 'Marcar leídas')}
-              </button>
-            )}
-          </div>
-        </div>
-        <div
-          className={`agents-notifications-list${
-            showAllNotifications ? ' is-expanded' : ''
+        <section
+          className={`agents-notifications${
+            notificationsCollapsed ? ' is-collapsed' : ''
           }`}
+          aria-label={t('Notifications', 'Notificaciones')}
         >
-          {notificationsLoading && notifications.length === 0 ? (
-            <span className="agents-notifications-empty">
-              {t('Loading notifications…', 'Cargando notificaciones…')}
-            </span>
-          ) : recentNotifications.length === 0 ? (
-            <span className="agents-notifications-empty">
-              {notificationsError
-                ? t(
-                    'Could not load notifications.',
-                    'No se pudieron cargar las notificaciones.',
-                  )
-                : t('You are all caught up.', 'Todo al día.')}
-            </span>
-          ) : (
-            recentNotifications.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={`agents-notification${item.read ? '' : ' is-unread'}`}
-                onClick={() => openNotification(item)}
-                title={t(item.body.en, item.body.es)}
+          <div className="agents-notifications-head">
+            <button
+              type="button"
+              className="agents-notifications-toggle"
+              onClick={() => setNotificationsCollapsed((value) => !value)}
+              aria-expanded={!notificationsCollapsed}
+              title={
+                notificationsCollapsed
+                  ? t('Expand notifications', 'Expandir notificaciones')
+                  : t('Collapse notifications', 'Contraer notificaciones')
+              }
+            >
+              <Icon
+                name="chevron-down"
+                width={12}
+                height={12}
+                className={`agents-notifications-chevron${
+                  notificationsCollapsed ? ' is-collapsed' : ''
+                }`}
+              />
+              <span
+                className={`agents-notifications-bell${
+                  unreadCount > 0 ? ' has-unread' : ''
+                }`}
               >
-                <span className={`agents-notification-icon is-${item.tone}`}>
-                  <Icon name={item.icon as IconName} width={12} height={12} />
+                <Icon name="bell" width={12} height={12} />
+              </span>
+              <span className="agents-notifications-label">
+                {t('Notifications', 'Notificaciones')}
+              </span>
+              {unreadCount > 0 && (
+                <span className="agents-sidebar-count is-unread">
+                  {unreadCount}
                 </span>
-                <span className="agents-notification-main">
-                  <span className="agents-notification-title">
-                    {t(item.title.en, item.title.es)}
+              )}
+            </button>
+
+            <div className="agents-notifications-actions">
+              {!notificationsCollapsed &&
+                notifications.length > DEFAULT_NOTIFICATIONS_LIMIT && (
+                <button
+                  type="button"
+                  className="agents-notifications-open"
+                  onClick={() => setShowAllNotifications((value) => !value)}
+                >
+                  {showAllNotifications
+                    ? t('Less', 'Menos')
+                    : t('All ({count})', 'Todas ({count})', {
+                        count: notifications.length,
+                      })}
+                </button>
+              )}
+              {!notificationsCollapsed && unreadCount > 0 && (
+                <button
+                  type="button"
+                  className="agents-notifications-open"
+                  onClick={markAllRead}
+                  title={t('Mark all as read', 'Marcar todas como leídas')}
+                >
+                  {t('Read all', 'Leídas')}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {!notificationsCollapsed && (
+            <div
+              className={`agents-notifications-list${
+                showAllNotifications ? ' is-expanded' : ''
+              }`}
+            >
+              {notificationsLoading && notifications.length === 0 ? (
+                <div className="agents-notifications-skeleton">
+                  <Skeleton lines={2} />
+                </div>
+              ) : recentNotifications.length === 0 ? (
+                <div className="agents-notifications-empty">
+                  <Icon name="check" width={13} height={13} />
+                  <span>
+                    {notificationsError
+                      ? t(
+                          'Could not load notifications.',
+                          'No se pudieron cargar las notificaciones.',
+                        )
+                      : t('You are all caught up.', 'Todo al día.')}
                   </span>
-                  <span className="agents-notification-meta">
-                    {t(item.source.en, item.source.es)}
-                    {notificationAge(item, t)
-                      ? ` · ${notificationAge(item, t)}`
-                      : ''}
-                  </span>
-                </span>
-                {!item.read && (
-                  <span className="agents-notification-dot" aria-hidden="true" />
-                )}
-              </button>
-            ))
+                </div>
+              ) : (
+                recentNotifications.map((item) => {
+                  const titleText = t(item.title.en, item.title.es);
+                  const bodyText = t(item.body.en, item.body.es).trim();
+                  const sourceText = t(item.source.en, item.source.es);
+                  const createdMs = Date.parse(item.createdAt);
+                  const ageShort = shortAge(createdMs, t);
+                  const ageFull = fullAge(createdMs, t);
+                  const subtitle =
+                    bodyText && bodyText !== titleText
+                      ? `${sourceText} · ${bodyText}`
+                      : sourceText;
+
+                  return (
+                    <div
+                      key={item.id}
+                      className={`agents-notification-wrap${
+                        item.read ? ' is-read' : ' is-unread'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        className={`agents-notification is-${item.tone}${
+                          item.read ? '' : ' is-unread'
+                        }`}
+                        onClick={() => openNotification(item)}
+                        title={[titleText, bodyText, ageFull]
+                          .filter(Boolean)
+                          .join('\n')}
+                      >
+                        <span
+                          className={`agents-notification-icon is-${item.tone}`}
+                        >
+                          <Icon
+                            name={item.icon as IconName}
+                            width={13}
+                            height={13}
+                          />
+                        </span>
+                        <span className="agents-notification-main">
+                          <span className="agents-notification-top">
+                            <span className="agents-notification-title">
+                              {titleText}
+                            </span>
+                            <span className="agents-notification-right">
+                              {!item.read && (
+                                <span
+                                  className="agents-notification-dot"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              {ageShort && (
+                                <span className="agents-notification-age">
+                                  {ageShort}
+                                </span>
+                              )}
+                            </span>
+                          </span>
+                          <span className="agents-notification-meta">
+                            {subtitle}
+                          </span>
+                        </span>
+                      </button>
+                      <div className="agents-notification-quick">
+                        <button
+                          type="button"
+                          className="agents-notification-quick-btn is-dismiss"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            dismiss(item.id);
+                          }}
+                          title={t('Dismiss notification', 'Descartar notificación')}
+                          aria-label={t(
+                            'Dismiss notification',
+                            'Descartar notificación',
+                          )}
+                        >
+                          <Icon name="x" width={11} height={11} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           )}
-        </div>
-      </section>
+        </section>
       )}
 
       {sideChatOpen ? (
         <SideChatsPanel sideChats={sideChats} onBack={closeSideChat} />
       ) : (
-        <div className="agents-sidebar-scroll">
-          <button
-            type="button"
-            className="agents-sidebar-new-sidechat"
-            onClick={createSideChat}
-          >
-            <Icon name="plus" width={12} height={12} />
-            {t('New side chat', 'Nuevo side chat')}
-          </button>
-
-          {(loading || filterLoading) && listItems.length === 0 ? (
-            <div className="agents-sidebar-skeleton">
-              <Skeleton lines={2} />
-              <Skeleton lines={2} />
-              <Skeleton lines={2} />
+        <div className="agents-feed-shell">
+          <div className="agents-feed-toolbar">
+            <div
+              className="agents-feed-tabs"
+              role="tablist"
+              aria-label={t('Filter activity', 'Filtrar actividad')}
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={feedFilter === 'all'}
+                className={`agents-feed-tab${
+                  feedFilter === 'all' ? ' is-active' : ''
+                }`}
+                onClick={() => setFeedFilter('all')}
+              >
+                <span>{t('All', 'Todos')}</span>
+                <span className="agents-feed-tab-count">
+                  {allListItems.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={feedFilter === 'agents'}
+                className={`agents-feed-tab${
+                  feedFilter === 'agents' ? ' is-active' : ''
+                }`}
+                onClick={() => setFeedFilter('agents')}
+              >
+                {workingCount > 0 && (
+                  <span className="agents-tab-live-dot" aria-hidden="true" />
+                )}
+                <span>{t('Agents', 'Agentes')}</span>
+                <span className="agents-feed-tab-count">{agentsCount}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={feedFilter === 'chats'}
+                className={`agents-feed-tab${
+                  feedFilter === 'chats' ? ' is-active' : ''
+                }`}
+                onClick={() => setFeedFilter('chats')}
+              >
+                <span>{t('Chats', 'Chats')}</span>
+                <span className="agents-feed-tab-count">{chatsCount}</span>
+              </button>
             </div>
-          ) : listItems.length === 0 ? (
-            <div className="agents-sidebar-empty">
-              <Icon name="bot" width={18} height={18} />
-              <span>
-                {error || filterError
-                  ? t(
-                      'Could not load agents.',
-                      'No se pudieron cargar los agentes.',
-                    )
-                  : t(
-                      'No open agents or chats.',
-                      'No hay agentes ni chats abiertos.',
-                    )}
-              </span>
-            </div>
-          ) : (
-            listItems.map((item) => {
-              if (item.kind === 'sidechat') {
-                const conversation = item.conversation;
-                const age = conversationAge(conversation.updatedAt, t);
-                const title = sideChats.titleFor(conversation);
-                const lastMessage =
-                  conversation.messages[conversation.messages.length - 1];
-                const preview =
-                  sideChats.sendingConversationId === conversation.id
-                    ? t('Thinking...', 'Pensando...')
-                    : previewText(lastMessage?.text) ||
-                      t('No messages yet', 'Sin mensajes todavía');
-                return (
-                  <div className="agents-sidebar-sidechat-wrap" key={item.id}>
-                    <button
-                      type="button"
-                      className={`agents-sidebar-row agents-sidebar-sidechat-row${
-                        conversation.unread ? ' is-unread' : ''
-                      }`}
-                      onClick={() => openSideChat(conversation.id)}
-                      title={`${title}${preview ? `\n${preview}` : ''}${
-                        age ? `\n${age}` : ''
-                      }`}
-                    >
-                      <span className="agents-sidebar-dot-placeholder" />
-                      <span className="agents-sidebar-provider">
-                        <Icon name="sparkles" width={14} height={14} />
-                      </span>
-                      <span className="agents-sidebar-main">
-                        <span className="agents-sidebar-title">{title}</span>
-                        <span className="agents-sidebar-preview">{preview}</span>
-                        {age && (
-                          <span className="agents-sidebar-meta">{age}</span>
-                        )}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      className="agents-sidebar-sidechat-delete"
-                      onClick={() =>
-                        void sideChats.deleteConversationById(conversation.id)
-                      }
-                      title={t('Delete side chat', 'Eliminar side chat')}
-                      aria-label={t('Delete side chat', 'Eliminar side chat')}
-                    >
-                      <Icon name="trash" width={12} height={12} />
-                    </button>
-                  </div>
-                );
-              }
 
-              const agent = item.agent;
-              const tone = item.tone;
-              const brand = providerBrand(agent.agent);
-              const age = agentAge(agent, t);
-              const meta = [agent.repo, agent.workspace, age]
-                .filter(Boolean)
-                .join(' · ');
-              const preview = item.working
-                ? t('Thinking...', 'Pensando...')
-                : previewText(agent.lastMessage) ||
-                  t('No messages yet', 'Sin mensajes todavía');
-              const active = agent.id === activeAgentId;
-              return (
+            <div className="agents-feed-tools">
+              <button
+                type="button"
+                className={`agents-tool-btn${searchOpen ? ' is-active' : ''}`}
+                onClick={toggleSearch}
+                title={t('Filter agents and chats', 'Filtrar agentes y chats')}
+                aria-label={t(
+                  'Filter agents and chats',
+                  'Filtrar agentes y chats',
+                )}
+                aria-pressed={searchOpen}
+              >
+                <Icon name="search" width={13} height={13} />
+              </button>
+            </div>
+          </div>
+
+          {searchOpen && (
+            <div className="agents-feed-search">
+              <Icon name="search" width={12} height={12} />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    setSearchQuery('');
+                    setSearchOpen(false);
+                  }
+                }}
+                placeholder={t(
+                  'Search agents, repos, chats…',
+                  'Buscar agentes, repos, chats…',
+                )}
+              />
+              {searchQuery && (
                 <button
-                  key={item.id}
                   type="button"
-                  className={`agents-sidebar-row${
-                    active ? ' is-active' : ''
-                  }${item.unread ? ' is-unread' : ''}`}
-                  onClick={() => openAgent(agent)}
-                  title={`${agentTitle(agent)}${meta ? `\n${meta}` : ''}`}
+                  className="agents-feed-search-clear"
+                  onClick={() => setSearchQuery('')}
+                  aria-label={t('Clear search', 'Limpiar búsqueda')}
                 >
-                  {tone === 'is-done' ? (
-                    <span className="agents-sidebar-dot-placeholder" />
-                  ) : (
-                    <span className={`orca-status-dot sm ${tone}`} />
-                  )}
-                  <span className="agents-sidebar-provider">
-                    {brand ? (
-                      <BrandIcon name={brand} width={14} height={14} />
-                    ) : (
-                      <Icon name="bot" width={13} height={13} />
-                    )}
-                  </span>
-                  <span className="agents-sidebar-main">
-                    <span className="agents-sidebar-title">
-                      {agentTitle(agent)}
-                    </span>
-                    <span className="agents-sidebar-preview">{preview}</span>
-                    <span className="agents-sidebar-meta">{meta}</span>
-                  </span>
+                  <Icon name="x" width={11} height={11} />
                 </button>
-              );
-            })
+              )}
+            </div>
           )}
+
+          <div className="agents-sidebar-cta-wrap">
+            <button
+              type="button"
+              className="agents-sidebar-new-sidechat"
+              onClick={createSideChat}
+            >
+              <span className="agents-new-sidechat-icon">
+                <Icon name="sparkles" width={13} height={13} />
+              </span>
+              <span className="agents-new-sidechat-text">
+                {t('New side chat', 'Nuevo side chat')}
+              </span>
+              <span className="agents-new-sidechat-plus" aria-hidden="true">
+                <Icon name="plus" width={12} height={12} />
+              </span>
+            </button>
+          </div>
+
+          <div className="agents-sidebar-scroll">
+            {(loading || filterLoading) && allListItems.length === 0 ? (
+              <div className="agents-sidebar-skeleton">
+                <Skeleton lines={2} />
+                <Skeleton lines={2} />
+                <Skeleton lines={2} />
+              </div>
+            ) : filteredItems.length === 0 ? (
+              <div className="agents-sidebar-empty">
+                <span className="agents-sidebar-empty-icon">
+                  <Icon
+                    name={feedFilter === 'chats' ? 'sparkles' : 'bot'}
+                    width={18}
+                    height={18}
+                  />
+                </span>
+                <strong>
+                  {searchQuery.trim()
+                    ? t('No matches found', 'Sin resultados')
+                    : error || filterError
+                      ? t(
+                          'Could not load agents.',
+                          'No se pudieron cargar los agentes.',
+                        )
+                      : feedFilter === 'chats'
+                        ? t('No side chats yet', 'Todavía no hay side chats')
+                        : t(
+                            'No open agents or chats',
+                            'No hay agentes ni chats abiertos',
+                          )}
+                </strong>
+                <span>
+                  {searchQuery.trim()
+                    ? t(
+                        'Try a different keyword or clear the filter.',
+                        'Probá con otra palabra o limpiá el filtro.',
+                      )
+                    : feedFilter === 'chats'
+                      ? t(
+                          'Start a quick side chat without leaving your current view.',
+                          'Iniciá un side chat rápido sin salir de tu vista actual.',
+                        )
+                      : t(
+                          'Active agent sessions and side chats will appear here.',
+                          'Las sesiones de agentes y side chats aparecerán acá.',
+                        )}
+                </span>
+              </div>
+            ) : (
+              <>
+                {workingItems.length > 0 && (
+                  <div className="agents-sidebar-group">
+                    <div className="agents-sidebar-group-head">
+                      <span className="agents-group-live-dot" />
+                      <span>{t('In progress', 'En curso')}</span>
+                      <span className="agents-sidebar-group-count">
+                        {workingItems.length}
+                      </span>
+                    </div>
+                    <div className="agents-sidebar-group-list">
+                      {workingItems.map(renderFeedItem)}
+                    </div>
+                  </div>
+                )}
+
+                {idleItems.length > 0 && (
+                  <div className="agents-sidebar-group">
+                    {workingItems.length > 0 && (
+                      <div className="agents-sidebar-group-head">
+                        <span>{t('Recent', 'Recientes')}</span>
+                        <span className="agents-sidebar-group-count">
+                          {idleItems.length}
+                        </span>
+                      </div>
+                    )}
+                    <div className="agents-sidebar-group-list">
+                      {idleItems.map(renderFeedItem)}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         </div>
       )}
-
     </aside>
   );
 }

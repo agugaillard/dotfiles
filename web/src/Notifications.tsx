@@ -17,6 +17,7 @@ type NotificationsContextValue = {
   refresh: () => void;
   markRead: (id: string) => void;
   markAllRead: () => void;
+  dismiss: (id: string) => void;
 };
 
 const NotificationsContext = createContext<NotificationsContextValue | null>(
@@ -68,6 +69,16 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     });
   }, [refresh]);
 
+  const dismiss = useCallback(
+    (id: string) => {
+      setNotifications((current) => current.filter((item) => item.id !== id));
+      void api.notifications.dismiss(id).catch(() => {
+        void refresh();
+      });
+    },
+    [refresh],
+  );
+
   const unreadCount = useMemo(
     () => notifications.filter((item) => !item.read).length,
     [notifications],
@@ -84,6 +95,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       },
       markRead,
       markAllRead,
+      dismiss,
     }),
     [
       notifications,
@@ -93,6 +105,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       refresh,
       markRead,
       markAllRead,
+      dismiss,
     ],
   );
 
