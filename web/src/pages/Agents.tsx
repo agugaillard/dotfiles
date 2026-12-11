@@ -29,7 +29,11 @@ import {
   parseOrcaFilters,
   projectMatchesFilters,
 } from '../lib/orcaFilters';
-import { profileStorageKey } from '../lib/profile';
+import {
+  activeProfileId,
+  profileStorageKey,
+  rememberOrcaSession,
+} from '../lib/profile';
 import { useSetViewContext, type ViewContext } from '../lib/viewContext';
 import { useUI } from '../ui';
 import { OrcaProjectModal, OrcaWorkspaceModal } from './OrcaWorkspaces';
@@ -588,6 +592,18 @@ export default function Orca() {
       setRailCollapsed(true);
     }
   }, [agentParam, agents]);
+
+  useEffect(() => {
+    if (!agentParam || loading) return;
+    if (!agents.some((agent) => agent.id === agentParam)) return;
+    rememberOrcaSession(activeProfileId, agentParam);
+  }, [agentParam, agents, loading]);
+
+  useEffect(() => {
+    if (!agentParam || loading) return;
+    if (agents.some((agent) => agent.id === agentParam)) return;
+    setSearchParams({}, { replace: true });
+  }, [agentParam, agents, loading, setSearchParams]);
 
   const selectedAgent = useMemo(() => {
     if (selection.kind !== 'session') return null;
