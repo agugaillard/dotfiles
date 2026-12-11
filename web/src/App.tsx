@@ -267,13 +267,11 @@ function Shell({
       <aside className={`sidebar${collapsed ? ' is-collapsed' : ''}`}>
         <nav className="nav" aria-label={t('Main navigation', 'Navegación principal')}>
           {navGroups.map((group) => {
-            const groupTitle = t(group.title[0], group.title[1]);
             const items = group.items.filter(
               (item) => (settingsReady && tasksEnabled) || item.to !== '/tasks',
             );
             return (
-            <div key={groupTitle} className="nav-group">
-              <div className="nav-group-label">{groupTitle}</div>
+            <div key={group.title[0]} className="nav-group">
               {items.map((item) => {
                 const itemLabel = t(item.label[0], item.label[1]);
                 return (

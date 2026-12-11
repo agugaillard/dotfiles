@@ -915,16 +915,6 @@ code {
   gap: 1px;
 }
 
-.nav-group-label {
-  padding: 0 9px 4px;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-  user-select: none;
-}
-
 .nav-text {
   flex: 1;
   min-width: 0;
@@ -962,7 +952,6 @@ code {
   .sidebar.is-collapsed .sidebar-profile-chevron,
   .sidebar.is-collapsed .sidebar-search-label,
   .sidebar.is-collapsed .sidebar-search-kbd,
-  .sidebar.is-collapsed .nav-group-label,
   .sidebar.is-collapsed .nav-text {
     display: none;
   }
@@ -4679,10 +4668,6 @@ button.row-link {
 
   .sidebar-search-btn {
     flex: 1;
-  }
-
-  .nav-group-label {
-    display: none;
   }
 
   .nav {
