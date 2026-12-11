@@ -305,27 +305,6 @@ code {
   z-index: 20;
 }
 
-.agents-sidebar-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px 12px 10px;
-  border-bottom: 1px solid var(--border-soft);
-}
-
-.agents-sidebar-heading {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  color: var(--text-muted);
-  font-size: 11.5px;
-  font-weight: 650;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
 .agents-sidebar-count {
   min-width: 17px;
   padding: 1px 5px;
@@ -336,12 +315,6 @@ code {
   font-weight: 600;
   letter-spacing: 0;
   text-align: center;
-}
-
-.agents-sidebar-refresh {
-  width: 24px;
-  height: 24px;
-  flex: none;
 }
 
 .agents-sidebar-new-sidechat {

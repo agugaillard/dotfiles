@@ -146,7 +146,7 @@ export default function OrcaAgentsSidebar() {
   const [filterLoading, setFilterLoading] = useState(false);
   const [filterError, setFilterError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const [, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async (silent = false) => {
@@ -391,34 +391,6 @@ export default function OrcaAgentsSidebar() {
       className="agents-sidebar"
       aria-label={t('Agents and chats', 'Agentes y chats')}
     >
-      {!sideChatOpen && (
-        <header className="agents-sidebar-head">
-          <div className="agents-sidebar-heading">
-            <Icon name="orca" width={14} height={14} />
-          </div>
-          <button
-            type="button"
-            className="icon-btn agents-sidebar-refresh"
-            onClick={() => {
-              void load(true);
-              void loadVisibleProjects();
-            }}
-            disabled={refreshing || filterLoading}
-            title={t('Refresh agents', 'Actualizar agentes')}
-            aria-label={t('Refresh agents', 'Actualizar agentes')}
-          >
-            <Icon
-              name="refresh"
-              width={13}
-              height={13}
-              className={
-                refreshing || filterLoading ? 'is-spinning' : undefined
-              }
-            />
-          </button>
-        </header>
-      )}
-
       {!sideChatOpen && (
       <section
         className="agents-notifications"
