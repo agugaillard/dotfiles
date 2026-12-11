@@ -128,6 +128,7 @@ import {
   normalizeReviewKind,
   normalizeReviewNumber,
   normalizeReviewRepo,
+  ADMIN_PROFILE_ID,
   saveGithubReviewSession,
   createTask,
   deleteGithubReviewData,
@@ -252,9 +253,23 @@ app.put('/api/settings/profiles/:id', (req, res) =>
 
 app.use('/api', (req, res, next) => {
   res.vary('X-XJ-Profile');
+  res.vary('X-XJ-Write-Profile');
+  const requested = req.get('X-XJ-Profile');
+  if (requested !== null && String(requested).trim() === String(ADMIN_PROFILE_ID)) {
+    let target = 1;
+    try {
+      target = resolveSettingsProfileId(req.get('X-XJ-Write-Profile') || '1');
+    } catch {
+      target = 1;
+    }
+    if (target === ADMIN_PROFILE_ID) target = 1;
+    const readAll = req.method === 'GET' || req.method === 'HEAD';
+    withSettingsProfile(target, next, readAll, !readAll);
+    return;
+  }
   let profileId: number;
   try {
-    profileId = resolveSettingsProfileId(req.get('X-XJ-Profile'));
+    profileId = resolveSettingsProfileId(requested);
   } catch (error) {
     settingsError(res, error);
     return;

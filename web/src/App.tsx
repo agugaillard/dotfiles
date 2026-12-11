@@ -15,7 +15,14 @@ import { api, type SettingsProfile } from './lib/api';
 import { applyAccent, cacheAccent, profileColorBackground } from './lib/accent';
 import { useAppSettings } from './lib/appSettings';
 import { useI18n } from './lib/i18n';
-import { activateProfile, activeProfileId, profileStorageKey } from './lib/profile';
+import {
+  ADMIN_PROFILE_ID,
+  activateProfile,
+  activeProfileId,
+  profileStorageKey,
+  readAdminWriteProfileId,
+  setAdminWriteProfileId,
+} from './lib/profile';
 import Overview from './pages/Overview';
 import Kubernetes from './pages/Kubernetes';
 import Aws from './pages/Aws';
@@ -229,7 +236,20 @@ function Shell({
   const { pathname } = useLocation();
   const { tasksEnabled, ready: settingsReady } = useAppSettings();
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [adminWriteId, setAdminWriteId] = useState(readAdminWriteProfileId);
   const profileWrapRef = useRef<HTMLDivElement>(null);
+  const adminMode = activeProfileId === ADMIN_PROFILE_ID;
+  const realProfiles = profiles.filter((profile) => !profile.isAdmin);
+  const adminWriteProfile =
+    realProfiles.find((profile) => profile.id === adminWriteId) ??
+    realProfiles[0] ??
+    null;
+  const profileKindLabel = (profile: SettingsProfile) =>
+    profile.isAdmin
+      ? t('All profiles', 'Todos los profiles')
+      : profile.isWork
+        ? t('Work', 'Trabajo')
+        : t('Personal', 'Personal');
 
   const currentProfile =
     profiles.find((profile) => profile.id === activeProfileId) ??
@@ -238,6 +258,7 @@ function Shell({
       name: t('Workspace', 'Espacio'),
       color: null,
       isWork: false,
+      isAdmin: false,
     };
 
   useEffect(() => {
@@ -316,9 +337,7 @@ function Shell({
               onClick={() => setProfileMenuOpen((open) => !open)}
               title={
                 collapsed
-                  ? `${currentProfile.name} (${
-                      currentProfile.isWork ? t('Work', 'Trabajo') : t('Personal', 'Personal')
-                    })`
+                  ? `${currentProfile.name} (${profileKindLabel(currentProfile)})`
                   : t('Switch workspace profile', 'Cambiar de perfil')
               }
             >
@@ -338,7 +357,7 @@ function Shell({
               <span className="sidebar-profile-meta">
                 <span className="sidebar-profile-name">{currentProfile.name}</span>
                 <span className="sidebar-profile-kind">
-                  {currentProfile.isWork ? t('Work', 'Trabajo') : t('Personal', 'Personal')}
+                  {profileKindLabel(currentProfile)}
                 </span>
               </span>
               <Icon
@@ -377,15 +396,33 @@ function Shell({
                         />
                         <span className="sidebar-profile-option-text">
                           <strong>{profile.name}</strong>
-                          <small>
-                            {profile.isWork ? t('Work', 'Trabajo') : t('Personal', 'Personal')}
-                          </small>
+                          <small>{profileKindLabel(profile)}</small>
                         </span>
                         {active && <span className="sidebar-profile-check">✓</span>}
                       </button>
                     );
                   })}
                 </div>
+                {currentProfile.isAdmin && realProfiles.length > 0 && (
+                  <div className="sidebar-profile-admin-write">
+                    <span>{t('Write to', 'Escribir en')}</span>
+                    <select
+                      value={adminWriteProfile?.id ?? ''}
+                      onChange={(event) => {
+                        const id = Number(event.target.value);
+                        setAdminWriteProfileId(id);
+                        setAdminWriteId(id);
+                        window.location.reload();
+                      }}
+                    >
+                      {realProfiles.map((profile) => (
+                        <option key={profile.id} value={profile.id}>
+                          {profile.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <div className="sidebar-profile-popover-foot">
                   <Link
                     to="/settings"
@@ -403,6 +440,37 @@ function Shell({
       </aside>
 
       <main className={`content${pathname === '/orca' ? ' is-orca' : ''}`}>
+        {adminMode && (
+          <div className="admin-mode-bar">
+            <span className="admin-mode-title">
+              <Icon name="user" width={12} height={12} />
+              {t('Admin mode', 'Modo admin')}
+            </span>
+            <span className="admin-mode-copy">
+              {t('Showing all profiles', 'Mostrando todos los profiles')}
+            </span>
+            {adminWriteProfile && (
+              <label className="admin-mode-target">
+                <span>{t('Write to', 'Escribir en')}</span>
+                <select
+                  value={adminWriteProfile.id}
+                  onChange={(event) => {
+                    const id = Number(event.target.value);
+                    setAdminWriteProfileId(id);
+                    setAdminWriteId(id);
+                    window.location.reload();
+                  }}
+                >
+                  {realProfiles.map((profile) => (
+                    <option key={profile.id} value={profile.id}>
+                      {profile.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+        )}
         {children}
       </main>
 
@@ -440,8 +508,20 @@ export default function App() {
       .list()
       .then((list) => {
         if (!alive) return;
-        setProfiles(list);
-        const current = list.find((profile) => profile.id === activeProfileId);
+        const profilesWithAdmin = [
+          ...list.filter((profile) => profile.id !== ADMIN_PROFILE_ID),
+          {
+            id: ADMIN_PROFILE_ID,
+            name: t('Admin', 'Admin'),
+            color: 'mono',
+            isWork: false,
+            isAdmin: true,
+          },
+        ];
+        setProfiles(profilesWithAdmin);
+        const current = profilesWithAdmin.find(
+          (profile) => profile.id === activeProfileId,
+        );
         const color = current?.color ?? null;
         applyAccent(color);
         cacheAccent(activeProfileId, color);
@@ -452,17 +532,31 @@ export default function App() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     const reloadProfiles = () => {
-      void api.settings.profiles.list().then(setProfiles).catch(() => {
-        // Keep the current names when the server is unavailable.
-      });
+      void api.settings.profiles
+        .list()
+        .then((list) =>
+          setProfiles([
+            ...list.filter((profile) => profile.id !== ADMIN_PROFILE_ID),
+            {
+              id: ADMIN_PROFILE_ID,
+              name: t('Admin', 'Admin'),
+              color: 'mono',
+              isWork: false,
+              isAdmin: true,
+            },
+          ]),
+        )
+        .catch(() => {
+          // Keep the current names when the server is unavailable.
+        });
     };
     window.addEventListener('xj-profiles-changed', reloadProfiles);
     return () => window.removeEventListener('xj-profiles-changed', reloadProfiles);
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     try {

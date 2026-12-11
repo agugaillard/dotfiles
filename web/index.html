@@ -12,8 +12,10 @@
     <script>
       (function () {
         try {
-          var id = Number(localStorage.getItem('xj-active-profile'));
-          var profileId = Number.isSafeInteger(id) && id > 0 ? id : 1;
+          var rawProfile = localStorage.getItem('xj-active-profile');
+          var id = Number(rawProfile);
+          var profileId =
+            rawProfile !== null && Number.isSafeInteger(id) && id >= 0 ? id : 1;
           document.documentElement.dataset.profileId = String(profileId);
           var lang = localStorage.getItem(
             profileId === 1 ? 'xj-language' : 'xj-language:' + profileId

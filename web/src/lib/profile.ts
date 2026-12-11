@@ -1,4 +1,31 @@
 export const activeProfileId = Number(document.documentElement.dataset.profileId ?? 1);
+export const ADMIN_PROFILE_ID = 0;
+export const ADMIN_WRITE_PROFILE_KEY = 'xj-admin-write-profile';
+
+export function isAdminProfile(id: number = activeProfileId): boolean {
+  return id === ADMIN_PROFILE_ID;
+}
+
+export function readAdminWriteProfileId(): number {
+  try {
+    const raw = localStorage.getItem(ADMIN_WRITE_PROFILE_KEY);
+    const id = Number(raw);
+    return Number.isSafeInteger(id) && id > 0 ? id : 1;
+  } catch {
+    return 1;
+  }
+}
+
+export function setAdminWriteProfileId(id: number): void {
+  try {
+    if (Number.isSafeInteger(id) && id > 0) {
+      localStorage.setItem(ADMIN_WRITE_PROFILE_KEY, String(id));
+    }
+  } catch {
+    // ignore storage failures
+  }
+}
+
 
 const LAST_ORCA_SESSION_KEY = 'xj-orca-last-session';
 

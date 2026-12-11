@@ -1,10 +1,15 @@
-import { activeProfileId } from './profile';
+import {
+  ADMIN_PROFILE_ID,
+  activeProfileId,
+  readAdminWriteProfileId,
+} from './profile';
 
 export type SettingsProfile = {
   id: number;
   name: string;
   color: string | null;
   isWork: boolean;
+  isAdmin?: boolean;
 };
 
 export type NotificationScope = 'global' | 'profile';
@@ -44,6 +49,14 @@ export type Stats = {
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   headers.set('X-XJ-Profile', String(activeProfileId));
+  const method = (init?.method ?? 'GET').toUpperCase();
+  if (
+    activeProfileId === ADMIN_PROFILE_ID &&
+    method !== 'GET' &&
+    method !== 'HEAD'
+  ) {
+    headers.set('X-XJ-Write-Profile', String(readAdminWriteProfileId()));
+  }
   const res = await fetch(url, { ...init, headers });
   const text = await res.text();
   let body: unknown = null;

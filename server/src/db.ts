@@ -1272,7 +1272,10 @@ function toSettingsProfile(row: SettingsProfileRow): SettingsProfile {
 }
 
 const DEFAULT_PROFILE_ID = 1;
+export const ADMIN_PROFILE_ID = 0;
 const profileContext = new AsyncLocalStorage<number>();
+const adminReadContext = new AsyncLocalStorage<boolean>();
+const adminWriteContext = new AsyncLocalStorage<boolean>();
 
 function openDatabase(filePath: string): DatabaseSync {
   fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
@@ -1493,6 +1496,9 @@ export function deleteSettingsProfile(id: number): { ok: true } {
 
 export function resolveSettingsProfileId(value?: string | null): number {
   if (value == null) return DEFAULT_PROFILE_ID;
+  if (String(value).trim() === String(ADMIN_PROFILE_ID)) {
+    return ADMIN_PROFILE_ID;
+  }
   const id = Number(value);
   if (!/^\d+$/.test(value) || !Number.isSafeInteger(id) || id < 1) {
     throw new ConfigError('Invalid settings profile.');
@@ -1507,8 +1513,23 @@ export function currentSettingsProfileId(): number {
   return profileContext.getStore() ?? DEFAULT_PROFILE_ID;
 }
 
-export function withSettingsProfile<T>(id: number, fn: () => T): T {
-  return profileContext.run(id, fn);
+export function currentProfileReadsAll(): boolean {
+  return adminReadContext.getStore() === true;
+}
+
+export function currentProfileAdminWrite(): boolean {
+  return adminWriteContext.getStore() === true;
+}
+
+export function withSettingsProfile<T>(
+  id: number,
+  fn: () => T,
+  readAll = false,
+  adminWrite = false,
+): T {
+  return profileContext.run(id, () =>
+    adminReadContext.run(readAll, () => adminWriteContext.run(adminWrite, fn)),
+  );
 }
 
 export function currentDatabasePath(): string {
@@ -1525,6 +1546,27 @@ const PROFILE_TABLES = Object.keys(TABLE_DEFINITIONS).filter(
   (table) => !GLOBAL_TABLES.has(table),
 );
 
+// Content lists an admin profile aggregates across all profiles. Settings,
+// integrations and notification read states stay scoped to the write target.
+const ADMIN_READ_TABLES = new Set([
+  'tasks',
+  'service_catalog',
+  'db_connections',
+  'redis_connections',
+  'http_requests',
+  'http_folders',
+  'http_environments',
+  'sql_queries',
+  'sql_query_folders',
+  'scratchpad_notes',
+  'scratchpad_folders',
+  'home_analyses',
+  'github_review_documents',
+  'github_review_comments',
+  'github_review_sessions',
+  'github_review_basic',
+]);
+
 // Repositories use the database selected for the current request.
 const SCOPED_TABLES = PROFILE_TABLES;
 
@@ -1533,13 +1575,29 @@ const SCOPED_TABLES = PROFILE_TABLES;
  * added here instead of in ~60 queries. The id is an internal integer, never
  * user input, so it can be inlined without touching the caller's bindings.
  */
-export function scopeSql(rawSql: string, profile: number): string {
+export function scopeSql(
+  rawSql: string,
+  profile: number,
+  readAll = false,
+  adminWrite = false,
+): string {
   const sql = rawSql.trim();
   if (!/^(select|insert|update|delete)\b/i.test(sql)) return rawSql;
   if (/\bprofile_id\b/i.test(sql)) return rawSql;
 
   const table = SCOPED_TABLES.find((name) => new RegExp(`\\b${name}\\b`, 'i').test(sql));
   if (!table) return rawSql;
+  const aggregateTable = ADMIN_READ_TABLES.has(table);
+  if (aggregateTable && /^select\b/i.test(sql) && readAll) {
+    return rawSql;
+  }
+  if (
+    aggregateTable &&
+    adminWrite &&
+    /^(select|update|delete)\b/i.test(sql)
+  ) {
+    return rawSql;
+  }
 
   if (/^insert\s+into/i.test(sql)) {
     const columns = /^insert\s+into\s+[\w"`]+\s*\(([^)]*)\)/i.exec(sql);
@@ -1575,7 +1633,15 @@ export function scopeSql(rawSql: string, profile: number): string {
 }
 
 const db = {
-  prepare: (sql: string) => currentDatabase().prepare(scopeSql(sql, currentSettingsProfileId())),
+  prepare: (sql: string) =>
+    currentDatabase().prepare(
+      scopeSql(
+        sql,
+        currentSettingsProfileId(),
+        currentProfileReadsAll(),
+        currentProfileAdminWrite(),
+      ),
+    ),
   exec: (sql: string) => currentDatabase().exec(sql),
 };
 
