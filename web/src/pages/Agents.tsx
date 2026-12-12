@@ -18,6 +18,7 @@ import {
   type OrcaAgentConversation,
   type OrcaAgentEntry,
   type OrcaAgentModel,
+  type OrcaAgentQuestionPrompt,
   type OrcaInstalledAgent,
   type OrcaProject,
   type OrcaWorkspaceSummary,
@@ -292,6 +293,7 @@ type GroupedEntry =
       cancelledWithoutReply?: boolean;
     }
   | { kind: 'interrupted'; key: string }
+  | { kind: 'prompt'; entry: OrcaAgentEntry; key: string }
   | { kind: 'other'; entry: OrcaAgentEntry; key: string }
   | { kind: 'tool-group'; items: OrcaAgentEntry[]; key: string };
 
@@ -444,6 +446,10 @@ function groupConversationEntries(
       out.push({ kind: 'message', entry, key: `msg-${i}` });
       continue;
     }
+    if (entry.kind === 'question' || entry.kind === 'approval') {
+      out.push({ kind: 'prompt', entry, key: `prompt-${i}` });
+      continue;
+    }
     if (entry.kind === 'interrupted') {
       const last = out[out.length - 1];
       if (last && last.kind === 'message' && last.entry.role === 'user') {
@@ -578,6 +584,355 @@ function ToolCallGroup({
         </div>
       )}
     </div>
+  );
+}
+
+function promptQuestionBody(question: OrcaAgentQuestionPrompt): string {
+  const text = question.question.trim();
+  const header = question.header.trim();
+  const parts = text
+    .split(/\n{2,}/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts[0]?.toLowerCase() === 'questions') parts.shift();
+  if (header && parts[0] === header) parts.shift();
+  return parts.join('\n\n') || text;
+}
+
+function promptResolutionLabels(entry: OrcaAgentEntry): string[] {
+  const resolution = entry.question?.resolution ?? entry.approval?.resolution;
+  if (!resolution) return [];
+  if (entry.kind === 'approval') {
+    const optionId = resolution.selectedOptionId;
+    if (!optionId) return [];
+    const option = entry.approval?.options.find((item) => item.id === optionId);
+    return [option?.label ?? optionId];
+  }
+  const labels: string[] = [];
+  for (const answer of resolution.answers) {
+    const question = entry.question?.questions.find(
+      (item) => item.id === answer.questionId,
+    );
+    for (const optionId of answer.optionIds) {
+      labels.push(
+        question?.options.find((item) => item.id === optionId)?.label ??
+          optionId,
+      );
+    }
+    if (answer.other) labels.push(answer.other);
+  }
+  if (labels.length === 0 && resolution.selectedOptionId) {
+    const optionId = resolution.selectedOptionId;
+    labels.push(
+      entry.question?.options.find((item) => item.id === optionId)?.label ??
+        optionId,
+    );
+  }
+  return labels;
+}
+
+function AgentPromptCard({
+  entry,
+  agentId,
+  environment,
+  onResponded,
+}: {
+  entry: OrcaAgentEntry;
+  agentId: string;
+  environment: string | null;
+  onResponded: () => void;
+}) {
+  const { t } = useI18n();
+  const questions = entry.question?.questions ?? [];
+  const [selected, setSelected] = useState<Record<string, string[]>>({});
+  const [other, setOther] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelected({});
+    setOther({});
+    setBusy(false);
+    setError(null);
+  }, [entry.itemId, entry.revision]);
+
+  const resolution = entry.question?.resolution ?? entry.approval?.resolution;
+  const pending = !resolution || resolution.state === 'pending';
+  const labels = promptResolutionLabels(entry);
+  const title =
+    entry.kind === 'approval'
+      ? entry.approval?.title ?? entry.text
+      : questions.length === 1
+        ? questions[0]?.header || t('Question', 'Pregunta')
+        : t('Orca has questions', 'Orca tiene preguntas');
+  const subtitle =
+    entry.kind === 'approval'
+      ? [entry.approval?.toolName, entry.approval?.description]
+          .filter(Boolean)
+          .join(' · ')
+      : '';
+  const answered = questions.every(
+    (question) =>
+      (selected[question.id]?.length ?? 0) > 0 ||
+      (other[question.id]?.trim().length ?? 0) > 0,
+  );
+
+  const toggleOption = (question: OrcaAgentQuestionPrompt, optionId: string) => {
+    setSelected((current) => {
+      const active = current[question.id] ?? [];
+      if (question.multiSelect) {
+        return {
+          ...current,
+          [question.id]: active.includes(optionId)
+            ? active.filter((id) => id !== optionId)
+            : [...active, optionId],
+        };
+      }
+      return {
+        ...current,
+        [question.id]: active[0] === optionId ? [] : [optionId],
+      };
+    });
+  };
+
+  const write = async (payload: {
+    optionId?: string;
+    answers?: { questionId: string; optionIds: string[]; other?: string }[];
+  }) => {
+    if (!entry.itemId || !entry.revision) {
+      setError(
+        t(
+          'This prompt is no longer actionable. Refresh the chat.',
+          'Este prompt ya no se puede responder. Recargá el chat.',
+        ),
+      );
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await api.agents.respondPrompt(agentId, {
+        kind: entry.kind === 'approval' ? 'approval' : 'question',
+        itemId: entry.itemId,
+        expectedRevision: entry.revision,
+        ...payload,
+        ...(environment ? { environment } : {}),
+      });
+      if (!result.ok) {
+        setError(
+          result.error ||
+            t('Could not send the answer.', 'No se pudo enviar la respuesta.'),
+        );
+        return;
+      }
+      onResponded();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not send the answer.', 'No se pudo enviar la respuesta.'),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitQuestion = () => {
+    if (!answered || busy) return;
+    void write({
+      answers: questions.map((question) => {
+        const optionIds = selected[question.id] ?? [];
+        const text = (other[question.id] ?? '').trim();
+        return {
+          questionId: question.id,
+          optionIds,
+          ...(text ? { other: text } : {}),
+        };
+      }),
+    });
+  };
+
+  return (
+    <section
+      className={`orca-prompt-card is-${entry.kind}${
+        pending ? '' : ' is-resolved'
+      }`}
+    >
+      <header className="orca-prompt-head">
+        <span className="orca-prompt-icon" aria-hidden="true">
+          <Icon
+            name={entry.kind === 'approval' ? 'check' : 'sparkles'}
+            width={14}
+            height={14}
+          />
+        </span>
+        <div className="orca-prompt-heading">
+          <span className="orca-prompt-kicker">
+            {entry.kind === 'approval'
+              ? t('Permission', 'Permiso')
+              : t('Question', 'Pregunta')}
+          </span>
+          <strong>{title}</strong>
+          {subtitle && <span className="orca-prompt-subtitle">{subtitle}</span>}
+        </div>
+        <span
+          className={`orca-prompt-status${pending ? ' is-pending' : ' is-done'}`}
+        >
+          {pending
+            ? t('Needs you', 'Te necesita')
+            : resolution?.state === 'cancelled'
+              ? t('Cancelled', 'Cancelada')
+              : t('Answered', 'Respondida')}
+        </span>
+      </header>
+
+      {entry.kind === 'approval' && entry.approval?.detail && (
+        <pre className="orca-prompt-detail">{entry.approval.detail}</pre>
+      )}
+
+      {pending ? (
+        entry.kind === 'approval' ? (
+          <div className="orca-prompt-options">
+            {entry.approval?.options.map((option) => {
+              const danger = /reject|deny|decline|cancel/i.test(
+                `${option.intent ?? ''} ${option.label}`,
+              );
+              const positive = /accept|allow|approve/i.test(
+                `${option.intent ?? ''} ${option.label}`,
+              );
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  className={`orca-prompt-option${
+                    danger ? ' is-danger' : positive ? ' is-positive' : ''
+                  }`}
+                  disabled={busy}
+                  onClick={() => void write({ optionId: option.id })}
+                >
+                  <span className="orca-prompt-option-copy">
+                    <strong>{option.label}</strong>
+                    {option.description && (
+                      <small>{option.description}</small>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="orca-prompt-questions">
+            {questions.map((question) => {
+              const body = promptQuestionBody(question);
+              const active = selected[question.id] ?? [];
+              const needsText =
+                question.options.length === 0 || Boolean(question.freeTextQuestionId);
+              return (
+                <div className="orca-prompt-question" key={question.id}>
+                  <div className="orca-prompt-question-head">
+                    <strong>{question.header}</strong>
+                    {question.multiSelect && (
+                      <span>
+                        {t('Select all that apply', 'Podés elegir varias')}
+                      </span>
+                    )}
+                  </div>
+                  {body && <p>{body}</p>}
+                  {question.options.length > 0 && (
+                    <div className="orca-prompt-options">
+                      {question.options.map((option) => {
+                        const isActive = active.includes(option.id);
+                        return (
+                          <button
+                            key={option.id}
+                            type="button"
+                            className={`orca-prompt-option${
+                              isActive ? ' is-selected' : ''
+                            }`}
+                            aria-pressed={isActive}
+                            onClick={() => toggleOption(question, option.id)}
+                          >
+                            <span
+                              className={`orca-prompt-option-mark${
+                                question.multiSelect ? ' is-check' : ' is-radio'
+                              }`}
+                              aria-hidden="true"
+                            >
+                              {isActive && (
+                                <Icon name="check" width={9} height={9} />
+                              )}
+                            </span>
+                            <span className="orca-prompt-option-copy">
+                              <strong>{option.label}</strong>
+                              {option.description && (
+                                <small>{option.description}</small>
+                              )}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {needsText && (
+                    <textarea
+                      className="orca-prompt-input"
+                      rows={2}
+                      value={other[question.id] ?? ''}
+                      placeholder={t('Type an answer…', 'Escribí una respuesta…')}
+                      disabled={busy}
+                      onChange={(event) =>
+                        setOther((current) => ({
+                          ...current,
+                          [question.id]: event.target.value,
+                        }))
+                      }
+                    />
+                  )}
+                </div>
+              );
+            })}
+            <div className="orca-prompt-actions">
+              <span className="orca-prompt-hint">
+                {answered
+                  ? t(
+                      'Your answer continues the agent’s turn.',
+                      'Tu respuesta continúa el turno del agente.',
+                    )
+                  : t(
+                      'Pick an option or write an answer.',
+                      'Elegí una opción o escribí una respuesta.',
+                    )}
+              </span>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busy || !answered}
+                onClick={submitQuestion}
+              >
+                {busy ? t('Sending…', 'Enviando…') : t('Answer', 'Responder')}
+              </button>
+            </div>
+          </div>
+        )
+      ) : (
+        <div className="orca-prompt-resolution">
+          <Icon
+            name={resolution?.state === 'cancelled' ? 'x' : 'check'}
+            width={12}
+            height={12}
+          />
+          <span>
+            {labels.length > 0
+              ? labels.join(' · ')
+              : resolution?.state === 'cancelled'
+                ? t('Cancelled', 'Cancelada')
+                : t('Answered', 'Respondida')}
+          </span>
+        </div>
+      )}
+
+      {error && <div className="alert orca-prompt-error">{error}</div>}
+    </section>
   );
 }
 
@@ -1098,6 +1453,19 @@ export default function Orca() {
     conversation?.runtime?.working === true ||
     (conversation?.runtime?.working === undefined &&
       selectedAgent?.state === 'working');
+  const pendingPrompt = useMemo(() => {
+    const entries = conversation?.entries ?? [];
+    for (let index = entries.length - 1; index >= 0; index -= 1) {
+      const entry = entries[index];
+      if (!entry || (entry.kind !== 'question' && entry.kind !== 'approval')) {
+        continue;
+      }
+      const resolution =
+        entry.question?.resolution ?? entry.approval?.resolution;
+      if (!resolution || resolution.state === 'pending') return entry;
+    }
+    return null;
+  }, [conversation?.entries]);
   const queuedMessages = conversation?.runtime?.queuedMessages ?? [];
   const queuePaused = conversation?.runtime?.queuePaused === true;
 
@@ -1298,6 +1666,15 @@ export default function Orca() {
     },
     [t],
   );
+
+  const handlePromptResponded = useCallback(() => {
+    if (!selectedAgentId) return;
+    void loadConversation(
+      selectedAgentId,
+      selectedAgent?.environment ?? null,
+      true,
+    );
+  }, [selectedAgentId, selectedAgent?.environment, loadConversation]);
 
   useEffect(() => {
     if (!selectedAgentId) {
@@ -2812,6 +3189,17 @@ export default function Orca() {
                                 </div>
                               );
                             }
+                            if (item.kind === 'prompt') {
+                              return (
+                                <AgentPromptCard
+                                  key={item.key}
+                                  entry={item.entry}
+                                  agentId={selectedAgent.id}
+                                  environment={selectedAgent.environment}
+                                  onResponded={handlePromptResponded}
+                                />
+                              );
+                            }
                             if (item.kind === 'other') {
                               return (
                                 <div className="orca-msg-system" key={item.key}>
@@ -2953,18 +3341,37 @@ export default function Orca() {
                           })
                         )}
                         {isAgentWorking && (
-                          <div className="orca-working-indicator">
+                          <div
+                            className={`orca-working-indicator${
+                              pendingPrompt ? ' is-waiting' : ''
+                            }`}
+                          >
                             <ProviderBadge agent={selectedAgent.agent} size="xs" />
                             <span className="orca-working-text">
-                              {t('{name} is working', '{name} está trabajando', {
-                                name: providerMeta(selectedAgent.agent).label,
-                              })}
+                              {pendingPrompt
+                                ? t(
+                                    'Waiting for your answer',
+                                    'Esperando tu respuesta',
+                                  )
+                                : t(
+                                    '{name} is working',
+                                    '{name} está trabajando',
+                                    {
+                                      name: providerMeta(selectedAgent.agent)
+                                        .label,
+                                    },
+                                  )}
                             </span>
-                            <span className="orca-typing-dots" aria-hidden="true">
-                              <span />
-                              <span />
-                              <span />
-                            </span>
+                            {!pendingPrompt && (
+                              <span
+                                className="orca-typing-dots"
+                                aria-hidden="true"
+                              >
+                                <span />
+                                <span />
+                                <span />
+                              </span>
+                            )}
                           </div>
                         )}
                       </>
@@ -3193,13 +3600,20 @@ export default function Orca() {
                         {isAgentWorking && (
                           <span className="orca-composer-live-hint">
                             <span
-                              className="orca-status-dot sm is-working"
+                              className={`orca-status-dot sm ${
+                                pendingPrompt ? 'is-waiting' : 'is-working'
+                              }`}
                               aria-hidden="true"
                             />
-                            {t(
-                              'Working · new messages are queued',
-                              'Trabajando · los mensajes se encolan',
-                            )}
+                            {pendingPrompt
+                              ? t(
+                                  'Waiting for your answer · new messages are queued',
+                                  'Esperando tu respuesta · los mensajes se encolan',
+                                )
+                              : t(
+                                  'Working · new messages are queued',
+                                  'Trabajando · los mensajes se encolan',
+                                )}
                           </span>
                         )}
                       </span>

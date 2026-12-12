@@ -173,9 +173,11 @@ import {
   deleteOrcaQueuedMessage,
   readOrcaRuntimeStatus,
   renameOrcaAgent,
+  respondToOrcaPrompt,
   resumeOrcaQueue,
   sendOrcaQueuedMessage,
   stopOrcaAgent,
+  type OrcaPromptAnswer,
 } from './orca-runtime.js';
 import {
   attachTerminal,
@@ -391,6 +393,72 @@ app.post('/api/agents/:id/messages', (req, res) =>
     return sendOrcaAgent(
       String(req.params.id ?? ''),
       text,
+      optionalEnvironment(body.environment),
+    );
+  }),
+);
+
+app.post('/api/agents/:id/prompts/respond', (req, res) =>
+  settingsRoute(res, () => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const kind =
+      body.kind === 'approval'
+        ? 'approval'
+        : body.kind === 'question'
+          ? 'question'
+          : null;
+    if (!kind) throw new ConfigError('Prompt kind is invalid.');
+    const itemId = typeof body.itemId === 'string' ? body.itemId.trim() : '';
+    if (!itemId) throw new ConfigError('Prompt item is required.');
+    const expectedRevision = Number(body.expectedRevision);
+    if (!Number.isInteger(expectedRevision) || expectedRevision <= 0) {
+      throw new ConfigError('Prompt revision is invalid.');
+    }
+    const optionId =
+      typeof body.optionId === 'string' ? body.optionId.trim() : '';
+    const answers: OrcaPromptAnswer[] | undefined = Array.isArray(body.answers)
+      ? body.answers.flatMap((raw) => {
+          if (!raw || typeof raw !== 'object') return [];
+          const answer = raw as Record<string, unknown>;
+          const questionId =
+            typeof answer.questionId === 'string'
+              ? answer.questionId.trim()
+              : '';
+          if (!questionId) return [];
+          const optionIds = Array.isArray(answer.optionIds)
+            ? answer.optionIds
+                .map((id) => (typeof id === 'string' ? id.trim() : ''))
+                .filter((id): id is string => Boolean(id))
+            : [];
+          const other =
+            typeof answer.other === 'string' ? answer.other.trim() : '';
+          return [
+            {
+              questionId,
+              optionIds,
+              ...(other ? { other } : {}),
+            },
+          ];
+        })
+      : undefined;
+    if (kind === 'approval' && !optionId) {
+      throw new ConfigError('Approval option is required.');
+    }
+    if (kind === 'question' && !optionId && !answers?.length) {
+      throw new ConfigError('A question answer is required.');
+    }
+    const feedback =
+      typeof body.feedback === 'string' ? body.feedback.trim() : '';
+    return respondToOrcaPrompt(
+      String(req.params.id ?? ''),
+      {
+        kind,
+        itemId,
+        expectedRevision,
+        ...(optionId ? { optionId } : {}),
+        ...(answers ? { answers } : {}),
+        ...(feedback ? { feedback } : {}),
+      },
       optionalEnvironment(body.environment),
     );
   }),

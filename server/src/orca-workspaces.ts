@@ -129,13 +129,64 @@ export type OrcaAgent = {
 };
 
 export type OrcaAgentEntry = {
-  kind: 'message' | 'tool' | 'interrupted' | 'other';
+  kind: 'message' | 'tool' | 'interrupted' | 'other' | 'question' | 'approval';
   role: string | null;
   text: string;
   name: string;
   state: string;
   interrupted?: boolean;
   images?: string[];
+  itemId?: string;
+  revision?: number;
+  question?: OrcaAgentQuestion;
+  approval?: OrcaAgentApproval;
+};
+
+export type OrcaAgentPromptOption = {
+  id: string;
+  label: string;
+  description?: string;
+  intent?: string;
+};
+
+export type OrcaAgentQuestionPrompt = {
+  id: string;
+  question: string;
+  header: string;
+  multiSelect: boolean;
+  options: OrcaAgentPromptOption[];
+  freeTextQuestionId?: string;
+  skippable?: boolean;
+};
+
+export type OrcaAgentQuestionAnswer = {
+  questionId: string;
+  optionIds: string[];
+  other?: string;
+};
+
+export type OrcaAgentPromptResolution = {
+  state: string;
+  selectedOptionId: string | null;
+  resolvedAt: number | null;
+  answers: OrcaAgentQuestionAnswer[];
+};
+
+export type OrcaAgentQuestion = {
+  question: string;
+  options: OrcaAgentPromptOption[];
+  questions: OrcaAgentQuestionPrompt[];
+  resolution: OrcaAgentPromptResolution;
+};
+
+export type OrcaAgentApproval = {
+  title: string;
+  displayName?: string;
+  toolName?: string;
+  description?: string;
+  detail?: string;
+  options: OrcaAgentPromptOption[];
+  resolution: OrcaAgentPromptResolution;
 };
 
 export type OrcaAgentConversation = {
@@ -845,6 +896,103 @@ function mapRuntimeHistoryEntries(items: unknown[]): OrcaAgentEntry[] {
   return entries;
 }
 
+function promptItemMeta(item: Record<string, unknown>): {
+  itemId?: string;
+  revision?: number;
+} {
+  const itemId = asText(item.itemId).trim();
+  const revision = Number(item.revision);
+  return {
+    ...(itemId ? { itemId } : {}),
+    ...(Number.isInteger(revision) && revision > 0 ? { revision } : {}),
+  };
+}
+
+function parsePromptOptions(value: unknown): OrcaAgentPromptOption[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((raw) => {
+    if (!raw || typeof raw !== 'object') return [];
+    const option = raw as Record<string, unknown>;
+    const id = asText(option.id).trim();
+    const label = asText(option.label).trim();
+    if (!id || !label) return [];
+    const description = asText(option.description).trim();
+    const intent = asText(option.intent).trim();
+    return [
+      {
+        id,
+        label,
+        ...(description ? { description } : {}),
+        ...(intent ? { intent } : {}),
+      },
+    ];
+  });
+}
+
+function parseQuestionPrompts(
+  body: Record<string, unknown>,
+): OrcaAgentQuestionPrompt[] {
+  const rawQuestions = Array.isArray(body.questions) ? body.questions : [];
+  const items = rawQuestions.length > 0 ? rawQuestions : [body];
+  return items.flatMap((raw, index) => {
+    if (!raw || typeof raw !== 'object') return [];
+    const question = raw as Record<string, unknown>;
+    const text =
+      asText(question.question).trim() || asText(question.header).trim();
+    if (!text) return [];
+    const id = asText(question.id).trim() || `q${index + 1}`;
+    const header = asText(question.header).trim() || text;
+    const freeTextQuestionId = asText(question.freeTextQuestionId).trim();
+    return [
+      {
+        id,
+        question: text,
+        header,
+        multiSelect: question.multiSelect === true,
+        options: parsePromptOptions(question.options),
+        ...(freeTextQuestionId ? { freeTextQuestionId } : {}),
+        ...(question.skippable === true ? { skippable: true } : {}),
+      },
+    ];
+  });
+}
+
+function parsePromptResolution(value: unknown): OrcaAgentPromptResolution {
+  const raw =
+    value && typeof value === 'object'
+      ? (value as Record<string, unknown>)
+      : {};
+  const answers = Array.isArray(raw.answers)
+    ? raw.answers.flatMap((item) => {
+        if (!item || typeof item !== 'object') return [];
+        const answer = item as Record<string, unknown>;
+        const questionId = asText(answer.questionId).trim();
+        if (!questionId) return [];
+        const optionIds = Array.isArray(answer.optionIds)
+          ? answer.optionIds
+              .map((id) => asText(id).trim())
+              .filter((id): id is string => Boolean(id))
+          : [];
+        const other = asText(answer.other).trim();
+        return [
+          {
+            questionId,
+            optionIds,
+            ...(other ? { other } : {}),
+          },
+        ];
+      })
+    : [];
+  const selectedOptionId = asText(raw.selectedOptionId).trim();
+  const resolvedAt = Number(raw.resolvedAt);
+  return {
+    state: asText(raw.state).trim() || 'pending',
+    selectedOptionId: selectedOptionId || null,
+    resolvedAt: Number.isFinite(resolvedAt) ? resolvedAt : null,
+    answers,
+  };
+}
+
 function toRuntimeAgentEntry(raw: unknown): OrcaAgentEntry | null {
   if (!raw || typeof raw !== 'object') return null;
   const item = raw as Record<string, unknown>;
@@ -891,6 +1039,52 @@ function toRuntimeAgentEntry(raw: unknown): OrcaAgentEntry | null {
       text: '',
       name: asText(body.name),
       state: asText(body.state),
+    };
+  }
+  if (kind === 'question') {
+    const questions = parseQuestionPrompts(body);
+    if (questions.length === 0) return null;
+    const text =
+      asText(body.question).trim() || questions[0]?.question || 'Question';
+    return {
+      kind: 'question',
+      role: null,
+      text,
+      name: '',
+      state: '',
+      ...promptItemMeta(item),
+      question: {
+        question: text,
+        options: parsePromptOptions(body.options),
+        questions,
+        resolution: parsePromptResolution(body.resolution),
+      },
+    };
+  }
+  if (kind === 'approval') {
+    const title = asText(body.title).trim() || 'Approval requested';
+    const options = parsePromptOptions(body.options);
+    if (options.length === 0) return null;
+    const displayName = asText(body.displayName).trim();
+    const toolName = asText(body.toolName).trim();
+    const description = asText(body.description).trim();
+    const detail = asText(body.detail).trim();
+    return {
+      kind: 'approval',
+      role: null,
+      text: title,
+      name: toolName,
+      state: '',
+      ...promptItemMeta(item),
+      approval: {
+        title,
+        options,
+        ...(displayName ? { displayName } : {}),
+        ...(toolName ? { toolName } : {}),
+        ...(description ? { description } : {}),
+        ...(detail ? { detail } : {}),
+        resolution: parsePromptResolution(body.resolution),
+      },
     };
   }
   return null;

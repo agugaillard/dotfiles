@@ -1242,13 +1242,80 @@ export type OrcaAgentsPayload = {
 };
 
 export type OrcaAgentEntry = {
-  kind: 'message' | 'tool' | 'interrupted' | 'other';
+  kind:
+    | 'message'
+    | 'tool'
+    | 'interrupted'
+    | 'other'
+    | 'question'
+    | 'approval';
   role: string | null;
   text: string;
   name: string;
   state: string;
   interrupted?: boolean;
   images?: string[];
+  itemId?: string;
+  revision?: number;
+  question?: OrcaAgentQuestion;
+  approval?: OrcaAgentApproval;
+};
+
+export type OrcaAgentPromptOption = {
+  id: string;
+  label: string;
+  description?: string;
+  intent?: string;
+};
+
+export type OrcaAgentQuestionPrompt = {
+  id: string;
+  question: string;
+  header: string;
+  multiSelect: boolean;
+  options: OrcaAgentPromptOption[];
+  freeTextQuestionId?: string;
+  skippable?: boolean;
+};
+
+export type OrcaAgentQuestionAnswer = {
+  questionId: string;
+  optionIds: string[];
+  other?: string;
+};
+
+export type OrcaAgentPromptResolution = {
+  state: string;
+  selectedOptionId: string | null;
+  resolvedAt: number | null;
+  answers: OrcaAgentQuestionAnswer[];
+};
+
+export type OrcaAgentQuestion = {
+  question: string;
+  options: OrcaAgentPromptOption[];
+  questions: OrcaAgentQuestionPrompt[];
+  resolution: OrcaAgentPromptResolution;
+};
+
+export type OrcaAgentApproval = {
+  title: string;
+  displayName?: string;
+  toolName?: string;
+  description?: string;
+  detail?: string;
+  options: OrcaAgentPromptOption[];
+  resolution: OrcaAgentPromptResolution;
+};
+
+export type OrcaPromptResponseInput = {
+  kind: 'question' | 'approval';
+  itemId: string;
+  expectedRevision: number;
+  optionId?: string;
+  answers?: OrcaAgentQuestionAnswer[];
+  feedback?: string;
+  environment?: string | null;
 };
 
 export type OrcaQueuedMessage = {
@@ -1508,6 +1575,12 @@ export const api = {
           limit,
           environment: environment ?? undefined,
         })}`,
+      ),
+    respondPrompt: (id: string, input: OrcaPromptResponseInput) =>
+      sendJson<{ ok: boolean; error?: string }>(
+        `/api/agents/${encodeURIComponent(id)}/prompts/respond`,
+        'POST',
+        input,
       ),
     send: (id: string, text: string, environment?: string | null) =>
       sendJson<OrcaAgentSendResult>(

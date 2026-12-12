@@ -10590,6 +10590,13 @@ button.task-assoc-chip {
   box-shadow: 0 0 0 2px var(--danger-soft);
 }
 
+.orca-status-dot.is-waiting {
+  width: 7.5px;
+  height: 7.5px;
+  background: var(--warn-text);
+  box-shadow: 0 0 0 2px var(--warn-soft);
+}
+
 .orca-status-dot.is-done {
   background: color-mix(in srgb, var(--text-dim) 58%, transparent);
 }
@@ -12966,6 +12973,288 @@ button.task-assoc-chip {
   overflow-x: auto;
 }
 
+/* Agent prompts (questions and approvals) */
+
+.orca-prompt-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 10px 0 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--accent-border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-card);
+}
+
+.orca-prompt-card.is-resolved {
+  border-left-color: var(--border-strong);
+  box-shadow: none;
+}
+
+.orca-prompt-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.orca-prompt-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.orca-prompt-heading {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.orca-prompt-kicker {
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.orca-prompt-heading strong {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+
+.orca-prompt-subtitle {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+}
+
+.orca-prompt-status {
+  flex: none;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.orca-prompt-status.is-pending {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.orca-prompt-questions {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.orca-prompt-question {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.orca-prompt-question-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.orca-prompt-question-head strong {
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.orca-prompt-question-head span {
+  color: var(--text-muted);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.orca-prompt-question p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.orca-prompt-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.orca-prompt-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
+}
+
+.orca-prompt-option:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--bg-panel);
+}
+
+.orca-prompt-option.is-selected {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.orca-prompt-option.is-danger {
+  border-color: var(--danger-border);
+}
+
+.orca-prompt-option.is-danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+}
+
+.orca-prompt-option.is-positive:hover:not(:disabled) {
+  border-color: var(--accent-border);
+}
+
+.orca-prompt-option:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.orca-prompt-option-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  color: var(--accent-contrast);
+}
+
+.orca-prompt-option-mark.is-radio {
+  border-radius: 999px;
+}
+
+.orca-prompt-option.is-selected .orca-prompt-option-mark {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.orca-prompt-option-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.orca-prompt-option-copy strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.orca-prompt-option-copy small {
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.orca-prompt-input {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.orca-prompt-input:focus {
+  outline: none;
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.orca-prompt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+.orca-prompt-hint {
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+.orca-prompt-detail {
+  max-height: 180px;
+  margin: 0;
+  padding: 9px 11px;
+  overflow: auto;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.orca-prompt-resolution {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.orca-prompt-error {
+  margin: 0;
+}
+
 /* Inline Visual Embeds */
 
 .agent-visual-block {
@@ -13341,6 +13630,16 @@ button.task-assoc-chip {
 .orca-working-indicator .orca-provider-tag {
   border-color: var(--accent-border);
   background: var(--bg-panel);
+}
+
+.orca-working-indicator.is-waiting {
+  border-color: var(--warn-border);
+  background: var(--warn-soft);
+  color: var(--warn-text);
+}
+
+.orca-working-indicator.is-waiting .orca-provider-tag {
+  border-color: var(--warn-border);
 }
 
 .orca-working-text {

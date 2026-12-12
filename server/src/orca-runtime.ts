@@ -395,6 +395,7 @@ async function runtimeMutation(
   method: string,
   fields: RuntimeRecord,
   knownFence?: number,
+  fingerprintMethod = method,
 ): Promise<RuntimeRecord> {
   const fence = knownFence ?? Number((await readHistoryPage(sessionId)).fence);
   if (!Number.isFinite(fence) || fence <= 0) {
@@ -402,7 +403,7 @@ async function runtimeMutation(
   }
   const result = asRecord(
     await sendLocalRuntimeRequest(method, {
-      envelope: envelope(method, sessionId, fence, fields),
+      envelope: envelope(fingerprintMethod, sessionId, fence, fields),
       ...fields,
     }),
   );
@@ -537,6 +538,67 @@ export async function sendOrcaQueuedMessage(
         error instanceof Error
           ? error.message
           : 'Could not send the queued message.',
+    };
+  }
+}
+
+export type OrcaPromptAnswer = {
+  questionId: string;
+  optionIds: string[];
+  other?: string;
+};
+
+export type OrcaPromptResponse = {
+  kind: 'question' | 'approval';
+  itemId: string;
+  expectedRevision: number;
+  optionId?: string;
+  answers?: OrcaPromptAnswer[];
+  feedback?: string;
+};
+
+export async function respondToOrcaPrompt(
+  sessionId: string,
+  input: OrcaPromptResponse,
+  environment?: string | null,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isLocalOrcaEnvironment(environment)) {
+    return {
+      ok: false,
+      error: 'Answering prompts is only available for local Orca agents.',
+    };
+  }
+  const method =
+    input.kind === 'approval'
+      ? 'agentSession.respondToApproval'
+      : 'agentSession.respondToQuestion';
+  const fingerprintMethod =
+    input.kind === 'approval'
+      ? 'agentSession.respondTo:approval'
+      : 'agentSession.respondTo:question';
+  const fields: RuntimeRecord = {
+    itemId: input.itemId,
+    expectedRevision: input.expectedRevision,
+  };
+  if (input.optionId) fields.optionId = input.optionId;
+  if (input.answers) fields.answers = input.answers;
+  if (input.feedback) fields.feedback = input.feedback;
+  try {
+    await runtimeMutation(
+      sessionId,
+      method,
+      fields,
+      undefined,
+      fingerprintMethod,
+    );
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Could not answer the prompt.',
     };
   }
 }
