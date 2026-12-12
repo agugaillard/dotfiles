@@ -670,7 +670,8 @@ function SessionSwitcherMenu({
 
 export default function Orca() {
   const { t } = useI18n();
-  const { orcaProjectFilters, orcaShowToolCalls } = useAppSettings();
+  const { opencodeModel, orcaProjectFilters, orcaShowToolCalls } =
+    useAppSettings();
   const projectFilters = useMemo(
     () => parseOrcaFilters(orcaProjectFilters),
     [orcaProjectFilters],
@@ -1085,9 +1086,15 @@ export default function Orca() {
       .then((result) => {
         if (!alive) return;
         const savedModelId = readSavedLaunchModels()[agent];
+        const settingsModelId = agent.toLowerCase().includes('opencode')
+          ? opencodeModel.trim()
+          : '';
         const preferred =
           (savedModelId
             ? result.models.find((model) => model.id === savedModelId)
+            : undefined) ??
+          (settingsModelId
+            ? result.models.find((model) => model.id === settingsModelId)
             : undefined) ??
           result.models.find((model) => model.isDefault) ??
           result.models[0];
@@ -1113,6 +1120,7 @@ export default function Orca() {
   }, [
     installedAgents,
     launchAgentId,
+    opencodeModel,
     selectedWorkspaceEnvironment,
     selectedWorkspaceId,
   ]);
