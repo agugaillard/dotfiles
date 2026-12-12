@@ -180,3 +180,206 @@ export function parsePatch(patch: string): DiffLine[] {
 
   return output;
 }
+
+const EXTENSION_LANGUAGES: Record<string, string> = {
+  ts: 'typescript',
+  tsx: 'typescript',
+  mts: 'typescript',
+  cts: 'typescript',
+  js: 'javascript',
+  jsx: 'javascript',
+  mjs: 'javascript',
+  cjs: 'javascript',
+  json: 'json',
+  css: 'css',
+  scss: 'scss',
+  less: 'less',
+  html: 'xml',
+  htm: 'xml',
+  xml: 'xml',
+  svg: 'xml',
+  md: 'markdown',
+  mdx: 'markdown',
+  py: 'python',
+  go: 'go',
+  rs: 'rust',
+  java: 'java',
+  kt: 'kotlin',
+  kts: 'kotlin',
+  rb: 'ruby',
+  php: 'php',
+  c: 'c',
+  h: 'c',
+  cc: 'cpp',
+  cpp: 'cpp',
+  cxx: 'cpp',
+  hpp: 'cpp',
+  cs: 'csharp',
+  swift: 'swift',
+  sql: 'sql',
+  sh: 'bash',
+  bash: 'bash',
+  zsh: 'bash',
+  yml: 'yaml',
+  yaml: 'yaml',
+  ini: 'ini',
+  toml: 'ini',
+  env: 'ini',
+  graphql: 'graphql',
+  gql: 'graphql',
+  diff: 'diff',
+  patch: 'diff',
+  lua: 'lua',
+  pl: 'perl',
+  r: 'r',
+};
+
+export function languageFromFilename(filename: string): string | undefined {
+  const base = filename.split('/').pop()?.toLowerCase() ?? '';
+  if (!base) return undefined;
+  if (base === 'dockerfile' || base.startsWith('dockerfile.')) return 'bash';
+  if (base === 'makefile' || base === 'gnumakefile') return 'makefile';
+  const dot = base.lastIndexOf('.');
+  if (dot <= 0 || dot === base.length - 1) return undefined;
+  const ext = base.slice(dot + 1);
+  return EXTENSION_LANGUAGES[ext];
+}
+
+export type SplitDiffRow =
+  | { kind: 'hunk' | 'meta'; text: string }
+  | { kind: 'hidden'; count: number; reasons: LineNoiseReason[] }
+  | {
+      kind: 'pair';
+      left: DiffLine | null;
+      right: DiffLine | null;
+    };
+
+export function buildSplitDiffRows(
+  lines: DiffLine[],
+  noise: Map<number, LineNoiseReason>,
+  showHidden: boolean,
+): SplitDiffRow[] {
+  const rows: SplitDiffRow[] = [];
+  let hiddenCount = 0;
+  const hiddenReasons = new Set<LineNoiseReason>();
+  let delQueue: DiffLine[] = [];
+  let addQueue: DiffLine[] = [];
+
+  const flushHidden = () => {
+    if (hiddenCount === 0) return;
+    rows.push({
+      kind: 'hidden',
+      count: hiddenCount,
+      reasons: [...hiddenReasons],
+    });
+    hiddenCount = 0;
+    hiddenReasons.clear();
+  };
+
+  const flushChanges = () => {
+    const len = Math.max(delQueue.length, addQueue.length);
+    for (let i = 0; i < len; i += 1) {
+      rows.push({
+        kind: 'pair',
+        left: delQueue[i] ?? null,
+        right: addQueue[i] ?? null,
+      });
+    }
+    delQueue = [];
+    addQueue = [];
+  };
+
+  lines.forEach((line, index) => {
+    const reason = noise.get(index);
+    if (reason && !showHidden) {
+      flushChanges();
+      hiddenCount += 1;
+      hiddenReasons.add(reason);
+      return;
+    }
+
+    flushHidden();
+
+    if (line.kind === 'hunk' || line.kind === 'meta') {
+      flushChanges();
+      rows.push({ kind: line.kind, text: line.text });
+      return;
+    }
+
+    if (line.kind === 'del') {
+      delQueue.push(line);
+      return;
+    }
+
+    if (line.kind === 'add') {
+      addQueue.push(line);
+      return;
+    }
+
+    flushChanges();
+    rows.push({ kind: 'pair', left: line, right: line });
+  });
+
+  flushChanges();
+  flushHidden();
+  return rows;
+}
+
+export function diffStatBlocks(
+  additions: number,
+  deletions: number,
+  slots = 5,
+): ('add' | 'del' | 'empty')[] {
+  const total = additions + deletions;
+  if (total === 0) return Array.from({ length: slots }, () => 'empty');
+  let addBlocks = Math.round((additions / total) * slots);
+  let delBlocks = Math.round((deletions / total) * slots);
+  if (additions > 0 && addBlocks === 0) addBlocks = 1;
+  if (deletions > 0 && delBlocks === 0) delBlocks = 1;
+  while (addBlocks + delBlocks > slots) {
+    if (addBlocks >= delBlocks && addBlocks > 1) addBlocks -= 1;
+    else if (delBlocks > 1) delBlocks -= 1;
+    else break;
+  }
+  const emptyBlocks = Math.max(0, slots - addBlocks - delBlocks);
+  return [
+    ...Array.from({ length: addBlocks }, () => 'add' as const),
+    ...Array.from({ length: delBlocks }, () => 'del' as const),
+    ...Array.from({ length: emptyBlocks }, () => 'empty' as const),
+  ];
+}
+
+export type MarkdownHeading = {
+  id: string;
+  level: number;
+  text: string;
+};
+
+export function extractMarkdownHeadings(content: string): MarkdownHeading[] {
+  const lines = content.replace(/\r\n/g, '\n').split('\n');
+  const headings: MarkdownHeading[] = [];
+  let inFence = false;
+  let index = 0;
+
+  for (const raw of lines) {
+    const trimmed = raw.trim();
+    if (/^```|^~~~/.test(trimmed)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    const match = /^(#{2,3})\s+(.+?)\s*#*$/.exec(trimmed);
+    if (!match) continue;
+    const level = match[1].length;
+    const text = match[2]
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/\*([^*]+)\*/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .trim();
+    if (!text) continue;
+    headings.push({ id: `section-${index++}`, level, text });
+  }
+
+  return headings;
+}

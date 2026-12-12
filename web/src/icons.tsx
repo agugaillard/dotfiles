@@ -52,7 +52,15 @@ export type IconName =
   | 'archive-restore'
   | 'send'
   | 'stop'
-  | 'branch';
+  | 'branch'
+  | 'pull-request'
+  | 'git-merge'
+  | 'git-commit'
+  | 'message'
+  | 'file'
+  | 'check-circle'
+  | 'x-circle'
+  | 'wrap';
 
 type IconProps = SVGProps<SVGSVGElement> & { name: IconName };
 
@@ -434,6 +442,67 @@ export function Icon({ name, ...props }: IconProps) {
           <circle cx="18" cy="6" r="3" />
           <circle cx="6" cy="18" r="3" />
           <path d="M18 9a9 9 0 0 1-9 9" />
+        </svg>
+      );
+    case 'pull-request':
+      return (
+        <svg {...stroke}>
+          <circle cx="18" cy="18" r="3" />
+          <circle cx="6" cy="6" r="3" />
+          <path d="M13 6h3a2 2 0 0 1 2 2v7" />
+          <line x1="6" y1="9" x2="6" y2="21" />
+        </svg>
+      );
+    case 'git-merge':
+      return (
+        <svg {...stroke}>
+          <circle cx="18" cy="18" r="3" />
+          <circle cx="6" cy="6" r="3" />
+          <path d="M6 21V9a9 9 0 0 0 9 9" />
+        </svg>
+      );
+    case 'git-commit':
+      return (
+        <svg {...stroke}>
+          <circle cx="12" cy="12" r="3.5" />
+          <line x1="3" y1="12" x2="8.5" y2="12" />
+          <line x1="15.5" y1="12" x2="21" y2="12" />
+        </svg>
+      );
+    case 'message':
+      return (
+        <svg {...stroke}>
+          <path d="M21 12a8.5 8.5 0 0 1-8.5 8.5c-1.4 0-2.75-.34-3.94-.94L3 21l1.44-5.06A8.5 8.5 0 1 1 21 12Z" />
+        </svg>
+      );
+    case 'file':
+      return (
+        <svg {...stroke}>
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+          <polyline points="14 2 14 8 20 8" />
+        </svg>
+      );
+    case 'check-circle':
+      return (
+        <svg {...stroke}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="m8.5 12.2 2.3 2.3 4.7-4.8" />
+        </svg>
+      );
+    case 'x-circle':
+      return (
+        <svg {...stroke}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="m15 9-6 6M9 9l6 6" />
+        </svg>
+      );
+    case 'wrap':
+      return (
+        <svg {...stroke}>
+          <line x1="3" y1="6" x2="21" y2="6" />
+          <path d="M3 12h15a3 3 0 1 1 0 6h-4" />
+          <polyline points="16 16 14 18 16 20" />
+          <line x1="3" y1="18" x2="10" y2="18" />
         </svg>
       );
   }

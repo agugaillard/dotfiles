@@ -8,6 +8,8 @@ const pr = (repo, number, title, author, checks, review, draft, minutesAgo) => (
   url: `https://github.com/${repo}/pull/${number}`,
   isDraft: draft,
   reviewDecision: review,
+  state: 'OPEN',
+  merged: false,
   updatedAt: new Date(now.getTime() - minutesAgo * 60_000).toISOString(),
   repository: { nameWithOwner: repo },
   author: { login: author },
@@ -101,6 +103,153 @@ const server = http.createServer((req, res) => {
     const repo = `${runMatch[1]}/${runMatch[2]}`;
     res.setHeader('Content-Type', 'application/json');
     return res.end(JSON.stringify({ workflow_runs: runs[repo] ?? [] }));
+  }
+
+  const prFilesMatch = url.pathname.match(/^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)\/files$/);
+  if (prFilesMatch) {
+    const repo = `${prFilesMatch[1]}/${prFilesMatch[2]}`;
+    const num = Number(prFilesMatch[3]);
+    const page = Number(url.searchParams.get('page') ?? 1);
+    res.setHeader('Content-Type', 'application/json');
+    if (page > 1) return res.end(JSON.stringify([]));
+    return res.end(
+      JSON.stringify([
+        {
+          filename: 'src/billing/checkout.ts',
+          status: 'modified',
+          additions: 14,
+          deletions: 4,
+          changes: 18,
+          blob_url: `https://github.com/${repo}/blob/main/src/billing/checkout.ts`,
+          patch: [
+            '@@ -12,9 +12,19 @@ export interface CheckoutInput {',
+            '   customerId: string;',
+            '   currency: string;',
+            '-  amount: number;',
+            '+  amountCents: number;',
+            '+  idempotencyKey?: string;',
+            ' }',
+            ' ',
+            ' export async function createCharge(input: CheckoutInput) {',
+            '-  if (input.amount <= 0) {',
+            '-    throw new Error("Invalid amount");',
+            '+  if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {',
+            '+    throw new BillingError("amountCents must be a positive integer", 400);',
+            '   }',
+            '-  return stripe.charges.create({ amount: input.amount, currency: input.currency });',
+            '+  const key = input.idempotencyKey ?? crypto.randomUUID();',
+            '+  return stripe.charges.create(',
+            '+    {',
+            '+      amount: input.amountCents,',
+            '+      currency: input.currency.toLowerCase(),',
+            '+      customer: input.customerId,',
+            '+    },',
+            '+    { idempotencyKey: key },',
+            '+  );',
+            ' }',
+          ].join('\n'),
+        },
+        {
+          filename: 'src/billing/errors.ts',
+          status: 'added',
+          additions: 12,
+          deletions: 0,
+          changes: 12,
+          blob_url: `https://github.com/${repo}/blob/main/src/billing/errors.ts`,
+          patch: [
+            '@@ -0,0 +1,12 @@',
+            '+export class BillingError extends Error {',
+            '+  readonly statusCode: number;',
+            '+',
+            '+  constructor(message: string, statusCode = 500) {',
+            '+    super(message);',
+            '+    this.name = "BillingError";',
+            '+    this.statusCode = statusCode;',
+            '+  }',
+            '+}',
+          ].join('\n'),
+        },
+        {
+          filename: 'src/billing/checkout.test.ts',
+          status: 'modified',
+          additions: 8,
+          deletions: 2,
+          changes: 10,
+          blob_url: `https://github.com/${repo}/blob/main/src/billing/checkout.test.ts`,
+          patch: [
+            '@@ -4,6 +4,12 @@ describe("createCharge", () => {',
+            '   it("rejects non-positive amounts", async () => {',
+            '-    await expect(createCharge({ customerId: "c1", currency: "USD", amount: 0 })).rejects.toThrow();',
+            '+    await expect(',
+            '+      createCharge({ customerId: "c1", currency: "USD", amountCents: 0 }),',
+            '+    ).rejects.toThrow(BillingError);',
+            '   });',
+            '+',
+            '+  it("rejects fractional cents", async () => {',
+            '+    await expect(',
+            '+      createCharge({ customerId: "c1", currency: "USD", amountCents: 12.5 }),',
+            '+    ).rejects.toThrow(BillingError);',
+            '+  });',
+            ' });',
+          ].join('\n'),
+        },
+        {
+          filename: 'README.md',
+          status: 'modified',
+          additions: 3,
+          deletions: 1,
+          changes: 4,
+          blob_url: `https://github.com/${repo}/blob/main/README.md`,
+          patch: [
+            '@@ -18,4 +18,6 @@',
+            '-Pass `amount` in minor units.',
+            '+Pass `amountCents` as a positive integer in minor units.',
+            '+',
+            '+Optional `idempotencyKey` prevents duplicate charges on retry.',
+          ].join('\n'),
+        },
+      ]),
+    );
+  }
+
+  const prDetailMatch = url.pathname.match(/^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)$/);
+  if (prDetailMatch) {
+    const repo = `${prDetailMatch[1]}/${prDetailMatch[2]}`;
+    const num = Number(prDetailMatch[3]);
+    const allPrs = [...graphql.data.mine.nodes, ...graphql.data.review.nodes];
+    const found = allPrs.find(
+      (item) => item.repository.nameWithOwner === repo && item.number === num,
+    );
+    res.setHeader('Content-Type', 'application/json');
+    return res.end(
+      JSON.stringify({
+        number: num,
+        title: found?.title ?? `Pull request #${num}`,
+        body: [
+          '## Summary',
+          '',
+          '- Switches `amount` to integer `amountCents` to prevent floating-point rounding bugs.',
+          '- Adds automatic `idempotencyKey` support for safe retries.',
+          '- Introduces a typed `BillingError` with HTTP status codes.',
+          '',
+          '## Testing',
+          '',
+          '- Added unit tests for zero and fractional cent inputs.',
+        ].join('\n'),
+        html_url: `https://github.com/${repo}/pull/${num}`,
+        state: 'open',
+        draft: found?.isDraft ?? false,
+        created_at: new Date(now.getTime() - 360 * 60_000).toISOString(),
+        updated_at: found?.updatedAt ?? now.toISOString(),
+        user: { login: found?.author?.login ?? 'octocat' },
+        base: { ref: 'main', sha: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678' },
+        head: { ref: `feat/pr-${num}`, sha: '9f8e7d6c5b4a3210fedcba9876543210abcdef12' },
+        commits: 3,
+        additions: 37,
+        deletions: 7,
+        changed_files: 4,
+      }),
+    );
   }
 
   res.statusCode = 404;

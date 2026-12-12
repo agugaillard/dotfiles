@@ -7,10 +7,11 @@ import {
   type ReactNode,
 } from 'react';
 import { Link } from 'react-router-dom';
-import { Card, EmptyState } from '../components';
+import { CopyLinkButton, EmptyState, Skeleton } from '../components';
 import { Icon } from '../icons';
 import {
   api,
+  pullRequestLabel,
   type GithubPullRequest,
   type GithubPullRequestFile,
   type GithubPullRequestReview,
@@ -21,24 +22,30 @@ import {
   type GithubReviewJob,
   type ServiceCatalogItem,
 } from '../lib/api';
+import { highlightedCode } from '../lib/highlight';
 import { MarkdownPreview } from '../lib/markdown';
 import { profileStorageKey } from '../lib/profile';
 import { useI18n, type I18nContextValue } from '../lib/i18n';
 import { useSetViewContext } from '../lib/viewContext';
 import { useTheme } from '../theme';
 import {
+  buildSplitDiffRows,
+  diffStatBlocks,
+  extractMarkdownHeadings,
   findNoiseLines,
   isGeneratedFile,
   isMarkdownFile,
   isTestFile,
+  languageFromFilename,
   parsePatch,
   splitPatchHunks,
+  type DiffLine,
+  type LineNoiseReason,
 } from '../lib/review';
 import { TerminalSession } from './Terminal';
 
 type Tab = 'basic' | 'guide' | 'ai';
-
-const TABS: { id: Tab }[] = [{ id: 'basic' }, { id: 'guide' }, { id: 'ai' }];
+type DiffMode = 'unified' | 'split';
 
 const REVIEW_CACHE_TTL_MS = 5 * 60_000;
 
@@ -115,17 +122,24 @@ function findCatalogService(
   );
 }
 
-function formatWhen(value: string | null): string {
+function formatWhen(value: string | null, locale = 'en-US'): string {
   if (!value) return '';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-US');
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleString(locale, {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
 }
 
 function shortSha(
   value: string | null | undefined,
   t: I18nContextValue['t'],
 ): string {
-  return value ? value.slice(0, 12) : t('unknown', 'desconocido');
+  return value ? value.slice(0, 7) : t('unknown', 'desconocido');
 }
 
 function parseVerdict(
@@ -187,6 +201,62 @@ function writeMarkdownFlag(value: boolean): void {
   }
 }
 
+function readDiffMode(): DiffMode {
+  try {
+    return localStorage.getItem(profileStorageKey('xj-review-diff-mode')) === 'split'
+      ? 'split'
+      : 'unified';
+  } catch {
+    return 'unified';
+  }
+}
+
+function writeDiffMode(mode: DiffMode): void {
+  try {
+    localStorage.setItem(profileStorageKey('xj-review-diff-mode'), mode);
+  } catch {
+    // ignore
+  }
+}
+
+function viewedStorageKey(repo: string, number: number, headSha: string): string {
+  return profileStorageKey(
+    `xj-review-viewed:${repo.toLowerCase()}#${number}:${headSha.slice(0, 12)}`,
+  );
+}
+
+function readViewedFiles(repo: string, number: number, headSha: string): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(viewedStorageKey(repo, number, headSha));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return {};
+    const result: Record<string, boolean> = {};
+    for (const item of parsed) {
+      if (typeof item === 'string') result[item] = true;
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function writeViewedFiles(
+  repo: string,
+  number: number,
+  headSha: string,
+  viewed: Record<string, boolean>,
+): void {
+  try {
+    const list = Object.entries(viewed)
+      .filter(([, value]) => value)
+      .map(([path]) => path);
+    localStorage.setItem(viewedStorageKey(repo, number, headSha), JSON.stringify(list));
+  } catch {
+    // ignore
+  }
+}
+
 const REVIEW_TAB_KEY = profileStorageKey('xj-github-review-tab');
 const REVIEW_LAST_TAB_KEY = profileStorageKey('xj-github-review-last-tab');
 
@@ -232,6 +302,32 @@ function statusLetter(status: string): string {
   }
 }
 
+function splitPathParts(filename: string): { dir: string; base: string } {
+  const idx = filename.lastIndexOf('/');
+  if (idx < 0) return { dir: '', base: filename };
+  return { dir: filename.slice(0, idx + 1), base: filename.slice(idx + 1) };
+}
+
+function DiffStatBar({
+  additions,
+  deletions,
+}: {
+  additions: number;
+  deletions: number;
+}) {
+  const blocks = useMemo(
+    () => diffStatBlocks(additions, deletions, 5),
+    [additions, deletions],
+  );
+  return (
+    <span className="pr-diffstat-bar" aria-hidden="true">
+      {blocks.map((kind, index) => (
+        <span key={index} className={`pr-diffstat-block is-${kind}`} />
+      ))}
+    </span>
+  );
+}
+
 type FileTreeNode = {
   name: string;
   path: string;
@@ -239,6 +335,24 @@ type FileTreeNode = {
   file?: GithubPullRequestFile;
   children: FileTreeNode[];
 };
+
+function compactTree(nodes: FileTreeNode[]): FileTreeNode[] {
+  return nodes.map((node) => {
+    if (node.kind !== 'dir') return node;
+    let current: FileTreeNode = {
+      ...node,
+      children: compactTree(node.children),
+    };
+    while (current.children.length === 1 && current.children[0].kind === 'dir') {
+      const only = current.children[0];
+      current = {
+        ...only,
+        name: `${current.name}/${only.name}`,
+      };
+    }
+    return current;
+  });
+}
 
 function buildFileTree(files: GithubPullRequestFile[]): FileTreeNode[] {
   const root: FileTreeNode = { name: '', path: '', kind: 'dir', children: [] };
@@ -252,7 +366,9 @@ function buildFileTree(files: GithubPullRequestFile[]): FileTreeNode[] {
         current.children.push({ name: part, path, kind: 'file', file, children: [] });
         return;
       }
-      let dir = current.children.find((node) => node.kind === 'dir' && node.name === part);
+      let dir = current.children.find(
+        (node) => node.kind === 'dir' && node.name === part,
+      );
       if (!dir) {
         dir = { name: part, path, kind: 'dir', children: [] };
         current.children.push(dir);
@@ -269,7 +385,7 @@ function buildFileTree(files: GithubPullRequestFile[]): FileTreeNode[] {
   };
   sort(root.children);
 
-  return root.children;
+  return compactTree(root.children);
 }
 
 function FileTreeNodes({
@@ -277,6 +393,7 @@ function FileTreeNodes({
   depth,
   collapsedDirs,
   selectedPath,
+  viewedFiles,
   onToggleDir,
   onSelect,
 }: {
@@ -284,6 +401,7 @@ function FileTreeNodes({
   depth: number;
   collapsedDirs: Record<string, boolean>;
   selectedPath: string | null;
+  viewedFiles: Record<string, boolean>;
   onToggleDir: (path: string) => void;
   onSelect: (path: string) => void;
 }) {
@@ -297,12 +415,14 @@ function FileTreeNodes({
               <button
                 className="review-tree-dir"
                 type="button"
-                style={{ paddingLeft: `${6 + depth * 14}px` }}
+                style={{ paddingLeft: `${8 + depth * 12}px` }}
                 onClick={() => onToggleDir(node.path)}
                 aria-expanded={!collapsed}
+                title={node.path}
               >
                 <span className="review-tree-chevron">{collapsed ? '▸' : '▾'}</span>
-                <span className="review-tree-name">{node.name}</span>
+                <Icon name="folder" width={12} height={12} className="review-tree-folder-icon" />
+                <span className="review-tree-name mono">{node.name}</span>
               </button>
               {!collapsed && (
                 <ul className="review-tree-children">
@@ -311,6 +431,7 @@ function FileTreeNodes({
                     depth={depth + 1}
                     collapsedDirs={collapsedDirs}
                     selectedPath={selectedPath}
+                    viewedFiles={viewedFiles}
                     onToggleDir={onToggleDir}
                     onSelect={onSelect}
                   />
@@ -322,13 +443,16 @@ function FileTreeNodes({
 
         const file = node.file;
         if (!file) return null;
+        const isViewed = Boolean(viewedFiles[file.filename]);
 
         return (
           <li key={node.path} className="review-tree-item">
             <button
-              className={`review-tree-file${selectedPath === node.path ? ' is-selected' : ''}`}
+              className={`review-tree-file${selectedPath === node.path ? ' is-selected' : ''}${
+                isViewed ? ' is-viewed' : ''
+              }`}
               type="button"
-              style={{ paddingLeft: `${6 + depth * 14}px` }}
+              style={{ paddingLeft: `${8 + depth * 12}px` }}
               onClick={() => onSelect(node.path)}
               title={file.filename}
             >
@@ -336,10 +460,20 @@ function FileTreeNodes({
                 {statusLetter(file.status)}
               </span>
               <span className="review-tree-name mono">{node.name}</span>
-              <span className="review-tree-stats">
-                <span className="review-file-add">+{file.additions}</span>{' '}
-                <span className="review-file-del">−{file.deletions}</span>
-              </span>
+              {isViewed ? (
+                <span className="review-tree-viewed" aria-label="Viewed">
+                  <Icon name="check-circle" width={12} height={12} />
+                </span>
+              ) : (
+                <span className="review-tree-stats">
+                  {file.additions > 0 && (
+                    <span className="review-file-add">+{file.additions}</span>
+                  )}
+                  {file.deletions > 0 && (
+                    <span className="review-file-del">−{file.deletions}</span>
+                  )}
+                </span>
+              )}
             </button>
           </li>
         );
@@ -348,62 +482,124 @@ function FileTreeNodes({
   );
 }
 
-function DiffLines({
+function HighlightedCodeCell({
+  text,
+  language,
+  className = 'diff-code',
+}: {
+  text: string;
+  language?: string;
+  className?: string;
+}) {
+  const html = useMemo(() => {
+    if (!language || !text.trim()) return null;
+    return highlightedCode(text, language);
+  }, [text, language]);
+
+  if (html) {
+    return (
+      <span
+        className={`${className} hljs-inline`}
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+    );
+  }
+  return <span className={className}>{text || ' '}</span>;
+}
+
+function noiseGroupMessage(
+  count: number,
+  reasons: LineNoiseReason[],
+  t: I18nContextValue['t'],
+): string {
+  const unique = new Set(reasons);
+  const kind =
+    unique.size === 1
+      ? unique.has('import')
+        ? t('import', 'importación')
+        : unique.has('formatting')
+          ? t('formatting', 'formato')
+          : t('noise', 'ruido')
+      : t('noise', 'ruido');
+  return count === 1
+    ? t('{count} {kind} line hidden by AI', '{count} línea de {kind} oculta por la IA', {
+        count,
+        kind,
+      })
+    : t('{count} {kind} lines hidden by AI', '{count} líneas de {kind} ocultas por la IA', {
+        count,
+        kind,
+      });
+}
+
+function DiffLinesUnified({
   patch,
+  language,
   applyNoise,
   showHidden,
 }: {
   patch: string;
+  language?: string;
   applyNoise?: boolean;
   showHidden?: boolean;
 }) {
   const { t } = useI18n();
+  const [revealedRuns, setRevealedRuns] = useState<Record<number, boolean>>({});
   const lines = useMemo(() => parsePatch(patch), [patch]);
   const noise = useMemo(
-    () => (applyNoise ? findNoiseLines(patch) : new Map<number, string>()),
+    () => (applyNoise ? findNoiseLines(patch) : new Map<number, LineNoiseReason>()),
     [patch, applyNoise],
   );
+
   const nodes = useMemo(() => {
     const result: ReactNode[] = [];
-    let hiddenRun = 0;
-    const hiddenReasons = new Set<string>();
+    let hiddenBuffer: { line: DiffLine; index: number; reason: LineNoiseReason }[] = [];
+    let runId = 0;
 
     const flush = () => {
-      if (hiddenRun === 0) return;
-      const kind =
-        hiddenReasons.size === 1
-          ? hiddenReasons.has('import')
-            ? t('import', 'importación')
-            : hiddenReasons.has('formatting')
-              ? t('formatting', 'formato')
-              : t('noise', 'ruido')
-          : t('noise', 'ruido');
-      const message =
-        hiddenRun === 1
-          ? t(
-              '{count} {kind} line hidden by AI',
-              '{count} línea de {kind} oculta por la IA',
-              { count: hiddenRun, kind },
-            )
-          : t(
-              '{count} {kind} lines hidden by AI',
-              '{count} líneas de {kind} ocultas por la IA',
-              { count: hiddenRun, kind },
-            );
-      result.push(
-        <div className="diff-hidden-lines" key={`hidden-${result.length}`}>
-          {message}
-        </div>,
-      );
-      hiddenRun = 0;
-      hiddenReasons.clear();
+      if (hiddenBuffer.length === 0) return;
+      const currentRun = runId++;
+      if (revealedRuns[currentRun]) {
+        for (const item of hiddenBuffer) {
+          result.push(
+            <div key={item.index} className={`diff-line diff-${item.line.kind} is-revealed-noise`}>
+              <span className="diff-num">{item.line.oldLine ?? ''}</span>
+              <span className="diff-num">{item.line.newLine ?? ''}</span>
+              <span className="diff-sign">
+                {item.line.kind === 'add' ? '+' : item.line.kind === 'del' ? '−' : ' '}
+              </span>
+              <HighlightedCodeCell text={item.line.text} language={language} />
+            </div>,
+          );
+        }
+      } else {
+        const message = noiseGroupMessage(
+          hiddenBuffer.length,
+          hiddenBuffer.map((item) => item.reason),
+          t,
+        );
+        result.push(
+          <button
+            type="button"
+            className="diff-hidden-lines"
+            key={`hidden-${currentRun}`}
+            onClick={() =>
+              setRevealedRuns((current) => ({ ...current, [currentRun]: true }))
+            }
+          >
+            <Icon name="eye" width={12} height={12} />
+            <span>{message}</span>
+            <span className="diff-hidden-reveal">{t('Show', 'Mostrar')}</span>
+          </button>,
+        );
+      }
+      hiddenBuffer = [];
     };
 
     lines.forEach((line, index) => {
       const reason = noise.get(index);
       if (reason && !showHidden) {
-        hiddenRun += 1;
-        hiddenReasons.add(reason);
+        hiddenBuffer.push({ line, index, reason });
         return;
       }
       flush();
@@ -419,51 +615,176 @@ function DiffLines({
             <span className="diff-sign">
               {line.kind === 'add' ? '+' : line.kind === 'del' ? '−' : ' '}
             </span>
-            <span className="diff-code">{line.text || ' '}</span>
+            <HighlightedCodeCell text={line.text} language={language} />
           </div>
         ),
       );
     });
     flush();
     return result;
-  }, [lines, noise, showHidden, t]);
+  }, [lines, noise, showHidden, revealedRuns, language, t]);
 
   return <>{nodes}</>;
 }
 
+function DiffLinesSplit({
+  patch,
+  language,
+  applyNoise,
+  showHidden,
+}: {
+  patch: string;
+  language?: string;
+  applyNoise?: boolean;
+  showHidden?: boolean;
+}) {
+  const { t } = useI18n();
+  const [forceShow, setForceShow] = useState(false);
+  const lines = useMemo(() => parsePatch(patch), [patch]);
+  const noise = useMemo(
+    () => (applyNoise ? findNoiseLines(patch) : new Map<number, LineNoiseReason>()),
+    [patch, applyNoise],
+  );
+  const rows = useMemo(
+    () => buildSplitDiffRows(lines, noise, Boolean(showHidden || forceShow)),
+    [lines, noise, showHidden, forceShow],
+  );
+
+  return (
+    <>
+      {rows.map((row, index) => {
+        if (row.kind === 'hidden') {
+          return (
+            <button
+              key={index}
+              type="button"
+              className="diff-hidden-lines"
+              onClick={() => setForceShow(true)}
+            >
+              <Icon name="eye" width={12} height={12} />
+              <span>{noiseGroupMessage(row.count, row.reasons, t)}</span>
+              <span className="diff-hidden-reveal">{t('Show', 'Mostrar')}</span>
+            </button>
+          );
+        }
+
+        if (row.kind !== 'pair') {
+          return (
+            <div key={index} className={`diff-line diff-${row.kind}`}>
+              <span className="diff-hunk-text">{row.text}</span>
+            </div>
+          );
+        }
+
+        const left = row.left;
+        const right = row.right;
+        const leftClass = left
+          ? left.kind === 'del'
+            ? 'diff-del'
+            : 'diff-context'
+          : 'diff-empty-cell';
+        const rightClass = right
+          ? right.kind === 'add'
+            ? 'diff-add'
+            : 'diff-context'
+          : 'diff-empty-cell';
+
+        return (
+          <div key={index} className="diff-split-row">
+            <div className={`diff-split-cell ${leftClass}`}>
+              <span className="diff-num">{left?.oldLine ?? ''}</span>
+              <span className="diff-sign">
+                {left?.kind === 'del' ? '−' : ' '}
+              </span>
+              {left ? (
+                <HighlightedCodeCell text={left.text} language={language} />
+              ) : (
+                <span className="diff-code"> </span>
+              )}
+            </div>
+            <div className={`diff-split-cell ${rightClass}`}>
+              <span className="diff-num">{right?.newLine ?? ''}</span>
+              <span className="diff-sign">
+                {right?.kind === 'add' ? '+' : ' '}
+              </span>
+              {right ? (
+                <HighlightedCodeCell text={right.text} language={language} />
+              ) : (
+                <span className="diff-code"> </span>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 function DiffView({
   patch,
+  filename,
+  diffMode,
+  wrapLines,
   hiddenHunks,
   showHidden,
   applyNoise,
 }: {
   patch: string;
+  filename: string;
+  diffMode: DiffMode;
+  wrapLines: boolean;
   hiddenHunks?: Map<number, string>;
   showHidden?: boolean;
   applyNoise?: boolean;
 }) {
   const { t } = useI18n();
+  const [revealedHunks, setRevealedHunks] = useState<Record<number, boolean>>({});
   const hunks = useMemo(() => splitPatchHunks(patch), [patch]);
+  const language = useMemo(() => languageFromFilename(filename), [filename]);
+
   return (
-    <div className="diff-view">
+    <div
+      className={`diff-view${diffMode === 'split' ? ' is-split' : ''}${
+        wrapLines ? ' is-wrapped' : ''
+      }`}
+    >
       {hunks.map((hunk, index) => {
         const reason = hiddenHunks?.get(index);
-        if (reason !== undefined && !showHidden) {
+        if (reason !== undefined && !showHidden && !revealedHunks[index]) {
           return (
             <div className="diff-hidden-hunk" key={index}>
+              <Icon name="sparkles" width={12} height={12} />
               <span>
                 {t('Hunk {count} hidden by AI', 'Fragmento {count} oculto por la IA', {
                   count: index + 1,
                 })}
               </span>
-              {reason && <span className="diff-hidden-reason">{reason}</span>}
+              {reason && <span className="diff-hidden-reason">— {reason}</span>}
+              <button
+                type="button"
+                className="diff-hidden-reveal-btn"
+                onClick={() =>
+                  setRevealedHunks((current) => ({ ...current, [index]: true }))
+                }
+              >
+                {t('Reveal hunk', 'Mostrar fragmento')}
+              </button>
             </div>
           );
         }
-        return (
-          <DiffLines
+        return diffMode === 'split' ? (
+          <DiffLinesSplit
             key={index}
             patch={hunk}
+            language={language}
+            applyNoise={applyNoise}
+            showHidden={showHidden}
+          />
+        ) : (
+          <DiffLinesUnified
+            key={index}
+            patch={hunk}
+            language={language}
             applyNoise={applyNoise}
             showHidden={showHidden}
           />
@@ -477,18 +798,27 @@ function BasicTab({
   review,
   basic,
   basicGenerating,
+  analysisRunning,
   showHidden,
   onShowHidden,
   hideTests,
   hideGenerated,
+  hideMarkdown,
   onToggleTests,
   onToggleGenerated,
-  hideMarkdown,
   onToggleMarkdown,
+  diffMode,
+  onDiffMode,
+  wrapLines,
+  onWrapLines,
+  viewedFiles,
+  onToggleViewed,
+  onAnalyze,
 }: {
   review: GithubPullRequestReview;
   basic: GithubReviewBasic | null;
   basicGenerating: boolean;
+  analysisRunning: boolean;
   showHidden: boolean;
   onShowHidden: (value: boolean) => void;
   hideTests: boolean;
@@ -497,11 +827,21 @@ function BasicTab({
   onToggleTests: (value: boolean) => void;
   onToggleGenerated: (value: boolean) => void;
   onToggleMarkdown: (value: boolean) => void;
+  diffMode: DiffMode;
+  onDiffMode: (mode: DiffMode) => void;
+  wrapLines: boolean;
+  onWrapLines: (value: boolean) => void;
+  viewedFiles: Record<string, boolean>;
+  onToggleViewed: (path: string) => void;
+  onAnalyze: () => void;
 }) {
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [collapsedDirs, setCollapsedDirs] = useState<Record<string, boolean>>({});
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [fileQuery, setFileQuery] = useState('');
+  const [summaryCollapsed, setSummaryCollapsed] = useState(false);
+  const [copiedPath, setCopiedPath] = useState<string | null>(null);
   const fileRefs = useRef<Record<string, HTMLElement | null>>({});
 
   const testCount = useMemo(
@@ -555,10 +895,14 @@ function BasicTab({
     }
     return count;
   }, [review.files, basic]);
+
   const hiddenFileCount = effectiveHiddenFiles.size;
   const hiddenHunkCount = basic?.hidden.hunks.length ?? 0;
+  const totalHiddenCount = hiddenFileCount + hiddenHunkCount + lineNoiseCount;
   const summary = basic?.summary?.trim() ?? '';
   const outdated = Boolean(basic?.headSha && basic.headSha !== review.headSha);
+
+  const normalizedQuery = fileQuery.trim().toLowerCase();
 
   const visibleFiles = useMemo(
     () =>
@@ -567,7 +911,9 @@ function BasicTab({
           (!hideTests || !isTestFile(file.filename)) &&
           (!hideGenerated || !isGeneratedFile(file.filename)) &&
           (!hideMarkdown || !isMarkdownFile(file.filename)) &&
-          (showHidden || !effectiveHiddenFiles.has(file.filename)),
+          (showHidden || !effectiveHiddenFiles.has(file.filename)) &&
+          (!normalizedQuery ||
+            file.filename.toLowerCase().includes(normalizedQuery)),
       ),
     [
       review.files,
@@ -576,8 +922,10 @@ function BasicTab({
       hideMarkdown,
       effectiveHiddenFiles,
       showHidden,
+      normalizedQuery,
     ],
   );
+
   const fileTree = useMemo(() => buildFileTree(visibleFiles), [visibleFiles]);
 
   useEffect(() => {
@@ -585,6 +933,24 @@ function BasicTab({
       setSelectedPath(null);
     }
   }, [visibleFiles, selectedPath]);
+
+  const allCollapsed = useMemo(
+    () =>
+      visibleFiles.length > 0 &&
+      visibleFiles.every((file) => Boolean(collapsed[file.filename])),
+    [visibleFiles, collapsed],
+  );
+
+  const toggleAllCollapsed = () => {
+    const nextState = !allCollapsed;
+    setCollapsed((current) => {
+      const next = { ...current };
+      for (const file of visibleFiles) {
+        next[file.filename] = nextState;
+      }
+      return next;
+    });
+  };
 
   const selectFile = (path: string) => {
     setSelectedPath(path);
@@ -598,8 +964,26 @@ function BasicTab({
     setCollapsedDirs((current) => ({ ...current, [path]: !current[path] }));
   };
 
+  const handleToggleViewed = (filename: string) => {
+    const willBeViewed = !viewedFiles[filename];
+    onToggleViewed(filename);
+    setCollapsed((current) => ({ ...current, [filename]: willBeViewed }));
+  };
+
+  const copyFilePath = async (filename: string) => {
+    try {
+      await navigator.clipboard.writeText(filename);
+      setCopiedPath(filename);
+      window.setTimeout(() => {
+        setCopiedPath((current) => (current === filename ? null : current));
+      }, 1400);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
   return (
-    <>
+    <div className="pr-basic-tab">
       {outdated && (
         <div className="alert alert-warn">
           {t(
@@ -618,98 +1002,187 @@ function BasicTab({
         </div>
       )}
 
-      <Card
-        title={t('AI review', 'Revisión de IA')}
-        hint={
-          outdated ? (
-            <span className="badge badge-warn">{t('outdated', 'desactualizada')}</span>
-          ) : undefined
-        }
-      >
-        {summary ? (
-          <div className="review-ai-summary">
-            <MarkdownPreview content={summary} />
-          </div>
-        ) : (
-          <p className="muted-block">
-            {t(
-              'Generate a short summary and hide irrelevant noise.',
-              'Genera un resumen breve y oculta el ruido irrelevante.',
-            )}
-          </p>
-        )}
-        {basicGenerating && (
-          <p className="settings-field-hint">
-            {t('OpenCode is analyzing the diff…', 'OpenCode está analizando el diff…')}
-          </p>
-        )}
-        <div className="review-ai-actions">
-          {(hiddenFileCount > 0 ||
-            hiddenHunkCount > 0 ||
-            lineNoiseCount > 0) && (
-            <label className="review-toggle">
-              <input
-                type="checkbox"
-                checked={showHidden}
-                onChange={(event) => onShowHidden(event.target.checked)}
-              />
-              {t('Show hidden', 'Mostrar ocultos')}{' '}
-              <span className="muted">
-                ({hiddenFileCount}{' '}
-                {hiddenFileCount === 1 ? t('file', 'archivo') : t('files', 'archivos')},{' '}
-                {hiddenHunkCount}{' '}
-                {hiddenHunkCount === 1 ? t('hunk', 'fragmento') : t('hunks', 'fragmentos')},{' '}
-                {lineNoiseCount}{' '}
-                {lineNoiseCount === 1 ? t('line', 'línea') : t('lines', 'líneas')})
+      {summary || basicGenerating ? (
+        <section className="pr-ai-summary-card">
+          <div className="pr-ai-summary-head">
+            <button
+              type="button"
+              className="pr-ai-summary-toggle"
+              onClick={() => setSummaryCollapsed((value) => !value)}
+              aria-expanded={!summaryCollapsed}
+            >
+              <span className="pr-ai-summary-icon">
+                <Icon name="sparkles" width={13} height={13} />
               </span>
-            </label>
+              <strong>{t('AI diff summary', 'Resumen IA del diff')}</strong>
+              {basicGenerating && (
+                <span className="pr-running-pill">
+                  <span className="git-status-dot tone-warn is-pulse" />
+                  {t('Analyzing…', 'Analizando…')}
+                </span>
+              )}
+              {outdated && !basicGenerating && (
+                <span className="badge badge-warn">{t('outdated', 'desactualizada')}</span>
+              )}
+              <span className="pr-ai-summary-chevron">
+                {summaryCollapsed ? '▸' : '▾'}
+              </span>
+            </button>
+
+            {totalHiddenCount > 0 && (
+              <button
+                type="button"
+                className={`git-pill-btn${showHidden ? ' is-active' : ''}`}
+                onClick={() => onShowHidden(!showHidden)}
+                title={t(
+                  '{files} files, {hunks} hunks, {lines} lines filtered as noise',
+                  '{files} archivos, {hunks} fragmentos, {lines} líneas filtradas como ruido',
+                  {
+                    files: hiddenFileCount,
+                    hunks: hiddenHunkCount,
+                    lines: lineNoiseCount,
+                  },
+                )}
+              >
+                <Icon name="eye" width={12} height={12} />
+                <span>
+                  {showHidden
+                    ? t('Showing AI-hidden', 'Mostrando ocultos por IA')
+                    : t('AI hid noise', 'IA ocultó ruido')}
+                </span>
+                <span className="git-pill-count">
+                  {hiddenFileCount}f · {hiddenHunkCount}h · {lineNoiseCount}l
+                </span>
+              </button>
+            )}
+          </div>
+
+          {!summaryCollapsed && (
+            <div className="pr-ai-summary-body">
+              {summary ? (
+                <div className="review-ai-summary">
+                  <MarkdownPreview content={summary} />
+                </div>
+              ) : (
+                <Skeleton lines={2} height={14} />
+              )}
+            </div>
+          )}
+        </section>
+      ) : (
+        <div className="pr-ai-banner-empty">
+          <div className="pr-ai-banner-left">
+            <span className="pr-ai-summary-icon">
+              <Icon name="sparkles" width={13} height={13} />
+            </span>
+            <span>
+              {t(
+                'Generate an AI summary, guided walkthrough, risk review, and automatic noise filtering.',
+                'Genera un resumen de IA, explicación guiada, revisión de riesgos y filtrado automático de ruido.',
+              )}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary pr-ai-banner-btn"
+            onClick={onAnalyze}
+            disabled={analysisRunning}
+          >
+            <Icon name="sparkles" width={13} height={13} />
+            {analysisRunning
+              ? t('Analyzing…', 'Analizando…')
+              : t('Analyze PR', 'Analizar PR')}
+          </button>
+        </div>
+      )}
+
+      <div className="pr-diff-toolbar">
+        <div className="pr-diff-filters">
+          <button
+            type="button"
+            className={`git-pill-btn${hideTests ? ' is-active' : ''}`}
+            onClick={() => onToggleTests(!hideTests)}
+            aria-pressed={hideTests}
+          >
+            <span>{t('Hide tests', 'Ocultar tests')}</span>
+            <span className="git-pill-count">{testCount}</span>
+          </button>
+          <button
+            type="button"
+            className={`git-pill-btn${hideGenerated ? ' is-active' : ''}`}
+            onClick={() => onToggleGenerated(!hideGenerated)}
+            aria-pressed={hideGenerated}
+          >
+            <span>{t('Hide generated', 'Ocultar generados')}</span>
+            <span className="git-pill-count">{generatedCount}</span>
+          </button>
+          <button
+            type="button"
+            className={`git-pill-btn${hideMarkdown ? ' is-active' : ''}`}
+            onClick={() => onToggleMarkdown(!hideMarkdown)}
+            aria-pressed={hideMarkdown}
+          >
+            <span>{t('Hide markdown', 'Ocultar markdown')}</span>
+            <span className="git-pill-count">{markdownCount}</span>
+          </button>
+
+          {review.truncated && (
+            <span className="badge badge-warn">
+              {t('First 1000 files shown', 'Solo primeros 1000 archivos')}
+            </span>
           )}
         </div>
-      </Card>
 
-      <div className="review-toolbar">
-        <label className="review-toggle">
-          <input
-            type="checkbox"
-            checked={hideTests}
-            onChange={(event) => onToggleTests(event.target.checked)}
-          />
-          {t('Hide tests', 'Ocultar tests')} <span className="muted">({testCount})</span>
-        </label>
-        <label className="review-toggle">
-          <input
-            type="checkbox"
-            checked={hideGenerated}
-            onChange={(event) => onToggleGenerated(event.target.checked)}
-          />
-          {t('Hide generated', 'Ocultar generados')}{' '}
-          <span className="muted">({generatedCount})</span>
-        </label>
-        <label className="review-toggle">
-          <input
-            type="checkbox"
-            checked={hideMarkdown}
-            onChange={(event) => onToggleMarkdown(event.target.checked)}
-          />
-          {t('Hide markdown', 'Ocultar markdown')}{' '}
-          <span className="muted">({markdownCount})</span>
-        </label>
-        <span className="review-toolbar-count muted">
-          {review.files.length === 1
-            ? t('{visible} of {total} file', '{visible} de {total} archivo', {
-                visible: visibleFiles.length,
-                total: review.files.length,
-              })
-            : t('{visible} of {total} files', '{visible} de {total} archivos', {
-                visible: visibleFiles.length,
-                total: review.files.length,
-              })}
-        </span>
-        {review.truncated && (
-          <span className="badge badge-warn">
-            {t('only the first 1000 files are shown', 'solo se muestran los primeros 1000 archivos')}
+        <div className="pr-diff-view-controls">
+          <span className="pr-diff-file-count mono">
+            {visibleFiles.length}/{review.files.length}
           </span>
-        )}
+
+          <div
+            className="pr-mode-switch"
+            role="group"
+            aria-label={t('Diff view mode', 'Modo de vista del diff')}
+          >
+            <button
+              type="button"
+              className={`pr-mode-btn${diffMode === 'unified' ? ' is-active' : ''}`}
+              onClick={() => onDiffMode('unified')}
+            >
+              {t('Unified', 'Unificado')}
+            </button>
+            <button
+              type="button"
+              className={`pr-mode-btn${diffMode === 'split' ? ' is-active' : ''}`}
+              onClick={() => onDiffMode('split')}
+            >
+              <Icon name="split" width={12} height={12} />
+              {t('Split', 'Dividido')}
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className={`pr-ctrl-btn${wrapLines ? ' is-active' : ''}`}
+            onClick={() => onWrapLines(!wrapLines)}
+            title={t('Toggle word wrap', 'Alternar ajuste de línea')}
+            aria-pressed={wrapLines}
+          >
+            <Icon name="wrap" width={13} height={13} />
+          </button>
+
+          <button
+            type="button"
+            className="pr-ctrl-btn"
+            onClick={toggleAllCollapsed}
+            title={
+              allCollapsed
+                ? t('Expand all files', 'Expandir todos los archivos')
+                : t('Collapse all files', 'Contraer todos los archivos')
+            }
+          >
+            <Icon name={allCollapsed ? 'maximize' : 'minimize'} width={13} height={13} />
+          </button>
+        </div>
       </div>
 
       <div className="review-basic-layout">
@@ -719,66 +1192,152 @@ function BasicTab({
         >
           <div className="review-files-head">
             <span>{t('Files', 'Archivos')}</span>
-            <span className="muted">{visibleFiles.length}</span>
+            <span className="mono">{visibleFiles.length}</span>
           </div>
-          {fileTree.length > 0 && (
+          <div className="review-files-search">
+            <Icon name="search" width={12} height={12} />
+            <input
+              type="search"
+              placeholder={t('Filter files…', 'Filtrar archivos…')}
+              value={fileQuery}
+              onChange={(event) => setFileQuery(event.target.value)}
+            />
+            {fileQuery && (
+              <button
+                type="button"
+                className="review-files-search-clear"
+                onClick={() => setFileQuery('')}
+                aria-label={t('Clear file filter', 'Limpiar filtro de archivos')}
+              >
+                <Icon name="x" width={11} height={11} />
+              </button>
+            )}
+          </div>
+          {fileTree.length > 0 ? (
             <ul className="review-tree">
               <FileTreeNodes
                 nodes={fileTree}
                 depth={0}
                 collapsedDirs={collapsedDirs}
                 selectedPath={selectedPath}
+                viewedFiles={viewedFiles}
                 onToggleDir={toggleDir}
                 onSelect={selectFile}
               />
             </ul>
+          ) : (
+            <p className="review-tree-empty">
+              {t('No matching files', 'Sin archivos coincidentes')}
+            </p>
           )}
         </aside>
 
         <div className="review-diffs">
           {visibleFiles.map((file) => {
             const isCollapsed = Boolean(collapsed[file.filename]);
+            const isViewed = Boolean(viewedFiles[file.filename]);
+            const { dir, base } = splitPathParts(file.filename);
             return (
               <article
-                className={`review-file${selectedPath === file.filename ? ' is-selected' : ''}`}
+                className={`review-file${selectedPath === file.filename ? ' is-selected' : ''}${
+                  isViewed ? ' is-viewed' : ''
+                }`}
                 key={file.filename}
                 ref={(element) => {
                   fileRefs.current[file.filename] = element;
                 }}
               >
-                <button
-                  className="review-file-head"
-                  type="button"
-                  onClick={() =>
-                    setCollapsed((current) => ({
-                      ...current,
-                      [file.filename]: !current[file.filename],
-                    }))
-                  }
-                  aria-expanded={!isCollapsed}
-                >
-                  <span className={`review-file-status status-${file.status}`}>
-                    {statusLetter(file.status)}
-                  </span>
-                  <span className="review-file-path mono">{file.filename}</span>
-                  {file.previousFilename && (
-                    <span className="review-file-renamed">
-                      {t('from {file}', 'desde {file}', { file: file.previousFilename })}
+                <div className="review-file-head">
+                  <button
+                    className="review-file-toggle"
+                    type="button"
+                    onClick={() =>
+                      setCollapsed((current) => ({
+                        ...current,
+                        [file.filename]: !current[file.filename],
+                      }))
+                    }
+                    aria-expanded={!isCollapsed}
+                  >
+                    <span className="review-file-chevron">
+                      {isCollapsed ? '▸' : '▾'}
                     </span>
-                  )}
-                  {effectiveHiddenFiles.has(file.filename) && (
-                    <span className="badge badge-neutral">{t('AI hidden', 'Oculto por IA')}</span>
-                  )}
-                  <span className="review-file-stats">
-                    <span className="review-file-add">+{file.additions}</span>{' '}
-                    <span className="review-file-del">−{file.deletions}</span>
-                  </span>
-                  <span className="review-file-chevron">{isCollapsed ? '▸' : '▾'}</span>
-                </button>
+                    <span className={`review-file-status status-${file.status}`}>
+                      {statusLetter(file.status)}
+                    </span>
+                    <span className="review-file-path mono" title={file.filename}>
+                      {dir && <span className="review-file-dir">{dir}</span>}
+                      <span className="review-file-base">{base}</span>
+                    </span>
+                    {file.previousFilename && (
+                      <span className="review-file-renamed mono">
+                        ← {file.previousFilename}
+                      </span>
+                    )}
+                    {effectiveHiddenFiles.has(file.filename) && (
+                      <span className="badge badge-neutral">
+                        {t('AI hidden', 'Oculto por IA')}
+                      </span>
+                    )}
+                  </button>
+
+                  <div className="review-file-right">
+                    <span className="review-file-stats">
+                      <span className="review-file-add">+{file.additions}</span>{' '}
+                      <span className="review-file-del">−{file.deletions}</span>
+                    </span>
+                    <DiffStatBar
+                      additions={file.additions}
+                      deletions={file.deletions}
+                    />
+                    <button
+                      type="button"
+                      className="icon-link review-file-action"
+                      onClick={() => void copyFilePath(file.filename)}
+                      title={
+                        copiedPath === file.filename
+                          ? t('Copied path', 'Ruta copiada')
+                          : t('Copy file path', 'Copiar ruta del archivo')
+                      }
+                      aria-label={t('Copy file path', 'Copiar ruta del archivo')}
+                    >
+                      <Icon
+                        name={copiedPath === file.filename ? 'check' : 'copy'}
+                        width={13}
+                        height={13}
+                      />
+                    </button>
+                    {file.blobUrl && (
+                      <a
+                        className="icon-link review-file-action"
+                        href={file.blobUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={t('View file on GitHub', 'Ver archivo en GitHub')}
+                        aria-label={t('View file on GitHub', 'Ver archivo en GitHub')}
+                      >
+                        <Icon name="external" width={13} height={13} />
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      className={`pr-viewed-btn${isViewed ? ' is-viewed' : ''}`}
+                      onClick={() => handleToggleViewed(file.filename)}
+                      aria-pressed={isViewed}
+                    >
+                      <Icon name="check-circle" width={12} height={12} />
+                      <span>{t('Viewed', 'Visto')}</span>
+                    </button>
+                  </div>
+                </div>
+
                 {!isCollapsed &&
                   (file.patch ? (
                     <DiffView
                       patch={file.patch}
+                      filename={file.filename}
+                      diffMode={diffMode}
+                      wrapLines={wrapLines}
                       hiddenHunks={hiddenHunks.get(file.filename)}
                       showHidden={showHidden}
                       applyNoise={Boolean(basic)}
@@ -799,7 +1358,7 @@ function BasicTab({
             <EmptyState
               icon="git"
               title={
-                hiddenFileCount > 0 && !showHidden
+                hiddenFileCount > 0 && !showHidden && !normalizedQuery
                   ? t('No relevant changes', 'Sin cambios relevantes')
                   : t('No files to show', 'No hay archivos que mostrar')
               }
@@ -808,13 +1367,21 @@ function BasicTab({
                 'Todos los archivos modificados están ocultos por los filtros actuales.',
               )}
               action={
-                hiddenFileCount > 0 && !showHidden ? (
+                normalizedQuery ? (
+                  <button
+                    className="btn"
+                    type="button"
+                    onClick={() => setFileQuery('')}
+                  >
+                    {t('Clear file filter', 'Limpiar filtro de archivos')}
+                  </button>
+                ) : hiddenFileCount > 0 && !showHidden ? (
                   <button
                     className="btn"
                     type="button"
                     onClick={() => onShowHidden(true)}
                   >
-                    {t('Show hidden', 'Mostrar ocultos')}
+                    {t('Show AI-hidden files', 'Mostrar archivos ocultos por IA')}
                   </button>
                 ) : undefined
               }
@@ -822,119 +1389,187 @@ function BasicTab({
           )}
         </div>
       </div>
-    </>
+    </div>
   );
 }
 
-function CommentsPanel({
+function CommentsDrawer({
+  open,
   comments,
   draft,
   busy,
   askDisabled,
+  onClose,
   onDraft,
   onAdd,
   onAsk,
   onDelete,
 }: {
+  open: boolean;
   comments: GithubReviewComment[];
   draft: string;
   busy: string | null;
   askDisabled?: boolean;
+  onClose: () => void;
   onDraft: (value: string) => void;
   onAdd: () => void;
   onAsk: () => void;
   onDelete: (id: number) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const hasUnanswered = comments.some((comment) => !comment.answer);
-  return (
-    <Card
-      title={t('Questions & comments', 'Preguntas y comentarios')}
-      hint={
-        comments.length === 1
-          ? t('{count} note', '{count} nota', { count: comments.length })
-          : t('{count} notes', '{count} notas', { count: comments.length })
-      }
-    >
-      {comments.length === 0 ? (
-        <p className="muted-block">
-          {t(
-            'Leave a question or comment about this guided review. Ask the AI to answer them with the PR context and the guided review.',
-            'Deja una pregunta o comentario sobre esta revisión guiada. Pide a la IA que los responda con el contexto del PR y la revisión guiada.',
-          )}
-        </p>
-      ) : (
-        <ul className="review-comments">
-          {comments.map((comment) => (
-            <li className="review-comment" key={comment.id}>
-              <div className="review-comment-body">
-                <span className="review-comment-text">{comment.body}</span>
-                <button
-                  className="link-btn"
-                  type="button"
-                  onClick={() => onDelete(comment.id)}
-                  disabled={busy === `delete-${comment.id}`}
-                >
-                  {t('delete', 'eliminar')}
-                </button>
-              </div>
-              {comment.answer && (
-                <div className="review-comment-answer">
-                  <strong>{t('AI answer', 'Respuesta de la IA')}</strong>
-                  <MarkdownPreview content={comment.answer} />
-                </div>
-              )}
-              <span className="review-comment-meta mono">
-                {formatWhen(comment.createdAt)}
-                {!comment.answer && t(' · awaiting answer', ' · esperando respuesta')}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
 
-      <textarea
-        className="review-comment-input"
-        rows={3}
-        placeholder={t(
-          'Ask something about this PR or leave a note for the AI…',
-          'Pregunta algo sobre este PR o deja una nota para la IA…',
-        )}
-        value={draft}
-        onChange={(event) => onDraft(event.target.value)}
-      />
-      <div className="review-comment-actions">
-        <button
-          className="btn"
-          type="button"
-          onClick={onAdd}
-          disabled={!draft.trim() || busy === 'comment'}
-        >
-          {busy === 'comment' ? t('Adding…', 'Añadiendo…') : t('Add comment', 'Añadir comentario')}
-        </button>
-        <button
-          className="btn"
-          type="button"
-          onClick={onAsk}
-          disabled={(!hasUnanswered && !draft.trim()) || busy === 'ask' || askDisabled}
-        >
-          {busy === 'ask' ? t('Asking…', 'Preguntando…') : t('Ask AI to answer', 'Pedir a la IA que responda')}
-        </button>
-      </div>
-    </Card>
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div className="pr-qa-backdrop" onMouseDown={onClose}>
+      <aside
+        className="pr-qa-drawer"
+        role="dialog"
+        aria-modal="false"
+        aria-label={t('Questions & review notes', 'Preguntas y notas de revisión')}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <div className="pr-qa-head">
+          <div className="pr-qa-head-title">
+            <Icon name="message" width={15} height={15} />
+            <strong>{t('Questions & notes', 'Preguntas y notas')}</strong>
+            <span className="git-segmented-count">{comments.length}</span>
+          </div>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onClose}
+            aria-label={t('Close notes panel', 'Cerrar panel de notas')}
+          >
+            <Icon name="x" width={14} height={14} />
+          </button>
+        </div>
+
+        <div className="pr-qa-list">
+          {comments.length === 0 ? (
+            <div className="pr-qa-empty">
+              <span className="pr-qa-empty-icon">
+                <Icon name="sparkles" width={18} height={18} />
+              </span>
+              <strong>{t('Ask the AI about this PR', 'Pregunta a la IA sobre este PR')}</strong>
+              <p>
+                {t(
+                  'Leave review notes or ask questions while inspecting the diff. The AI answers with full PR context and the guided review.',
+                  'Deja notas de revisión o haz preguntas mientras inspeccionas el diff. La IA responde con el contexto completo del PR y la revisión guiada.',
+                )}
+              </p>
+            </div>
+          ) : (
+            <ul className="review-comments">
+              {comments.map((comment) => (
+                <li className="review-comment" key={comment.id}>
+                  <div className="review-comment-body">
+                    <span className="review-comment-text">{comment.body}</span>
+                    <button
+                      className="icon-link review-comment-del"
+                      type="button"
+                      onClick={() => onDelete(comment.id)}
+                      disabled={busy === `delete-${comment.id}`}
+                      title={t('Delete note', 'Eliminar nota')}
+                      aria-label={t('Delete note', 'Eliminar nota')}
+                    >
+                      <Icon name="trash" width={13} height={13} />
+                    </button>
+                  </div>
+                  {comment.answer && (
+                    <div className="review-comment-answer">
+                      <div className="review-comment-answer-head">
+                        <Icon name="sparkles" width={12} height={12} />
+                        <strong>{t('AI answer', 'Respuesta de la IA')}</strong>
+                      </div>
+                      <MarkdownPreview content={comment.answer} />
+                    </div>
+                  )}
+                  <span className="review-comment-meta mono">
+                    {formatWhen(comment.createdAt, locale)}
+                    {!comment.answer && (
+                      <span className="review-comment-pending">
+                        · {t('awaiting answer', 'esperando respuesta')}
+                      </span>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="pr-qa-composer">
+          <textarea
+            className="review-comment-input"
+            rows={3}
+            placeholder={t(
+              'Ask about edge cases, architecture, or leave a note…',
+              'Pregunta sobre casos borde, arquitectura o deja una nota…',
+            )}
+            value={draft}
+            onChange={(event) => onDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+                event.preventDefault();
+                if ((hasUnanswered || draft.trim()) && busy !== 'ask' && !askDisabled) {
+                  onAsk();
+                }
+              }
+            }}
+          />
+          <div className="review-comment-actions">
+            <button
+              className="btn"
+              type="button"
+              onClick={onAdd}
+              disabled={!draft.trim() || busy === 'comment'}
+            >
+              {busy === 'comment'
+                ? t('Saving…', 'Guardando…')
+                : t('Save note', 'Guardar nota')}
+            </button>
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={onAsk}
+              disabled={(!hasUnanswered && !draft.trim()) || busy === 'ask' || askDisabled}
+            >
+              <Icon name="sparkles" width={13} height={13} />
+              {busy === 'ask'
+                ? t('Asking AI…', 'Preguntando…')
+                : t('Ask AI', 'Preguntar a IA')}
+            </button>
+          </div>
+        </div>
+      </aside>
+    </div>
   );
 }
 
 export default function GithubReview({
   pr,
   accountId,
-  onBack: _onBack,
+  onBack,
 }: {
   pr: GithubPullRequest;
   accountId?: number;
   onBack: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [tab, setTab] = useState<Tab>(() => readTab(pr.repo, pr.number));
   const cacheKey = reviewCacheKey(pr.repo, pr.number, accountId);
   const initialReview = readCachedReview(cacheKey);
@@ -950,6 +1585,8 @@ export default function GithubReview({
     readFlag('xj-review-hide-generated'),
   );
   const [hideMarkdown, setHideMarkdown] = useState(readMarkdownFlag);
+  const [diffMode, setDiffMode] = useState<DiffMode>(readDiffMode);
+  const [wrapLines, setWrapLines] = useState(() => readFlag('xj-review-wrap-lines'));
   const [documents, setDocuments] = useState<
     Record<GithubReviewDocumentKind, GithubReviewDocument | null>
   >({ guide: null, ai: null });
@@ -965,7 +1602,13 @@ export default function GithubReview({
   const [comments, setComments] = useState<GithubReviewComment[]>([]);
   const [commentsLoaded, setCommentsLoaded] = useState(false);
   const [draft, setDraft] = useState('');
+  const [qaOpen, setQaOpen] = useState(false);
+  const [descOpen, setDescOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
+  const [copiedBranch, setCopiedBranch] = useState(false);
+  const [copiedDoc, setCopiedDoc] = useState(false);
+  const [viewedFiles, setViewedFiles] = useState<Record<string, boolean>>({});
+  const docArticleRef = useRef<HTMLElement | null>(null);
 
   useSetViewContext({
     page: 'GitHub',
@@ -984,12 +1627,28 @@ export default function GithubReview({
         ? `+${review.additions} / -${review.deletions} across ${review.changedFiles} files`
         : undefined,
       'Local path':
-        review?.workspace?.checkoutPath ??
-        review?.workspace?.localPath,
+        review?.workspace?.checkoutPath ?? review?.workspace?.localPath,
       Tab: tab,
       Description: review?.body.replace(/\s+/g, ' ').trim().slice(0, 2_000),
     },
   });
+
+  useEffect(() => {
+    if (!review?.headSha) return;
+    setViewedFiles(readViewedFiles(pr.repo, pr.number, review.headSha));
+  }, [pr.repo, pr.number, review?.headSha]);
+
+  const toggleViewedFile = useCallback(
+    (filename: string) => {
+      if (!review?.headSha) return;
+      setViewedFiles((current) => {
+        const next = { ...current, [filename]: !current[filename] };
+        writeViewedFiles(pr.repo, pr.number, review.headSha, next);
+        return next;
+      });
+    },
+    [pr.repo, pr.number, review?.headSha],
+  );
 
   const selectTab = (next: Tab) => {
     setTab(next);
@@ -1012,7 +1671,7 @@ export default function GithubReview({
         if (alive) setServices(list);
       })
       .catch(() => {
-        // the catalog is optional; the review still works without it
+        // the catalog is optional
       })
       .finally(() => {
         if (alive) setServicesLoaded(true);
@@ -1104,7 +1763,10 @@ export default function GithubReview({
       }
     } catch (err) {
       setActionError(
-        errorMessage(err, t('Could not load the AI review.', 'No se pudo cargar la revisión de IA.')),
+        errorMessage(
+          err,
+          t('Could not load the AI review.', 'No se pudo cargar la revisión de IA.'),
+        ),
       );
     }
   }, [pr.repo, pr.number, accountId, t]);
@@ -1122,7 +1784,7 @@ export default function GithubReview({
   }, [basicJob, loadBasic]);
 
   const loadDocument = useCallback(
-    async (kind: GithubReviewDocumentKind) => {
+    async (kind: GithubReviewDocumentKind, silent = false) => {
       try {
         const result = await api.github.reviewDocument(
           pr.repo,
@@ -1133,35 +1795,46 @@ export default function GithubReview({
         setDocuments((current) => ({ ...current, [kind]: result.document }));
         setJobs((current) => ({ ...current, [kind]: result.job }));
         setDocumentsLoaded((current) => ({ ...current, [kind]: true }));
-        if (result.job?.status === 'error' && result.job.error) {
+        if (!silent && result.job?.status === 'error' && result.job.error) {
           setActionError(result.job.error);
         }
       } catch (err) {
-        setActionError(
-          errorMessage(
-            err,
-            t('Could not load the review document.', 'No se pudo cargar el documento de revisión.'),
-          ),
-        );
+        if (!silent) {
+          setActionError(
+            errorMessage(
+              err,
+              t(
+                'Could not load the review document.',
+                'No se pudo cargar el documento de revisión.',
+              ),
+            ),
+          );
+        }
         setDocumentsLoaded((current) => ({ ...current, [kind]: true }));
       }
     },
     [pr.repo, pr.number, accountId, t],
   );
 
+  // Preload guide & AI review metadata in background so tabs show readiness and score
   useEffect(() => {
-    if (tab === 'basic' || documentsLoaded[tab]) return;
-    void loadDocument(tab);
-  }, [tab, documentsLoaded, loadDocument]);
+    void loadDocument('guide', true);
+    void loadDocument('ai', true);
+  }, [loadDocument]);
 
-  // While OpenCode works, poll for the job state and the finished document.
+  // Poll any running document jobs
   useEffect(() => {
-    if (tab === 'basic' || jobs[tab]?.status !== 'running') return;
+    const runningKinds: GithubReviewDocumentKind[] = [];
+    if (jobs.guide?.status === 'running') runningKinds.push('guide');
+    if (jobs.ai?.status === 'running') runningKinds.push('ai');
+    if (runningKinds.length === 0) return;
     const timer = window.setInterval(() => {
-      void loadDocument(tab);
+      for (const kind of runningKinds) {
+        void loadDocument(kind);
+      }
     }, 3_000);
     return () => window.clearInterval(timer);
-  }, [tab, jobs, loadDocument]);
+  }, [jobs.guide?.status, jobs.ai?.status, loadDocument]);
 
   useEffect(() => {
     if (commentsLoaded) return;
@@ -1178,7 +1851,10 @@ export default function GithubReview({
           setActionError(
             errorMessage(
               err,
-              t('Could not load the review comments.', 'No se pudieron cargar los comentarios de la revisión.'),
+              t(
+                'Could not load the review comments.',
+                'No se pudieron cargar los comentarios de la revisión.',
+              ),
             ),
           );
         }
@@ -1187,6 +1863,87 @@ export default function GithubReview({
       alive = false;
     };
   }, [commentsLoaded, pr.repo, pr.number, accountId, t]);
+
+  const analyzeAll = useCallback(async () => {
+    setBusy('analyze-all');
+    setActionError(null);
+    const [basicResult, guideResult, aiResult] = await Promise.allSettled([
+      api.github.generateReviewBasic(pr.repo, pr.number, accountId),
+      api.github.generateReviewDocument(pr.repo, pr.number, 'guide', accountId),
+      api.github.generateReviewDocument(pr.repo, pr.number, 'ai', accountId),
+    ]);
+    const errors: string[] = [];
+
+    if (basicResult.status === 'fulfilled') {
+      setBasicJob(basicResult.value.job);
+      if (basicResult.value.job.status === 'error' && basicResult.value.job.error) {
+        errors.push(basicResult.value.job.error);
+      }
+    } else {
+      errors.push(
+        basicResult.reason instanceof Error
+          ? basicResult.reason.message
+          : t('Could not analyze the Basic tab.', 'No se pudo analizar la pestaña Básica.'),
+      );
+    }
+
+    const docResults = [
+      ['guide', guideResult],
+      ['ai', aiResult],
+    ] as const;
+    for (const [kind, result] of docResults) {
+      if (result.status === 'fulfilled') {
+        setJobs((current) => ({ ...current, [kind]: result.value.job }));
+        setDocumentsLoaded((current) => ({ ...current, [kind]: true }));
+        if (result.value.job.status === 'error' && result.value.job.error) {
+          errors.push(result.value.job.error);
+        }
+      } else {
+        errors.push(
+          result.reason instanceof Error
+            ? result.reason.message
+            : t(
+                'Could not analyze the {tab} tab.',
+                'No se pudo analizar la pestaña {tab}.',
+                { tab: kind === 'guide' ? t('Guided', 'Guiada') : t('AI', 'IA') },
+              ),
+        );
+      }
+    }
+
+    if (errors.length > 0) setActionError(errors.join(' · '));
+    setBusy(null);
+  }, [pr.repo, pr.number, accountId, t]);
+
+  const generateSingleDocument = useCallback(
+    async (kind: GithubReviewDocumentKind) => {
+      setBusy(`gen-${kind}`);
+      setActionError(null);
+      try {
+        const result = await api.github.generateReviewDocument(
+          pr.repo,
+          pr.number,
+          kind,
+          accountId,
+        );
+        setJobs((current) => ({ ...current, [kind]: result.job }));
+        setDocumentsLoaded((current) => ({ ...current, [kind]: true }));
+        if (result.job.status === 'error' && result.job.error) {
+          setActionError(result.job.error);
+        }
+      } catch (err) {
+        setActionError(
+          errorMessage(
+            err,
+            t('Could not start generation.', 'No se pudo iniciar la generación.'),
+          ),
+        );
+      } finally {
+        setBusy(null);
+      }
+    },
+    [pr.repo, pr.number, accountId, t],
+  );
 
   const addComment = useCallback(async () => {
     const body = draft.trim();
@@ -1204,7 +1961,10 @@ export default function GithubReview({
       setDraft('');
     } catch (err) {
       setActionError(
-        errorMessage(err, t('Could not save the comment.', 'No se pudo guardar el comentario.')),
+        errorMessage(
+          err,
+          t('Could not save the comment.', 'No se pudo guardar el comentario.'),
+        ),
       );
     } finally {
       setBusy(null);
@@ -1252,7 +2012,10 @@ export default function GithubReview({
         setComments((current) => current.filter((comment) => comment.id !== id));
       } catch (err) {
         setActionError(
-          errorMessage(err, t('Could not delete the comment.', 'No se pudo eliminar el comentario.')),
+          errorMessage(
+            err,
+            t('Could not delete the comment.', 'No se pudo eliminar el comentario.'),
+          ),
         );
       } finally {
         setBusy(null);
@@ -1266,10 +2029,39 @@ export default function GithubReview({
   const generating = job?.status === 'running';
   const documentLoading = tab !== 'basic' && !documentsLoaded[tab];
   const basicGenerating = basicJob?.status === 'running';
-  const verdict =
-    tab === 'ai' && document ? parseVerdict(document.content) : null;
+  const analysisRunning =
+    basicJob?.status === 'running' ||
+    jobs.guide?.status === 'running' ||
+    jobs.ai?.status === 'running' ||
+    busy === 'analyze-all';
+
+  const aiVerdict = useMemo(
+    () => (documents.ai?.content ? parseVerdict(documents.ai.content) : null),
+    [documents.ai],
+  );
+  const verdict = tab === 'ai' ? aiVerdict : null;
   const documentContent =
-    tab === 'ai' && document ? stripVerdict(document.content) : document?.content ?? '';
+    tab === 'ai' && document
+      ? stripVerdict(document.content)
+      : document?.content ?? '';
+  const headings = useMemo(
+    () => (documentContent ? extractMarkdownHeadings(documentContent) : []),
+    [documentContent],
+  );
+
+  const viewedCount = useMemo(() => {
+    if (!review) return 0;
+    return review.files.filter((file) => Boolean(viewedFiles[file.filename])).length;
+  }, [review, viewedFiles]);
+  const viewedPercent =
+    review && review.files.length > 0
+      ? Math.round((viewedCount / review.files.length) * 100)
+      : 0;
+
+  const unansweredCount = useMemo(
+    () => comments.filter((comment) => !comment.answer).length,
+    [comments],
+  );
 
   const toggleTests = (value: boolean) => {
     setHideTests(value);
@@ -1283,24 +2075,105 @@ export default function GithubReview({
     setHideMarkdown(value);
     writeMarkdownFlag(value);
   };
+  const handleDiffMode = (mode: DiffMode) => {
+    setDiffMode(mode);
+    writeDiffMode(mode);
+  };
+  const handleWrapLines = (value: boolean) => {
+    setWrapLines(value);
+    writeFlag('xj-review-wrap-lines', value);
+  };
+
+  const copyHeadBranch = async () => {
+    if (!review?.headRef) return;
+    try {
+      await navigator.clipboard.writeText(review.headRef);
+      setCopiedBranch(true);
+      window.setTimeout(() => setCopiedBranch(false), 1400);
+    } catch {
+      // ignore
+    }
+  };
+
+  const copyDocumentMarkdown = async () => {
+    if (!document?.content) return;
+    try {
+      await navigator.clipboard.writeText(document.content);
+      setCopiedDoc(true);
+      window.setTimeout(() => setCopiedDoc(false), 1400);
+    } catch {
+      // ignore
+    }
+  };
+
+  const scrollToHeading = (index: number) => {
+    const container = docArticleRef.current;
+    if (!container) return;
+    const nodes = container.querySelectorAll('h2, h3');
+    const target = nodes[index];
+    if (target instanceof HTMLElement) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const prStateLabel = (() => {
+    const rawState = (review?.state ?? pr.state ?? 'open').toLowerCase();
+    if (pr.merged || rawState === 'merged') return t('Merged', 'Fusionado');
+    if (review?.draft || pr.isDraft) return t('Draft', 'Borrador');
+    if (rawState === 'closed') return t('Closed', 'Cerrado');
+    return t('Open', 'Abierto');
+  })();
+
+  const prStateTone = (() => {
+    const rawState = (review?.state ?? pr.state ?? 'open').toLowerCase();
+    if (pr.merged || rawState === 'merged') return 'merged';
+    if (review?.draft || pr.isDraft) return 'draft';
+    if (rawState === 'closed') return 'closed';
+    return 'open';
+  })();
+
+  const docOutdated = Boolean(
+    document?.headSha && review?.headSha && document.headSha !== review.headSha,
+  );
+  const hasDescription = Boolean(review?.body?.trim());
 
   return (
-    <>
+    <div className="pr-workbench">
+      <header className="pr-header">
+        <div className="pr-header-top">
+          <div className="pr-header-nav">
+            <button
+              type="button"
+              className="pr-back-btn"
+              onClick={onBack}
+              title={t('Back to pull requests', 'Volver a los pull requests')}
+            >
+              <Icon name="chevron-left" width={14} height={14} />
+              <span>{t('Pull requests', 'Pull requests')}</span>
+            </button>
 
-      {loading && (
-        <p className="connection-empty">
-          {t('Loading pull request…', 'Cargando pull request…')}
-        </p>
-      )}
-      {error && <div className="alert">{error}</div>}
+            <span className="pr-crumb-sep" aria-hidden="true">/</span>
 
-      {review && (
-        <>
-          <div className="review-meta">
-            <span className="badge badge-neutral">
-              {review.state}
-              {review.draft ? t(' · draft', ' · borrador') : ''}
+            <span className="pr-crumb-id mono">
+              {pullRequestLabel(pr.repo, pr.number)}
             </span>
+
+            <CopyLinkButton
+              url={pr.url}
+              label={t('Copy link to {pr}', 'Copiar enlace a {pr}', {
+                pr: pullRequestLabel(pr.repo, pr.number),
+              })}
+            />
+
+            <span className={`pr-state-pill is-${prStateTone}`}>
+              <Icon
+                name={prStateTone === 'merged' ? 'git-merge' : 'pull-request'}
+                width={12}
+                height={12}
+              />
+              {prStateLabel}
+            </span>
+
             {servicesLoaded &&
               (catalogService ? (
                 <Link
@@ -1312,41 +2185,162 @@ export default function GithubReview({
                     { name: catalogService.name },
                   )}
                 >
-                  <Icon name="catalog" width={14} height={14} />
-                  {t('Service: {name}', 'Servicio: {name}', {
-                    name: catalogService.name,
-                  })}
+                  <Icon name="catalog" width={12} height={12} />
+                  {catalogService.name}
                 </Link>
               ) : (
-                <span
+                <Link
                   className="review-service is-missing"
+                  to="/services"
                   title={t(
-                    'No service in the catalog matches this repository',
-                    'Ningún servicio del catálogo coincide con este repositorio',
+                    'No service in the catalog matches this repository — click to add one',
+                    'Ningún servicio del catálogo coincide con este repositorio — clic para añadir uno',
                   )}
                 >
-                  <Icon name="catalog" width={14} height={14} />
-                  {t('Service: not in catalog', 'Servicio: no está en el catálogo')}
-                </span>
+                  <Icon name="catalog" width={12} height={12} />
+                  {t('Not in catalog', 'Sin catálogo')}
+                </Link>
               ))}
-            <span className="mono dim">@{review.author}</span>
-            <span className="mono dim">
-              {review.baseRef} ← {review.headRef}
-            </span>
-            <span className="mono dim">
-              {t('{count} commits', '{count} commits', { count: review.commits })}
-            </span>
-            <span className="mono dim">
-              {review.changedFiles === 1
-                ? t('{count} file', '{count} archivo', { count: review.changedFiles })
-                : t('{count} files', '{count} archivos', { count: review.changedFiles })}
-            </span>
-            <span className="review-file-add">+{review.additions}</span>
-            <span className="review-file-del">−{review.deletions}</span>
           </div>
 
+          <div className="pr-header-actions">
+            <button
+              type="button"
+              className={`btn btn-primary pr-analyze-btn${analysisRunning ? ' is-running' : ''}`}
+              onClick={() => void analyzeAll()}
+              disabled={analysisRunning}
+              title={t(
+                'Generate or regenerate Basic, Guided and AI analyses',
+                'Generar o regenerar los análisis Básica, Guiada e IA',
+              )}
+            >
+              <Icon name="sparkles" width={13} height={13} />
+              <span>
+                {analysisRunning
+                  ? t('Analyzing…', 'Analizando…')
+                  : t('Analyze PR', 'Analizar PR')}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`btn pr-action-btn${qaOpen ? ' is-active' : ''}`}
+              onClick={() => setQaOpen((open) => !open)}
+              title={t('Open questions & AI notes', 'Abrir preguntas y notas de IA')}
+            >
+              <Icon name="message" width={13} height={13} />
+              <span>{t('Q&A', 'Preguntas')}</span>
+              {comments.length > 0 && (
+                <span className={`pr-action-count${unansweredCount > 0 ? ' is-attention' : ''}`}>
+                  {comments.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              className={`btn pr-action-btn${terminalOpen ? ' is-active' : ''}`}
+              onClick={() => setTerminalOpen((open) => !open)}
+              title={t('Toggle embedded tmux terminal (Ctrl+`)', 'Abrir/cerrar terminal tmux integrada (Ctrl+`)')}
+            >
+              <Icon name="terminal" width={13} height={13} />
+              <span className="pr-action-label">{t('Terminal', 'Terminal')}</span>
+            </button>
+
+            <a
+              className="btn pr-action-btn"
+              href={pr.url}
+              target="_blank"
+              rel="noreferrer"
+              title={t('Open pull request on GitHub', 'Abrir pull request en GitHub')}
+            >
+              <Icon name="external" width={13} height={13} />
+              <span className="pr-action-label">GitHub</span>
+            </a>
+          </div>
+        </div>
+
+        <h1 className="pr-header-title">{review?.title ?? pr.title}</h1>
+
+        {review && (
+          <div className="pr-meta-ribbon">
+            <span className="pr-meta-item mono">@{review.author}</span>
+
+            <button
+              type="button"
+              className="pr-branch-chip mono"
+              onClick={() => void copyHeadBranch()}
+              title={
+                copiedBranch
+                  ? t('Copied branch name', 'Nombre de rama copiado')
+                  : t('Copy branch "{branch}"', 'Copiar rama «{branch}»', {
+                      branch: review.headRef,
+                    })
+              }
+            >
+              <Icon name="branch" width={12} height={12} />
+              <span className="pr-branch-head">{review.headRef}</span>
+              <span className="pr-branch-arrow">→</span>
+              <span className="pr-branch-base">{review.baseRef}</span>
+              <Icon
+                name={copiedBranch ? 'check' : 'copy'}
+                width={11}
+                height={11}
+                className="pr-branch-copy"
+              />
+            </button>
+
+            <span className="pr-meta-item mono">
+              <Icon name="git-commit" width={13} height={13} />
+              {review.commits}{' '}
+              {review.commits === 1 ? t('commit', 'commit') : t('commits', 'commits')}
+            </span>
+
+            <span className="pr-meta-item mono">
+              <Icon name="file" width={12} height={12} />
+              {review.changedFiles}{' '}
+              {review.changedFiles === 1 ? t('file', 'archivo') : t('files', 'archivos')}
+            </span>
+
+            <span className="pr-meta-diffstat">
+              <span className="review-file-add">+{review.additions}</span>
+              <span className="review-file-del">−{review.deletions}</span>
+              <DiffStatBar additions={review.additions} deletions={review.deletions} />
+            </span>
+
+            {hasDescription && (
+              <button
+                type="button"
+                className={`pr-desc-toggle${descOpen ? ' is-open' : ''}`}
+                onClick={() => setDescOpen((open) => !open)}
+                aria-expanded={descOpen}
+              >
+                <Icon name="note" width={12} height={12} />
+                <span>{t('Description', 'Descripción')}</span>
+                <span>{descOpen ? '▾' : '▸'}</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {review && hasDescription && descOpen && (
+          <div className="pr-description-panel">
+            <MarkdownPreview content={review.body} />
+          </div>
+        )}
+      </header>
+
+      {loading && (
+        <div className="git-surface git-skeleton-surface mt">
+          <Skeleton lines={5} height={18} />
+        </div>
+      )}
+      {error && <div className="alert mt">{error}</div>}
+
+      {review && (
+        <>
           {servicesLoaded && (!catalogService || !catalogService.localPath.trim()) && (
-            <div className="alert alert-warn mt">
+            <div className="alert alert-warn pr-catalog-alert">
               {catalogService ? (
                 <>
                   {t('The catalog service', 'El servicio del catálogo')}{' '}
@@ -1355,7 +2349,7 @@ export default function GithubReview({
                     'has no local path. AI answers will use only the PR diff; add its local path so OpenCode can inspect the code.',
                     'no tiene ruta local. Las respuestas de la IA usarán solo el diff del PR; añade su ruta local para que OpenCode pueda inspeccionar el código.',
                   )}{' '}
-                  <Link to={`/services?id=${catalogService.id}`}>
+                  <Link className="inline-link" to={`/services?id=${catalogService.id}`}>
                     {t('Edit service', 'Editar servicio')}
                   </Link>
                 </>
@@ -1365,33 +2359,148 @@ export default function GithubReview({
                     'No service in the catalog matches this repository. AI answers will use only the PR diff; add a service with a local path so OpenCode can inspect the code.',
                     'Ningún servicio del catálogo coincide con este repositorio. Las respuestas de la IA usarán solo el diff del PR; añade un servicio con ruta local para que OpenCode pueda inspeccionar el código.',
                   )}{' '}
-                  <Link to="/services">{t('Open service catalog', 'Abrir catálogo de servicios')}</Link>
+                  <Link className="inline-link" to="/services">
+                    {t('Open service catalog', 'Abrir catálogo de servicios')}
+                  </Link>
                 </>
               )}
             </div>
           )}
 
-          <div className="tabs review-tabs">
-            {TABS.map((item) => (
+          <div className="pr-tabs-bar">
+            <div className="pr-tabs-list" role="tablist">
               <button
-                key={item.id}
-                className={`tab${tab === item.id ? ' is-active' : ''}`}
                 type="button"
+                role="tab"
+                aria-selected={tab === 'basic'}
+                className={`pr-tab-btn${tab === 'basic' ? ' is-active' : ''}`}
                 onClick={() => {
-                  selectTab(item.id);
+                  selectTab('basic');
                   setActionError(null);
                 }}
               >
-                {item.id === 'basic'
-                  ? t('Basic', 'Básica')
-                  : item.id === 'guide'
-                    ? t('Guided', 'Guiada')
-                    : t('AI', 'IA')}
-                {item.id === 'basic' && (
-                  <span className="tab-count">{review.files.length}</span>
-                )}
+                <Icon name="code" width={14} height={14} />
+                <span>{t('Files & Diff', 'Archivos y Diff')}</span>
+                <span className="git-segmented-count">{review.files.length}</span>
+                {basicGenerating ? (
+                  <span className="git-status-dot tone-warn is-pulse" />
+                ) : basic?.summary ? (
+                  <span
+                    className={`git-status-dot ${
+                      basic.headSha && basic.headSha !== review.headSha
+                        ? 'tone-warn'
+                        : 'tone-ok'
+                    }`}
+                  />
+                ) : null}
               </button>
-            ))}
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'guide'}
+                className={`pr-tab-btn${tab === 'guide' ? ' is-active' : ''}`}
+                onClick={() => {
+                  selectTab('guide');
+                  setActionError(null);
+                }}
+              >
+                <Icon name="note" width={14} height={14} />
+                <span>{t('Guided Review', 'Revisión guiada')}</span>
+                {jobs.guide?.status === 'running' ? (
+                  <span className="git-status-dot tone-warn is-pulse" />
+                ) : documents.guide?.content ? (
+                  <span
+                    className={`git-status-dot ${
+                      documents.guide.headSha &&
+                      documents.guide.headSha !== review.headSha
+                        ? 'tone-warn'
+                        : 'tone-ok'
+                    }`}
+                  />
+                ) : null}
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'ai'}
+                className={`pr-tab-btn${tab === 'ai' ? ' is-active' : ''}`}
+                onClick={() => {
+                  selectTab('ai');
+                  setActionError(null);
+                }}
+              >
+                <Icon name="sparkles" width={14} height={14} />
+                <span>{t('AI Review', 'Revisión IA')}</span>
+                {jobs.ai?.status === 'running' ? (
+                  <span className="git-status-dot tone-warn is-pulse" />
+                ) : aiVerdict ? (
+                  <span
+                    className={`pr-tab-score ${
+                      aiVerdict.approved ? 'is-ok' : 'is-bad'
+                    }`}
+                  >
+                    {aiVerdict.score}/5
+                  </span>
+                ) : documents.ai?.content ? (
+                  <span className="git-status-dot tone-ok" />
+                ) : null}
+              </button>
+            </div>
+
+            <div className="pr-tabs-right">
+              {tab === 'basic' && review.files.length > 0 && (
+                <div
+                  className="pr-viewed-progress"
+                  title={t(
+                    '{viewed} of {total} files marked as viewed',
+                    '{viewed} de {total} archivos marcados como vistos',
+                    { viewed: viewedCount, total: review.files.length },
+                  )}
+                >
+                  <span className="mono">
+                    {viewedCount}/{review.files.length} {t('viewed', 'vistos')}
+                  </span>
+                  <span className="pr-viewed-track" aria-hidden="true">
+                    <span
+                      className="pr-viewed-fill"
+                      style={{ width: `${viewedPercent}%` }}
+                    />
+                  </span>
+                </div>
+              )}
+
+              {tab !== 'basic' && document && (
+                <div className="pr-doc-actions">
+                  <button
+                    type="button"
+                    className="pr-ctrl-btn"
+                    onClick={() => void copyDocumentMarkdown()}
+                    title={
+                      copiedDoc
+                        ? t('Copied Markdown', 'Markdown copiado')
+                        : t('Copy document as Markdown', 'Copiar documento como Markdown')
+                    }
+                  >
+                    <Icon name={copiedDoc ? 'check' : 'copy'} width={13} height={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn pr-regen-btn"
+                    onClick={() => void generateSingleDocument(tab)}
+                    disabled={generating || busy === `gen-${tab}`}
+                  >
+                    <Icon name="refresh" width={12} height={12} />
+                    <span>
+                      {generating
+                        ? t('Generating…', 'Generando…')
+                        : t('Regenerate', 'Regenerar')}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           {actionError && <div className="alert alert-tight mt">{actionError}</div>}
@@ -1401,6 +2510,7 @@ export default function GithubReview({
               review={review}
               basic={basic}
               basicGenerating={basicGenerating}
+              analysisRunning={analysisRunning}
               showHidden={showHidden}
               onShowHidden={setShowHidden}
               hideTests={hideTests}
@@ -1409,115 +2519,246 @@ export default function GithubReview({
               onToggleTests={toggleTests}
               onToggleGenerated={toggleGenerated}
               onToggleMarkdown={toggleMarkdown}
+              diffMode={diffMode}
+              onDiffMode={handleDiffMode}
+              wrapLines={wrapLines}
+              onWrapLines={handleWrapLines}
+              viewedFiles={viewedFiles}
+              onToggleViewed={toggleViewedFile}
+              onAnalyze={() => void analyzeAll()}
             />
           )}
 
           {tab !== 'basic' && documentLoading && !document && (
-            <p className="connection-empty">
-              {t('Loading document…', 'Cargando documento…')}
-            </p>
+            <div className="git-surface git-skeleton-surface mt">
+              <Skeleton lines={5} height={16} />
+            </div>
+          )}
+
+          {tab !== 'basic' && generating && !document && (
+            <div className="pr-generating-card">
+              <div className="pr-generating-head">
+                <span className="git-status-dot tone-warn is-pulse" />
+                <strong>
+                  {tab === 'guide'
+                    ? t('Generating guided walkthrough…', 'Generando explicación guiada…')
+                    : t('Generating AI risk review…', 'Generando informe de riesgos IA…')}
+                </strong>
+              </div>
+              <p className="muted">
+                {t(
+                  'OpenCode is inspecting the pull request changes. You can switch tabs or inspect diffs while it finishes.',
+                  'OpenCode está inspeccionando los cambios del pull request. Puedes cambiar de pestaña o revisar los diffs mientras termina.',
+                )}
+              </p>
+              <Skeleton lines={4} height={14} />
+            </div>
           )}
 
           {tab !== 'basic' && !documentLoading && !generating && !document && (
             <EmptyState
-              icon={tab === 'guide' ? 'note' : 'code'}
+              icon={tab === 'guide' ? 'note' : 'sparkles'}
               title={
                 tab === 'guide'
                   ? t('No guided review yet', 'Aún no hay revisión guiada')
-                  : t('No AI notes yet', 'Aún no hay notas de IA')
+                  : t('No AI review report yet', 'Aún no hay informe de IA')
               }
               description={
                 tab === 'guide'
                   ? t(
-                      'Run Analyze PR to generate a compact explanation of what this PR does and the important changes, with before/after diffs.',
-                      'Ejecuta «Analizar PR» para generar una explicación compacta de qué hace este PR y los cambios importantes, con diffs antes/después.',
+                      'Generate a structured walkthrough explaining what this PR does and the key changes, with focused before/after diffs.',
+                      'Genera una guía estructurada explicando qué hace este PR y los cambios clave, con diffs antes/después.',
                     )
                   : t(
-                      'Run Analyze PR to review what this PR changes and flag only new risks, with a score from 1 to 5.',
-                      'Ejecuta «Analizar PR» para revisar qué cambia este PR y señalar solo los riesgos nuevos, con una puntuación de 1 a 5.',
+                      'Run an AI review to inspect what this PR changes, flag new risks and edge cases, and score it from 1 to 5.',
+                      'Ejecuta una revisión de IA para inspeccionar qué cambia este PR, señalar nuevos riesgos y puntuarlo del 1 al 5.',
                     )
+              }
+              action={
+                <div className="pr-empty-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => void analyzeAll()}
+                    disabled={analysisRunning}
+                  >
+                    <Icon name="sparkles" width={13} height={13} />
+                    {t('Analyze full PR', 'Analizar PR completo')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => void generateSingleDocument(tab)}
+                    disabled={busy === `gen-${tab}`}
+                  >
+                    {tab === 'guide'
+                      ? t('Generate guided only', 'Generar solo guiada')
+                      : t('Generate AI report only', 'Generar solo informe IA')}
+                  </button>
+                </div>
               }
             />
           )}
 
           {tab !== 'basic' && document && (
-            <>
-              {document.headSha &&
-                review.headSha &&
-                document.headSha !== review.headSha && (
-                  <div className="alert alert-warn">
-                    {t(
-                      'This {kind} was generated for commit',
-                      '{kind} se generó para el commit',
-                      {
-                        kind:
-                          tab === 'guide'
-                            ? t('guided review', 'revisión guiada')
-                            : t('AI report', 'informe de IA'),
-                      },
-                    )}{' '}
-                    <code>{shortSha(document.headSha, t)}</code>
-                    {t(', but the PR is now at', ', pero el PR ahora está en')}{' '}
-                    <code>{shortSha(review.headSha, t)}</code>.
-                    <span className="alert-hint">
-                      {t(
-                        'Run Analyze PR to include the latest changes.',
-                        'Ejecuta «Analizar PR» para incluir los últimos cambios.',
-                      )}
-                    </span>
-                  </div>
-                )}
-              {tab === 'ai' && verdict && (
-                <div
-                  className={`review-verdict ${
-                    verdict.approved ? 'is-approved' : 'is-blocked'
-                  }`}
-                >
-                  <span className="review-verdict-score">{verdict.score}/5</span>
+            <div className="pr-doc-section">
+              {docOutdated && (
+                <div className="alert alert-warn">
+                  {t(
+                    'This {kind} was generated for commit',
+                    '{kind} se generó para el commit',
+                    {
+                      kind:
+                        tab === 'guide'
+                          ? t('guided review', 'La revisión guiada')
+                          : t('AI report', 'El informe de IA'),
+                    },
+                  )}{' '}
+                  <code>{shortSha(document.headSha, t)}</code>
+                  {t(', but the PR is now at', ', pero el PR ahora está en')}{' '}
+                  <code>{shortSha(review.headSha, t)}</code>.
+                </div>
+              )}
+
+              {generating && (
+                <div className="pr-running-banner">
+                  <span className="git-status-dot tone-warn is-pulse" />
                   <span>
-                    {verdict.approved
-                      ? t('Approved', 'Aprobado')
-                      : t('Changes requested', 'Cambios solicitados')}
+                    {t(
+                      'OpenCode is refreshing this document with the latest changes…',
+                      'OpenCode está actualizando este documento con los últimos cambios…',
+                    )}
                   </span>
                 </div>
               )}
-              <div className="review-doc-toolbar">
-                <span className="muted mono">
-                  {document.content
-                    ? t('updated {when}', 'actualizado {when}', {
-                        when: formatWhen(document.updatedAt),
-                      })
-                    : t('empty document', 'documento vacío')}
-                  {!generating &&
-                    document.headSha &&
-                    review.headSha &&
-                    document.headSha !== review.headSha && (
-                      <span className="badge badge-warn doc-stale-badge">
-                        {t('outdated', 'desactualizado')}
+
+              {tab === 'ai' && verdict && (
+                <div
+                  className={`pr-verdict-banner ${
+                    verdict.approved ? 'is-approved' : 'is-blocked'
+                  }`}
+                >
+                  <div className="pr-verdict-left">
+                    <div className="pr-verdict-score mono">{verdict.score}/5</div>
+                    <div className="pr-verdict-meter" aria-hidden="true">
+                      {[1, 2, 3, 4, 5].map((step) => (
+                        <span
+                          key={step}
+                          className={`pr-verdict-bar${
+                            step <= verdict.score ? ' is-filled' : ''
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <div className="pr-verdict-copy">
+                      <strong>
+                        {verdict.approved
+                          ? t('Approved by AI review', 'Aprobado por revisión IA')
+                          : t('Changes requested by AI review', 'Cambios solicitados por IA')}
+                      </strong>
+                      <span className="mono">
+                        {t('commit {sha} · updated {when}', 'commit {sha} · actualizado {when}', {
+                          sha: shortSha(document.headSha, t),
+                          when: formatWhen(document.updatedAt, locale),
+                        })}
                       </span>
-                    )}
-                </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {!(tab === 'ai' && verdict) && (
+                <div className="review-doc-toolbar">
+                  <span className="muted mono">
+                    {document.content
+                      ? t('commit {sha} · updated {when}', 'commit {sha} · actualizado {when}', {
+                          sha: shortSha(document.headSha, t),
+                          when: formatWhen(document.updatedAt, locale),
+                        })
+                      : t('empty document', 'documento vacío')}
+                  </span>
+                  {docOutdated && !generating && (
+                    <span className="badge badge-warn">{t('outdated', 'desactualizado')}</span>
+                  )}
+                </div>
+              )}
+
+              <div
+                className={`pr-doc-layout${headings.length >= 2 ? ' has-toc' : ''}`}
+              >
+                <article className="review-document" ref={docArticleRef}>
+                  <MarkdownPreview content={documentContent} />
+                </article>
+
+                {headings.length >= 2 && (
+                  <aside
+                    className="pr-doc-toc"
+                    aria-label={t('Document outline', 'Índice del documento')}
+                  >
+                    <div className="pr-doc-toc-title">
+                      {t('On this review', 'En esta revisión')}
+                    </div>
+                    <ul className="pr-doc-toc-list">
+                      {headings.map((heading, index) => (
+                        <li
+                          key={heading.id}
+                          className={`pr-doc-toc-item level-${heading.level}`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => scrollToHeading(index)}
+                          >
+                            {heading.text}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </aside>
+                )}
               </div>
-              <article className="review-document">
-                <MarkdownPreview content={documentContent} />
-              </article>
-            </>
+            </div>
           )}
 
-          <div className="review-comments-wrap">
-            <CommentsPanel
-              comments={comments}
-              draft={draft}
-              busy={busy}
-              askDisabled={generating || basicGenerating}
-              onDraft={setDraft}
-              onAdd={() => void addComment()}
-              onAsk={() => void askAi()}
-              onDelete={(id) => void deleteComment(id)}
-            />
+          <div className="pr-qa-footer-cta">
+            <div className="pr-qa-footer-copy">
+              <Icon name="message" width={14} height={14} />
+              <span>
+                {comments.length === 0
+                  ? t(
+                      'Have a question about this PR? Ask the AI with full diff context.',
+                      '¿Tienes alguna pregunta sobre este PR? Pregunta a la IA con el contexto completo del diff.',
+                    )
+                  : t(
+                      '{count} saved review notes · {unanswered} awaiting AI answer',
+                      '{count} notas guardadas · {unanswered} esperando respuesta de IA',
+                      { count: comments.length, unanswered: unansweredCount },
+                    )}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setQaOpen(true)}
+            >
+              <Icon name="sparkles" width={13} height={13} />
+              {t('Open Q&A & Notes', 'Abrir Preguntas y Notas')}
+            </button>
           </div>
         </>
       )}
+
+      <CommentsDrawer
+        open={qaOpen}
+        comments={comments}
+        draft={draft}
+        busy={busy}
+        askDisabled={generating || basicGenerating}
+        onClose={() => setQaOpen(false)}
+        onDraft={setDraft}
+        onAdd={() => void addComment()}
+        onAsk={() => void askAi()}
+        onDelete={(id) => void deleteComment(id)}
+      />
 
       {terminalOpen && (
         <div className="pr-terminal-drawer">
@@ -1550,6 +2791,6 @@ export default function GithubReview({
           )}
         </div>
       )}
-    </>
+    </div>
   );
 }
