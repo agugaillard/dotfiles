@@ -35,7 +35,9 @@ import {
   rememberOrcaSession,
 } from '../lib/profile';
 import { useSetViewContext, type ViewContext } from '../lib/viewContext';
+import { useTheme } from '../theme';
 import { useUI } from '../ui';
+import { TerminalSession } from './Terminal';
 import { OrcaProjectModal, OrcaWorkspaceModal } from './OrcaWorkspaces';
 
 const COLLAPSED_PROJECTS_KEY = profileStorageKey('xj-orca-collapsed-projects');
@@ -769,6 +771,7 @@ function SessionSwitcherMenu({
 
 export default function Orca() {
   const { t } = useI18n();
+  const { resolved } = useTheme();
   const { opencodeModel, orcaProjectFilters, orcaShowToolCalls } =
     useAppSettings();
   const projectFilters = useMemo(
@@ -904,6 +907,7 @@ export default function Orca() {
   const [launchModelsLoading, setLaunchModelsLoading] = useState(false);
   const [launchPrompt, setLaunchPrompt] = useState('');
   const [launching, setLaunching] = useState(false);
+  const [workspaceTerminalOpen, setWorkspaceTerminalOpen] = useState(false);
 
   useEffect(() => {
     writeCachedProjects(projects);
@@ -1173,6 +1177,10 @@ export default function Orca() {
   const selectedWorkspaceId = selectedWorkspaceContext?.workspace.id ?? null;
   const selectedWorkspaceEnvironment =
     selectedWorkspaceContext?.workspace.environment ?? null;
+
+  useEffect(() => {
+    setWorkspaceTerminalOpen(false);
+  }, [selectedWorkspaceId]);
 
   // Load the model catalog for the agent that will be launched.
   useEffect(() => {
@@ -3335,6 +3343,24 @@ export default function Orca() {
                     </div>
 
                     <div className="orca-stage-actions">
+                      {!workspace.environment && (
+                        <button
+                          type="button"
+                          className={`btn${
+                            workspaceTerminalOpen ? ' is-active' : ''
+                          }`}
+                          onClick={() =>
+                            setWorkspaceTerminalOpen((open) => !open)
+                          }
+                          title={t(
+                            'Open a terminal in this workspace',
+                            'Abrir una terminal en este workspace',
+                          )}
+                        >
+                          <Icon name="terminal" width={13} height={13} />
+                          {t('Terminal', 'Terminal')}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn"
@@ -3371,6 +3397,37 @@ export default function Orca() {
                       )}
                     </div>
                   </header>
+
+                  {workspaceTerminalOpen && (
+                    <section className="orca-workspace-terminal">
+                      <div className="orca-workspace-terminal-bar">
+                        <span className="orca-workspace-terminal-title">
+                          <Icon name="terminal" width={12} height={12} />
+                          <span className="mono">
+                            {workspace.displayName || workspace.branch}
+                          </span>
+                        </span>
+                        <div className="orca-workspace-terminal-actions">
+                          <span className="muted mono" title={workspace.path}>
+                            {compactPath(workspace.path)}
+                          </span>
+                          <button
+                            type="button"
+                            className="link-btn"
+                            onClick={() => setWorkspaceTerminalOpen(false)}
+                          >
+                            {t('Close', 'Cerrar')}
+                          </button>
+                        </div>
+                      </div>
+                      <TerminalSession
+                        resolved={resolved}
+                        tmuxWindow={`orca-workspace:${project.displayName}:${workspace.displayName}`}
+                        tmuxCwd={workspace.path}
+                        sessionKey={`xj-orca-workspace:${workspace.id}`}
+                      />
+                    </section>
+                  )}
 
                   <div className="orca-ws-hub-scroll">
                     <div className="orca-ws-hub-inner">
