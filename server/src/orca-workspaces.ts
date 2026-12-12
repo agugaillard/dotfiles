@@ -135,6 +135,7 @@ export type OrcaAgentEntry = {
   name: string;
   state: string;
   interrupted?: boolean;
+  images?: string[];
 };
 
 export type OrcaAgentConversation = {
@@ -302,6 +303,35 @@ async function findVisualInChatScratch(name: string): Promise<string | null> {
     return null;
   }
   return best?.path ?? null;
+}
+
+const attachmentContentTypes: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.avif': 'image/avif',
+  '.bmp': 'image/bmp',
+  '.svg': 'image/svg+xml',
+};
+
+export async function readOrcaAgentAttachment(
+  value: string,
+): Promise<{ path: string; contentType: string } | null> {
+  if (!value || value.includes('\u0000') || !isAbsolute(value)) return null;
+  const requestedType = attachmentContentTypes[extname(value).toLowerCase()];
+  if (!requestedType) return null;
+  try {
+    const real = await fs.promises.realpath(value);
+    const contentType = attachmentContentTypes[extname(real).toLowerCase()];
+    if (!contentType) return null;
+    const stat = await fs.promises.stat(real);
+    if (!stat.isFile() || stat.size > 16 * 1024 * 1024) return null;
+    return { path: real, contentType };
+  } catch {
+    return null;
+  }
 }
 
 export async function readOrcaAgentVisual(
@@ -837,13 +867,21 @@ function toRuntimeAgentEntry(raw: unknown): OrcaAgentEntry | null {
       .filter(Boolean)
       .join('\n')
       .trim();
-    if (!text) return null;
+    const images = blocks.flatMap((block) => {
+      if (!block || typeof block !== 'object') return [];
+      const value = block as Record<string, unknown>;
+      if (asText(value.type) !== 'image-ref') return [];
+      const path = asText(value.path).trim();
+      return path ? [path] : [];
+    });
+    if (!text && images.length === 0) return null;
     return {
       kind: 'message',
       role,
       text,
       name: '',
       state: '',
+      ...(images.length > 0 ? { images } : {}),
     };
   }
   if (kind === 'tool-call' || kind === 'tool') {

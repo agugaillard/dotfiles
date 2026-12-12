@@ -105,12 +105,49 @@ function VisualBlock({
   );
 }
 
+function AttachmentBlock({
+  agentId,
+  environment,
+  path,
+}: {
+  agentId: string;
+  environment: string | null;
+  path: string;
+}) {
+  const { t } = useI18n();
+  const [missing, setMissing] = useState(false);
+  if (missing) return null;
+  const url = api.agents.attachmentUrl(agentId, path, environment);
+  const title = path.split('/').pop() || path;
+  return (
+    <figure className="agent-attachment-block">
+      <a
+        className="agent-visual-image-link"
+        href={url}
+        target="_blank"
+        rel="noreferrer"
+        title={t('Open full image', 'Abrir imagen completa')}
+      >
+        <img
+          className="agent-visual-image agent-attachment-image"
+          src={url}
+          alt={title}
+          loading="lazy"
+          onError={() => setMissing(true)}
+        />
+      </a>
+    </figure>
+  );
+}
+
 export function AgentMessageContent({
   content,
+  images = [],
   agentId,
   environment,
 }: {
   content: string;
+  images?: string[];
   agentId: string;
   environment: string | null;
 }) {
@@ -140,12 +177,25 @@ export function AgentMessageContent({
   }
 
   if (parts.length === 0) {
-    return <MarkdownPreview content={content} />;
+    if (content.trim()) {
+      parts.push(<MarkdownPreview key={`text-${key++}`} content={content} />);
+    }
+  } else {
+    const after = content.slice(last).trim();
+    if (after) {
+      parts.push(<MarkdownPreview key={`text-${key++}`} content={after} />);
+    }
   }
 
-  const after = content.slice(last).trim();
-  if (after) {
-    parts.push(<MarkdownPreview key={`text-${key++}`} content={after} />);
+  for (const path of images) {
+    parts.push(
+      <AttachmentBlock
+        key={`image-${key++}`}
+        agentId={agentId}
+        environment={environment}
+        path={path}
+      />,
+    );
   }
   return <>{parts}</>;
 }

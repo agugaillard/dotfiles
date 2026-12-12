@@ -13073,6 +13073,19 @@ button.task-assoc-chip {
   height: auto;
 }
 
+.agent-attachment-block {
+  margin: 10px 0 2px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+}
+
+.agent-attachment-image {
+  max-height: 520px;
+  object-fit: contain;
+}
+
 @media (max-width: 860px) {
   .agent-visual-frame {
     height: 400px;

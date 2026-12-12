@@ -161,6 +161,7 @@ import {
   listOrcaProjects,
   listOrcaRefs,
   readOrcaAgent,
+  readOrcaAgentAttachment,
   readOrcaAgentVisual,
   sendOrcaAgent,
   updateOrcaWorkspace,
@@ -338,6 +339,19 @@ app.get('/api/agents/:id/visuals/:file', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.setHeader('Content-Type', visual.contentType);
   res.sendFile(visual.path);
+});
+
+app.get('/api/agents/:id/attachments', async (req, res) => {
+  const attachment = await readOrcaAgentAttachment(
+    String(req.query.path ?? ''),
+  );
+  if (!attachment) {
+    res.status(404).type('text/plain').send('Attachment not found.');
+    return;
+  }
+  res.set('Cache-Control', 'no-store');
+  res.setHeader('Content-Type', attachment.contentType);
+  res.sendFile(attachment.path);
 });
 
 app.patch('/api/agents/:id/title', (req, res) =>

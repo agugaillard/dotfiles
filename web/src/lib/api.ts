@@ -1248,6 +1248,7 @@ export type OrcaAgentEntry = {
   name: string;
   state: string;
   interrupted?: boolean;
+  images?: string[];
 };
 
 export type OrcaQueuedMessage = {
@@ -1496,6 +1497,11 @@ export const api = {
       `/api/agents/${encodeURIComponent(id)}/visuals/${encodeURIComponent(
         file,
       )}${query({ environment: environment ?? undefined })}`,
+    attachmentUrl: (id: string, path: string, environment?: string | null) =>
+      `/api/agents/${encodeURIComponent(id)}/attachments${query({
+        path,
+        environment: environment ?? undefined,
+      })}`,
     messages: (id: string, limit = 100, environment?: string | null) =>
       getJson<OrcaAgentConversationPayload>(
         `/api/agents/${encodeURIComponent(id)}/messages${query({

@@ -2943,6 +2943,7 @@ export default function Orca() {
                                 <div className="orca-msg-assistant-body">
                                   <AgentMessageContent
                                     content={item.entry.text}
+                                    images={item.entry.images}
                                     agentId={selectedAgent.id}
                                     environment={selectedAgent.environment}
                                   />
