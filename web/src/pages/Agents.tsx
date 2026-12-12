@@ -864,15 +864,20 @@ export default function Orca() {
             }
             return a;
           });
-        setInstalledAgents(launchable);
+        const ordered = [
+          ...launchable.filter((a) => a.id.toLowerCase() === 'opencode'),
+          ...launchable.filter((a) => a.id.toLowerCase() !== 'opencode'),
+        ];
+        setInstalledAgents(ordered);
         const preferred =
-          launchable.find((a) => a.isDefault)?.id ??
-          launchable.find((a) =>
-            ['opencode', 'antigravity', 'copilot', 'claude', 'codex', 'hermes'].includes(
+          ordered.find((a) => a.id.toLowerCase() === 'opencode')?.id ??
+          ordered.find((a) => a.isDefault)?.id ??
+          ordered.find((a) =>
+            ['antigravity', 'copilot', 'claude', 'codex', 'hermes'].includes(
               a.id,
             ),
           )?.id ??
-          launchable[0]?.id ??
+          ordered[0]?.id ??
           '';
         setLaunchAgentId((cur) =>
           cur && launchable.some((a) => a.id === cur) ? cur : preferred,
