@@ -129,6 +129,105 @@ function writeSavedLaunchModel(agent: string, modelId: string): void {
   }
 }
 
+const INSTALLED_AGENTS_CACHE_KEY = profileStorageKey(
+  'xj-orca-installed-agents-cache-v1',
+);
+const LAUNCH_MODELS_CACHE_KEY = profileStorageKey(
+  'xj-orca-launch-models-cache-v1',
+);
+
+function readCachedInstalledAgents(): OrcaInstalledAgent[] {
+  try {
+    const raw = localStorage.getItem(INSTALLED_AGENTS_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (item): item is OrcaInstalledAgent =>
+            !!item &&
+            typeof item === 'object' &&
+            typeof (item as OrcaInstalledAgent).id === 'string' &&
+            typeof (item as OrcaInstalledAgent).name === 'string',
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedInstalledAgents(agents: OrcaInstalledAgent[]): void {
+  try {
+    localStorage.setItem(INSTALLED_AGENTS_CACHE_KEY, JSON.stringify(agents));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+function launchModelsCacheKey(
+  agent: string,
+  workspaceId: string,
+  environment: string | null,
+): string {
+  return `${agent}\u0000${workspaceId}\u0000${environment ?? ''}`;
+}
+
+function readModelsCache(): Record<string, OrcaAgentModel[]> {
+  try {
+    const raw = localStorage.getItem(LAUNCH_MODELS_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return {};
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, unknown>).flatMap(
+        ([key, value]) => {
+          if (!Array.isArray(value)) return [];
+          const models = value.filter(
+            (item): item is OrcaAgentModel =>
+              !!item &&
+              typeof item === 'object' &&
+              typeof (item as OrcaAgentModel).id === 'string' &&
+              typeof (item as OrcaAgentModel).label === 'string',
+          );
+          return models.length > 0 ? [[key, models]] : [];
+        },
+      ),
+    ) as Record<string, OrcaAgentModel[]>;
+  } catch {
+    return {};
+  }
+}
+
+function readCachedLaunchModels(
+  agent: string,
+  workspaceId: string,
+  environment: string | null,
+): OrcaAgentModel[] {
+  return (
+    readModelsCache()[launchModelsCacheKey(agent, workspaceId, environment)] ??
+    []
+  );
+}
+
+function writeCachedLaunchModels(
+  agent: string,
+  workspaceId: string,
+  environment: string | null,
+  models: OrcaAgentModel[],
+): void {
+  if (models.length === 0) return;
+  try {
+    const cache = readModelsCache();
+    cache[launchModelsCacheKey(agent, workspaceId, environment)] = models;
+    const entries = Object.entries(cache).slice(-80);
+    localStorage.setItem(
+      LAUNCH_MODELS_CACHE_KEY,
+      JSON.stringify(Object.fromEntries(entries)),
+    );
+  } catch {
+    // ignore storage failures
+  }
+}
+
 function readProjectOrder(): string[] {
   try {
     const raw = localStorage.getItem(PROJECT_ORDER_KEY);
@@ -682,7 +781,9 @@ export default function Orca() {
 
   const [projects, setProjects] = useState<OrcaProject[]>(readCachedProjects);
   const [agents, setAgents] = useState<OrcaAgent[]>(readCachedAgents);
-  const [installedAgents, setInstalledAgents] = useState<OrcaInstalledAgent[]>([]);
+  const [installedAgents, setInstalledAgents] = useState<OrcaInstalledAgent[]>(
+    readCachedInstalledAgents,
+  );
   const [loading, setLoading] = useState(true);
   const [, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -811,6 +912,10 @@ export default function Orca() {
   useEffect(() => {
     writeCachedAgents(agents);
   }, [agents]);
+
+  useEffect(() => {
+    writeCachedInstalledAgents(installedAgents);
+  }, [installedAgents]);
 
   const loadAll = useCallback(
     async (silent = false) => {
@@ -1085,36 +1190,63 @@ export default function Orca() {
       return;
     }
     let alive = true;
-    setLaunchModelsLoading(true);
+    const cached = readCachedLaunchModels(
+      agent,
+      selectedWorkspaceId,
+      selectedWorkspaceEnvironment,
+    );
+    const pickPreferred = (models: OrcaAgentModel[]) => {
+      const savedModelId = readSavedLaunchModels()[agent];
+      const settingsModelId = agent.toLowerCase().includes('opencode')
+        ? opencodeModel.trim()
+        : '';
+      return (
+        (savedModelId
+          ? models.find((model) => model.id === savedModelId)
+          : undefined) ??
+        (settingsModelId
+          ? models.find((model) => model.id === settingsModelId)
+          : undefined) ??
+        models.find((model) => model.isDefault) ??
+        models[0]
+      );
+    };
+    if (cached.length > 0) {
+      const preferred = pickPreferred(cached);
+      setLaunchModels(cached);
+      setLaunchModelId(preferred?.id ?? cached[0]?.id ?? '');
+      setLaunchModelsLoading(false);
+    } else {
+      setLaunchModels([]);
+      setLaunchModelId('');
+      setLaunchModelsLoading(true);
+    }
     api.orca
       .agentModels(agent, selectedWorkspaceId, selectedWorkspaceEnvironment)
       .then((result) => {
         if (!alive) return;
-        const savedModelId = readSavedLaunchModels()[agent];
-        const settingsModelId = agent.toLowerCase().includes('opencode')
-          ? opencodeModel.trim()
-          : '';
-        const preferred =
-          (savedModelId
-            ? result.models.find((model) => model.id === savedModelId)
-            : undefined) ??
-          (settingsModelId
-            ? result.models.find((model) => model.id === settingsModelId)
-            : undefined) ??
-          result.models.find((model) => model.isDefault) ??
-          result.models[0];
-        if (preferred) {
-          setLaunchModels(result.models);
-          setLaunchModelId(preferred.id);
-        } else {
+        const models = result.models.length > 0 ? result.models : cached;
+        if (models.length === 0) {
           setLaunchModels([]);
           setLaunchModelId('');
+          return;
         }
+        writeCachedLaunchModels(
+          agent,
+          selectedWorkspaceId,
+          selectedWorkspaceEnvironment,
+          models,
+        );
+        const preferred = pickPreferred(models);
+        setLaunchModels(models);
+        setLaunchModelId(preferred?.id ?? models[0]?.id ?? '');
       })
       .catch(() => {
         if (!alive) return;
-        setLaunchModels([]);
-        setLaunchModelId('');
+        if (cached.length === 0) {
+          setLaunchModels([]);
+          setLaunchModelId('');
+        }
       })
       .finally(() => {
         if (alive) setLaunchModelsLoading(false);
