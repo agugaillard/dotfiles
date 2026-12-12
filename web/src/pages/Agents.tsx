@@ -26,6 +26,7 @@ import {
 import { useAppSettings } from '../lib/appSettings';
 import { useI18n } from '../lib/i18n';
 import { AgentMessageContent } from '../AgentMessage';
+import { useNotifications } from '../Notifications';
 import {
   parseOrcaFilters,
   projectMatchesFilters,
@@ -422,6 +423,19 @@ function vscodeHref(localPath: string): string {
 
 function compactPath(fullPath: string): string {
   return fullPath.replace(/^\/Users\/[^/]+/, '~');
+}
+
+function notificationSessionId(href: string): string | null {
+  try {
+    const url = new URL(href, 'http://localhost');
+    if (url.pathname === '/orca' || url.pathname === '/agents') {
+      return url.searchParams.get('id');
+    }
+    const match = url.pathname.match(/^\/(?:orca|agents)\/([^/]+)$/);
+    return match ? decodeURIComponent(match[1] ?? '') : null;
+  } catch {
+    return null;
+  }
 }
 
 function groupConversationEntries(
@@ -1129,6 +1143,7 @@ export default function Orca() {
   const { resolved } = useTheme();
   const { opencodeModel, orcaProjectFilters, orcaShowToolCalls } =
     useAppSettings();
+  const { notifications, markRead: markNotificationRead } = useNotifications();
   const projectFilters = useMemo(
     () => parseOrcaFilters(orcaProjectFilters),
     [orcaProjectFilters],
@@ -1675,6 +1690,16 @@ export default function Orca() {
       true,
     );
   }, [selectedAgentId, selectedAgent?.environment, loadConversation]);
+
+  // Opening a session also clears notifications that point at it.
+  useEffect(() => {
+    if (!selectedAgentId) return;
+    for (const item of notifications) {
+      if (item.read) continue;
+      if (notificationSessionId(item.href) !== selectedAgentId) continue;
+      markNotificationRead(item.id);
+    }
+  }, [selectedAgentId, notifications, markNotificationRead]);
 
   useEffect(() => {
     if (!selectedAgentId) {
