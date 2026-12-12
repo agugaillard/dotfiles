@@ -1,4 +1,5 @@
 import type { SVGProps } from 'react';
+import { AppLogo } from './AppLogo';
 
 export type IconName =
   | 'home'
@@ -80,13 +81,7 @@ export function Icon({ name, ...props }: IconProps) {
 
   switch (name) {
     case 'home':
-      return (
-        <svg {...stroke}>
-          <path d="m3 10.5 9-7.5 9 7.5" />
-          <path d="M5 9.5V21h14V9.5" />
-          <path d="M10 21v-6h4v6" />
-        </svg>
-      );
+      return <AppLogo width={18} height={18} {...props} />;
     case 'kubernetes':
       return (
         <svg {...stroke} fill="currentColor" stroke="none">

@@ -1,3 +1,7 @@
+<p>
+  <img src="web/public/logo-icon.svg" alt="App logo" width="56" height="56" />
+</p>
+
 # xj dashboard
 
 Personal dashboard: a single place for the things I check every day
