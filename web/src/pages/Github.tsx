@@ -671,7 +671,6 @@ export default function Github() {
   const runs = overview?.runs ?? [];
   const repos = overview?.repos ?? status?.repos ?? [];
   const login = status?.login;
-  const rate = overview?.rate ?? status?.rate;
 
   const openPulls = useMemo(
     () => pullRequests.filter((pr) => !isInactive(pr)),
@@ -1014,50 +1013,6 @@ export default function Github() {
         </div>
 
         <div className="git-topbar-right">
-          <div
-            className={`git-connection-chip${
-              statusLoading ? ' is-loading' : status?.reachable ? ' is-ok' : ' is-bad'
-            }`}
-            title={
-              status?.reachable
-                ? t('Connected to GitHub as @{login}', 'Conectado a GitHub como @{login}', {
-                    login: status.login ?? '—',
-                  })
-                : status?.error ?? t('Connecting to GitHub…', 'Conectando con GitHub…')
-            }
-          >
-            <span
-              className={`git-status-dot ${
-                statusLoading
-                  ? 'tone-warn is-pulse'
-                  : status?.reachable
-                    ? 'tone-ok'
-                    : 'tone-bad'
-              }`}
-            />
-            <span className="mono">
-              {statusLoading
-                ? t('connecting…', 'conectando…')
-                : status?.reachable
-                  ? `@${status.login ?? 'github'}`
-                  : t('disconnected', 'desconectado')}
-            </span>
-            {status?.reachable && repos.length > 0 && (
-              <span className="git-connection-sub">
-                · {repos.length} {repos.length === 1 ? t('repo', 'repo') : t('repos', 'repos')}
-              </span>
-            )}
-          </div>
-
-          {rate && (
-            <span
-              className="git-rate-pill mono"
-              title={t('GitHub API rate limit remaining', 'Límite restante de la API de GitHub')}
-            >
-              {rate.remaining.toLocaleString()}/{rate.limit.toLocaleString()}
-            </span>
-          )}
-
           {lastUpdated && (
             <span className="git-updated-at mono">
               {loading
