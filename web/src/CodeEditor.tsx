@@ -284,6 +284,7 @@ export default function CodeEditor({
   sqlSchema,
   height = '220px',
   placeholderText,
+  className,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -292,6 +293,7 @@ export default function CodeEditor({
   sqlSchema?: SqlCompletionSchema | null;
   height?: string;
   placeholderText?: string;
+  className?: string;
 }) {
   const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -376,5 +378,11 @@ export default function CodeEditor({
     }
   }, [value]);
 
-  return <div className="code-editor" ref={hostRef} style={{ height }} />;
+  return (
+    <div
+      className={className ? `code-editor ${className}` : 'code-editor'}
+      ref={hostRef}
+      style={{ height }}
+    />
+  );
 }

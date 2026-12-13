@@ -1,13 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
-import { profileStorageKey } from '../lib/profile';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { format as formatSql } from 'sql-formatter';
+import CodeEditor, { type SqlCompletionSchema } from '../CodeEditor';
 import { EmptyState, Skeleton } from '../components';
 import { Icon } from '../icons';
-import CodeEditor, { type SqlCompletionSchema } from '../CodeEditor';
-import { format as formatSql } from 'sql-formatter';
-import { useUI } from '../ui';
-import { useI18n } from '../lib/i18n';
-import { useSetViewContext } from '../lib/viewContext';
 import {
   api,
   type DbConnection,
@@ -17,9 +13,43 @@ import {
   type SqlQueryFolder,
   type SqlSchema,
 } from '../lib/api';
+import { useI18n } from '../lib/i18n';
+import { profileStorageKey } from '../lib/profile';
+import { useSetViewContext } from '../lib/viewContext';
+import { useUI } from '../ui';
 
 const DEFAULT_SQL = 'SELECT name, type FROM sqlite_master ORDER BY name;';
 const LIMITS = [100, 200, 500, 1000];
+const DEFAULT_EDITOR_HEIGHT = 210;
+const MIN_EDITOR_HEIGHT = 120;
+const MAX_EDITOR_HEIGHT = 540;
+const MAX_HISTORY_ITEMS = 30;
+const IS_MAC =
+  typeof navigator !== 'undefined' && /mac|iphone|ipad|ipod/i.test(navigator.platform);
+const MOD_LABEL = IS_MAC ? '⌘' : 'Ctrl+';
+
+type HistoryEntry = {
+  id: string;
+  sql: string;
+  connectionKey: string;
+  connectionLabel: string;
+  ranAt: number;
+  elapsedMs: number | null;
+  rowCount: number | null;
+  error: string | null;
+};
+
+type SortState = {
+  column: string;
+  direction: 'asc' | 'desc';
+} | null;
+
+type SavedSnapshot = {
+  name: string;
+  folderId: number | null;
+  connectionKey: string;
+  sql: string;
+};
 
 function quoteIdentifier(name: string, kind: SqlSchema['kind']): string {
   if (kind === 'postgres' && name.includes('.')) {
@@ -38,6 +68,109 @@ function cellValue(value: unknown): string {
   return String(value);
 }
 
+function tryPrettyValue(value: unknown): { text: string; isJson: boolean } {
+  if (value === null || value === undefined) return { text: 'NULL', isJson: false };
+  if (typeof value === 'object') {
+    try {
+      return { text: JSON.stringify(value, null, 2), isJson: true };
+    } catch {
+      return { text: String(value), isJson: false };
+    }
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (
+      (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+      (trimmed.startsWith('[') && trimmed.endsWith(']'))
+    ) {
+      try {
+        return { text: JSON.stringify(JSON.parse(trimmed), null, 2), isJson: true };
+      } catch {
+        // not valid JSON
+      }
+    }
+    return { text: value, isJson: false };
+  }
+  return { text: String(value), isJson: false };
+}
+
+function driverShortLabel(kind: SqlSchema['kind'] | DbConnection['driver']): string {
+  if (kind === 'postgres') return 'PG';
+  if (kind === 'mysql') return 'MySQL';
+  return 'SQLite';
+}
+
+function toCsv(columns: string[], rows: Record<string, unknown>[]): string {
+  const escape = (raw: string) => {
+    if (/[",\n\r]/.test(raw)) return `"${raw.replaceAll('"', '""')}"`;
+    return raw;
+  };
+  const header = columns.map(escape).join(',');
+  const lines = rows.map((row) =>
+    columns
+      .map((column) => {
+        const value = row[column];
+        if (value === null || value === undefined) return '';
+        if (typeof value === 'object') return escape(JSON.stringify(value));
+        return escape(String(value));
+      })
+      .join(','),
+  );
+  return [header, ...lines].join('\n');
+}
+
+function compareCellValues(a: unknown, b: unknown): number {
+  const aNull = a === null || a === undefined;
+  const bNull = b === null || b === undefined;
+  if (aNull && bNull) return 0;
+  if (aNull) return 1;
+  if (bNull) return -1;
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  if (typeof a === 'boolean' && typeof b === 'boolean') return Number(a) - Number(b);
+  const aStr = cellValue(a);
+  const bStr = cellValue(b);
+  const aNum = Number(aStr);
+  const bNum = Number(bStr);
+  if (aStr !== '' && bStr !== '' && Number.isFinite(aNum) && Number.isFinite(bNum)) {
+    return aNum - bNum;
+  }
+  return aStr.localeCompare(bStr, undefined, { numeric: true, sensitivity: 'base' });
+}
+
+function loadHistory(): HistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(profileStorageKey('xj-sql-history'));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as HistoryEntry[]).slice(0, MAX_HISTORY_ITEMS) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveHistory(entries: HistoryEntry[]) {
+  try {
+    localStorage.setItem(
+      profileStorageKey('xj-sql-history'),
+      JSON.stringify(entries.slice(0, MAX_HISTORY_ITEMS)),
+    );
+  } catch {
+    // localStorage unavailable
+  }
+}
+
+function formatRelativeTime(timestamp: number, t: (en: string, es: string) => string): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+  if (diffSec < 10) return t('just now', 'ahora');
+  if (diffSec < 60) return `${diffSec}s`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h`;
+  const diffDay = Math.floor(diffHr / 24);
+  return `${diffDay}d`;
+}
+
 export default function Sql() {
   const ui = useUI();
   const { t } = useI18n();
@@ -53,7 +186,7 @@ export default function Sql() {
   const queryParam = searchParams.get('query');
   const connectionParam = searchParams.get('connection');
 
-  const [panelTab, setPanelTab] = useState<'queries' | 'schema'>('queries');
+  const [panelTab, setPanelTab] = useState<'queries' | 'schema' | 'history'>('schema');
   const [treeFilter, setTreeFilter] = useState('');
   const [schemaFilter, setSchemaFilter] = useState('');
   const [expandedTables, setExpandedTables] = useState<Set<string>>(new Set());
@@ -63,6 +196,7 @@ export default function Sql() {
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [activeFolderId, setActiveFolderId] = useState<number | null>(null);
   const [selectedQueryId, setSelectedQueryId] = useState<number | null>(null);
+  const [savedSnapshot, setSavedSnapshot] = useState<SavedSnapshot | null>(null);
   const [queryName, setQueryName] = useState('');
   const [queryFolderId, setQueryFolderId] = useState<number | null>(null);
   const [panelCollapsed, setPanelCollapsed] = useState(() => {
@@ -72,16 +206,39 @@ export default function Sql() {
       return false;
     }
   });
+  const [editorHeight, setEditorHeight] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem(profileStorageKey('xj-sql-editor-height')));
+      if (Number.isFinite(saved) && saved >= MIN_EDITOR_HEIGHT && saved <= MAX_EDITOR_HEIGHT) {
+        return saved;
+      }
+    } catch {
+      // ignore
+    }
+    return DEFAULT_EDITOR_HEIGHT;
+  });
+  const [resizing, setResizing] = useState(false);
 
   const [sql, setSql] = useState(DEFAULT_SQL);
   const [limit, setLimit] = useState(200);
   const [result, setResult] = useState<SqliteQueryResult | null>(null);
+  const [resultFilter, setResultFilter] = useState('');
+  const [sort, setSort] = useState<SortState>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+
+  const [history, setHistory] = useState<HistoryEntry[]>(loadHistory);
+
   const [editingTable, setEditingTable] = useState<SqliteTable | null>(null);
   const [editingRow, setEditingRow] = useState<{
     index: number;
     draft: Record<string, string>;
   } | null>(null);
   const [savingRow, setSavingRow] = useState(false);
+  const [inspectedRow, setInspectedRow] = useState<{
+    index: number;
+    focusColumn?: string;
+  } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{
     index: number;
     row: Record<string, unknown>;
@@ -93,6 +250,19 @@ export default function Sql() {
   const selectedConnection = connections.find(
     (connection) => String(connection.id) === selection,
   );
+
+  const activeDialect: SqlSchema['kind'] =
+    schema?.kind ?? selectedConnection?.driver ?? 'sqlite';
+
+  const isDirty = useMemo(() => {
+    if (!selectedQueryId || !savedSnapshot) return false;
+    return (
+      savedSnapshot.sql !== sql ||
+      savedSnapshot.name !== queryName.trim() ||
+      savedSnapshot.folderId !== queryFolderId ||
+      savedSnapshot.connectionKey !== selection
+    );
+  }, [selectedQueryId, savedSnapshot, sql, queryName, queryFolderId, selection]);
 
   useSetViewContext({
     page: 'SQL',
@@ -120,26 +290,46 @@ export default function Sql() {
     },
   });
 
-  const buildConfigSchema = (info: Awaited<ReturnType<typeof api.sql.config>>): SqlSchema => ({
-    kind: 'sqlite',
-    label: t('Local configuration', 'Configuración local'),
-    path: info.path,
-    readOnly: true,
-    tables: info.tables,
-  });
+  const buildConfigSchema = useCallback(
+    (info: Awaited<ReturnType<typeof api.sql.config>>): SqlSchema => ({
+      kind: 'sqlite',
+      label: t('Local configuration', 'Configuración local'),
+      path: info.path,
+      readOnly: true,
+      tables: info.tables,
+    }),
+    [t],
+  );
+
+  const connectionLabel = useCallback(
+    (key: string) => {
+      if (key === 'config') return t('Local configuration', 'Configuración local');
+      return (
+        connections.find((connection) => String(connection.id) === key)?.name ??
+        t('Deleted connection', 'Conexión eliminada')
+      );
+    },
+    [connections, t],
+  );
 
   const execute = async (target: string, text: string, maxRows: number) => {
     if (target === 'config') return api.sql.query(text, maxRows);
     return api.sql.connectionQuery(Number(target), text, maxRows);
   };
 
-  const loadSchemaOnly = async (key: string) => {
+  const loadSchemaOnly = async (key: string, forceRefresh = false) => {
     setLoadingSchema(true);
     setSchemaError(null);
-    setExpandedTables(new Set());
+    if (!forceRefresh) setExpandedTables(new Set());
     try {
       if (key === 'config') {
-        if (!configSchema) throw new Error(t('Could not read the local configuration.', 'No se pudo leer la configuración local.'));
+        if (forceRefresh || !configSchema) {
+          const fresh = buildConfigSchema(await api.sql.config());
+          setConfigSchema(fresh);
+          setSchema(fresh);
+          setSelection('config');
+          return;
+        }
         setSchema(configSchema);
         setSelection('config');
         return;
@@ -150,7 +340,11 @@ export default function Sql() {
     } catch (err) {
       setSchema(null);
       setSelection(key);
-      setSchemaError(err instanceof Error ? err.message : t('Could not read the schema', 'No se pudo leer el esquema'));
+      setSchemaError(
+        err instanceof Error
+          ? err.message
+          : t('Could not read the schema', 'No se pudo leer el esquema'),
+      );
     } finally {
       setLoadingSchema(false);
     }
@@ -202,6 +396,7 @@ export default function Sql() {
               : null;
 
         if (targetQuery) {
+          setPanelTab('queries');
           const detail = await api.sql.queries.get(targetQuery.id);
           if (!alive) return;
           setSelectedQueryId(detail.id);
@@ -214,6 +409,12 @@ export default function Sql() {
             detail.connectionKey === 'config' ||
             connectionList.some((connection) => String(connection.id) === detail.connectionKey);
           const key = exists ? detail.connectionKey : 'config';
+          setSavedSnapshot({
+            name: detail.name,
+            folderId: detail.folderId,
+            connectionKey: key,
+            sql: detail.query,
+          });
           if (key === 'config') {
             setSelection('config');
             setSchema(local);
@@ -245,6 +446,7 @@ export default function Sql() {
           requestedConnId &&
           connectionList.some((connection) => String(connection.id) === requestedConnId)
         ) {
+          setPanelTab('schema');
           try {
             const next = await api.sql.connectionSchema(Number(requestedConnId));
             if (!alive) return;
@@ -254,7 +456,11 @@ export default function Sql() {
             if (!alive) return;
             setSelection('config');
             setSchema(local);
-            setSchemaError(err instanceof Error ? err.message : t('Could not read the connection', 'No se pudo leer la conexión'));
+            setSchemaError(
+              err instanceof Error
+                ? err.message
+                : t('Could not read the connection', 'No se pudo leer la conexión'),
+            );
           } finally {
             if (alive) {
               setLoadingSchema(false);
@@ -268,15 +474,25 @@ export default function Sql() {
         setSchema(local);
         setLoadingSchema(false);
         setInitialized(true);
-        const first = config.tables.find((table) => table.name === 'app_settings') ?? config.tables[0];
+        const first =
+          config.tables.find((table) => table.name === 'app_settings') ?? config.tables[0];
         if (first) {
           const initial = `SELECT * FROM ${quoteIdentifier(first.name, 'sqlite')} LIMIT 100;`;
           setSql(initial);
-          setResult(await api.sql.query(initial, 200));
+          const initialResult = await api.sql.query(initial, 200);
+          if (!alive) return;
+          setResult(initialResult);
+          if (first.type === 'table' && first.primaryKey.length > 0) {
+            setEditingTable(first);
+          }
         }
       } catch (err) {
         if (alive) {
-          setError(err instanceof Error ? err.message : t('Could not open the local database', 'No se pudo abrir la base de datos local'));
+          setError(
+            err instanceof Error
+              ? err.message
+              : t('Could not open the local database', 'No se pudo abrir la base de datos local'),
+          );
           setLoadingSchema(false);
           setInitialized(true);
         }
@@ -310,11 +526,66 @@ export default function Sql() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(profileStorageKey('xj-sql-panel-collapsed'), panelCollapsed ? '1' : '0');
+      localStorage.setItem(
+        profileStorageKey('xj-sql-panel-collapsed'),
+        panelCollapsed ? '1' : '0',
+      );
     } catch {
       // no localStorage
     }
   }, [panelCollapsed]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(profileStorageKey('xj-sql-editor-height'), String(editorHeight));
+    } catch {
+      // no localStorage
+    }
+  }, [editorHeight]);
+
+  useEffect(() => {
+    if (!exportOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(event.target as Node)) {
+        setExportOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    return () => window.removeEventListener('mousedown', onPointerDown);
+  }, [exportOpen]);
+
+  useEffect(() => {
+    if (!inspectedRow && !deleteTarget) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        if (deleteTarget && !savingRow) {
+          setDeleteTarget(null);
+        } else if (inspectedRow) {
+          setInspectedRow(null);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [inspectedRow, deleteTarget, savingRow]);
+
+  const recordHistory = useCallback(
+    (entry: Omit<HistoryEntry, 'id' | 'ranAt'>) => {
+      setHistory((current) => {
+        const next: HistoryEntry[] = [
+          {
+            ...entry,
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            ranAt: Date.now(),
+          },
+          ...current,
+        ].slice(0, MAX_HISTORY_ITEMS);
+        saveHistory(next);
+        return next;
+      });
+    },
+    [],
+  );
 
   const formatQuery = () => {
     if (!sql.trim()) return;
@@ -324,15 +595,24 @@ export default function Sql() {
       setSql(formatSql(sql, { language: dialect }));
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('Could not format the query', 'No se pudo formatear la consulta'));
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not format the query', 'No se pudo formatear la consulta'),
+      );
     }
   };
 
   const run = async (text = sql, table: SqliteTable | null = null) => {
+    if (!text.trim()) return;
     setRunning(true);
     setError(null);
     setEditingRow(null);
     setDeleteTarget(null);
+    setInspectedRow(null);
+    setResultFilter('');
+    setSort(null);
+    const label = connectionLabel(selection);
     try {
       const next = await execute(selection, text, limit);
       setResult(next);
@@ -340,10 +620,30 @@ export default function Sql() {
       setEditingTable(
         table && table.type === 'table' && primaryKey.length > 0 ? table : null,
       );
+      recordHistory({
+        sql: text.trim(),
+        connectionKey: selection,
+        connectionLabel: label,
+        elapsedMs: next.elapsedMs,
+        rowCount: next.rows.length,
+        error: null,
+      });
     } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : t('Could not run the query', 'No se pudo ejecutar la consulta');
       setResult(null);
       setEditingTable(null);
-      setError(err instanceof Error ? err.message : t('Could not run the query', 'No se pudo ejecutar la consulta'));
+      setError(message);
+      recordHistory({
+        sql: text.trim(),
+        connectionKey: selection,
+        connectionLabel: label,
+        elapsedMs: null,
+        rowCount: null,
+        error: message,
+      });
     } finally {
       setRunning(false);
     }
@@ -351,9 +651,33 @@ export default function Sql() {
 
   const openTable = (table: SqliteTable) => {
     if (!schema) return;
-    const next = `SELECT * FROM ${quoteIdentifier(table.name, schema.kind)} LIMIT 100;`;
+    const next = `SELECT * FROM ${quoteIdentifier(table.name, schema.kind)} LIMIT ${Math.min(limit, 100)};`;
     setSql(next);
     void run(next, table);
+  };
+
+  const insertIdentifierIntoEditor = (identifier: string) => {
+    const quoted = quoteIdentifier(identifier, activeDialect);
+    setSql((current) => {
+      if (!current.trim()) return quoted;
+      const sep = /[\s(,.]$/.test(current) ? '' : ' ';
+      return `${current}${sep}${quoted}`;
+    });
+    ui.toast(t('Inserted "{name}"', 'Se insertó "{name}"', { name: identifier }), 'ok');
+  };
+
+  const copyText = async (value: string, label?: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      ui.toast(
+        label
+          ? t('Copied {label}', 'Se copió {label}', { label })
+          : t('Copied to clipboard', 'Copiado al portapapeles'),
+        'ok',
+      );
+    } catch {
+      // clipboard unavailable
+    }
   };
 
   const deleteKeyLabel =
@@ -367,13 +691,22 @@ export default function Sql() {
     Boolean(editingTable && result) &&
     (editingTable?.primaryKey ?? []).every((column) => result?.columns.includes(column) ?? false);
 
+  const columnTypesByName = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!editingTable) return map;
+    for (const column of editingTable.columns) {
+      if (column.type) map.set(column.name, column.type);
+    }
+    return map;
+  }, [editingTable]);
+
   const rowKey = (row: Record<string, unknown>): Record<string, unknown> => {
     const key: Record<string, unknown> = {};
     for (const pk of editingTable?.primaryKey ?? []) key[pk] = row[pk];
     return key;
   };
 
-  const startRowEdit = (index: number, row: Record<string, unknown>) => {
+  const startRowEdit = (originalIndex: number, row: Record<string, unknown>) => {
     if (!editingTable) return;
     const draft: Record<string, string> = {};
     for (const column of result?.columns ?? []) {
@@ -382,7 +715,8 @@ export default function Sql() {
       draft[column] = cellValue(row[column]);
     }
     setDeleteTarget(null);
-    setEditingRow({ index, draft });
+    setInspectedRow(null);
+    setEditingRow({ index: originalIndex, draft });
   };
 
   const saveRow = async () => {
@@ -415,7 +749,12 @@ export default function Sql() {
           ? await api.sql.updateConfigRow(editingTable.name, key, changes)
           : await api.sql.updateRow(Number(selection), editingTable.name, key, changes);
       if (updated === 0) {
-        setError(t('No row matched that primary key.', 'Ninguna fila coincidió con esa clave primaria.'));
+        setError(
+          t(
+            'No row matched that primary key.',
+            'Ninguna fila coincidió con esa clave primaria.',
+          ),
+        );
         return;
       }
       setResult({
@@ -425,9 +764,16 @@ export default function Sql() {
         ),
       });
       setEditingRow(null);
-      ui.toast(t('Row saved in {name}', 'Fila guardada en {name}', { name: editingTable.name }), 'ok');
+      ui.toast(
+        t('Row saved in {name}', 'Fila guardada en {name}', { name: editingTable.name }),
+        'ok',
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('Could not update the row', 'No se pudo actualizar la fila'));
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not update the row', 'No se pudo actualizar la fila'),
+      );
     } finally {
       setSavingRow(false);
     }
@@ -444,7 +790,12 @@ export default function Sql() {
           ? await api.sql.deleteConfigRow(editingTable.name, key)
           : await api.sql.deleteRow(Number(selection), editingTable.name, key);
       if (deleted === 0) {
-        setError(t('No row matched that primary key.', 'Ninguna fila coincidió con esa clave primaria.'));
+        setError(
+          t(
+            'No row matched that primary key.',
+            'Ninguna fila coincidió con esa clave primaria.',
+          ),
+        );
         return;
       }
       setResult((current) =>
@@ -452,22 +803,21 @@ export default function Sql() {
           ? { ...current, rows: current.rows.filter((_, index) => index !== deleteTarget.index) }
           : current,
       );
+      setInspectedRow(null);
       setDeleteTarget(null);
       setDeleteInput('');
-      ui.toast(t('Row deleted from {name}', 'Fila eliminada de {name}', { name: editingTable.name }), 'ok');
+      ui.toast(
+        t('Row deleted from {name}', 'Fila eliminada de {name}', { name: editingTable.name }),
+        'ok',
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('Could not delete the row', 'No se pudo eliminar la fila'));
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not delete the row', 'No se pudo eliminar la fila'),
+      );
     } finally {
       setSavingRow(false);
-    }
-  };
-
-  const copyColumnName = async (columnName: string) => {
-    try {
-      await navigator.clipboard.writeText(columnName);
-      ui.toast(t('Copied "{name}"', 'Se copió "{name}"', { name: columnName }), 'ok');
-    } catch {
-      // clipboard unavailable
     }
   };
 
@@ -479,6 +829,8 @@ export default function Sql() {
   const selectConnection = async (value: string) => {
     if (value === selection) return;
     setResult(null);
+    setEditingTable(null);
+    setInspectedRow(null);
     setError(null);
     setSearchParams({}, { replace: true });
     await loadSchemaOnly(value);
@@ -493,26 +845,42 @@ export default function Sql() {
       setActiveFolderId(detail.folderId);
       setSql(detail.query);
       setResult(null);
+      setEditingTable(null);
+      setInspectedRow(null);
       setError(null);
       const exists =
         detail.connectionKey === 'config' ||
         connections.some((connection) => String(connection.id) === detail.connectionKey);
-      await loadSchemaOnly(exists ? detail.connectionKey : 'config');
+      const targetKey = exists ? detail.connectionKey : 'config';
+      setSavedSnapshot({
+        name: detail.name,
+        folderId: detail.folderId,
+        connectionKey: targetKey,
+        sql: detail.query,
+      });
+      await loadSchemaOnly(targetKey);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('Could not open the query', 'No se pudo abrir la consulta'));
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not open the query', 'No se pudo abrir la consulta'),
+      );
     }
   };
 
   const newQuery = () => {
     setSelectedQueryId(null);
+    setSavedSnapshot(null);
     setQueryName('');
     setQueryFolderId(activeFolderId);
     setSql('');
     setResult(null);
+    setEditingTable(null);
+    setInspectedRow(null);
     setError(null);
   };
 
-  const saveQuery = async () => {
+  const saveQuery = useCallback(async () => {
     if (!sql.trim()) {
       setError(t('Write a query before saving.', 'Escribe una consulta antes de guardar.'));
       return;
@@ -529,6 +897,12 @@ export default function Sql() {
         : await api.sql.queries.create(payload);
       setSelectedQueryId(data.id);
       setQueryName(data.name);
+      setSavedSnapshot({
+        name: data.name,
+        folderId: data.folderId,
+        connectionKey: data.connectionKey,
+        sql: data.query,
+      });
       setQueries((current) => {
         const summary = {
           id: data.id,
@@ -544,9 +918,24 @@ export default function Sql() {
       ui.toast(t('Query saved', 'Consulta guardada'), 'ok');
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('Could not save the query', 'No se pudo guardar la consulta'));
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not save the query', 'No se pudo guardar la consulta'),
+      );
     }
-  };
+  }, [sql, queryName, selection, queryFolderId, selectedQueryId, ui, t]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        void saveQuery();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [saveQuery]);
 
   const duplicateQuery = async (query: SavedSqlQuerySummary) => {
     try {
@@ -564,16 +953,22 @@ export default function Sql() {
       await loadSavedQuery(data.id);
       ui.toast(t('Query duplicated', 'Consulta duplicada'), 'ok');
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('Could not duplicate the query', 'No se pudo duplicar la consulta'));
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not duplicate the query', 'No se pudo duplicar la consulta'),
+      );
     }
   };
 
   const removeQuery = async (query: SavedSqlQuerySummary) => {
     const ok = await ui.confirm({
       title: t('Delete query', 'Eliminar consulta'),
-      message: t('Delete "{name}"? This cannot be undone.', '¿Eliminar "{name}"? Esta acción no se puede deshacer.', {
-        name: query.name,
-      }),
+      message: t(
+        'Delete "{name}"? This cannot be undone.',
+        '¿Eliminar "{name}"? Esta acción no se puede deshacer.',
+        { name: query.name },
+      ),
       confirmLabel: t('Delete', 'Eliminar'),
       danger: true,
     });
@@ -588,7 +983,11 @@ export default function Sql() {
       }
       ui.toast(t('Query deleted', 'Consulta eliminada'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('Could not delete the query', 'No se pudo eliminar la consulta'));
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not delete the query', 'No se pudo eliminar la consulta'),
+      );
     }
   };
 
@@ -610,9 +1009,16 @@ export default function Sql() {
         return next;
       });
       setActiveFolderId(folder.id);
-      ui.toast(t('Folder "{name}" created', 'Carpeta "{name}" creada', { name: folder.name }), 'ok');
+      ui.toast(
+        t('Folder "{name}" created', 'Carpeta "{name}" creada', { name: folder.name }),
+        'ok',
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('Could not create the folder', 'No se pudo crear la carpeta'));
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not create the folder', 'No se pudo crear la carpeta'),
+      );
     }
   };
 
@@ -631,7 +1037,11 @@ export default function Sql() {
       );
       ui.toast(t('Folder renamed', 'Carpeta renombrada'), 'ok');
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('Could not rename the folder', 'No se pudo renombrar la carpeta'));
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not rename the folder', 'No se pudo renombrar la carpeta'),
+      );
     }
   };
 
@@ -642,16 +1052,22 @@ export default function Sql() {
       await refreshLists();
       ui.toast(t('Folder duplicated', 'Carpeta duplicada'), 'ok');
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('Could not duplicate the folder', 'No se pudo duplicar la carpeta'));
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not duplicate the folder', 'No se pudo duplicar la carpeta'),
+      );
     }
   };
 
   const removeFolder = async (folder: SqlQueryFolder) => {
     const ok = await ui.confirm({
       title: t('Delete folder', 'Eliminar carpeta'),
-      message: t('Delete "{name}" and all its saved queries?', '¿Eliminar "{name}" y todas sus consultas guardadas?', {
-        name: folder.name,
-      }),
+      message: t(
+        'Delete "{name}" and all its saved queries?',
+        '¿Eliminar "{name}" y todas sus consultas guardadas?',
+        { name: folder.name },
+      ),
       confirmLabel: t('Delete', 'Eliminar'),
       danger: true,
     });
@@ -663,7 +1079,11 @@ export default function Sql() {
       if (selectedQueryId && !list.some((item) => item.id === selectedQueryId)) newQuery();
       ui.toast(t('Folder deleted', 'Carpeta eliminada'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('Could not delete the folder', 'No se pudo eliminar la carpeta'));
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not delete the folder', 'No se pudo eliminar la carpeta'),
+      );
     }
   };
 
@@ -685,6 +1105,41 @@ export default function Sql() {
     });
   };
 
+  const toggleAllTables = () => {
+    const allNames = (schema?.tables ?? []).map((table) => table.name);
+    if (allNames.length === 0) return;
+    if (expandedTables.size >= allNames.length) {
+      setExpandedTables(new Set());
+    } else {
+      setExpandedTables(new Set(allNames));
+    }
+  };
+
+  const startResize = (event: React.MouseEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const startY = event.clientY;
+    const startHeight = editorHeight;
+    setResizing(true);
+
+    const onMove = (moveEvent: MouseEvent) => {
+      const delta = moveEvent.clientY - startY;
+      const clamped = Math.min(
+        MAX_EDITOR_HEIGHT,
+        Math.max(MIN_EDITOR_HEIGHT, startHeight + delta),
+      );
+      setEditorHeight(clamped);
+    };
+
+    const onUp = () => {
+      setResizing(false);
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
   const flattenedFolders = useMemo(() => {
     const list: { folder: SqlQueryFolder; depth: number }[] = [];
     const walk = (parentId: number | null, depth: number) => {
@@ -697,21 +1152,13 @@ export default function Sql() {
     return list;
   }, [queryFolders]);
 
-  const connectionLabel = (key: string) => {
-    if (key === 'config') return t('Local configuration', 'Configuración local');
-    return (
-      connections.find((connection) => String(connection.id) === key)?.name ??
-      t('Deleted connection', 'Conexión eliminada')
-    );
-  };
-
   const normalizedFilter = treeFilter.trim().toLowerCase();
   const filteredQueries = useMemo(() => {
     if (!normalizedFilter) return queries;
     return queries.filter((q) =>
       `${q.name} ${connectionLabel(q.connectionKey)}`.toLowerCase().includes(normalizedFilter),
     );
-  }, [queries, normalizedFilter, connections]);
+  }, [queries, normalizedFilter, connectionLabel]);
 
   const filteredTables = useMemo(() => {
     const tables = schema?.tables ?? [];
@@ -724,35 +1171,118 @@ export default function Sql() {
     );
   }, [schema, schemaFilter]);
 
+  const displayedRows = useMemo(() => {
+    if (!result) return [];
+    const indexed = result.rows.map((row, originalIndex) => ({ row, originalIndex }));
+    const needle = resultFilter.trim().toLowerCase();
+    const filtered = needle
+      ? indexed.filter(({ row }) =>
+          result.columns.some((column) =>
+            cellValue(row[column]).toLowerCase().includes(needle),
+          ),
+        )
+      : indexed;
+    if (!sort) return filtered;
+    const factor = sort.direction === 'asc' ? 1 : -1;
+    return [...filtered].sort(
+      (a, b) => compareCellValues(a.row[sort.column], b.row[sort.column]) * factor,
+    );
+  }, [result, resultFilter, sort]);
+
+  const toggleSort = (column: string) => {
+    setSort((current) => {
+      if (!current || current.column !== column) return { column, direction: 'asc' };
+      if (current.direction === 'asc') return { column, direction: 'desc' };
+      return null;
+    });
+  };
+
+  const exportRows = displayedRows.map((item) => item.row);
+
+  const handleCopyJson = () => {
+    if (!result) return;
+    setExportOpen(false);
+    void copyText(JSON.stringify(exportRows, null, 2), 'JSON');
+  };
+
+  const handleCopyCsv = () => {
+    if (!result) return;
+    setExportOpen(false);
+    void copyText(toCsv(result.columns, exportRows), 'CSV');
+  };
+
+  const handleDownloadCsv = () => {
+    if (!result) return;
+    setExportOpen(false);
+    const csv = toCsv(result.columns, exportRows);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    const baseName = (editingTable?.name || queryName.trim() || 'sql-result')
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .toLowerCase();
+    anchor.href = url;
+    anchor.download = `${baseName}.csv`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+    ui.toast(t('Downloaded CSV', 'CSV descargado'), 'ok');
+  };
+
+  const restoreHistoryEntry = async (entry: HistoryEntry) => {
+    setSql(entry.sql);
+    setSelectedQueryId(null);
+    setSavedSnapshot(null);
+    setQueryName('');
+    setError(null);
+    const exists =
+      entry.connectionKey === 'config' ||
+      connections.some((connection) => String(connection.id) === entry.connectionKey);
+    if (exists && entry.connectionKey !== selection) {
+      await loadSchemaOnly(entry.connectionKey);
+    }
+  };
+
+  const clearHistory = () => {
+    setHistory([]);
+    saveHistory([]);
+  };
+
   const queryItem = (query: SavedSqlQuerySummary, depth: number) => (
-    <div key={query.id} className={`http-saved${query.id === selectedQueryId ? ' is-active' : ''}`}>
+    <div
+      key={query.id}
+      className={`sql-tree-query${query.id === selectedQueryId ? ' is-active' : ''}`}
+    >
       <button
-        className="http-saved-main"
+        className="sql-tree-query-main"
         type="button"
-        style={{ paddingLeft: 8 + depth * 14 }}
+        style={{ paddingLeft: 10 + depth * 14 }}
         onClick={() => void loadSavedQuery(query.id)}
       >
-        <span className="http-saved-text">
+        <Icon name="code" width={13} height={13} className="sql-tree-query-icon" />
+        <span className="sql-tree-query-text">
           <strong>{query.name}</strong>
           <small>{connectionLabel(query.connectionKey)}</small>
         </span>
       </button>
-      <button
-        className="http-saved-duplicate"
-        type="button"
-        title={t('Duplicate query', 'Duplicar consulta')}
-        onClick={() => void duplicateQuery(query)}
-      >
-        <Icon name="copy" width={13} height={13} />
-      </button>
-      <button
-        className="http-saved-delete"
-        type="button"
-        title={t('Delete query', 'Eliminar consulta')}
-        onClick={() => void removeQuery(query)}
-      >
-        <Icon name="x" width={13} height={13} />
-      </button>
+      <span className="sql-tree-item-actions">
+        <button
+          type="button"
+          title={t('Duplicate query', 'Duplicar consulta')}
+          onClick={() => void duplicateQuery(query)}
+        >
+          <Icon name="copy" width={12} height={12} />
+        </button>
+        <button
+          type="button"
+          className="is-danger"
+          title={t('Delete query', 'Eliminar consulta')}
+          onClick={() => void removeQuery(query)}
+        >
+          <Icon name="x" width={12} height={12} />
+        </button>
+      </span>
     </div>
   );
 
@@ -763,41 +1293,66 @@ export default function Sql() {
         .map((folder) => {
           const isExpanded = expanded.has(folder.id);
           return (
-            <div key={folder.id}>
+            <div key={folder.id} className="sql-tree-folder-group">
               <div
-                className={`http-folder-row${activeFolderId === folder.id ? ' is-active' : ''}`}
-                style={{ paddingLeft: 4 + depth * 14 }}
+                className={`sql-tree-folder${activeFolderId === folder.id ? ' is-active' : ''}`}
+                style={{ paddingLeft: 6 + depth * 14 }}
               >
                 <button
-                  className="http-folder-toggle"
+                  className="sql-tree-chevron"
                   type="button"
                   onClick={() => toggleFolder(folder.id)}
-                  aria-label={isExpanded ? t('Collapse folder', 'Contraer carpeta') : t('Expand folder', 'Expandir carpeta')}
+                  aria-label={
+                    isExpanded
+                      ? t('Collapse folder', 'Contraer carpeta')
+                      : t('Expand folder', 'Expandir carpeta')
+                  }
                 >
-                  <Icon name={isExpanded ? 'chevron-down' : 'chevron-right'} width={12} height={12} />
+                  <Icon
+                    name={isExpanded ? 'chevron-down' : 'chevron-right'}
+                    width={12}
+                    height={12}
+                  />
                 </button>
                 <button
-                  className="http-folder-main"
+                  className="sql-tree-folder-main"
                   type="button"
                   onClick={() => {
                     setActiveFolderId(folder.id);
                     if (!isExpanded) toggleFolder(folder.id);
                   }}
                 >
-                  <Icon name="folder" width={14} height={14} />
+                  <Icon name="folder" width={13} height={13} />
                   <span>{folder.name}</span>
                 </button>
-                <span className="http-folder-actions">
-                  <button type="button" title={t('New subfolder', 'Nueva subcarpeta')} onClick={() => void createFolder(folder.id)}>
+                <span className="sql-tree-item-actions">
+                  <button
+                    type="button"
+                    title={t('New subfolder', 'Nueva subcarpeta')}
+                    onClick={() => void createFolder(folder.id)}
+                  >
                     <Icon name="plus" width={12} height={12} />
                   </button>
-                  <button type="button" title={t('Duplicate', 'Duplicar')} onClick={() => void duplicateFolder(folder)}>
+                  <button
+                    type="button"
+                    title={t('Duplicate', 'Duplicar')}
+                    onClick={() => void duplicateFolder(folder)}
+                  >
                     <Icon name="copy" width={12} height={12} />
                   </button>
-                  <button type="button" title={t('Rename', 'Renombrar')} onClick={() => void renameFolder(folder)}>
+                  <button
+                    type="button"
+                    title={t('Rename', 'Renombrar')}
+                    onClick={() => void renameFolder(folder)}
+                  >
                     <Icon name="edit" width={12} height={12} />
                   </button>
-                  <button type="button" title={t('Delete', 'Eliminar')} onClick={() => void removeFolder(folder)}>
+                  <button
+                    type="button"
+                    className="is-danger"
+                    title={t('Delete', 'Eliminar')}
+                    onClick={() => void removeFolder(folder)}
+                  >
                     <Icon name="x" width={12} height={12} />
                   </button>
                 </span>
@@ -806,91 +1361,262 @@ export default function Sql() {
             </div>
           );
         })}
-      {queries.filter((query) => query.folderId === parentId).map((query) => queryItem(query, depth))}
+      {queries
+        .filter((query) => query.folderId === parentId)
+        .map((query) => queryItem(query, depth))}
     </>
   );
 
-  return (
-    <>
+  const inspectedRowData =
+    inspectedRow && result ? result.rows[inspectedRow.index] ?? null : null;
 
-      <div className={`http-layout${panelCollapsed ? ' is-collapsed' : ''}`}>
+  const connectionStatus = loadingSchema ? 'loading' : schema ? 'ok' : 'error';
+
+  return (
+    <div className={`sql-workbench${resizing ? ' is-resizing' : ''}`}>
+      <header className="sql-topbar">
+        <div className="sql-topbar-left">
+          <button
+            type="button"
+            className={`sql-icon-btn${!panelCollapsed ? ' is-active' : ''}`}
+            onClick={() => setPanelCollapsed((value) => !value)}
+            title={
+              panelCollapsed
+                ? t('Show explorer panel', 'Mostrar panel explorador')
+                : t('Hide explorer panel', 'Ocultar panel explorador')
+            }
+            aria-label={
+              panelCollapsed
+                ? t('Show explorer panel', 'Mostrar panel explorador')
+                : t('Hide explorer panel', 'Ocultar panel explorador')
+            }
+          >
+            <Icon name="sidebar" width={15} height={15} />
+          </button>
+
+          <div className="sql-conn-picker">
+            <span
+              className={`sql-conn-dot is-${connectionStatus}`}
+              title={
+                connectionStatus === 'ok'
+                  ? t('Connected', 'Conectado')
+                  : connectionStatus === 'loading'
+                    ? t('Connecting…', 'Conectando…')
+                    : t('Connection error', 'Error de conexión')
+              }
+            />
+            <span className={`sql-driver-pill is-${activeDialect}`}>
+              {driverShortLabel(activeDialect)}
+            </span>
+            <select
+              className="sql-conn-select"
+              aria-label={t('SQL connection', 'Conexión SQL')}
+              value={selection}
+              disabled={loadingSchema}
+              onChange={(event) => void selectConnection(event.target.value)}
+            >
+              <option value="config">
+                {t('Local configuration (SQLite)', 'Configuración local (SQLite)')}
+              </option>
+              {connections.map((connection) => (
+                <option key={connection.id} value={connection.id}>
+                  {connection.name} · {connection.driver}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <span className="sql-conn-meta mono" title={schema?.path ?? schema?.label ?? ''}>
+            {schema
+              ? `${schema.tables.length} ${
+                  schema.tables.length === 1 ? t('table', 'tabla') : t('tables', 'tablas')
+                }${schema.path ? ` · ${schema.path}` : ''}`
+              : loadingSchema
+                ? t('Reading schema…', 'Leyendo el esquema…')
+                : t('Disconnected', 'Sin conexión')}
+          </span>
+        </div>
+
+        <div className="sql-topbar-right">
+          <span
+            className="sql-readonly-pill"
+            title={t(
+              'Queries run read-only. Opening a table with a primary key enables inline Edit and Delete actions.',
+              'Las consultas se ejecutan en solo lectura. Abrir una tabla con clave primaria habilita Editar y Eliminar por fila.',
+            )}
+          >
+            <Icon name="lock" width={11} height={11} />
+            <span>{t('Read-only', 'Solo lectura')}</span>
+          </span>
+
+          <button
+            type="button"
+            className="sql-icon-btn"
+            disabled={loadingSchema}
+            onClick={() => void loadSchemaOnly(selection, true)}
+            title={t('Refresh schema', 'Actualizar esquema')}
+            aria-label={t('Refresh schema', 'Actualizar esquema')}
+          >
+            <Icon
+              name="refresh"
+              width={14}
+              height={14}
+              className={loadingSchema ? 'sql-spin' : undefined}
+            />
+          </button>
+
+          <Link className="btn btn-sm sql-topbar-link" to="/settings">
+            <Icon name="settings" width={13} height={13} />
+            <span>{t('Connections', 'Conexiones')}</span>
+          </Link>
+        </div>
+      </header>
+
+      <div className={`sql-body${panelCollapsed ? ' is-collapsed' : ''}`}>
         {!panelCollapsed && (
-          <aside className="http-list">
-            <div className="panel-tabs">
+          <aside className="sql-sidebar">
+            <div className="sql-sidebar-tabs" role="tablist">
               <button
                 type="button"
-                className={`panel-tab${panelTab === 'queries' ? ' is-active' : ''}`}
-                onClick={() => setPanelTab('queries')}
+                role="tab"
+                aria-selected={panelTab === 'schema'}
+                className={`sql-sidebar-tab${panelTab === 'schema' ? ' is-active' : ''}`}
+                onClick={() => setPanelTab('schema')}
               >
-                {t('Queries', 'Consultas')} <span className="tab-count">{queries.length}</span>
+                <span>{t('Schema', 'Esquema')}</span>
+                <span className="sql-tab-badge">{schema?.tables.length ?? 0}</span>
               </button>
               <button
                 type="button"
-                className={`panel-tab${panelTab === 'schema' ? ' is-active' : ''}`}
-                onClick={() => setPanelTab('schema')}
+                role="tab"
+                aria-selected={panelTab === 'queries'}
+                className={`sql-sidebar-tab${panelTab === 'queries' ? ' is-active' : ''}`}
+                onClick={() => setPanelTab('queries')}
               >
-                {t('Schema', 'Esquema')} <span className="tab-count">{schema?.tables.length ?? 0}</span>
+                <span>{t('Saved', 'Guardadas')}</span>
+                <span className="sql-tab-badge">{queries.length}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={panelTab === 'history'}
+                className={`sql-sidebar-tab${panelTab === 'history' ? ' is-active' : ''}`}
+                onClick={() => setPanelTab('history')}
+              >
+                <span>{t('History', 'Historial')}</span>
+                {history.length > 0 && (
+                  <span className="sql-tab-badge">{history.length}</span>
+                )}
               </button>
             </div>
 
-            {panelTab === 'queries' ? (
+            {panelTab === 'queries' && (
               <>
-                <div className="http-list-head">
+                <div className="sql-sidebar-actions">
                   <button className="btn btn-sm" type="button" onClick={newQuery}>
-                    + {t('Query', 'Consulta')}
+                    <Icon name="plus" width={12} height={12} />
+                    <span>{t('Query', 'Consulta')}</span>
                   </button>
                   <button
                     className="btn btn-sm"
                     type="button"
                     onClick={() => void createFolder(activeFolderId)}
                   >
-                    + {t('Folder', 'Carpeta')}
+                    <Icon name="folder" width={12} height={12} />
+                    <span>{t('Folder', 'Carpeta')}</span>
                   </button>
                 </div>
-                <div className="tree-filter-wrap">
-                  <Icon name="search" width={13} height={13} className="tree-filter-icon" />
+                <div className="sql-sidebar-search">
+                  <Icon name="search" width={13} height={13} />
                   <input
-                    className="tree-filter-input"
                     value={treeFilter}
                     placeholder={t('Filter queries…', 'Filtrar consultas…')}
                     onChange={(event) => setTreeFilter(event.target.value)}
                   />
+                  {treeFilter && (
+                    <button
+                      type="button"
+                      className="sql-input-clear"
+                      onClick={() => setTreeFilter('')}
+                      aria-label={t('Clear filter', 'Limpiar filtro')}
+                    >
+                      <Icon name="x" width={11} height={11} />
+                    </button>
+                  )}
                 </div>
-                <div className="http-saved-list">
+                <div className="sql-sidebar-scroll">
                   {normalizedFilter ? (
                     filteredQueries.length > 0 ? (
                       filteredQueries.map((query) => queryItem(query, 0))
                     ) : (
-                      <p className="http-empty">{t('No matching queries.', 'No hay consultas coincidentes.')}</p>
+                      <p className="sql-sidebar-empty">
+                        {t('No matching queries.', 'No hay consultas coincidentes.')}
+                      </p>
                     )
                   ) : (
                     <>
                       {renderTree(null, 0)}
                       {queries.length === 0 && queryFolders.length === 0 && (
-                        <p className="http-empty">{t('No saved queries.', 'No hay consultas guardadas.')}</p>
+                        <p className="sql-sidebar-empty">
+                          {t('No saved queries yet.', 'Aún no hay consultas guardadas.')}
+                        </p>
                       )}
                     </>
                   )}
                 </div>
               </>
-            ) : (
+            )}
+
+            {panelTab === 'schema' && (
               <>
-                <div className="tree-filter-wrap">
-                  <Icon name="search" width={13} height={13} className="tree-filter-icon" />
+                <div className="sql-sidebar-search has-extra">
+                  <Icon name="search" width={13} height={13} />
                   <input
-                    className="tree-filter-input"
                     value={schemaFilter}
                     placeholder={t('Filter tables or columns…', 'Filtrar tablas o columnas…')}
                     onChange={(event) => setSchemaFilter(event.target.value)}
                   />
+                  {schemaFilter && (
+                    <button
+                      type="button"
+                      className="sql-input-clear"
+                      onClick={() => setSchemaFilter('')}
+                      aria-label={t('Clear filter', 'Limpiar filtro')}
+                    >
+                      <Icon name="x" width={11} height={11} />
+                    </button>
+                  )}
+                  {(schema?.tables.length ?? 0) > 0 && (
+                    <button
+                      type="button"
+                      className="sql-sidebar-mini-btn"
+                      onClick={toggleAllTables}
+                      title={
+                        expandedTables.size >= (schema?.tables.length ?? 0)
+                          ? t('Collapse all tables', 'Contraer todas las tablas')
+                          : t('Expand all tables', 'Expandir todas las tablas')
+                      }
+                    >
+                      <Icon
+                        name={
+                          expandedTables.size >= (schema?.tables.length ?? 0)
+                            ? 'minimize'
+                            : 'maximize'
+                        }
+                        width={12}
+                        height={12}
+                      />
+                    </button>
+                  )}
                 </div>
-                <div className="http-saved-list schema-browser-list">
+
+                <div className="sql-sidebar-scroll">
                   {loadingSchema ? (
                     <div className="schema-loading-pad">
-                      <Skeleton lines={5} height={16} />
+                      <Skeleton lines={6} height={16} />
                     </div>
                   ) : filteredTables.length === 0 ? (
-                    <p className="http-empty">
+                    <p className="sql-sidebar-empty">
                       {schema?.tables.length === 0
                         ? t('No visible tables.', 'No hay tablas visibles.')
                         : t('No matching tables.', 'No hay tablas coincidentes.')}
@@ -899,14 +1625,22 @@ export default function Sql() {
                     filteredTables.map((table) => {
                       const isExpanded =
                         expandedTables.has(table.name) || schemaFilter.trim().length > 0;
+                      const isActiveTable = editingTable?.name === table.name;
+                      const isView = table.type.toLowerCase() === 'view';
                       return (
-                        <div key={table.name} className="schema-table-group">
-                          <div className="schema-table-row">
+                        <div key={table.name} className="sql-schema-group">
+                          <div
+                            className={`sql-schema-table${isActiveTable ? ' is-active' : ''}`}
+                          >
                             <button
                               type="button"
-                              className="http-folder-toggle"
+                              className="sql-tree-chevron"
                               onClick={() => toggleTable(table.name)}
-                              aria-label={isExpanded ? t('Collapse columns', 'Contraer columnas') : t('Expand columns', 'Expandir columnas')}
+                              aria-label={
+                                isExpanded
+                                  ? t('Collapse columns', 'Contraer columnas')
+                                  : t('Expand columns', 'Expandir columnas')
+                              }
                             >
                               <Icon
                                 name={isExpanded ? 'chevron-down' : 'chevron-right'}
@@ -916,33 +1650,77 @@ export default function Sql() {
                             </button>
                             <button
                               type="button"
-                              className="schema-table-btn"
-                              title={t('Run SELECT * FROM {table}', 'Ejecutar SELECT * FROM {table}', {
-                                table: table.name,
-                              })}
+                              className="sql-schema-table-main"
+                              title={t(
+                                'Run SELECT * FROM {table}',
+                                'Ejecutar SELECT * FROM {table}',
+                                { table: table.name },
+                              )}
                               onClick={() => openTable(table)}
                             >
-                              <Icon name="table" width={13} height={13} />
-                              <span className="schema-table-name">{table.name}</span>
+                              <Icon
+                                name={isView ? 'eye' : 'table'}
+                                width={13}
+                                height={13}
+                                className="sql-schema-table-icon"
+                              />
+                              <span className="sql-schema-table-name mono">{table.name}</span>
                               {table.rows !== null && (
-                                <span className="sql-table-count">{table.rows}</span>
+                                <span className="sql-schema-count">{table.rows}</span>
                               )}
                             </button>
+                            <button
+                              type="button"
+                              className="sql-schema-insert"
+                              title={t(
+                                'Insert table name in editor',
+                                'Insertar nombre de tabla en el editor',
+                              )}
+                              onClick={() => insertIdentifierIntoEditor(table.name)}
+                            >
+                              <Icon name="plus" width={11} height={11} />
+                            </button>
                           </div>
+
                           {isExpanded && (
-                            <div className="schema-columns">
-                              {table.columns.map((column) => (
-                                <button
-                                  key={column.name}
-                                  type="button"
-                                  className="schema-column-row"
-                                  title={t('Click to copy column name', 'Haz clic para copiar el nombre de la columna')}
-                                  onClick={() => void copyColumnName(column.name)}
-                                >
-                                  <span className="mono">{column.name}</span>
-                                  <span className="schema-column-type">{column.type}</span>
-                                </button>
-                              ))}
+                            <div className="sql-schema-cols">
+                              {table.columns.map((column) => {
+                                const isPk = table.primaryKey.includes(column.name);
+                                return (
+                                  <button
+                                    key={column.name}
+                                    type="button"
+                                    className="sql-schema-col"
+                                    title={t(
+                                      'Click to copy "{name}"',
+                                      'Haz clic para copiar "{name}"',
+                                      { name: column.name },
+                                    )}
+                                    onClick={() =>
+                                      void copyText(column.name, `"${column.name}"`)
+                                    }
+                                  >
+                                    <span className="sql-schema-col-left">
+                                      {isPk ? (
+                                        <Icon
+                                          name="key"
+                                          width={11}
+                                          height={11}
+                                          className="sql-pk-icon"
+                                        />
+                                      ) : (
+                                        <span className="sql-col-bullet" />
+                                      )}
+                                      <span className="mono">{column.name}</span>
+                                    </span>
+                                    {column.type && (
+                                      <span className="sql-schema-col-type">
+                                        {column.type.toLowerCase()}
+                                      </span>
+                                    )}
+                                  </button>
+                                );
+                              })}
                             </div>
                           )}
                         </div>
@@ -952,185 +1730,433 @@ export default function Sql() {
                 </div>
               </>
             )}
+
+            {panelTab === 'history' && (
+              <>
+                {history.length > 0 && (
+                  <div className="sql-history-head">
+                    <span>
+                      {t('{count} recent', '{count} recientes', { count: history.length })}
+                    </span>
+                    <button
+                      type="button"
+                      className="sql-text-btn"
+                      onClick={clearHistory}
+                    >
+                      {t('Clear', 'Limpiar')}
+                    </button>
+                  </div>
+                )}
+                <div className="sql-sidebar-scroll">
+                  {history.length === 0 ? (
+                    <p className="sql-sidebar-empty">
+                      {t(
+                        'Executed queries will appear here.',
+                        'Las consultas ejecutadas aparecerán aquí.',
+                      )}
+                    </p>
+                  ) : (
+                    history.map((entry) => (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        className={`sql-history-item${entry.error ? ' is-error' : ''}`}
+                        onClick={() => void restoreHistoryEntry(entry)}
+                      >
+                        <div className="sql-history-sql mono">
+                          {entry.sql.replace(/\s+/g, ' ')}
+                        </div>
+                        <div className="sql-history-meta">
+                          <span
+                            className={`sql-history-status ${entry.error ? 'is-error' : 'is-ok'}`}
+                          />
+                          <span className="sql-history-conn">{entry.connectionLabel}</span>
+                          <span className="sql-history-stats">
+                            {entry.error
+                              ? t('Error', 'Error')
+                              : `${entry.rowCount ?? 0} · ${entry.elapsedMs ?? 0}ms`}
+                          </span>
+                          <span className="sql-history-time">
+                            {formatRelativeTime(entry.ranAt, t)}
+                          </span>
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </>
+            )}
           </aside>
         )}
 
-        <div className="http-main">
-          <section className="sql-editor-block">
-            <div className="sql-connection-bar">
-              <select
-                className="sql-connection-inline"
-                aria-label={t('SQL connection', 'Conexión SQL')}
-                value={selection}
-                disabled={loadingSchema}
-                onChange={(event) => void selectConnection(event.target.value)}
+        <div className="sql-workspace">
+          {schemaError && (
+            <div className="sql-error-banner" role="alert">
+              <Icon name="alert-triangle" width={15} height={15} className="sql-error-icon" />
+              <div className="sql-error-content">
+                <strong>{t('Schema error', 'Error de esquema')}</strong>
+                <span className="mono">{schemaError}</span>
+              </div>
+              <button
+                type="button"
+                className="sql-error-dismiss"
+                onClick={() => setSchemaError(null)}
+                aria-label={t('Dismiss', 'Cerrar')}
               >
-                <option value="config">{t('Local configuration (SQLite)', 'Configuración local (SQLite)')}</option>
-                {connections.map((connection) => (
-                  <option key={connection.id} value={connection.id}>
-                    {connection.name} · {connection.driver}
-                  </option>
-                ))}
-              </select>
-              <span className="sql-connection-detail">
-                {schema
-                  ? t(
-                      '{count} {tables} · {path}',
-                      '{count} {tables} · {path}',
-                      {
-                        count: schema.tables.length,
-                        tables:
-                          schema.tables.length === 1
-                            ? t('table', 'tabla')
-                            : t('tables', 'tablas'),
-                        path: schema.path ?? schema.label,
-                      },
-                    )
-                  : loadingSchema
-                    ? t('Reading schema…', 'Leyendo el esquema…')
-                    : t('Not connected', 'Sin conexión')}
-              </span>
-              <div className="sql-editor-tools">
-                <button
-                  className="btn btn-sm"
-                  type="button"
-                  onClick={() => {
-                    setPanelCollapsed(false);
-                    setPanelTab('schema');
+                <Icon name="x" width={13} height={13} />
+              </button>
+            </div>
+          )}
+
+          <section className="sql-editor-card">
+            <div className="sql-editor-header">
+              <div className="sql-query-identity">
+                <input
+                  className="sql-query-title"
+                  value={queryName}
+                  maxLength={200}
+                  placeholder={t('Untitled query…', 'Consulta sin título…')}
+                  onChange={(event) => setQueryName(event.target.value)}
+                />
+                {isDirty && (
+                  <span
+                    className="sql-dirty-dot"
+                    title={t('Unsaved changes', 'Cambios sin guardar')}
+                  />
+                )}
+              </div>
+
+              <div className="sql-editor-controls">
+                <select
+                  className="sql-folder-select"
+                  value={queryFolderId ?? ''}
+                  title={t('Folder', 'Carpeta')}
+                  aria-label={t('Folder', 'Carpeta')}
+                  onChange={(event) => {
+                    const value = event.target.value ? Number(event.target.value) : null;
+                    setQueryFolderId(value);
+                    setActiveFolderId(value);
                   }}
                 >
-                  {t('Browse schema', 'Explorar esquema')}
+                  <option value="">{t('No folder', 'Sin carpeta')}</option>
+                  {flattenedFolders.map(({ folder, depth }) => (
+                    <option key={folder.id} value={folder.id}>
+                      {'— '.repeat(depth)}
+                      {folder.name}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  className="btn btn-sm sql-tool-btn"
+                  type="button"
+                  onClick={formatQuery}
+                  disabled={!sql.trim()}
+                  title={t('Format SQL', 'Formatear SQL')}
+                >
+                  <Icon name="code" width={13} height={13} />
+                  <span>{t('Format', 'Formatear')}</span>
                 </button>
-                <Link className="btn btn-sm" to="/settings">
-                  {t('Connections', 'Conexiones')}
-                </Link>
+
+                <button
+                  className="sql-icon-btn sql-icon-btn-sm"
+                  type="button"
+                  onClick={() => void copyText(sql, 'SQL')}
+                  disabled={!sql.trim()}
+                  title={t('Copy SQL', 'Copiar SQL')}
+                  aria-label={t('Copy SQL', 'Copiar SQL')}
+                >
+                  <Icon name="copy" width={13} height={13} />
+                </button>
+
+                <button
+                  className={`btn btn-sm sql-tool-btn${isDirty ? ' is-dirty' : ''}`}
+                  type="button"
+                  onClick={() => void saveQuery()}
+                  title={`${
+                    selectedQueryId ? t('Save changes', 'Guardar cambios') : t('Save', 'Guardar')
+                  } (${MOD_LABEL}S)`}
+                >
+                  <Icon name="save" width={13} height={13} />
+                  <span>{t('Save', 'Guardar')}</span>
+                </button>
               </div>
             </div>
 
-            {schemaError && <div className="alert mt">{schemaError}</div>}
-
-            <div className="sql-save-row mt">
-              <input
-                className="http-name"
-                value={queryName}
-                maxLength={200}
-                placeholder={t('Query name to save', 'Nombre de la consulta a guardar')}
-                onChange={(event) => setQueryName(event.target.value)}
+            <div className="sql-editor-surface" style={{ height: editorHeight }}>
+              <CodeEditor
+                className="sql-code-editor"
+                language="sql"
+                sqlSchema={sqlCompletionSchema}
+                value={sql}
+                height="100%"
+                onChange={setSql}
+                onRun={() => void run()}
+                placeholderText="SELECT * FROM table LIMIT 100;"
               />
-              <select
-                className="http-folder-select"
-                value={queryFolderId ?? ''}
-                title={t('Folder', 'Carpeta')}
-                onChange={(event) => {
-                  const value = event.target.value ? Number(event.target.value) : null;
-                  setQueryFolderId(value);
-                  setActiveFolderId(value);
-                }}
-              >
-                <option value="">{t('No folder', 'Sin carpeta')}</option>
-                {flattenedFolders.map(({ folder, depth }) => (
-                  <option key={folder.id} value={folder.id}>
-                    {'— '.repeat(depth)}
-                    {folder.name}
-                  </option>
-                ))}
-              </select>
-              <button className="btn btn-sm" type="button" onClick={formatQuery}>
-                {t('Format', 'Formatear')}
-              </button>
-              <button className="btn btn-sm" type="button" onClick={() => void saveQuery()}>
-                {selectedQueryId ? t('Save changes', 'Guardar cambios') : t('Save', 'Guardar')}
-              </button>
             </div>
 
-            <CodeEditor
-              language="sql"
-              sqlSchema={sqlCompletionSchema}
-              value={sql}
-              onChange={setSql}
-              onRun={() => void run()}
-              placeholderText="SELECT * FROM table LIMIT 100;"
-            />
-            <div className="sql-actions">
-              <span className="sql-hint sql-actions-hint">
-                {t('Ctrl+Space autocomplete · Ctrl+Enter to run', 'Ctrl+Space autocompletar · Ctrl+Enter para ejecutar')}
-              </span>
-              <div className="sql-actions-right">
-                <label className="field sql-limit">
-                  <select
-                    aria-label={t('Row limit', 'Límite de filas')}
-                    value={limit}
-                    onChange={(event) => setLimit(Number(event.target.value))}
-                  >
-                    {LIMITS.map((value) => (
-                      <option key={value} value={value}>
-                        {t('{count} rows', '{count} filas', { count: value })}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+            <div className="sql-editor-footer">
+              <div className="sql-shortcuts">
+                <span className="sql-shortcut-item">
+                  <kbd className="kbd">{MOD_LABEL}Enter</kbd>
+                  <span>{t('Run', 'Ejecutar')}</span>
+                </span>
+                <span className="sql-shortcut-item">
+                  <kbd className="kbd">Ctrl+Space</kbd>
+                  <span>{t('Complete', 'Autocompletar')}</span>
+                </span>
+              </div>
+
+              <div className="sql-run-group">
+                <select
+                  className="sql-limit-select"
+                  aria-label={t('Row limit', 'Límite de filas')}
+                  value={limit}
+                  onChange={(event) => setLimit(Number(event.target.value))}
+                >
+                  {LIMITS.map((value) => (
+                    <option key={value} value={value}>
+                      {t('Limit {count}', 'Límite {count}', { count: value })}
+                    </option>
+                  ))}
+                </select>
                 <button
-                  className="btn btn-primary"
+                  className="btn btn-primary sql-run-btn"
                   type="button"
                   onClick={() => void run()}
-                  disabled={running}
+                  disabled={running || !sql.trim()}
                 >
-                  {running ? t('Running…', 'Ejecutando…') : t('Run', 'Ejecutar')}
+                  <Icon
+                    name={running ? 'refresh' : 'play'}
+                    width={13}
+                    height={13}
+                    className={running ? 'sql-spin' : undefined}
+                  />
+                  <span>{running ? t('Running…', 'Ejecutando…') : t('Run', 'Ejecutar')}</span>
                 </button>
               </div>
             </div>
           </section>
 
-          {error && <div className="alert">{error}</div>}
+          <div
+            className="sql-resizer"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label={t('Resize SQL editor', 'Redimensionar editor SQL')}
+            title={t(
+              'Drag to resize editor · Double-click to reset',
+              'Arrastra para redimensionar · Doble clic para restablecer',
+            )}
+            onMouseDown={startResize}
+            onDoubleClick={() => setEditorHeight(DEFAULT_EDITOR_HEIGHT)}
+          >
+            <span className="sql-resizer-grip" />
+          </div>
 
-          <section className="sql-result">
-            <div className="sql-result-head">
-              <h2>{t('Result', 'Resultado')}</h2>
-              {result && (
-                <span className="sql-hint">
-                  {t('{count} {rows} · {ms} ms', '{count} {rows} · {ms} ms', {
-                    count: result.rows.length,
-                    rows: result.rows.length === 1 ? t('row', 'fila') : t('rows', 'filas'),
-                    ms: result.elapsedMs,
-                  })}
-                  {editable && (
-                    <span className="sql-editable-hint">
-                      {' '}
-                      ·{' '}
-                      {t('editable: {name} (pk: {pk})', 'editable: {name} (pk: {pk})', {
-                        name: editingTable?.name ?? '',
-                        pk: (editingTable?.primaryKey ?? []).join(', '),
-                      })}
+          {error && (
+            <div className="sql-error-banner" role="alert">
+              <Icon name="alert-triangle" width={15} height={15} className="sql-error-icon" />
+              <div className="sql-error-content">
+                <strong>{t('Query error', 'Error en la consulta')}</strong>
+                <span className="mono">{error}</span>
+              </div>
+              <button
+                type="button"
+                className="sql-error-dismiss"
+                onClick={() => setError(null)}
+                aria-label={t('Dismiss', 'Cerrar')}
+              >
+                <Icon name="x" width={13} height={13} />
+              </button>
+            </div>
+          )}
+
+          <section className="sql-results-card">
+            <div className="sql-results-header">
+              <div className="sql-results-meta">
+                <h2>{t('Results', 'Resultados')}</h2>
+                {result && (
+                  <>
+                    <span className="sql-stat-pill is-ok">
+                      <span className="sql-stat-dot" />
+                      {resultFilter.trim()
+                        ? `${displayedRows.length} / ${result.rows.length} ${
+                            result.rows.length === 1 ? t('row', 'fila') : t('rows', 'filas')
+                          }`
+                        : `${result.rows.length} ${
+                            result.rows.length === 1 ? t('row', 'fila') : t('rows', 'filas')
+                          }`}
                     </span>
-                  )}
-                  {result.truncated ? ` ${t('· truncated', '· truncado')}` : ''}
-                </span>
+                    <span className="sql-stat-pill mono">{result.elapsedMs} ms</span>
+                    {result.truncated && (
+                      <span className="sql-stat-pill is-warn">
+                        {t('Truncated', 'Truncado')}
+                      </span>
+                    )}
+                    {editable && editingTable && (
+                      <span
+                        className="sql-stat-pill is-editable"
+                        title={t('Primary key: {pk}', 'Clave primaria: {pk}', {
+                          pk: editingTable.primaryKey.join(', '),
+                        })}
+                      >
+                        <Icon name="key" width={11} height={11} />
+                        <span>{editingTable.name}</span>
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {result && result.columns.length > 0 && (
+                <div className="sql-results-tools">
+                  <div className="sql-results-search">
+                    <Icon name="search" width={13} height={13} />
+                    <input
+                      value={resultFilter}
+                      placeholder={t('Filter results…', 'Filtrar resultados…')}
+                      onChange={(event) => setResultFilter(event.target.value)}
+                    />
+                    {resultFilter && (
+                      <button
+                        type="button"
+                        className="sql-input-clear"
+                        onClick={() => setResultFilter('')}
+                        aria-label={t('Clear filter', 'Limpiar filtro')}
+                      >
+                        <Icon name="x" width={11} height={11} />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="sql-export-wrap" ref={exportMenuRef}>
+                    <button
+                      type="button"
+                      className="btn btn-sm sql-tool-btn"
+                      onClick={() => setExportOpen((open) => !open)}
+                      disabled={displayedRows.length === 0}
+                    >
+                      <Icon name="download" width={13} height={13} />
+                      <span>{t('Export', 'Exportar')}</span>
+                    </button>
+                    {exportOpen && (
+                      <div className="sql-export-menu" role="menu">
+                        <button type="button" role="menuitem" onClick={handleCopyJson}>
+                          <Icon name="copy" width={13} height={13} />
+                          <span>{t('Copy as JSON', 'Copiar como JSON')}</span>
+                        </button>
+                        <button type="button" role="menuitem" onClick={handleCopyCsv}>
+                          <Icon name="copy" width={13} height={13} />
+                          <span>{t('Copy as CSV', 'Copiar como CSV')}</span>
+                        </button>
+                        <button type="button" role="menuitem" onClick={handleDownloadCsv}>
+                          <Icon name="download" width={13} height={13} />
+                          <span>{t('Download CSV', 'Descargar CSV')}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
               )}
             </div>
 
             {running ? (
-              <div className="card">
-                <Skeleton lines={5} height={18} />
+              <div className="sql-results-skeleton">
+                <Skeleton lines={6} height={20} />
               </div>
             ) : result && result.columns.length > 0 ? (
-              <div className="table-wrap sql-result-table">
-                <table className="table">
+              <div className="sql-grid-wrap">
+                <table className="sql-grid">
                   <thead>
                     <tr>
-                      {result.columns.map((column) => (
-                        <th key={column}>{column}</th>
-                      ))}
-                      {editable && <th className="sql-actions-head" />}
+                      <th className="sql-grid-num-head">#</th>
+                      {result.columns.map((column) => {
+                        const isPk = (editingTable?.primaryKey ?? []).includes(column);
+                        const colType = columnTypesByName.get(column);
+                        const isSorted = sort?.column === column;
+                        return (
+                          <th
+                            key={column}
+                            className={`sql-grid-th${isSorted ? ' is-sorted' : ''}`}
+                            aria-sort={
+                              isSorted
+                                ? sort.direction === 'asc'
+                                  ? 'ascending'
+                                  : 'descending'
+                                : 'none'
+                            }
+                          >
+                            <button
+                              type="button"
+                              className="sql-grid-th-btn"
+                              onClick={() => toggleSort(column)}
+                              title={t('Sort by {column}', 'Ordenar por {column}', { column })}
+                            >
+                              <span className="sql-grid-th-top">
+                                {isPk && (
+                                  <Icon
+                                    name="key"
+                                    width={11}
+                                    height={11}
+                                    className="sql-pk-icon"
+                                  />
+                                )}
+                                <span className="sql-grid-th-name">{column}</span>
+                                {isSorted && (
+                                  <Icon
+                                    name={
+                                      sort.direction === 'asc' ? 'chevron-up' : 'chevron-down'
+                                    }
+                                    width={12}
+                                    height={12}
+                                    className="sql-sort-icon"
+                                  />
+                                )}
+                              </span>
+                              {colType && (
+                                <span className="sql-grid-th-type mono">
+                                  {colType.toLowerCase()}
+                                </span>
+                              )}
+                            </button>
+                          </th>
+                        );
+                      })}
+                      {editable && (
+                        <th className="sql-grid-actions-head">
+                          {t('Actions', 'Acciones')}
+                        </th>
+                      )}
                     </tr>
                   </thead>
                   <tbody>
-                    {result.rows.map((row, index) => {
-                      const editing = editingRow?.index === index;
+                    {displayedRows.map(({ row, originalIndex }) => {
+                      const editing = editingRow?.index === originalIndex;
+                      const isInspected = inspectedRow?.index === originalIndex;
                       return (
-                        <tr key={index} className={editing ? 'sql-row-editing' : undefined}>
+                        <tr
+                          key={originalIndex}
+                          className={`${editing ? 'is-editing' : ''}${
+                            isInspected ? ' is-inspected' : ''
+                          }`}
+                        >
+                          <td className="sql-grid-num">
+                            <button
+                              type="button"
+                              className="sql-row-inspect-num"
+                              title={t('Inspect row', 'Inspeccionar fila')}
+                              onClick={() => setInspectedRow({ index: originalIndex })}
+                            >
+                              {originalIndex + 1}
+                            </button>
+                          </td>
                           {result.columns.map((column) => {
                             const value = row[column];
                             const masked = value === '[hidden]';
+                            const isNull = value === null || value === undefined;
+                            const isBool = typeof value === 'boolean';
+                            const isNum = typeof value === 'number';
                             const isPk = (editingTable?.primaryKey ?? []).includes(column);
 
                             if (editing && !isPk && !masked) {
@@ -1169,29 +2195,57 @@ export default function Sql() {
                               );
                             }
 
+                            const text = cellValue(value);
                             return (
                               <td
                                 key={column}
-                                className={
-                                  masked || value === null ? 'sql-null' : 'mono'
-                                }
-                                title={cellValue(value)}
+                                className={`sql-grid-cell${isNum ? ' is-num' : ''}${
+                                  isPk ? ' is-pk' : ''
+                                }`}
+                                title={text}
+                                onClick={() => {
+                                  if (!editing) {
+                                    setInspectedRow({
+                                      index: originalIndex,
+                                      focusColumn: column,
+                                    });
+                                  }
+                                }}
                               >
-                                {cellValue(value)}
+                                {masked ? (
+                                  <span className="sql-cell-pill is-hidden">
+                                    <Icon name="lock" width={10} height={10} />
+                                    <span>hidden</span>
+                                  </span>
+                                ) : isNull ? (
+                                  <span className="sql-cell-pill is-null">NULL</span>
+                                ) : isBool ? (
+                                  <span
+                                    className={`sql-cell-pill is-bool ${
+                                      value ? 'is-true' : 'is-false'
+                                    }`}
+                                  >
+                                    {String(value)}
+                                  </span>
+                                ) : (
+                                  <span className="mono">{text}</span>
+                                )}
                               </td>
                             );
                           })}
                           {editable && (
-                            <td className="sql-actions-cell">
+                            <td className="sql-grid-actions">
                               {editing ? (
-                                <>
+                                <div className="sql-row-btn-group">
                                   <button
                                     className="btn btn-sm btn-primary"
                                     type="button"
                                     disabled={savingRow}
                                     onClick={() => void saveRow()}
                                   >
-                                    {savingRow ? t('Saving…', 'Guardando…') : t('Save', 'Guardar')}
+                                    {savingRow
+                                      ? t('Saving…', 'Guardando…')
+                                      : t('Save', 'Guardar')}
                                   </button>
                                   <button
                                     className="btn btn-sm"
@@ -1201,30 +2255,34 @@ export default function Sql() {
                                   >
                                     {t('Cancel', 'Cancelar')}
                                   </button>
-                                </>
+                                </div>
                               ) : (
-                                <>
+                                <div className="sql-row-btn-group">
                                   <button
-                                    className="btn btn-sm"
+                                    className="sql-row-icon-btn"
                                     type="button"
                                     disabled={editingRow !== null}
-                                    onClick={() => startRowEdit(index, row)}
+                                    title={t('Edit row', 'Editar fila')}
+                                    aria-label={t('Edit row', 'Editar fila')}
+                                    onClick={() => startRowEdit(originalIndex, row)}
                                   >
-                                    {t('Edit', 'Editar')}
+                                    <Icon name="edit" width={13} height={13} />
                                   </button>
                                   <button
-                                    className="btn btn-sm btn-danger"
+                                    className="sql-row-icon-btn is-danger"
                                     type="button"
                                     disabled={editingRow !== null}
+                                    title={t('Delete row', 'Eliminar fila')}
+                                    aria-label={t('Delete row', 'Eliminar fila')}
                                     onClick={() => {
                                       setEditingRow(null);
                                       setDeleteInput('');
-                                      setDeleteTarget({ index, row });
+                                      setDeleteTarget({ index: originalIndex, row });
                                     }}
                                   >
-                                    {t('Delete', 'Eliminar')}
+                                    <Icon name="trash" width={13} height={13} />
                                   </button>
-                                </>
+                                </div>
                               )}
                             </td>
                           )}
@@ -1233,108 +2291,253 @@ export default function Sql() {
                     })}
                   </tbody>
                 </table>
-                {result.rows.length === 0 && (
-                  <p className="table-empty">{t('The query returned no rows.', 'La consulta no devolvió filas.')}</p>
-                )}
+
+                {result.rows.length === 0 ? (
+                  <p className="sql-grid-empty">
+                    {t('The query returned no rows.', 'La consulta no devolvió filas.')}
+                  </p>
+                ) : displayedRows.length === 0 ? (
+                  <div className="sql-grid-empty">
+                    <span>
+                      {t(
+                        'No rows match "{query}".',
+                        'Ninguna fila coincide con "{query}".',
+                        { query: resultFilter },
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setResultFilter('')}
+                    >
+                      {t('Clear filter', 'Limpiar filtro')}
+                    </button>
+                  </div>
+                ) : null}
               </div>
             ) : (
-              <EmptyState
-                icon="database"
-                title={t('No query results yet', 'Aún no hay resultados de consulta')}
-                description={t(
-                  'Write a SELECT query or open the Schema tab on the left to browse tables.',
-                  'Escribe una consulta SELECT o abre la pestaña Esquema a la izquierda para explorar las tablas.',
-                )}
-              />
+              <div className="sql-results-empty">
+                <EmptyState
+                  icon="database"
+                  title={t('Ready to query', 'Listo para consultar')}
+                  description={t(
+                    'Run a SELECT query with Ctrl+Enter or click any table in the Schema explorer.',
+                    'Ejecuta una consulta SELECT con Ctrl+Enter o haz clic en una tabla del explorador de Esquema.',
+                  )}
+                />
+              </div>
             )}
           </section>
-
-          <p className="terminal-hint">
-            {t(
-              'Queries run read-only. Opening a table with a primary key adds Edit and Delete actions to each row; deleting asks you to type the row key first. Sensitive columns in the configuration file are shown as',
-              'Las consultas se ejecutan en solo lectura. Abrir una tabla con clave primaria añade las acciones Editar y Eliminar a cada fila; al eliminar se te pide escribir la clave de la fila primero. Las columnas sensibles del archivo de configuración se muestran como',
-            )}{' '}
-            <code>[hidden]</code>
-            {t('. Manage connections in', '. Gestiona las conexiones en')}{' '}
-            <Link className="inline-link" to="/settings">
-              {t('Settings', 'Configuración')}
-            </Link>
-            .
-          </p>
-
-          {deleteTarget && editingTable && (
-            <div
-              className="drawer-backdrop"
-              onClick={() => {
-                if (!savingRow) setDeleteTarget(null);
-              }}
-            >
-              <aside
-                className="drawer confirm-dialog"
-                onClick={(event) => event.stopPropagation()}
-                aria-label={t('Confirm row delete', 'Confirmar eliminación de fila')}
-              >
-                <header className="drawer-head">
-                  <div>
-                    <h2>{t('Delete row', 'Eliminar fila')}</h2>
-                    <p className="muted mono">{editingTable.name}</p>
-                  </div>
-                  <button
-                    className="icon-btn"
-                    type="button"
-                    onClick={() => setDeleteTarget(null)}
-                    disabled={savingRow}
-                    aria-label={t('Close', 'Cerrar')}
-                  >
-                    ✕
-                  </button>
-                </header>
-
-                <div className="confirm-body">
-                  <p>{t('This deletes the row permanently.', 'Esto elimina la fila de forma permanente.')}</p>
-                  <p>
-                    {t('Type the key', 'Escribe la clave')}{' '}
-                    <code>{(editingTable.primaryKey ?? []).join(', ')}</code>{' '}
-                    {t('to confirm:', 'para confirmar:')}
-                  </p>
-                  <p className="mono strong confirm-key">{deleteKeyLabel}</p>
-                  <input
-                    className="confirm-input"
-                    autoFocus
-                    value={deleteInput}
-                    onChange={(event) => setDeleteInput(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' && deleteInput.trim() === deleteKeyLabel) {
-                        event.preventDefault();
-                        void confirmDelete();
-                      }
-                    }}
-                  />
-                </div>
-
-                <footer className="confirm-foot">
-                  <button
-                    className="btn"
-                    type="button"
-                    disabled={savingRow}
-                    onClick={() => setDeleteTarget(null)}
-                  >
-                    {t('Cancel', 'Cancelar')}
-                  </button>
-                  <button
-                    className="btn btn-danger-solid"
-                    type="button"
-                    disabled={savingRow || deleteInput.trim() !== deleteKeyLabel}
-                    onClick={() => void confirmDelete()}
-                  >
-                    {savingRow ? t('Deleting…', 'Eliminando…') : t('Delete row', 'Eliminar fila')}
-                  </button>
-                </footer>
-              </aside>
-            </div>
-          )}
         </div>
       </div>
-    </>
+
+      {inspectedRow && inspectedRowData && result && (
+        <div className="drawer-backdrop" onClick={() => setInspectedRow(null)}>
+          <aside
+            className="drawer sql-inspector-drawer"
+            onClick={(event) => event.stopPropagation()}
+            aria-label={t('Row inspector', 'Inspector de fila')}
+          >
+            <header className="drawer-head">
+              <div className="sql-inspector-head-title">
+                <h2>
+                  {t('Row #{n}', 'Fila #{n}', { n: inspectedRow.index + 1 })}
+                </h2>
+                <p className="muted mono">
+                  {editingTable?.name ?? connectionLabel(selection)} ·{' '}
+                  {result.columns.length}{' '}
+                  {result.columns.length === 1
+                    ? t('column', 'columna')
+                    : t('columns', 'columnas')}
+                </p>
+              </div>
+              <div className="sql-inspector-head-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm sql-tool-btn"
+                  onClick={() =>
+                    void copyText(JSON.stringify(inspectedRowData, null, 2), 'JSON')
+                  }
+                >
+                  <Icon name="copy" width={12} height={12} />
+                  <span>JSON</span>
+                </button>
+                {editable && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-sm sql-tool-btn"
+                      onClick={() => startRowEdit(inspectedRow.index, inspectedRowData)}
+                    >
+                      <Icon name="edit" width={12} height={12} />
+                      <span>{t('Edit', 'Editar')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-danger sql-tool-btn"
+                      onClick={() => {
+                        setInspectedRow(null);
+                        setDeleteInput('');
+                        setDeleteTarget({
+                          index: inspectedRow.index,
+                          row: inspectedRowData,
+                        });
+                      }}
+                    >
+                      <Icon name="trash" width={12} height={12} />
+                    </button>
+                  </>
+                )}
+                <button
+                  className="icon-btn"
+                  type="button"
+                  onClick={() => setInspectedRow(null)}
+                  aria-label={t('Close', 'Cerrar')}
+                >
+                  <Icon name="x" width={14} height={14} />
+                </button>
+              </div>
+            </header>
+
+            <div className="sql-inspector-body">
+              {result.columns.map((column) => {
+                const raw = inspectedRowData[column];
+                const isPk = (editingTable?.primaryKey ?? []).includes(column);
+                const colType = columnTypesByName.get(column);
+                const isNull = raw === null || raw === undefined;
+                const isMasked = raw === '[hidden]';
+                const formatted = tryPrettyValue(raw);
+                const isFocused = inspectedRow.focusColumn === column;
+
+                return (
+                  <div
+                    key={column}
+                    className={`sql-inspector-field${isFocused ? ' is-focused' : ''}`}
+                  >
+                    <div className="sql-inspector-field-head">
+                      <span className="sql-inspector-col">
+                        {isPk && (
+                          <Icon name="key" width={11} height={11} className="sql-pk-icon" />
+                        )}
+                        <strong className="mono">{column}</strong>
+                        {colType && (
+                          <span className="sql-inspector-type mono">
+                            {colType.toLowerCase()}
+                          </span>
+                        )}
+                        {formatted.isJson && (
+                          <span className="sql-inspector-type mono">json</span>
+                        )}
+                      </span>
+                      {!isMasked && !isNull && (
+                        <button
+                          type="button"
+                          className="sql-inspector-copy"
+                          title={t('Copy value', 'Copiar valor')}
+                          onClick={() => void copyText(formatted.text, `"${column}"`)}
+                        >
+                          <Icon name="copy" width={12} height={12} />
+                        </button>
+                      )}
+                    </div>
+                    <div className="sql-inspector-value">
+                      {isMasked ? (
+                        <span className="sql-cell-pill is-hidden">
+                          <Icon name="lock" width={10} height={10} />
+                          <span>hidden</span>
+                        </span>
+                      ) : isNull ? (
+                        <span className="sql-cell-pill is-null">NULL</span>
+                      ) : (
+                        <pre className="mono">{formatted.text}</pre>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {deleteTarget && editingTable && (
+        <div
+          className="drawer-backdrop"
+          onClick={() => {
+            if (!savingRow) setDeleteTarget(null);
+          }}
+        >
+          <aside
+            className="drawer confirm-dialog"
+            onClick={(event) => event.stopPropagation()}
+            aria-label={t('Confirm row delete', 'Confirmar eliminación de fila')}
+          >
+            <header className="drawer-head">
+              <div>
+                <h2>{t('Delete row', 'Eliminar fila')}</h2>
+                <p className="muted mono">{editingTable.name}</p>
+              </div>
+              <button
+                className="icon-btn"
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                disabled={savingRow}
+                aria-label={t('Close', 'Cerrar')}
+              >
+                <Icon name="x" width={14} height={14} />
+              </button>
+            </header>
+
+            <div className="confirm-body">
+              <p>
+                {t(
+                  'This deletes the row permanently.',
+                  'Esto elimina la fila de forma permanente.',
+                )}
+              </p>
+              <p>
+                {t('Type the key', 'Escribe la clave')}{' '}
+                <code>{(editingTable.primaryKey ?? []).join(', ')}</code>{' '}
+                {t('to confirm:', 'para confirmar:')}
+              </p>
+              <p className="mono strong confirm-key">{deleteKeyLabel}</p>
+              <input
+                className="confirm-input"
+                autoFocus
+                value={deleteInput}
+                onChange={(event) => setDeleteInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && deleteInput.trim() === deleteKeyLabel) {
+                    event.preventDefault();
+                    void confirmDelete();
+                  }
+                }}
+              />
+            </div>
+
+            <footer className="confirm-foot">
+              <button
+                className="btn"
+                type="button"
+                disabled={savingRow}
+                onClick={() => setDeleteTarget(null)}
+              >
+                {t('Cancel', 'Cancelar')}
+              </button>
+              <button
+                className="btn btn-danger-solid"
+                type="button"
+                disabled={savingRow || deleteInput.trim() !== deleteKeyLabel}
+                onClick={() => void confirmDelete()}
+              >
+                {savingRow
+                  ? t('Deleting…', 'Eliminando…')
+                  : t('Delete row', 'Eliminar fila')}
+              </button>
+            </footer>
+          </aside>
+        </div>
+      )}
+    </div>
   );
 }
