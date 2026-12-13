@@ -24,6 +24,7 @@ import { runSamlLogin, SamlError, samlStatus } from './saml.js';
 import { getAwsResources, getAwsStatus } from './aws.js';
 import {
   getGithubOverview,
+  searchGithubPullRequestsByKeys,
   getGithubPullRequestReview,
   getGithubPullRequestStatus,
   getGithubStatus,
@@ -1520,6 +1521,17 @@ app.get('/api/github/overview', (req, res) =>
   serviceRoute(res, () => getGithubOverview(accountId(req))),
 );
 
+app.get('/api/github/search-prs', (req, res) =>
+  serviceRoute(res, () => {
+    const rawKeys = typeof req.query.keys === 'string' ? req.query.keys : '';
+    const keys = rawKeys
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean);
+    return searchGithubPullRequestsByKeys(keys, accountId(req));
+  }),
+);
+
 // ------------------------------------------------------------- PR review UI
 
 async function githubReviewRoute(res: Response, fn: () => Promise<unknown> | unknown) {
@@ -1762,7 +1774,12 @@ app.get('/api/jira/status', (req, res) =>
 );
 
 app.get('/api/jira/overview', (req, res) =>
-  jiraRoute(res, () => getJiraOverview(accountId(req))),
+  jiraRoute(res, () =>
+    getJiraOverview(accountId(req), {
+      includeClosed:
+        req.query.includeClosed === '1' || req.query.includeClosed === 'true',
+    }),
+  ),
 );
 
 app.post('/api/home/analyze', (req, res) =>

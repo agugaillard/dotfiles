@@ -324,6 +324,7 @@ export type GithubPullRequest = {
   url: string;
   repo: string;
   author: string;
+  headRefName?: string | null;
   isDraft: boolean;
   reviewDecision: string | null;
   approvedBy: string[];
@@ -456,6 +457,15 @@ export type GithubReviewComment = {
   answeredAt: string | null;
 };
 
+export type JiraPullRequest = {
+  id: string;
+  name: string;
+  url: string;
+  status: string;
+  repo?: string;
+  number?: number;
+};
+
 export type JiraIssue = {
   key: string;
   summary: string;
@@ -470,6 +480,7 @@ export type JiraIssue = {
   created: string;
   due: string | null;
   url: string;
+  pullRequests?: JiraPullRequest[];
 };
 
 export type JiraStatus = {
@@ -1765,6 +1776,13 @@ export const api = {
       getJson<GithubStatus>(`/api/github/status${query({ account })}`),
     overview: (account?: number) =>
       getJson<GithubOverview>(`/api/github/overview${query({ account })}`),
+    searchPrsByKeys: (keys: string[], account?: number) =>
+      getJson<Record<string, GithubPullRequest[]>>(
+        `/api/github/search-prs${query({
+          keys: keys.join(','),
+          account,
+        })}`,
+      ),
     review: (repo: string, number: number, account?: number) =>
       getJson<GithubPullRequestReview>(
         `${reviewPath(repo, number)}${query({ account })}`,
@@ -1856,8 +1874,13 @@ export const api = {
   jira: {
     status: (account?: number) =>
       getJson<JiraStatus>(`/api/jira/status${query({ account })}`),
-    overview: (account?: number) =>
-      getJson<JiraOverview>(`/api/jira/overview${query({ account })}`),
+    overview: (account?: number, options?: { includeClosed?: boolean }) =>
+      getJson<JiraOverview>(
+        `/api/jira/overview${query({
+          account,
+          includeClosed: options?.includeClosed ? '1' : undefined,
+        })}`,
+      ),
     detail: (key: string, account?: number) =>
       getJson<JiraIssueDetail>(
         `/api/jira/issues/${encodeURIComponent(key)}${query({ account })}`,

@@ -5703,21 +5703,28 @@ button.row-link {
   width: 100%;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--bg-panel);
   color: var(--text);
   font-family: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background 110ms ease, border-color 110ms ease, transform 100ms ease;
 }
 
 .move-option:hover:not(:disabled) {
-  background: var(--bg-hover);
+  background: var(--row-hover);
+  border-color: var(--border-strong);
 }
 
 .move-option:disabled {
-  opacity: 0.5;
+  opacity: 0.55;
   cursor: default;
+}
+
+.move-option.is-loading {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
 }
 
 .move-option-text {
@@ -7615,10 +7622,525 @@ button.row-link {
   border-top: 1px solid var(--border-soft);
 }
 
-/* Jira issue detail --------------------------------------------------- */
+/* Jira hub & issue detail --------------------------------------------- */
+
+.jira-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.jira-toolbar-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.jira-search-wrap input,
+.jira-toolbar-select {
+  height: 34px;
+}
+
+.jira-toolbar-main .git-refresh-btn {
+  height: 34px;
+}
+
+.jira-closed-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.jira-closed-toggle:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.jira-closed-toggle.is-active {
+  background: var(--mono-selected-bg, var(--accent-soft));
+  border-color: var(--mono-selected-border, var(--accent-border));
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.jira-issue-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-soft);
+  cursor: pointer;
+  transition: background 110ms ease;
+}
+
+.jira-issue-row:last-child {
+  border-bottom: 0;
+}
+
+.jira-issue-row:hover {
+  background: var(--row-hover);
+}
+
+.jira-issue-row.is-focused {
+  background: color-mix(in srgb, var(--accent-soft) 38%, var(--bg-panel));
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.jira-issue-row.is-active-work:not(.is-focused) {
+  box-shadow: inset 2px 0 0 var(--accent-border);
+}
+
+.jira-issue-row.is-high:not(.is-focused) {
+  box-shadow: inset 2px 0 0 var(--warn-text);
+}
+
+.jira-issue-row.is-overdue:not(.is-focused) {
+  box-shadow: inset 2px 0 0 var(--danger-text);
+}
+
+.jira-issue-row.is-done {
+  opacity: 0.64;
+}
+
+.jira-issue-row.is-done:hover {
+  opacity: 0.9;
+}
+
+.jira-type-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+}
+
+.jira-type-icon-sm {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+.jira-type-icon.is-bug {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.jira-type-icon.is-story {
+  background: var(--ok-soft);
+  color: var(--ok-text);
+}
+
+.jira-type-icon.is-epic {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.jira-type-icon.is-subtask {
+  background: var(--warn-soft);
+  color: var(--warn-text);
+}
+
+.jira-type-icon.is-task {
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  border: 1px solid var(--border-soft);
+}
+
+.jira-key-pill {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--border-soft);
+  border-radius: 5px;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  transition: border-color 110ms ease, color 110ms ease;
+}
+
+.jira-issue-row:hover .jira-key-pill {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.jira-issue-title-link {
+  text-decoration: none;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.jira-issue-row:hover .jira-issue-title-link {
+  color: var(--accent-ink);
+}
+
+.jira-issue-row:hover .git-pr-open-btn {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+}
+
+.jira-due-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.jira-due-tag.is-overdue {
+  background: var(--danger-soft);
+  border: 1px solid var(--danger-border);
+  color: var(--danger-text);
+}
+
+.jira-due-tag.is-soon {
+  background: var(--warn-soft);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-text);
+}
+
+.jira-meta-type {
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+.jira-meta-due {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+.jira-pr-links {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.jira-pr-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 23px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 550;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 110ms ease, background 110ms ease, color 110ms ease;
+}
+
+.jira-pr-link:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.jira-pr-link.is-open {
+  background: var(--ok-soft);
+  border-color: var(--ok-border);
+  color: var(--ok-text);
+}
+
+.jira-pr-link.is-open:hover {
+  filter: brightness(1.06);
+}
+
+.jira-pr-link.is-merged {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+}
+
+.jira-pr-link.is-draft {
+  background: var(--bg-subtle);
+  border-style: dashed;
+  border-color: var(--border-strong);
+  color: var(--text-dim);
+}
+
+.jira-pr-link.is-closed {
+  background: var(--danger-soft);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
+.jira-detail-pr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.jira-detail-pr-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text);
+  font-size: 12.5px;
+  text-decoration: none;
+  transition: background 110ms ease, border-color 110ms ease;
+}
+
+.jira-detail-pr-item:hover {
+  background: var(--row-hover);
+  border-color: var(--border-strong);
+}
+
+.jira-detail-pr-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+}
+
+.jira-detail-pr-icon.is-open {
+  background: var(--ok-soft);
+  color: var(--ok-text);
+}
+
+.jira-detail-pr-icon.is-merged {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.jira-detail-pr-icon.is-draft {
+  border: 1px dashed var(--border-strong);
+  color: var(--text-dim);
+}
+
+.jira-detail-pr-icon.is-closed {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.jira-detail-pr-label {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.jira-detail-pr-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.jira-detail-pr-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  flex: none;
+  color: var(--text-dim);
+}
+
+.jira-pr-state-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.jira-pr-state-tag.is-open {
+  background: var(--ok-soft);
+  color: var(--ok-text);
+}
+
+.jira-pr-state-tag.is-merged {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.jira-pr-state-tag.is-draft {
+  background: var(--bg-subtle);
+  color: var(--text-dim);
+  border: 1px dashed var(--border-strong);
+}
+
+.jira-pr-state-tag.is-closed {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.jira-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 7px 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.jira-status-pill:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.jira-status-pill.tone-ok {
+  background: var(--ok-soft);
+  border-color: var(--ok-border);
+  color: var(--ok-text);
+}
+
+.jira-status-pill.tone-warn {
+  background: var(--warn-soft);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+
+.jira-status-pill.tone-neutral {
+  background: var(--bg-raised);
+  border-color: var(--border);
+  color: var(--text-muted);
+}
+
+.jira-status-pill svg {
+  opacity: 0.7;
+  transition: transform 120ms ease, opacity 120ms ease;
+}
+
+.jira-status-pill:hover svg {
+  opacity: 1;
+  transform: translateY(1px);
+}
+
+.jira-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.jira-footer-projects {
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.jira-move-target-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+/* Jira detail drawer -------------------------------------------------- */
 
 .jira-detail-drawer {
-  width: min(1100px, 96vw);
+  width: min(880px, 96vw);
+}
+
+.jira-drawer-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 20px 16px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--bg-panel);
+}
+
+.jira-drawer-head-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.jira-drawer-crumb {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+}
+
+.jira-drawer-key {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.jira-drawer-project {
+  font-size: 12px;
+}
+
+.jira-drawer-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+
+.jira-drawer-skeleton {
+  padding: 8px 2px;
 }
 
 .jira-title:hover {
@@ -7632,48 +8154,88 @@ button.row-link {
 .jira-detail-head-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
 }
 
 .jira-detail-body {
   flex: 1;
   overflow-y: auto;
   padding: 16px 20px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
 .jira-detail-meta {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--border-soft);
-  border-radius: 6px;
+  gap: 12px 16px;
+  padding: 13px 15px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   background: var(--bg-raised);
 }
 
-.jira-detail-meta > div {
+.jira-detail-meta > div,
+.jira-meta-cell {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  align-items: flex-start;
+  gap: 4px;
   min-width: 0;
   font-size: 13px;
 }
 
-.jira-detail-meta .muted {
-  font-size: 12.5px;
+.jira-meta-label {
+  color: var(--text-dim);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.jira-text-danger {
+  color: var(--danger-text);
+}
+
+.jira-detail-card {
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-card);
 }
 
 .jira-detail-section {
   margin-top: 22px;
 }
 
-.jira-detail-section h3 {
-  margin: 0 0 9px;
+.jira-detail-section h3,
+.jira-detail-card h3 {
+  margin: 0;
   color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.045em;
   text-transform: uppercase;
+}
+
+.jira-detail-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.jira-detail-head-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.jira-inline-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .jira-detail-form {
@@ -7682,12 +8244,22 @@ button.row-link {
   gap: 12px;
 }
 
+.jira-no-estimate {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+}
+
+.jira-empty-copy {
+  margin: 0;
+  font-size: 13px;
+}
+
 .jira-detail-section-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 9px;
+  margin-bottom: 12px;
 }
 
 .jira-detail-section-head h3 {
@@ -7696,9 +8268,9 @@ button.row-link {
 
 .jira-textarea {
   width: 100%;
-  padding: 8px 10px;
+  padding: 9px 11px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg-input);
   color: var(--text);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -7706,11 +8278,12 @@ button.row-link {
   line-height: 1.55;
   resize: vertical;
   outline: none;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 
 .jira-textarea:focus {
-  border-color: var(--text-muted);
-  box-shadow: 0 0 0 2px var(--ring);
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 2.5px var(--ring);
 }
 
 .jira-textarea::placeholder {
@@ -7719,13 +8292,25 @@ button.row-link {
 
 .jira-detail-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 8px;
 }
 
+.jira-shortcut-hint {
+  margin-right: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
 .jira-comment-compose {
   margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-soft);
 }
 
 .jira-detail-body .jira-detail-section > p:last-child,
@@ -7740,19 +8325,23 @@ button.row-link {
 }
 
 .jira-comment {
-  padding: 10px 12px;
+  padding: 11px 13px;
   border: 1px solid var(--border-soft);
-  border-radius: 6px;
-  background: var(--bg-panel);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
 }
 
 .jira-comment header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 6px;
-  font-size: 13px;
+  margin-bottom: 7px;
+  font-size: 12.5px;
+}
+
+.jira-comment-time {
+  font-size: 11.5px;
 }
 
 .jira-comment p {
@@ -7770,7 +8359,27 @@ button.row-link {
   gap: 8px;
 }
 
+@media (max-width: 900px) {
+  .jira-issue-row {
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 8px 10px;
+  }
+
+  .jira-issue-row .git-pr-signals,
+  .jira-issue-row .git-pr-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+}
+
 @media (max-width: 860px) {
+  .jira-detail-meta,
+  .jira-detail-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
   .jira-detail-meta,
   .jira-detail-form {
     grid-template-columns: 1fr;
@@ -14633,6 +15242,10 @@ button.task-assoc-chip {
   height: 28px;
   padding: 0 10px;
   font-size: 12px;
+}
+
+.git-refresh-btn.is-spinning {
+  animation: none;
 }
 
 .git-refresh-btn.is-spinning svg {

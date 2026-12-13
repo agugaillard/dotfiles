@@ -61,7 +61,11 @@ export type IconName =
   | 'file'
   | 'check-circle'
   | 'x-circle'
-  | 'wrap';
+  | 'wrap'
+  | 'bug'
+  | 'alert-triangle'
+  | 'arrow-right'
+  | 'layers';
 
 type IconProps = SVGProps<SVGSVGElement> & { name: IconName };
 
@@ -498,6 +502,37 @@ export function Icon({ name, ...props }: IconProps) {
           <path d="M3 12h15a3 3 0 1 1 0 6h-4" />
           <polyline points="16 16 14 18 16 20" />
           <line x1="3" y1="18" x2="10" y2="18" />
+        </svg>
+      );
+    case 'bug':
+      return (
+        <svg {...stroke}>
+          <rect x="8" y="8" width="8" height="11" rx="4" />
+          <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+          <path d="M8 12H4M20 12h-4M8 16l-3 2M16 16l3 2M8 10 5 8M16 10l3-2" />
+        </svg>
+      );
+    case 'alert-triangle':
+      return (
+        <svg {...stroke}>
+          <path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+          <line x1="12" y1="9.5" x2="12" y2="13.5" />
+          <line x1="12" y1="17" x2="12.01" y2="17" />
+        </svg>
+      );
+    case 'arrow-right':
+      return (
+        <svg {...stroke}>
+          <line x1="5" y1="12" x2="19" y2="12" />
+          <polyline points="13 6 19 12 13 18" />
+        </svg>
+      );
+    case 'layers':
+      return (
+        <svg {...stroke}>
+          <polygon points="12 3 3 8 12 13 21 8 12 3" />
+          <polyline points="3 13 12 18 21 13" />
+          <polyline points="3 17.5 12 22 21 17.5" />
         </svg>
       );
   }

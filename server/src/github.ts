@@ -28,6 +28,7 @@ export type GithubPullRequest = {
   url: string;
   repo: string;
   author: string;
+  headRefName?: string | null;
   isDraft: boolean;
   reviewDecision: string | null;
   approvedBy: string[];
@@ -323,6 +324,7 @@ type GqlPullRequest = {
   number: number;
   title: string;
   url: string;
+  headRefName?: string | null;
   isDraft: boolean;
   reviewDecision: string | null;
   state: string;
@@ -349,6 +351,7 @@ const PR_FRAGMENT = `
     number
     title
     url
+    headRefName
     isDraft
     reviewDecision
     state
@@ -394,6 +397,7 @@ function toPullRequest(pr: GqlPullRequest): GithubPullRequest {
     url: pr.url,
     repo: pr.repository.nameWithOwner,
     author: pr.author?.login ?? '—',
+    ...(pr.headRefName ? { headRefName: pr.headRefName } : {}),
     isDraft: pr.isDraft,
     reviewDecision: pr.reviewDecision,
     approvedBy,
@@ -864,4 +868,88 @@ export async function getGithubOverview(accountId?: number | null): Promise<Gith
           : {}),
     },
   };
+}
+
+const KEY_SEARCH_CACHE_TTL_MS = 60_000;
+const keySearchCache = new Map<string, { at: number; prs: GithubPullRequest[] }>();
+
+export async function searchGithubPullRequestsByKeys(
+  rawKeys: string[],
+  accountId?: number | null,
+): Promise<Record<string, GithubPullRequest[]>> {
+  let config: GithubConfig;
+  try {
+    config = resolveGithubConfig(accountId);
+  } catch {
+    return {};
+  }
+  if (!config.token) return {};
+
+  const keys = [
+    ...new Set(
+      rawKeys
+        .map((k) => k.trim())
+        .filter((k) => /^[A-Za-z][A-Za-z0-9_]*-\d+$/.test(k)),
+    ),
+  ].slice(0, 30);
+  if (keys.length === 0) return {};
+
+  const repos = configuredRepos(config);
+  const scopeKey = `${config.accountId ?? 'default'}:${repos.join(',')}`;
+  const result: Record<string, GithubPullRequest[]> = {};
+  const missing: string[] = [];
+  const now = Date.now();
+
+  for (const key of keys) {
+    const cacheKey = `${scopeKey}:${key.toUpperCase()}`;
+    const cached = keySearchCache.get(cacheKey);
+    if (cached && now - cached.at < KEY_SEARCH_CACHE_TTL_MS) {
+      if (cached.prs.length > 0) result[key] = cached.prs;
+    } else {
+      missing.push(key);
+    }
+  }
+
+  if (missing.length === 0) return result;
+
+  const baseQualifiers =
+    repos.length > 0
+      ? ['is:pr archived:false', ...repos.map((repo) => `repo:${repo}`)].join(' ')
+      : 'is:pr archived:false involves:@me';
+  const repoSet = new Set(repos.map((repo) => repo.toLowerCase()));
+
+  const CHUNK_SIZE = 12;
+  for (let start = 0; start < missing.length; start += CHUNK_SIZE) {
+    const chunk = missing.slice(start, start + CHUNK_SIZE);
+    const fields = chunk
+      .map((key, idx) => {
+        const q = `${baseQualifiers} "${key}"`;
+        return `k${idx}: search(query: ${JSON.stringify(q)}, type: ISSUE, first: 6) { nodes { ... on PullRequest { ...PrFields } } }`;
+      })
+      .join('\n');
+    const query = `query SearchPrsByTicketKeys {\n${fields}\n}\n${PR_FRAGMENT}`;
+
+    try {
+      const { data } = await githubGraphql<
+        Record<string, { nodes?: (GqlPullRequest | null)[] } | undefined>
+      >(config, query, {});
+
+      chunk.forEach((key, idx) => {
+        const nodes = data?.[`k${idx}`]?.nodes ?? [];
+        const prs = nodes
+          .filter((node): node is GqlPullRequest => Boolean(node && node.url))
+          .map(toPullRequest)
+          .filter((pr) => repoSet.size === 0 || repoSet.has(pr.repo.toLowerCase()));
+        keySearchCache.set(`${scopeKey}:${key.toUpperCase()}`, {
+          at: Date.now(),
+          prs,
+        });
+        if (prs.length > 0) result[key] = prs;
+      });
+    } catch {
+      // ignore search failures so Jira still renders normally
+    }
+  }
+
+  return result;
 }

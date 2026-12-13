@@ -15,6 +15,15 @@ export type JiraStatus = {
   error?: string;
 };
 
+export type JiraPullRequest = {
+  id: string;
+  name: string;
+  url: string;
+  status: string;
+  repo?: string;
+  number?: number;
+};
+
 export type JiraIssue = {
   key: string;
   summary: string;
@@ -29,6 +38,7 @@ export type JiraIssue = {
   created: string;
   due: string | null;
   url: string;
+  pullRequests?: JiraPullRequest[];
 };
 
 export type JiraOverview = {
@@ -357,6 +367,7 @@ export async function getJiraStatus(accountId?: number | null): Promise<JiraStat
 }
 
 type JiraRawIssue = {
+  id?: string;
   key: string;
   fields?: {
     summary?: string;
@@ -372,6 +383,7 @@ type JiraRawIssue = {
     updated?: string;
     created?: string;
     duedate?: string | null;
+    [key: string]: unknown;
   };
 };
 
@@ -405,22 +417,209 @@ function mapIssue(issue: JiraRawIssue, config: JiraConfig): JiraIssue {
   };
 }
 
-function jqlFor(kind: 'assigned' | 'reported', config: JiraConfig): string {
+function jqlFor(
+  kind: 'assigned' | 'reported',
+  config: JiraConfig,
+  scope: 'open' | 'closed' = 'open',
+): string {
   const projectFilter =
     config.projects.length > 0 ? ` AND project IN (${config.projects.join(', ')})` : '';
   const extra = config.jqlFilter.trim();
   const extraFilter = extra ? ` AND (${extra})` : '';
   const who = kind === 'assigned' ? 'assignee' : 'reporter';
-  return `${who} = currentUser() AND statusCategory != Done${projectFilter}${extraFilter} ORDER BY updated DESC`;
+  const statusFilter =
+    scope === 'closed' ? 'statusCategory = Done' : 'statusCategory != Done';
+  return `${who} = currentUser() AND ${statusFilter}${projectFilter}${extraFilter} ORDER BY updated DESC`;
+}
+
+function parsePrRepoNumber(url: string): { repo: string; number: number } | null {
+  const gh = /github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)/i.exec(url);
+  if (gh) return { repo: `${gh[1]}/${gh[2]}`, number: Number(gh[3]) };
+  const gl = /gitlab\.[^/\s]+\/(.+?)\/-\/merge_requests\/(\d+)/i.exec(url);
+  if (gl) return { repo: gl[1], number: Number(gl[2]) };
+  const bb = /bitbucket\.[^/\s]+\/([^/\s]+\/[^/\s]+)\/pull-requests\/(\d+)/i.exec(url);
+  if (bb) return { repo: bb[1], number: Number(bb[2]) };
+  return null;
+}
+
+function normalizeDevPrStatus(status: string | undefined): string {
+  const upper = String(status ?? '').trim().toUpperCase();
+  if (upper === 'MERGED') return 'MERGED';
+  if (upper === 'DECLINED' || upper === 'CLOSED') return 'CLOSED';
+  if (upper === 'OPEN') return 'OPEN';
+  return upper || 'OPEN';
+}
+
+function parseDevSummaryPrApps(raw: unknown): string[] {
+  if (!raw) return [];
+  const text = typeof raw === 'string' ? raw : JSON.stringify(raw);
+  const apps: string[] = [];
+
+  const jsonMatch = /json=(\{.*\})\s*\}?\s*$/.exec(text);
+  const candidateJson = jsonMatch ? jsonMatch[1] : text.trim().startsWith('{') ? text : null;
+  if (candidateJson) {
+    try {
+      const parsed = JSON.parse(candidateJson) as {
+        cachedValue?: {
+          summary?: {
+            pullrequest?: {
+              overall?: { count?: number };
+              byInstanceType?: Record<string, { count?: number }>;
+            };
+          };
+        };
+      };
+      const pr = parsed?.cachedValue?.summary?.pullrequest;
+      if (pr?.byInstanceType && typeof pr.byInstanceType === 'object') {
+        for (const [appType, info] of Object.entries(pr.byInstanceType)) {
+          if ((info?.count ?? 0) > 0) apps.push(appType);
+        }
+      }
+      if (apps.length > 0) return apps;
+      if ((pr?.overall?.count ?? 0) > 0) return ['GitHub'];
+    } catch {
+      // fall through to regex check
+    }
+  }
+
+  const countMatch =
+    /pullrequest=[^}]*stateCount=(\d+)/i.exec(text) ??
+    /"pullrequest"[\s\S]*?"count"\s*:\s*(\d+)/i.exec(text);
+  if (countMatch && Number(countMatch[1]) > 0) {
+    return ['GitHub'];
+  }
+  return [];
+}
+
+function mergeJiraPullRequests(lists: JiraPullRequest[][]): JiraPullRequest[] {
+  const byUrl = new Map<string, JiraPullRequest>();
+  for (const list of lists) {
+    for (const pr of list) {
+      const key = pr.url.trim().replace(/\/+$/, '').toLowerCase();
+      if (!key) continue;
+      if (!byUrl.has(key)) byUrl.set(key, pr);
+    }
+  }
+  return [...byUrl.values()];
+}
+
+type JiraDevStatusResponse = {
+  detail?: {
+    pullRequests?: {
+      id?: string;
+      name?: string;
+      url?: string;
+      status?: string;
+      repositoryName?: string;
+    }[];
+  }[];
+};
+
+async function fetchJiraDevPullRequests(
+  issueId: string | undefined,
+  appTypes: string[],
+  config: JiraConfig,
+): Promise<JiraPullRequest[]> {
+  if (!issueId) return [];
+  const targets = appTypes.length > 0 ? appTypes : ['GitHub'];
+  const collected: JiraPullRequest[] = [];
+  for (const appType of targets) {
+    try {
+      const { data } = await jiraFetch<JiraDevStatusResponse>(
+        config,
+        `/rest/dev-status/latest/issue/detail?issueId=${encodeURIComponent(issueId)}&applicationType=${encodeURIComponent(appType)}&dataType=pullrequest`,
+      );
+      for (const detail of data?.detail ?? []) {
+        for (const pr of detail.pullRequests ?? []) {
+          if (!pr.url) continue;
+          const parsed = parsePrRepoNumber(pr.url);
+          collected.push({
+            id: pr.id ?? (parsed ? `#${parsed.number}` : pr.url),
+            name: pr.name ?? pr.id ?? pr.url,
+            url: pr.url,
+            status: normalizeDevPrStatus(pr.status),
+            ...(parsed
+              ? { repo: parsed.repo, number: parsed.number }
+              : pr.repositoryName
+                ? { repo: pr.repositoryName }
+                : {}),
+          });
+        }
+      }
+    } catch {
+      // dev-status is optional depending on Jira permissions/apps
+    }
+  }
+  return mergeJiraPullRequests([collected]);
+}
+
+type JiraRemoteLinkRaw = {
+  id?: number | string;
+  object?: {
+    url?: string;
+    title?: string;
+    status?: { resolved?: boolean };
+  };
+};
+
+async function fetchJiraRemotePrLinks(
+  key: string,
+  config: JiraConfig,
+): Promise<JiraPullRequest[]> {
+  try {
+    const { data } = await jiraFetch<JiraRemoteLinkRaw[]>(
+      config,
+      `/rest/api/${config.apiVersion}/issue/${encodeURIComponent(key)}/remotelink`,
+    );
+    const result: JiraPullRequest[] = [];
+    for (const item of data ?? []) {
+      const url = item.object?.url;
+      if (!url) continue;
+      const parsed = parsePrRepoNumber(url);
+      if (!parsed) continue;
+      result.push({
+        id: `#${parsed.number}`,
+        name: item.object?.title ?? `${parsed.repo}#${parsed.number}`,
+        url,
+        status: item.object?.status?.resolved ? 'MERGED' : 'OPEN',
+        repo: parsed.repo,
+        number: parsed.number,
+      });
+    }
+    return mergeJiraPullRequests([result]);
+  } catch {
+    return [];
+  }
+}
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await fn(items[index]);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, () => worker()),
+  );
+  return results;
 }
 
 async function searchIssues(
   kind: 'assigned' | 'reported',
   config: JiraConfig,
+  scope: 'open' | 'closed' = 'open',
+  devField: string | null = null,
 ): Promise<JiraIssue[]> {
   const body = JSON.stringify({
-    jql: jqlFor(kind, config),
-    maxResults: 50,
+    jql: jqlFor(kind, config, scope),
+    maxResults: scope === 'closed' ? 30 : 50,
     fields: [
       'summary',
       'status',
@@ -432,6 +631,7 @@ async function searchIssues(
       'updated',
       'created',
       'duedate',
+      ...(devField ? [devField] : []),
     ],
   });
 
@@ -448,7 +648,26 @@ async function searchIssues(
         method: 'POST',
         body,
       });
-      return (data.issues ?? []).map((issue) => mapIssue(issue, config));
+      const rawIssues = data.issues ?? [];
+      const issues = rawIssues.map((issue) => mapIssue(issue, config));
+      if (devField) {
+        const targets = rawIssues
+          .map((raw, index) => ({
+            index,
+            id: raw.id,
+            apps: parseDevSummaryPrApps(raw.fields?.[devField]),
+          }))
+          .filter((item) => item.id && item.apps.length > 0);
+        if (targets.length > 0) {
+          await mapWithConcurrency(targets, 6, async (item) => {
+            const prs = await fetchJiraDevPullRequests(item.id, item.apps, config);
+            if (prs.length > 0) {
+              issues[item.index] = { ...issues[item.index], pullRequests: prs };
+            }
+          });
+        }
+      }
+      return issues;
     } catch (err) {
       lastError = err;
       if (err instanceof JiraError && (err.status === 404 || err.status === 410)) continue;
@@ -734,6 +953,18 @@ function findSprintField(fields: JiraFieldRaw[], config: JiraConfig): string | n
   return fields.find((field) => /sprint/i.test(field.name ?? '') && field.id)?.id ?? null;
 }
 
+function findDevSummaryField(fields: JiraFieldRaw[]): string | null {
+  const byCustom = fields.find(
+    (field) =>
+      field.schema?.custom ===
+        'com.atlassian.jira.plugins.jira-development-integration-plugin:devsummarycf' &&
+      field.id,
+  );
+  if (byCustom?.id) return byCustom.id;
+  const byName = fields.find((field) => /^development$/i.test(field.name ?? '') && field.id);
+  return byName?.id ?? null;
+}
+
 const fieldCache = new Map<string, { at: number; fields: JiraFieldRaw[] }>();
 
 async function jiraFields(config: JiraConfig): Promise<JiraFieldRaw[]> {
@@ -859,6 +1090,7 @@ export async function getJiraIssueDetail(
   const fields = await jiraFields(config).catch(() => []);
   const estimateField = findEstimateField(fields, config);
   const sprintField = findSprintField(fields, config);
+  const devField = findDevSummaryField(fields);
   const requestedFields = [
     'summary',
     'status',
@@ -876,9 +1108,10 @@ export async function getJiraIssueDetail(
     'timetracking',
     ...(estimateField ? [estimateField] : []),
     ...(sprintField ? [sprintField] : []),
+    ...(devField ? [devField] : []),
   ];
 
-  const [{ data: rawIssue }, commentsResult] = await Promise.all([
+  const [{ data: rawIssue }, commentsResult, remotePrLinks] = await Promise.all([
     jiraFetch<JiraRawIssue>(
       config,
       `/rest/api/${version}/issue/${encodeURIComponent(key)}?fields=${requestedFields.join(',')}`,
@@ -887,7 +1120,15 @@ export async function getJiraIssueDetail(
       config,
       `/rest/api/${version}/issue/${encodeURIComponent(key)}/comment?maxResults=100&orderBy=-created`,
     ).catch(() => ({ data: { comments: [] } as JiraCommentsResponse })),
+    fetchJiraRemotePrLinks(key, config),
   ]);
+
+  const devApps = devField ? parseDevSummaryPrApps(rawIssue.fields?.[devField]) : [];
+  const devPrs =
+    rawIssue.id && (devApps.length > 0 || !devField)
+      ? await fetchJiraDevPullRequests(rawIssue.id, devApps, config)
+      : [];
+  const pullRequests = mergeJiraPullRequests([devPrs, remotePrLinks]);
 
   const base = mapIssue(rawIssue, config);
   const rawFields = (rawIssue.fields ?? {}) as Record<string, unknown>;
@@ -960,6 +1201,7 @@ export async function getJiraIssueDetail(
 
   return {
     ...base,
+    ...(pullRequests.length > 0 ? { pullRequests } : {}),
     description: wikiToMarkdown(jiraBody(rawFields.description)),
     estimate,
     estimateKind,
@@ -1103,7 +1345,22 @@ export async function addJiraComment(
   };
 }
 
-export async function getJiraOverview(accountId?: number | null): Promise<JiraOverview> {
+function mergeIssues(primary: JiraIssue[], secondary: JiraIssue[]): JiraIssue[] {
+  if (secondary.length === 0) return primary;
+  const seen = new Set(primary.map((issue) => issue.key));
+  const merged = [...primary];
+  for (const issue of secondary) {
+    if (seen.has(issue.key)) continue;
+    seen.add(issue.key);
+    merged.push(issue);
+  }
+  return merged;
+}
+
+export async function getJiraOverview(
+  accountId?: number | null,
+  options?: { includeClosed?: boolean },
+): Promise<JiraOverview> {
   let config: JiraConfig;
   try {
     config = resolveJiraConfig(accountId);
@@ -1122,14 +1379,24 @@ export async function getJiraOverview(accountId?: number | null): Promise<JiraOv
     };
   }
 
-  const [assigned, reported] = await Promise.allSettled([
-    searchIssues('assigned', config),
-    searchIssues('reported', config),
+  const includeClosed = Boolean(options?.includeClosed);
+  const fields = await jiraFields(config).catch(() => []);
+  const devField = findDevSummaryField(fields);
+  const [assigned, reported, assignedClosed, reportedClosed] = await Promise.allSettled([
+    searchIssues('assigned', config, 'open', devField),
+    searchIssues('reported', config, 'open', devField),
+    includeClosed ? searchIssues('assigned', config, 'closed', devField) : Promise.resolve([]),
+    includeClosed ? searchIssues('reported', config, 'closed', devField) : Promise.resolve([]),
   ]);
 
+  const openAssigned = assigned.status === 'fulfilled' ? assigned.value : [];
+  const doneAssigned = assignedClosed.status === 'fulfilled' ? assignedClosed.value : [];
+  const openReported = reported.status === 'fulfilled' ? reported.value : [];
+  const doneReported = reportedClosed.status === 'fulfilled' ? reportedClosed.value : [];
+
   return {
-    assigned: assigned.status === 'fulfilled' ? assigned.value : [],
-    reported: reported.status === 'fulfilled' ? reported.value : [],
+    assigned: mergeIssues(openAssigned, doneAssigned),
+    reported: mergeIssues(openReported, doneReported),
     errors: {
       ...(assigned.status === 'rejected'
         ? { assigned: assigned.reason instanceof Error ? assigned.reason.message : String(assigned.reason) }
