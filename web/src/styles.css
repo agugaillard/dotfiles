@@ -17771,7 +17771,6 @@ button.task-assoc-chip {
 
 .sql-schema-table.is-active {
   background: var(--accent-soft);
-  box-shadow: inset 2.5px 0 0 var(--accent-ink);
 }
 
 .sql-tree-chevron {
