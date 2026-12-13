@@ -701,12 +701,6 @@ export default function Github() {
   const reviewCount = login ? reviewQueuePulls.length : (overview?.counts.review ?? 0);
   const mineCount = login ? myPulls.length : (overview?.counts.mine ?? 0);
   const failingChecks = failingPulls.length;
-  const failedRuns = runs.filter(
-    (run) =>
-      run.status === 'completed' &&
-      run.conclusion &&
-      FAILED_CONCLUSIONS.has(run.conclusion),
-  ).length;
   const activeRuns = runs.filter(
     (run) => run.status === 'in_progress' || run.status === 'queued',
   ).length;
@@ -973,22 +967,6 @@ export default function Github() {
     return <SetupHelp error={status.error} />;
   }
 
-  const togglePullKpi = (next: PullFilter) => {
-    setTab('pulls');
-    setPrFilter((current) => (tab === 'pulls' && current === next ? 'all' : next));
-  };
-
-  const openActionsKpi = () => {
-    if (tab === 'actions' && runFilter !== 'all') {
-      setRunFilter('all');
-      return;
-    }
-    setTab('actions');
-    if (failedRuns > 0) setRunFilter('failing');
-    else if (activeRuns > 0) setRunFilter('active');
-    else setRunFilter('all');
-  };
-
   const hasActiveFilters =
     Boolean(term) ||
     Boolean(repo) ||
@@ -1121,98 +1099,6 @@ export default function Github() {
       )}
 
       {fatalError && <div className="alert">{fatalError}</div>}
-
-      <div className="git-kpi-strip">
-        <button
-          type="button"
-          className={`git-kpi-card${
-            tab === 'pulls' && prFilter === 'review' ? ' is-active' : ''
-          }${reviewCount > 0 ? ' has-attention' : ''}`}
-          onClick={() => togglePullKpi('review')}
-        >
-          <div className="git-kpi-head">
-            <span className="git-kpi-label">{t('To review', 'Por revisar')}</span>
-            <span className="git-kpi-icon">
-              <Icon name="eye" width={14} height={14} />
-            </span>
-          </div>
-          <div className="git-kpi-value">{reviewCount}</div>
-          <div className="git-kpi-sub">
-            {t('Awaiting your review', 'Esperando tu revisión')}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          className={`git-kpi-card${
-            tab === 'pulls' && prFilter === 'mine' ? ' is-active' : ''
-          }`}
-          onClick={() => togglePullKpi('mine')}
-        >
-          <div className="git-kpi-head">
-            <span className="git-kpi-label">{t('My PRs', 'Mis PRs')}</span>
-            <span className="git-kpi-icon">
-              <Icon name="pull-request" width={14} height={14} />
-            </span>
-          </div>
-          <div className="git-kpi-value">{mineCount}</div>
-          <div className="git-kpi-sub">
-            {draftPulls.length > 0
-              ? t('{count} draft', '{count} borrador', { count: draftPulls.length })
-              : t('Opened by you', 'Abiertos por ti')}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          className={`git-kpi-card${
-            tab === 'pulls' && prFilter === 'failing' ? ' is-active' : ''
-          }${failingChecks > 0 ? ' is-danger' : ''}`}
-          onClick={() => togglePullKpi('failing')}
-        >
-          <div className="git-kpi-head">
-            <span className="git-kpi-label">{t('Failing checks', 'Checks fallidos')}</span>
-            <span className="git-kpi-icon">
-              <Icon name="x-circle" width={14} height={14} />
-            </span>
-          </div>
-          <div className="git-kpi-value">{failingChecks}</div>
-          <div className="git-kpi-sub">
-            {failingChecks === 0
-              ? t('All open PRs clean', 'Todos los PRs limpios')
-              : t('PRs need CI fixes', 'PRs con CI fallando')}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          className={`git-kpi-card${tab === 'actions' ? ' is-active' : ''}${
-            failedRuns > 0 ? ' is-danger' : ''
-          }`}
-          onClick={openActionsKpi}
-        >
-          <div className="git-kpi-head">
-            <span className="git-kpi-label">{t('Actions', 'Actions')}</span>
-            <span className="git-kpi-icon">
-              <Icon name="play" width={14} height={14} />
-            </span>
-          </div>
-          <div className="git-kpi-value">
-            {failedRuns}
-            {activeRuns > 0 && (
-              <span className="git-kpi-live-badge">
-                <span className="git-status-dot tone-warn is-pulse" />
-                {activeRuns}
-              </span>
-            )}
-          </div>
-          <div className="git-kpi-sub">
-            {t('failing · {count} running', 'fallidos · {count} en curso', {
-              count: activeRuns,
-            })}
-          </div>
-        </button>
-      </div>
 
       <div className="git-filter-bar">
         <div className="git-filter-row-main">
