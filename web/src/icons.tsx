@@ -70,7 +70,10 @@ export type IconName =
   | 'download'
   | 'chevron-up'
   | 'save'
-  | 'lock';
+  | 'lock'
+  | 'box'
+  | 'server'
+  | 'radio';
 
 type IconProps = SVGProps<SVGSVGElement> & { name: IconName };
 
@@ -576,6 +579,32 @@ export function Icon({ name, ...props }: IconProps) {
         <svg {...stroke}>
           <rect x="4" y="11" width="16" height="10" rx="2" />
           <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+        </svg>
+      );
+    case 'box':
+      return (
+        <svg {...stroke}>
+          <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+          <path d="m3.3 7 8.7 5 8.7-5" />
+          <path d="M12 22V12" />
+        </svg>
+      );
+    case 'server':
+      return (
+        <svg {...stroke}>
+          <rect x="3" y="4" width="18" height="6" rx="1.5" />
+          <rect x="3" y="14" width="18" height="6" rx="1.5" />
+          <path d="M7 7h.01M7 17h.01" />
+        </svg>
+      );
+    case 'radio':
+      return (
+        <svg {...stroke}>
+          <circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />
+          <path d="M8.5 8.5a5 5 0 0 0 0 7" />
+          <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+          <path d="M5.5 5.5a9.2 9.2 0 0 0 0 13" />
+          <path d="M18.5 5.5a9.2 9.2 0 0 1 0 13" />
         </svg>
       );
   }
