@@ -34,8 +34,11 @@ import {
 } from '../lib/orcaFilters';
 import {
   activeProfileId,
+  clearOrcaView,
+  lastOrcaView,
   profileStorageKey,
   rememberOrcaSession,
+  rememberOrcaView,
 } from '../lib/profile';
 import { useSetViewContext, type ViewContext } from '../lib/viewContext';
 import { useTheme } from '../theme';
@@ -1277,7 +1280,21 @@ export default function Orca() {
     }
   }, [projectOrder]);
 
-  const [selection, setSelection] = useState<Selection>({ kind: 'none' });
+  const [selection, setSelection] = useState<Selection>(() => {
+    if (agentParam) return { kind: 'none' };
+    const remembered = lastOrcaView(activeProfileId);
+    if (remembered?.kind === 'session') {
+      return { kind: 'session', agentId: remembered.agentId };
+    }
+    if (remembered?.kind === 'workspace') {
+      return {
+        kind: 'workspace',
+        projectId: remembered.projectId,
+        workspaceId: remembered.workspaceId,
+      };
+    }
+    return { kind: 'none' };
+  });
 
   // Modals
   const [projectModalMode, setProjectModalMode] = useState<
@@ -1518,6 +1535,56 @@ export default function Orca() {
     if (agents.some((agent) => agent.id === agentParam)) return;
     setSearchParams({}, { replace: true });
   }, [agentParam, agents, loading, setSearchParams]);
+
+  // Remember the open session/workspace for this profile so leaving the
+  // section and coming back restores the same view.
+  useEffect(() => {
+    if (selection.kind === 'session') {
+      if (!agents.some((agent) => agent.id === selection.agentId)) return;
+      rememberOrcaSession(activeProfileId, selection.agentId);
+      rememberOrcaView(activeProfileId, {
+        kind: 'session',
+        agentId: selection.agentId,
+      });
+      return;
+    }
+    if (selection.kind === 'workspace') {
+      const project = projects.find((item) => item.id === selection.projectId);
+      if (
+        !project?.workspaces.some(
+          (workspace) => workspace.id === selection.workspaceId,
+        )
+      ) {
+        return;
+      }
+      rememberOrcaView(activeProfileId, {
+        kind: 'workspace',
+        projectId: selection.projectId,
+        workspaceId: selection.workspaceId,
+      });
+    }
+  }, [selection, agents, projects]);
+
+  useEffect(() => {
+    if (loading) return;
+    if (selection.kind === 'session') {
+      if (!agents.some((agent) => agent.id === selection.agentId)) {
+        setSelection({ kind: 'none' });
+      }
+      return;
+    }
+    if (selection.kind === 'workspace') {
+      const project = projects.find((item) => item.id === selection.projectId);
+      if (
+        !project ||
+        !project.workspaces.some(
+          (workspace) => workspace.id === selection.workspaceId,
+        )
+      ) {
+        setSelection({ kind: 'none' });
+      }
+    }
+  }, [loading, selection, agents, projects]);
 
   const selectedAgent = useMemo(() => {
     if (selection.kind !== 'session') return null;
@@ -2285,6 +2352,7 @@ export default function Orca() {
           applyWorkspaceSelection(projectId, workspaceId);
         } else {
           setSelection({ kind: 'none' });
+          clearOrcaView(activeProfileId);
           if (agentParam) setSearchParams({}, { replace: true });
         }
       }
@@ -2469,6 +2537,7 @@ export default function Orca() {
       await api.orca.deleteWorkspace(workspace.id, workspace.environment);
       ui.toast(t('Workspace deleted', 'Workspace eliminado'), 'ok');
       setSelection({ kind: 'none' });
+      clearOrcaView(activeProfileId);
       if (agentParam) setSearchParams({}, { replace: true });
       await loadAll(true);
     } catch (err) {

@@ -68,6 +68,92 @@ export function lastOrcaSession(profileId: number): string | null {
   return readLastOrcaSessions()[String(profileId)] ?? null;
 }
 
+const LAST_ORCA_VIEW_KEY = 'xj-orca-last-view';
+
+export type OrcaViewMemory =
+  | { kind: 'session'; agentId: string }
+  | { kind: 'workspace'; projectId: string; workspaceId: string };
+
+function isOrcaViewMemory(value: unknown): value is OrcaViewMemory {
+  if (!value || typeof value !== 'object') return false;
+  const record = value as Record<string, unknown>;
+  if (record.kind === 'session') {
+    return typeof record.agentId === 'string' && record.agentId.trim().length > 0;
+  }
+  if (record.kind === 'workspace') {
+    return (
+      typeof record.projectId === 'string' &&
+      record.projectId.trim().length > 0 &&
+      typeof record.workspaceId === 'string' &&
+      record.workspaceId.trim().length > 0
+    );
+  }
+  return false;
+}
+
+function readLastOrcaViews(): Record<string, OrcaViewMemory> {
+  try {
+    const raw = localStorage.getItem(LAST_ORCA_VIEW_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return {};
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, unknown>).filter(
+        ([key, value]) => Boolean(key) && isOrcaViewMemory(value),
+      ),
+    ) as Record<string, OrcaViewMemory>;
+  } catch {
+    return {};
+  }
+}
+
+export function rememberOrcaView(
+  profileId: number,
+  view: OrcaViewMemory,
+): void {
+  const views = readLastOrcaViews();
+  const key = String(profileId);
+  const current = views[key];
+  if (current?.kind === view.kind) {
+    if (
+      view.kind === 'session' &&
+      current.kind === 'session' &&
+      current.agentId === view.agentId
+    ) {
+      return;
+    }
+    if (
+      view.kind === 'workspace' &&
+      current.kind === 'workspace' &&
+      current.projectId === view.projectId &&
+      current.workspaceId === view.workspaceId
+    ) {
+      return;
+    }
+  }
+  views[key] = view;
+  try {
+    localStorage.setItem(LAST_ORCA_VIEW_KEY, JSON.stringify(views));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+export function lastOrcaView(profileId: number): OrcaViewMemory | null {
+  return readLastOrcaViews()[String(profileId)] ?? null;
+}
+
+export function clearOrcaView(profileId: number): void {
+  const views = readLastOrcaViews();
+  if (!(String(profileId) in views)) return;
+  delete views[String(profileId)];
+  try {
+    localStorage.setItem(LAST_ORCA_VIEW_KEY, JSON.stringify(views));
+  } catch {
+    // ignore storage failures
+  }
+}
+
 export function activateProfile(id: number): void {
   localStorage.setItem('xj-active-profile', String(id));
   try {
