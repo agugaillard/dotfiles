@@ -410,9 +410,6 @@ export default function StatusBar({
 
                 {kubeAccounts.length > 0 && (
                   <>
-                    <div className="status-popover-section">
-                      {t('Configured accounts', 'Cuentas configuradas')}
-                    </div>
                     <ul className="status-popover-list">
                       {kubeAccounts.map((acc) => (
                         <li key={`${acc.id ?? 'default'}-${acc.name}`}>
