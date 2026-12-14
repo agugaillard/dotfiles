@@ -20,6 +20,7 @@ import {
   type OrcaAgentEntry,
   type OrcaAgentModel,
   type OrcaAgentQuestionPrompt,
+  type OrcaAgentRunningCommand,
   type OrcaInstalledAgent,
   type OrcaProject,
   type OrcaWorkspaceSummary,
@@ -1013,6 +1014,66 @@ function LiveDiffSummary({ stats }: { stats: OrcaAgentDiffStats }) {
   );
 }
 
+function RunningCommands({
+  commands,
+}: {
+  commands: OrcaAgentRunningCommand[];
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  if (commands.length === 0) return null;
+  return (
+    <div className={`orca-running-commands${open ? ' is-open' : ''}`}>
+      <button
+        type="button"
+        className="orca-running-commands-toggle"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        title={commands.map((command) => command.label).join('\n')}
+      >
+        <span className="orca-running-commands-dot" aria-hidden="true" />
+        <Icon name="terminal" width={11} height={11} />
+        <span className="orca-running-commands-label">
+          {commands.length === 1
+            ? t('1 command running', '1 comando corriendo')
+            : t('{count} commands running', '{count} comandos corriendo', {
+                count: commands.length,
+              })}
+        </span>
+        <Icon
+          name={open ? 'chevron-down' : 'chevron-right'}
+          width={11}
+          height={11}
+        />
+      </button>
+      {open && (
+        <div className="orca-running-commands-list">
+          {commands.map((command) => (
+            <div
+              className="orca-running-commands-item"
+              key={command.id}
+              title={command.label}
+            >
+              <span
+                className={`orca-running-commands-state${
+                  command.source === 'background' ? ' is-background' : ''
+                }`}
+              >
+                {command.source === 'background'
+                  ? t('background', 'segundo plano')
+                  : t('running', 'corriendo')}
+              </span>
+              <span className="orca-running-commands-command">
+                {command.label}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function WorkspaceStatusMenu({
   status,
   disabled,
@@ -1609,6 +1670,7 @@ export default function Orca() {
     return null;
   }, [conversation?.entries]);
   const diffStats = conversation?.diffStats ?? null;
+  const runningCommands = conversation?.runningCommands ?? [];
   const queuedMessages = conversation?.runtime?.queuedMessages ?? [];
   const queuePaused = conversation?.runtime?.queuePaused === true;
 
@@ -3495,46 +3557,51 @@ export default function Orca() {
                             );
                           })
                         )}
-                        {isAgentWorking && (
+                        {(isAgentWorking || runningCommands.length > 0) && (
                           <div className="orca-working-row">
-                            <div
-                              className={`orca-working-indicator${
-                                pendingPrompt ? ' is-waiting' : ''
-                              }`}
-                            >
-                              <ProviderBadge
-                                agent={selectedAgent.agent}
-                                size="xs"
-                              />
-                              <span className="orca-working-text">
-                                {pendingPrompt
-                                  ? t(
-                                      'Waiting for your answer',
-                                      'Esperando tu respuesta',
-                                    )
-                                  : t(
-                                      '{name} is working',
-                                      '{name} está trabajando',
-                                      {
-                                        name: providerMeta(selectedAgent.agent)
-                                          .label,
-                                      },
-                                    )}
-                              </span>
-                              {!pendingPrompt && (
-                                <span
-                                  className="orca-typing-dots"
-                                  aria-hidden="true"
-                                >
-                                  <span />
-                                  <span />
-                                  <span />
+                            {isAgentWorking && (
+                              <div
+                                className={`orca-working-indicator${
+                                  pendingPrompt ? ' is-waiting' : ''
+                                }`}
+                              >
+                                <ProviderBadge
+                                  agent={selectedAgent.agent}
+                                  size="xs"
+                                />
+                                <span className="orca-working-text">
+                                  {pendingPrompt
+                                    ? t(
+                                        'Waiting for your answer',
+                                        'Esperando tu respuesta',
+                                      )
+                                    : t(
+                                        '{name} is working',
+                                        '{name} está trabajando',
+                                        {
+                                          name: providerMeta(selectedAgent.agent)
+                                            .label,
+                                        },
+                                      )}
                                 </span>
-                              )}
-                            </div>
-                            {diffStats && diffStats.files.length > 0 && (
-                              <LiveDiffSummary stats={diffStats} />
+                                {!pendingPrompt && (
+                                  <span
+                                    className="orca-typing-dots"
+                                    aria-hidden="true"
+                                  >
+                                    <span />
+                                    <span />
+                                    <span />
+                                  </span>
+                                )}
+                              </div>
                             )}
+                            {isAgentWorking &&
+                              diffStats &&
+                              diffStats.files.length > 0 && (
+                                <LiveDiffSummary stats={diffStats} />
+                              )}
+                            <RunningCommands commands={runningCommands} />
                           </div>
                         )}
                       </>

@@ -14407,6 +14407,97 @@ button.task-assoc-chip {
   font-size: 11px;
 }
 
+.orca-running-commands {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.orca-running-commands-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 1px solid var(--warn-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--warn-soft) 55%, var(--bg-panel));
+  color: var(--warn-text);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.orca-running-commands-toggle:hover {
+  border-color: var(--warn-text);
+  background: var(--warn-soft);
+}
+
+.orca-running-commands-dot {
+  flex: none;
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: var(--warn-text);
+  animation: orca-pulse 1.35s ease-in-out infinite;
+}
+
+.orca-running-commands-label {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.orca-running-commands-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: min(420px, 100%);
+  max-width: min(620px, 100%);
+  max-height: 220px;
+  padding: 8px 10px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-card);
+}
+
+.orca-running-commands-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.orca-running-commands-state {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--warn-soft);
+  color: var(--warn-text);
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.orca-running-commands-state.is-background {
+  background: var(--bg-subtle);
+  color: var(--text-dim);
+}
+
+.orca-running-commands-command {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .orca-working-indicator .orca-provider-tag {
   border-color: var(--accent-border);
   background: var(--bg-panel);

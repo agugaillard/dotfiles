@@ -203,12 +203,20 @@ export type OrcaAgentDiffStats = {
   truncated: boolean;
 };
 
+export type OrcaAgentRunningCommand = {
+  id: string;
+  label: string;
+  source: 'tool' | 'background';
+  state: string;
+};
+
 export type OrcaAgentConversation = {
   id: string;
   state: string | null;
   limited: boolean;
   entries: OrcaAgentEntry[];
   diffStats?: OrcaAgentDiffStats | null;
+  runningCommands?: OrcaAgentRunningCommand[];
   runtime?: OrcaAgentRuntimeStatus | null;
 };
 
@@ -1177,6 +1185,121 @@ function collectRuntimeDiffStats(
   };
 }
 
+function collectRuntimeRunningCommands(
+  items: unknown[],
+): OrcaAgentRunningCommand[] {
+  const commands = new Map<string, OrcaAgentRunningCommand>();
+  const add = (
+    id: string,
+    label: string,
+    source: OrcaAgentRunningCommand['source'],
+    state: string,
+  ) => {
+    const key = id || `${source}:${label}`;
+    const current = commands.get(key);
+    if (current && source !== 'background') return;
+    commands.set(key, {
+      id: key,
+      label: label.length > 240 ? `${label.slice(0, 239)}…` : label,
+      source,
+      state,
+    });
+  };
+
+  for (const item of items) {
+    if (!item || typeof item !== 'object') continue;
+    const record = item as Record<string, unknown>;
+    const body =
+      record.body && typeof record.body === 'object'
+        ? (record.body as Record<string, unknown>)
+        : null;
+    if (!body) continue;
+    const kind = asText(body.kind);
+    if (kind === 'tool-call') {
+      const name = asText(body.name);
+      const state = asText(body.state);
+      if (!isCommandToolName(name) || !isRunningCommandState(state)) continue;
+      const input =
+        body.input && typeof body.input === 'object'
+          ? (body.input as Record<string, unknown>)
+          : null;
+      const command = asText(input?.command).trim();
+      const label = command.replace(/\s+/g, ' ') || name;
+      add(
+        asText(body.callId) || asText(record.itemId),
+        label,
+        'tool',
+        state,
+      );
+      continue;
+    }
+    if (kind !== 'message') continue;
+    const blocks = Array.isArray(body.blocks) ? body.blocks : [];
+    for (const rawBlock of blocks) {
+      if (!rawBlock || typeof rawBlock !== 'object') continue;
+      const block = rawBlock as Record<string, unknown>;
+      if (asText(block.type) !== 'background-task') continue;
+      if (asText(block.kind) !== 'command') continue;
+      const state = asText(block.state);
+      if (isFinishedTaskState(state) || Number(block.settledAt) > 0) continue;
+      const label = asText(block.label).trim();
+      add(
+        asText(block.taskId) || asText(block.parentToolUseId),
+        label.replace(/\s+/g, ' ') || asText(block.kind),
+        'background',
+        state,
+      );
+    }
+  }
+  return [...commands.values()];
+}
+
+const COMMAND_TOOL_NAMES = new Set([
+  'shell',
+  'bash',
+  'zsh',
+  'sh',
+  'terminal',
+  'exec',
+  'execute',
+  'command',
+  'run',
+  'run_command',
+  'exec_command',
+]);
+
+function isCommandToolName(name: string): boolean {
+  const value = name.trim().toLowerCase();
+  return (
+    COMMAND_TOOL_NAMES.has(value) ||
+    value.includes('shell') ||
+    value.includes('command') ||
+    value.includes('terminal')
+  );
+}
+
+function isRunningCommandState(state: string): boolean {
+  return ['running', 'pending', 'in_progress', 'working', 'queued'].includes(
+    state.trim().toLowerCase(),
+  );
+}
+
+function isFinishedTaskState(state: string): boolean {
+  return [
+    'done',
+    'completed',
+    'success',
+    'succeeded',
+    'error',
+    'failed',
+    'cancelled',
+    'canceled',
+    'blocked',
+    'stopped',
+    'settled',
+  ].includes(state.trim().toLowerCase());
+}
+
 export async function readOrcaAgent(
   id: string,
   limit = 100,
@@ -1194,6 +1317,7 @@ export async function readOrcaAgent(
         limited: !fullHistory.complete,
         entries,
         diffStats: collectRuntimeDiffStats(fullHistory.items),
+        runningCommands: collectRuntimeRunningCommands(fullHistory.items),
         runtime,
       },
     };
@@ -1228,6 +1352,7 @@ export async function readOrcaAgent(
         limited: result.limited === true,
         entries,
         diffStats: null,
+        runningCommands: [],
         runtime,
       },
     };
@@ -1239,6 +1364,7 @@ export async function readOrcaAgent(
         limited: false,
         entries: [],
         diffStats: null,
+        runningCommands: [],
         runtime,
       },
       error: describeError(error),

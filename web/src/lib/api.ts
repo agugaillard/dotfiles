@@ -1345,6 +1345,13 @@ export type OrcaAgentDiffStats = {
   truncated: boolean;
 };
 
+export type OrcaAgentRunningCommand = {
+  id: string;
+  label: string;
+  source: 'tool' | 'background';
+  state: string;
+};
+
 export type OrcaPromptResponseInput = {
   kind: 'question' | 'approval';
   itemId: string;
@@ -1375,6 +1382,7 @@ export type OrcaAgentConversation = {
   limited: boolean;
   entries: OrcaAgentEntry[];
   diffStats?: OrcaAgentDiffStats | null;
+  runningCommands?: OrcaAgentRunningCommand[];
   runtime?: OrcaAgentRuntimeStatus | null;
 };
 
