@@ -127,6 +127,18 @@ export type EventSummary = {
   ageSeconds: number;
 };
 
+export type SecretSummary = {
+  name: string;
+  namespace: string;
+  type: string;
+  keys: string[];
+  ageSeconds: number;
+};
+
+export type SecretDetail = SecretSummary & {
+  data: { key: string; value: string }[];
+};
+
 function expandHome(value: string): string {
   return value.startsWith('~') ? path.join(os.homedir(), value.slice(1)) : value;
 }
@@ -667,6 +679,58 @@ export async function listEvents(
     }))
     .sort((a, b) => a.ageSeconds - b.ageSeconds)
     .slice(0, 100);
+}
+
+export async function listSecrets(
+  accountId: number | null | undefined,
+  context: string | undefined,
+  namespace: string | undefined,
+): Promise<SecretSummary[]> {
+  const kc = loadConfig(accountId, context);
+  const api = kc.makeApiClient(CoreV1Api);
+  const list = namespace
+    ? await timeout(api.listNamespacedSecret({ namespace }))
+    : await timeout(api.listSecretForAllNamespaces());
+
+  return (list.items ?? [])
+    .map((secret) => ({
+      name: secret.metadata?.name ?? '—',
+      namespace: secret.metadata?.namespace ?? namespace ?? '—',
+      type: secret.type ?? 'Opaque',
+      keys: Object.keys(secret.data ?? {}).sort(),
+      ageSeconds: ageSeconds(secret.metadata?.creationTimestamp),
+    }))
+    .sort((a, b) => a.namespace.localeCompare(b.namespace) || a.name.localeCompare(b.name));
+}
+
+function decodeSecretValue(value: string): string {
+  try {
+    return Buffer.from(value, 'base64').toString('utf8');
+  } catch {
+    return value;
+  }
+}
+
+export async function getSecret(
+  accountId: number | null | undefined,
+  context: string | undefined,
+  namespace: string,
+  name: string,
+): Promise<SecretDetail> {
+  const kc = loadConfig(accountId, context);
+  const api = kc.makeApiClient(CoreV1Api);
+  const secret = await timeout(api.readNamespacedSecret({ namespace, name }));
+  const data = Object.entries(secret.data ?? {})
+    .map(([key, value]) => ({ key, value: decodeSecretValue(value) }))
+    .sort((a, b) => a.key.localeCompare(b.key));
+  return {
+    name: secret.metadata?.name ?? name,
+    namespace: secret.metadata?.namespace ?? namespace,
+    type: secret.type ?? 'Opaque',
+    keys: data.map((item) => item.key),
+    ageSeconds: ageSeconds(secret.metadata?.creationTimestamp),
+    data,
+  };
 }
 
 export async function getPodManifest(

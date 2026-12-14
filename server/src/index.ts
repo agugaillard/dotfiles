@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   getPodLogs,
+  getSecret,
   getStatus,
   listDeployments,
   listEvents,
@@ -12,6 +13,7 @@ import {
   listLogRecordings,
   getPodManifest,
   listPods,
+  listSecrets,
   listTunnels,
   refreshKubeconfig,
   startLogRecording,
@@ -1428,6 +1430,23 @@ app.get('/api/k8s/deployments', (req, res) =>
 app.get('/api/k8s/events', (req, res) =>
   k8sRoute(res, () =>
     listEvents(accountId(req), queryString(req, 'context'), queryString(req, 'namespace')),
+  ),
+);
+
+app.get('/api/k8s/secrets', (req, res) =>
+  k8sRoute(res, () =>
+    listSecrets(accountId(req), queryString(req, 'context'), queryString(req, 'namespace')),
+  ),
+);
+
+app.get('/api/k8s/secrets/:namespace/:name', (req, res) =>
+  k8sRoute(res, () =>
+    getSecret(
+      accountId(req),
+      queryString(req, 'context'),
+      req.params.namespace,
+      req.params.name,
+    ),
   ),
 );
 

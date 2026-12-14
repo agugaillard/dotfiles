@@ -9,12 +9,14 @@ import {
   formatBytes,
   type Deployment,
   type KubeLogRecording,
+  type KubeSecret,
+  type KubeSecretDetail,
   type KubeStatus,
   type KubeTunnel,
   type Pod,
 } from '../lib/api';
 
-type Tab = 'pods' | 'deployments' | 'tunnels';
+type Tab = 'pods' | 'deployments' | 'secrets' | 'tunnels';
 
 function statusTone(status: string): string {
   if (['Running', 'Completed', 'Succeeded', 'Active'].includes(status)) return 'ok';
@@ -89,6 +91,13 @@ export default function Kubernetes() {
   const [pods, setPods] = useState<Pod[]>([]);
   const [namespaces, setNamespaces] = useState<string[]>([]);
   const [deployments, setDeployments] = useState<Deployment[]>([]);
+  const [secrets, setSecrets] = useState<KubeSecret[]>([]);
+  const [detailSecret, setDetailSecret] = useState<KubeSecret | null>(null);
+  const [secretDetail, setSecretDetail] = useState<KubeSecretDetail | null>(null);
+  const [secretDetailLoading, setSecretDetailLoading] = useState(false);
+  const [secretDetailError, setSecretDetailError] = useState<string | null>(null);
+  const [secretRevealed, setSecretRevealed] = useState(false);
+  const [copiedSecretKey, setCopiedSecretKey] = useState<string | null>(null);
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
   const [dataWarning, setDataWarning] = useState<string | null>(null);
@@ -176,6 +185,8 @@ export default function Kubernetes() {
     setNamespace('');
     setPods([]);
     setDeployments([]);
+    setSecrets([]);
+    setDetailSecret(null);
   }, [accountId]);
 
   const clusterSelector =
@@ -204,29 +215,33 @@ export default function Kubernetes() {
     if (!reachable) return;
     setDataLoading(true);
     // A forbidden resource must not hide the ones that did load.
-    const [p, d, ns] = await Promise.allSettled([
+    const [p, d, s, ns] = await Promise.allSettled([
       api.k8s.pods(context, namespace, accountId ?? undefined),
       api.k8s.deployments(context, namespace, accountId ?? undefined),
+      api.k8s.secrets(context, namespace, accountId ?? undefined),
       api.k8s.namespaces(context, accountId ?? undefined),
     ]);
 
     if (p.status === 'fulfilled') setPods(p.value);
     if (d.status === 'fulfilled') setDeployments(d.value);
+    if (s.status === 'fulfilled') setSecrets(s.value);
     if (ns.status === 'fulfilled') setNamespaces(ns.value);
     if (ns.status === 'rejected') setNamespaces([]);
 
     const failures = [
       ['pods', p],
       ['deployments', d],
+      ['secrets', s],
     ].filter(([, result]) => (result as PromiseSettledResult<unknown>).status === 'rejected');
 
     if (p.status === 'rejected') setPods([]);
     if (d.status === 'rejected') setDeployments([]);
+    if (s.status === 'rejected') setSecrets([]);
 
     if (failures.length === 0) {
       setDataError(null);
       setDataWarning(null);
-    } else if (failures.length === 2) {
+    } else if (failures.length === 3) {
       const first = failures[0]?.[1] as PromiseRejectedResult;
       setDataError(
         first.reason instanceof Error
@@ -291,6 +306,57 @@ export default function Kubernetes() {
     };
   }, [detailPod, context, accountId, t]);
 
+  useEffect(() => {
+    if (!detailSecret) return;
+    let alive = true;
+    setSecretDetail(null);
+    setSecretDetailError(null);
+    setSecretRevealed(false);
+    setSecretDetailLoading(true);
+    api.k8s
+      .secret(
+        detailSecret.namespace,
+        detailSecret.name,
+        context || undefined,
+        accountId ?? undefined,
+      )
+      .then((data) => {
+        if (alive) setSecretDetail(data);
+      })
+      .catch((err: unknown) => {
+        if (alive) {
+          setSecretDetailError(
+            err instanceof Error
+              ? err.message
+              : t('Could not read the secret', 'No se pudo leer el secret'),
+          );
+        }
+      })
+      .finally(() => {
+        if (alive) setSecretDetailLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [detailSecret, context, accountId, t]);
+
+  const copySecretValue = async (key: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedSecretKey(key);
+      ui.toast(t('Secret value copied', 'Valor del secret copiado'), 'ok');
+      window.setTimeout(
+        () => setCopiedSecretKey((current) => (current === key ? null : current)),
+        1500,
+      );
+    } catch {
+      ui.toast(
+        t('Could not copy the secret value', 'No se pudo copiar el valor del secret'),
+        'danger',
+      );
+    }
+  };
+
   const copyManifest = async () => {
     if (!manifest) return;
     try {
@@ -351,7 +417,7 @@ export default function Kubernetes() {
 
   // Escape closes the open panel first, before anything else reacts.
   useEffect(() => {
-    if (!detailPod && !logPod) return;
+    if (!detailPod && !logPod && !detailSecret) return;
     const onKey = (event: KeyboardEvent) => {
       // Escape is the natural key, but browsers reserve it to leave fullscreen,
       // so "q" (k9s style) closes the panel without touching fullscreen.
@@ -366,12 +432,13 @@ export default function Kubernetes() {
       if (!isEscape && !isCloseKey) return;
       event.preventDefault();
       event.stopPropagation();
-      if (detailPod) setDetailPod(null);
+      if (detailSecret) setDetailSecret(null);
+      else if (detailPod) setDetailPod(null);
       else setLogPod(null);
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [detailPod, logPod]);
+  }, [detailPod, detailSecret, logPod]);
 
   const openLogs = (pod: Pod) => {
     setLogPod(pod);
@@ -567,6 +634,18 @@ export default function Kubernetes() {
       ),
     [deployments, term],
   );
+  const filteredSecrets = useMemo(
+    () =>
+      secrets.filter(
+        (secret) =>
+          !term ||
+          secret.name.toLowerCase().includes(term) ||
+          secret.namespace.toLowerCase().includes(term) ||
+          secret.type.toLowerCase().includes(term) ||
+          secret.keys.some((key) => key.toLowerCase().includes(term)),
+      ),
+    [secrets, term],
+  );
   if (!statusLoading && status && !status.configured) {
     return (
       <>
@@ -695,7 +774,10 @@ export default function Kubernetes() {
             <span>{t('Search', 'Buscar')}</span>
             <input
               type="search"
-              placeholder={t('pod, deployment, image, node…', 'pod, deployment, imagen, nodo…')}
+              placeholder={t(
+                'pod, deployment, secret, image…',
+                'pod, deployment, secret, imagen…',
+              )}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
@@ -708,7 +790,7 @@ export default function Kubernetes() {
       </div>
 
       <div className="tabs">
-        {(['pods', 'deployments', 'tunnels'] as Tab[]).map((item) => (
+        {(['pods', 'deployments', 'secrets', 'tunnels'] as Tab[]).map((item) => (
           <button
             key={item}
             className={`tab${tab === item ? ' is-active' : ''}`}
@@ -718,13 +800,17 @@ export default function Kubernetes() {
               ? t('Pods', 'Pods')
               : item === 'deployments'
                 ? t('Deployments', 'Deployments')
-                : t('Tunnels', 'Túneles')}
+                : item === 'secrets'
+                  ? t('Secrets', 'Secrets')
+                  : t('Tunnels', 'Túneles')}
             <span className="tab-count">
               {item === 'pods'
                 ? pods.length
                 : item === 'deployments'
                   ? deployments.length
-                  : tunnels.length}
+                  : item === 'secrets'
+                    ? secrets.length
+                    : tunnels.length}
             </span>
           </button>
         ))}
@@ -853,6 +939,66 @@ export default function Kubernetes() {
               {dataLoading
                 ? t('Loading deployments…', 'Cargando deployments…')
                 : t('No matching deployments.', 'No hay deployments que coincidan.')}
+            </p>
+          )}
+        </div>
+      )}
+
+      {tab === 'secrets' && (
+        <div className="table-wrap">
+          <table className="table table-fixed">
+            <colgroup>
+              <col />
+              <col style={{ width: '130px' }} />
+              <col style={{ width: '210px' }} />
+              <col />
+              <col style={{ width: '80px' }} />
+            </colgroup>
+            <thead>
+              <tr>
+                <th>{t('Name', 'Nombre')}</th>
+                <th className="kube-ns-cell">{t('Namespace', 'Namespace')}</th>
+                <th>{t('Type', 'Tipo')}</th>
+                <th>{t('Keys', 'Claves')}</th>
+                <th className="num">{t('Age', 'Antigüedad')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredSecrets.map((secret) => (
+                <tr key={`${secret.namespace}/${secret.name}`}>
+                  <td className="mono strong">
+                    <button
+                      className="kube-pod-name"
+                      type="button"
+                      title={secret.name}
+                      onClick={() => setDetailSecret(secret)}
+                    >
+                      {secret.name}
+                    </button>
+                  </td>
+                  <td className="mono dim kube-ns-cell">{secret.namespace}</td>
+                  <td className="mono dim" title={secret.type}>
+                    {secret.type}
+                  </td>
+                  <td className="mono dim" title={secret.keys.join('\n')}>
+                    {secret.keys.length === 0
+                      ? '—'
+                      : `${secret.keys.slice(0, 3).join(', ')}${
+                          secret.keys.length > 3
+                            ? ` +${secret.keys.length - 3}`
+                            : ''
+                        }`}
+                  </td>
+                  <td className="num mono dim">{formatAge(secret.ageSeconds)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {filteredSecrets.length === 0 && (
+            <p className="table-empty">
+              {dataLoading
+                ? t('Loading secrets…', 'Cargando secrets…')
+                : t('No matching secrets.', 'No hay secrets que coincidan.')}
             </p>
           )}
         </div>
@@ -1167,6 +1313,116 @@ export default function Kubernetes() {
                 <p className="connection-empty">{t('Loading manifest…', 'Cargando manifiesto…')}</p>
               )}
               {manifest && <pre className="k8s-manifest">{manifest}</pre>}
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {detailSecret && (
+        <div className="drawer-backdrop" onClick={() => setDetailSecret(null)}>
+          <aside
+            className="drawer kube-secret-drawer"
+            onClick={(event) => event.stopPropagation()}
+            aria-label={t('{name} details', 'Detalles de {name}', {
+              name: detailSecret.name,
+            })}
+          >
+            <header className="drawer-head">
+              <div>
+                <h2 className="mono">{detailSecret.name}</h2>
+                <p className="muted">
+                  {detailSecret.namespace} · {detailSecret.type} ·{' '}
+                  {t('{count} keys', '{count} claves', {
+                    count: detailSecret.keys.length,
+                  })}
+                </p>
+              </div>
+              <div className="jira-detail-head-actions">
+                <button
+                  className="btn btn-sm"
+                  type="button"
+                  disabled={!secretDetail}
+                  onClick={() => setSecretRevealed((value) => !value)}
+                >
+                  {secretRevealed
+                    ? t('Hide values', 'Ocultar valores')
+                    : t('Show values', 'Mostrar valores')}
+                </button>
+                <button
+                  className="icon-btn"
+                  type="button"
+                  onClick={() => setDetailSecret(null)}
+                  aria-label={t('Close', 'Cerrar')}
+                >
+                  ✕
+                </button>
+              </div>
+            </header>
+
+            <div className="jira-detail-body kube-secret-body">
+              {secretDetailError && <div className="alert">{secretDetailError}</div>}
+              {secretDetailLoading && !secretDetail && (
+                <p className="connection-empty">
+                  {t('Reading secret…', 'Leyendo secret…')}
+                </p>
+              )}
+              {secretDetail && (
+                <>
+                  <div className="kube-secret-meta">
+                    <span>
+                      <strong>{t('Type', 'Tipo')}</strong>{' '}
+                      <span className="mono">{secretDetail.type}</span>
+                    </span>
+                    <span>
+                      <strong>{t('Keys', 'Claves')}</strong>{' '}
+                      {secretDetail.keys.length}
+                    </span>
+                    <span>
+                      <strong>{t('Age', 'Antigüedad')}</strong>{' '}
+                      {formatAge(secretDetail.ageSeconds)}
+                    </span>
+                  </div>
+                  <div className="kube-secret-values">
+                    {secretDetail.data.map((entry) => (
+                      <section className="kube-secret-value-card" key={entry.key}>
+                        <header>
+                          <span className="mono strong">{entry.key}</span>
+                          {secretRevealed && (
+                            <button
+                              className="link-btn"
+                              type="button"
+                              onClick={() =>
+                                void copySecretValue(entry.key, entry.value)
+                              }
+                            >
+                              {copiedSecretKey === entry.key
+                                ? t('Copied', 'Copiado')
+                                : t('Copy', 'Copiar')}
+                            </button>
+                          )}
+                        </header>
+                        {secretRevealed ? (
+                          <pre className="kube-secret-value">
+                            {entry.value || '—'}
+                          </pre>
+                        ) : (
+                          <div className="kube-secret-hidden" aria-hidden="true">
+                            ••••••••••••
+                          </div>
+                        )}
+                      </section>
+                    ))}
+                    {secretDetail.data.length === 0 && (
+                      <p className="connection-empty">
+                        {t(
+                          'This secret has no data.',
+                          'Este secret no tiene datos.',
+                        )}
+                      </p>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           </aside>
         </div>

@@ -247,6 +247,18 @@ export type KubeEvent = {
   ageSeconds: number;
 };
 
+export type KubeSecret = {
+  name: string;
+  namespace: string;
+  type: string;
+  keys: string[];
+  ageSeconds: number;
+};
+
+export type KubeSecretDetail = KubeSecret & {
+  data: { key: string; value: string }[];
+};
+
 export type AwsStatus = {
   configured: boolean;
   reachable: boolean;
@@ -1725,6 +1737,21 @@ export const api = {
       ),
     events: (context?: string, namespace?: string, account?: number) =>
       getJson<KubeEvent[]>(`/api/k8s/events${query({ context, namespace, account })}`),
+    secrets: (context?: string, namespace?: string, account?: number) =>
+      getJson<KubeSecret[]>(
+        `/api/k8s/secrets${query({ context, namespace, account })}`,
+      ),
+    secret: (
+      namespace: string,
+      name: string,
+      context?: string,
+      account?: number,
+    ) =>
+      getJson<KubeSecretDetail>(
+        `/api/k8s/secrets/${encodeURIComponent(namespace)}/${encodeURIComponent(
+          name,
+        )}${query({ context, account })}`,
+      ),
     manifest: (namespace: string, name: string, context?: string, account?: number) =>
       getJson<{ yaml: string }>(
         `/api/k8s/pods/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}/manifest${query({ context, account })}`,
