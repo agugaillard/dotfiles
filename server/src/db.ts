@@ -326,6 +326,17 @@ const TABLE_DEFINITIONS: Record<string, string> = {
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     answered_at TEXT
   )`,
+  authenticator_keys: `CREATE TABLE IF NOT EXISTS authenticator_keys (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    issuer TEXT NOT NULL DEFAULT '' COLLATE NOCASE,
+    account TEXT NOT NULL DEFAULT '' COLLATE NOCASE,
+    secret TEXT NOT NULL,
+    algorithm TEXT NOT NULL DEFAULT 'SHA1',
+    digits INTEGER NOT NULL DEFAULT 6,
+    period INTEGER NOT NULL DEFAULT 30,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (issuer, account, secret)
+  )`,
   github_review_sessions: `CREATE TABLE IF NOT EXISTS github_review_sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     profile_id INTEGER NOT NULL DEFAULT 1,
@@ -750,6 +761,7 @@ function migrateGithubReviewCommentContext(db: DatabaseSync): void {
 
 function migrateProfileColumns(db: DatabaseSync): void {
   for (const [name, definition] of Object.entries(TABLE_DEFINITIONS)) {
+    if (name === 'authenticator_keys') continue;
     const columns = db.prepare(`PRAGMA table_info(${name})`).all() as unknown as {
       name: string;
     }[];
@@ -1563,7 +1575,11 @@ export function currentDatabase(): DatabaseSync {
 }
 
 // Automations are shared by every profile: they run once, not once per profile.
-const GLOBAL_TABLES = new Set(['automations', 'automation_runs']);
+const GLOBAL_TABLES = new Set([
+  'automations',
+  'automation_runs',
+  'authenticator_keys',
+]);
 const PROFILE_TABLES = Object.keys(TABLE_DEFINITIONS).filter(
   (table) => !GLOBAL_TABLES.has(table),
 );
@@ -3633,15 +3649,10 @@ export function deleteIntegrationAccount(id: number): void {
 
 // ------------------------------------------------------------ App settings
 
-export type AuthenticatorKey = {
-  label: string;
-  secret: string;
-};
-
 export type AppSettings = {
   terminalEnabled: 'auto' | 'true' | 'false';
   tasksEnabled: boolean;
-  authenticatorKeys: AuthenticatorKey[];
+  authenticatorFilters: string;
   awsRegion: string;
   k8sConfigPath: string;
   k8sContext: string;
@@ -3785,54 +3796,112 @@ export function getAppSetting(key: string): string | undefined {
   return row?.value;
 }
 
-function parseAuthenticatorKeys(value: string | undefined): AuthenticatorKey[] {
-  if (!value) return [];
-  try {
-    const parsed = JSON.parse(value) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.flatMap((item) => {
-      if (!item || typeof item !== 'object') return [];
-      const record = item as Record<string, unknown>;
-      const label = typeof record.label === 'string' ? record.label.trim() : '';
-      const secret =
-        typeof record.secret === 'string' ? record.secret.trim().toUpperCase() : '';
-      if (!label || !/^[A-Z2-7]{8,}$/.test(secret)) return [];
-      return [{ label, secret }];
-    });
-  } catch {
-    return [];
-  }
+export type AuthenticatorKey = {
+  id: number;
+  issuer: string;
+  account: string;
+  secret: string;
+  algorithm: 'SHA1' | 'SHA256' | 'SHA512';
+  digits: number;
+  period: number;
+  createdAt: string;
+};
+
+type AuthenticatorKeyRow = {
+  id: number;
+  issuer: string;
+  account: string;
+  secret: string;
+  algorithm: string;
+  digits: number;
+  period: number;
+  created_at: string;
+};
+
+function toAuthenticatorKey(row: AuthenticatorKeyRow): AuthenticatorKey {
+  return {
+    id: row.id,
+    issuer: row.issuer,
+    account: row.account,
+    secret: row.secret,
+    algorithm:
+      row.algorithm === 'SHA256' || row.algorithm === 'SHA512'
+        ? row.algorithm
+        : 'SHA1',
+    digits: row.digits === 8 ? 8 : 6,
+    period: row.period >= 5 && row.period <= 300 ? row.period : 30,
+    createdAt: row.created_at,
+  };
 }
 
-function normalizeAuthenticatorKeys(value: unknown): AuthenticatorKey[] {
-  if (!Array.isArray(value)) {
+export function listAuthenticatorKeys(): AuthenticatorKey[] {
+  const rows = db
+    .prepare(
+      `SELECT id, issuer, account, secret, algorithm, digits, period, created_at
+       FROM authenticator_keys
+       ORDER BY issuer, account, id`,
+    )
+    .all() as unknown as AuthenticatorKeyRow[];
+  return rows.map(toAuthenticatorKey);
+}
+
+export function importAuthenticatorKeys(raw: unknown): AuthenticatorKey[] {
+  if (!Array.isArray(raw)) {
     throw new ConfigError('Authenticator keys must be a list.');
   }
-  if (value.length > 50) {
+  if (raw.length > 1000) {
     throw new ConfigError('Too many authenticator keys.');
   }
-  const keys: AuthenticatorKey[] = [];
-  for (const item of value) {
+  const insert = db.prepare(
+    `INSERT OR IGNORE INTO authenticator_keys
+       (issuer, account, secret, algorithm, digits, period)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  );
+  const update = db.prepare(
+    `UPDATE authenticator_keys
+     SET algorithm = ?, digits = ?, period = ?
+     WHERE issuer = ? AND account = ? AND secret = ?`,
+  );
+  for (const item of raw) {
     if (!item || typeof item !== 'object') {
       throw new ConfigError('Invalid authenticator key.');
     }
     const record = item as Record<string, unknown>;
-    const label = typeof record.label === 'string' ? record.label.trim() : '';
+    const issuer = typeof record.issuer === 'string' ? record.issuer.trim() : '';
+    const account =
+      typeof record.account === 'string' ? record.account.trim() : '';
     const secret =
       typeof record.secret === 'string'
         ? record.secret.replace(/[\s-]/g, '').toUpperCase()
         : '';
-    if (!label && !secret) continue;
-    if (!label) throw new ConfigError('Authenticator key label is required.');
-    if (label.length > 100) {
+    if (!issuer && !account) {
+      throw new ConfigError('Authenticator key needs an issuer or account.');
+    }
+    if (issuer.length > 200 || account.length > 200) {
       throw new ConfigError('Authenticator key label is too long.');
     }
     if (!/^[A-Z2-7]{8,}$/.test(secret)) {
       throw new ConfigError('Authenticator secret must be a valid Base32 value.');
     }
-    keys.push({ label, secret });
+    const algorithm =
+      record.algorithm === 'SHA256' || record.algorithm === 'SHA512'
+        ? record.algorithm
+        : 'SHA1';
+    const digits = Number(record.digits) === 8 ? 8 : 6;
+    const period = Number(record.period);
+    const safePeriod =
+      Number.isFinite(period) && period >= 5 && period <= 300 ? period : 30;
+    insert.run(issuer, account, secret, algorithm, digits, safePeriod);
+    update.run(algorithm, digits, safePeriod, issuer, account, secret);
   }
-  return keys;
+  return listAuthenticatorKeys();
+}
+
+export function deleteAuthenticatorKey(id: number): void {
+  const result = db.prepare('DELETE FROM authenticator_keys WHERE id = ?').run(id);
+  if (Number(result.changes) === 0) {
+    throw new ConfigError('Authenticator key does not exist.', 404);
+  }
 }
 
 export function getAppSettings(): AppSettings {
@@ -3843,7 +3912,7 @@ export function getAppSettings(): AppSettings {
         ? values.terminal_enabled
         : 'auto',
     tasksEnabled: values.tasks_enabled !== 'false',
-    authenticatorKeys: parseAuthenticatorKeys(values.authenticator_keys),
+    authenticatorFilters: values.authenticator_filters || '',
     awsRegion: values.aws_region || DEFAULT_AWS_REGION,
     k8sConfigPath: values.k8s_config_path || '',
     k8sContext: values.k8s_context || '',
@@ -3890,9 +3959,11 @@ export function updateAppSettings(raw: Record<string, unknown>): AppSettings {
     }
     updates.tasks_enabled = raw.tasksEnabled ? 'true' : 'false';
   }
-  if (raw.authenticatorKeys !== undefined) {
-    updates.authenticator_keys = JSON.stringify(
-      normalizeAuthenticatorKeys(raw.authenticatorKeys),
+  if (raw.authenticatorFilters !== undefined) {
+    updates.authenticator_filters = settingText(
+      raw.authenticatorFilters,
+      'Authenticator filters',
+      10_000,
     );
   }
   if (raw.awsRegion !== undefined) {

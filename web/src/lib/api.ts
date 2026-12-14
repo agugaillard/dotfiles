@@ -170,14 +170,20 @@ export type Deployment = {
 };
 
 export type AuthenticatorKey = {
-  label: string;
+  id: number;
+  issuer: string;
+  account: string;
   secret: string;
+  algorithm: 'SHA1' | 'SHA256' | 'SHA512';
+  digits: number;
+  period: number;
+  createdAt: string;
 };
 
 export type AppSettings = {
   terminalEnabled: 'auto' | 'true' | 'false';
   tasksEnabled: boolean;
-  authenticatorKeys: AuthenticatorKey[];
+  authenticatorFilters: string;
   awsRegion: string;
   k8sConfigPath: string;
   k8sContext: string;
@@ -2055,6 +2061,22 @@ export const api = {
         requestJson<{ ok: boolean }>(`/api/http/folders/${id}`, { method: 'DELETE' }),
       duplicate: (id: number) =>
         sendJson<HttpFolder>(`/api/http/folders/${id}/duplicate`, 'POST', {}),
+    },
+  },
+  authenticator: {
+    keys: {
+      list: () => getJson<AuthenticatorKey[]>('/api/authenticator/keys'),
+      import: (keys: unknown[]) =>
+        sendJson<{ keys: AuthenticatorKey[] }>(
+          '/api/authenticator/keys/import',
+          'POST',
+          { keys },
+        ),
+      remove: (id: number) =>
+        requestJson<{ ok: true }>(
+          `/api/authenticator/keys/${encodeURIComponent(String(id))}`,
+          { method: 'DELETE' },
+        ),
     },
   },
   settings: {

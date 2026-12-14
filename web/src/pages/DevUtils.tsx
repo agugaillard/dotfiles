@@ -1,8 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Card } from '../components';
 import { Icon, type IconName } from '../icons';
+import jsQR from 'jsqr';
 import { api, type AuthenticatorKey } from '../lib/api';
 import { useI18n } from '../lib/i18n';
+import {
+  generateTotp,
+  matchesAuthenticatorFilters,
+  parseOtpAuthQr,
+  totpKeyLabel,
+  type TotpKey,
+} from '../lib/totp';
 import { useUI } from '../ui';
 
 type Tool = 'json' | 'base64' | 'url' | 'uuid' | 'timestamp' | 'jwt' | 'totp';
@@ -441,70 +449,264 @@ function JwtTool() {
 }
 
 
-function base32ToBytes(secret: string): Uint8Array {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  const clean = secret.toUpperCase().replace(/[^A-Z2-7]/g, '');
-  let bits = 0;
-  let value = 0;
-  const output: number[] = [];
-  for (const char of clean) {
-    const index = alphabet.indexOf(char);
-    if (index < 0) continue;
-    value = (value << 5) | index;
-    bits += 5;
-    if (bits >= 8) {
-      output.push((value >>> (bits - 8)) & 0xff);
-      bits -= 8;
-    }
-  }
-  return new Uint8Array(output);
-}
-
-async function generateTotp(
-  secret: string,
-  period = 30,
-  digits = 6,
-): Promise<string> {
-  const keyBytes = base32ToBytes(secret);
-  if (keyBytes.length === 0) throw new Error('Empty secret');
-  const key = await crypto.subtle.importKey(
-    'raw',
-    keyBytes as unknown as BufferSource,
-    { name: 'HMAC', hash: 'SHA-1' },
-    false,
-    ['sign'],
+function QrImportModal({
+  open,
+  onClose,
+  onImported,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onImported: (keys: AuthenticatorKey[]) => void;
+}) {
+  const { t } = useI18n();
+  const ui = useUI();
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const scanTimerRef = useRef<number | null>(null);
+  const scanRef = useRef<() => void>(() => {});
+  const handledRef = useRef(false);
+  const importRef = useRef<(keys: TotpKey[]) => void>(() => {});
+  const [status, setStatus] = useState<'starting' | 'scanning' | 'importing' | 'error'>(
+    'starting',
   );
-  const counter = Math.floor(Date.now() / 1000 / period);
-  const buffer = new ArrayBuffer(8);
-  const view = new DataView(buffer);
-  view.setUint32(0, Math.floor(counter / 0x1_0000_0000));
-  view.setUint32(4, counter >>> 0);
-  const signature = await crypto.subtle.sign('HMAC', key, buffer);
-  const bytes = new Uint8Array(signature);
-  const offset = bytes[bytes.length - 1] & 0x0f;
-  const binary =
-    ((bytes[offset] & 0x7f) << 24) |
-    ((bytes[offset + 1] & 0xff) << 16) |
-    ((bytes[offset + 2] & 0xff) << 8) |
-    (bytes[offset + 3] & 0xff);
-  return String(binary % 10 ** digits).padStart(digits, '0');
+  const [error, setError] = useState<string | null>(null);
+  const [manual, setManual] = useState('');
+
+  const stopCamera = () => {
+    for (const track of streamRef.current?.getTracks() ?? []) track.stop();
+    streamRef.current = null;
+    if (scanTimerRef.current) {
+      window.clearTimeout(scanTimerRef.current);
+      scanTimerRef.current = null;
+    }
+  };
+
+  importRef.current = async (keys: TotpKey[]) => {
+    if (keys.length === 0) {
+      setError(t('No TOTP keys found in this QR.', 'No se encontraron keys TOTP en este QR.'));
+      return;
+    }
+    setStatus('importing');
+    setError(null);
+    try {
+      const result = await api.authenticator.keys.import(
+        keys.map((key) => ({ ...key })),
+      );
+      onImported(result.keys);
+      ui.toast(
+        keys.length === 1
+          ? t('1 authenticator key imported', '1 key del autenticador importada')
+          : t('{count} authenticator keys imported', '{count} keys del autenticador importadas', {
+              count: keys.length,
+            }),
+        'ok',
+      );
+      stopCamera();
+      onClose();
+    } catch (err) {
+      setStatus('scanning');
+      handledRef.current = false;
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not import the keys.', 'No se pudieron importar las keys.'),
+      );
+      scanTimerRef.current = window.setTimeout(() => scanRef.current(), 300);
+    }
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    handledRef.current = false;
+    setStatus('starting');
+    setError(null);
+    setManual('');
+
+    const scan = () => {
+      if (!alive || handledRef.current) return;
+      const video = videoRef.current;
+      const canvas = canvasRef.current;
+      if (video && canvas && video.readyState >= 2 && video.videoWidth > 0) {
+        const width = video.videoWidth;
+        const height = video.videoHeight;
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        if (context) {
+          context.drawImage(video, 0, 0, width, height);
+          const image = context.getImageData(0, 0, width, height);
+          const result = jsQR(image.data, width, height);
+          if (result?.data) {
+            const keys = parseOtpAuthQr(result.data);
+            if (keys.length > 0) {
+              handledRef.current = true;
+              importRef.current(keys);
+              return;
+            }
+          }
+        }
+      }
+      scanTimerRef.current = window.setTimeout(scan, 250);
+    };
+    scanRef.current = scan;
+
+    const start = async () => {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setStatus('error');
+        setError(
+          t(
+            'This browser cannot access the camera. Paste the QR content below instead.',
+            'Este navegador no puede acceder a la cámara. Pegá el contenido del QR abajo.',
+          ),
+        );
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false,
+        });
+        if (!alive) {
+          for (const track of stream.getTracks()) track.stop();
+          return;
+        }
+        streamRef.current = stream;
+        const video = videoRef.current;
+        if (!video) return;
+        video.srcObject = stream;
+        await video.play();
+        if (!alive) return;
+        setStatus('scanning');
+        scan();
+      } catch (err) {
+        setStatus('error');
+        setError(
+          err instanceof Error
+            ? err.message
+            : t(
+                'Could not access the camera. Paste the QR content below instead.',
+                'No se pudo acceder a la cámara. Pegá el contenido del QR abajo.',
+              ),
+        );
+      }
+    };
+
+    void start();
+    return () => {
+      alive = false;
+      stopCamera();
+    };
+  }, [open]);
+
+  if (!open) return null;
+
+  const importManual = () => {
+    const keys = parseOtpAuthQr(manual);
+    if (keys.length === 0) {
+      setError(
+        t(
+          'Paste a Google Authenticator QR (otpauth-migration://) or otpauth:// URI.',
+          'Pegá un QR de Google Authenticator (otpauth-migration://) o una URI otpauth://.',
+        ),
+      );
+      return;
+    }
+    handledRef.current = true;
+    void importRef.current(keys);
+  };
+
+  return (
+    <div className="modal-backdrop" onMouseDown={onClose}>
+      <div
+        className="move-dialog devutils-qr-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('Import Google Authenticator QR', 'Importar QR de Google Authenticator')}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <div className="move-dialog-head">
+          <div className="move-dialog-title">
+            <strong>{t('Import Google Authenticator', 'Importar Google Authenticator')}</strong>
+            <span className="muted">
+              {t(
+                'Point the camera at the export QR code.',
+                'Apuntá la cámara al QR de exportación.',
+              )}
+            </span>
+          </div>
+          <button
+            className="icon-btn"
+            type="button"
+            onClick={onClose}
+            aria-label={t('Close', 'Cerrar')}
+          >
+            ✕
+          </button>
+        </div>
+        <div className="move-dialog-body devutils-qr-body">
+          <div className="devutils-qr-video-wrap">
+            <video ref={videoRef} className="devutils-qr-video" muted playsInline />
+            {status !== 'scanning' && status !== 'importing' && (
+              <div className="devutils-qr-overlay">
+                {status === 'starting'
+                  ? t('Starting camera…', 'Iniciando cámara…')
+                  : t('Camera unavailable', 'Cámara no disponible')}
+              </div>
+            )}
+            {status === 'importing' && (
+              <div className="devutils-qr-overlay">
+                {t('Importing keys…', 'Importando keys…')}
+              </div>
+            )}
+          </div>
+          <canvas ref={canvasRef} hidden />
+          {error && <div className="alert alert-tight">{error}</div>}
+          <label className="field">
+            <span>{t('Or paste the QR content', 'O pegá el contenido del QR')}</span>
+            <textarea
+              rows={3}
+              value={manual}
+              spellCheck={false}
+              placeholder="otpauth-migration://offline?data=…"
+              onChange={(event) => setManual(event.target.value)}
+            />
+          </label>
+          <div className="devutils-actions">
+            <button
+              className="btn btn-primary btn-sm"
+              type="button"
+              disabled={!manual.trim() || status === 'importing'}
+              onClick={importManual}
+            >
+              <Icon name="plus" width={12} height={12} />
+              {t('Import pasted QR', 'Importar QR pegado')}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function TotpCodeCard({ account }: { account: AuthenticatorKey }) {
   const { t } = useI18n();
   const [code, setCode] = useState('');
-  const [remaining, setRemaining] = useState(30);
+  const [remaining, setRemaining] = useState(account.period || 30);
   const [error, setError] = useState<string | null>(null);
   const { copied, copy } = useCopy();
+  const period = account.period || 30;
 
   useEffect(() => {
     let alive = true;
     let timer: number | undefined;
     const tick = async () => {
       const seconds = Math.floor(Date.now() / 1000);
-      if (alive) setRemaining(30 - (seconds % 30));
+      const left = period - (seconds % period);
+      if (alive) setRemaining(left);
       try {
-        const next = await generateTotp(account.secret);
+        const next = await generateTotp(account);
         if (alive) {
           setCode(next);
           setError(null);
@@ -525,16 +727,22 @@ function TotpCodeCard({ account }: { account: AuthenticatorKey }) {
       alive = false;
       if (timer) window.clearTimeout(timer);
     };
-  }, [account.secret, t]);
+  }, [account, period, t]);
 
-  const formatted = code ? `${code.slice(0, 3)} ${code.slice(3)}` : '——— ———';
+  const formatted = code
+    ? account.digits === 8
+      ? `${code.slice(0, 4)} ${code.slice(4)}`
+      : `${code.slice(0, 3)} ${code.slice(3)}`
+    : '——— ———';
 
   return (
     <section className="devutils-totp-card">
       <div className="devutils-totp-head">
         <div className="devutils-totp-title">
-          <strong>{account.label}</strong>
-          <span>{t('TOTP', 'TOTP')}</span>
+          <strong>{totpKeyLabel(account)}</strong>
+          <span>
+            {account.digits} {t('digits', 'dígitos')} · {period}s
+          </span>
         </div>
       </div>
       <div className="devutils-totp-code mono" aria-live="polite">
@@ -545,7 +753,7 @@ function TotpCodeCard({ account }: { account: AuthenticatorKey }) {
       ) : (
         <div className="devutils-totp-foot">
           <div className="devutils-totp-progress">
-            <div style={{ width: `${(remaining / 30) * 100}%` }} />
+            <div style={{ width: `${(remaining / period) * 100}%` }} />
           </div>
           <span className="mono">{remaining}s</span>
           <CopyButton value={code} copied={copied === code} onCopy={copy} />
@@ -558,16 +766,18 @@ function TotpCodeCard({ account }: { account: AuthenticatorKey }) {
 function TotpTool() {
   const { t } = useI18n();
   const [keys, setKeys] = useState<AuthenticatorKey[]>([]);
+  const [filters, setFilters] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    api.settings.app
-      .get()
-      .then((settings) => {
+    Promise.all([api.authenticator.keys.list(), api.settings.app.get()])
+      .then(([nextKeys, settings]) => {
         if (!alive) return;
-        setKeys(settings.authenticatorKeys ?? []);
+        setKeys(nextKeys);
+        setFilters(settings.authenticatorFilters ?? '');
         setError(null);
       })
       .catch((err: unknown) => {
@@ -586,43 +796,78 @@ function TotpTool() {
     };
   }, [t]);
 
+  const visibleKeys = useMemo(
+    () => keys.filter((key) => matchesAuthenticatorFilters(key, filters)),
+    [filters, keys],
+  );
+
   return (
-    <Card
-      title={t('Google Authenticator', 'Google Authenticator')}
-      hint={t(
-        'TOTP codes for the keys configured in this profile',
-        'Códigos TOTP para las keys configuradas en este perfil',
-      )}
-      className="devutils-card"
-    >
-      {loading ? (
-        <p className="connection-empty">
-          {t('Loading authenticator keys…', 'Cargando keys del autenticador…')}
-        </p>
-      ) : error ? (
-        <div className="alert alert-tight">{error}</div>
-      ) : keys.length === 0 ? (
-        <p className="devutils-totp-note">
-          {t('There are no authenticator keys configured for this profile.', 'No hay keys del autenticador configuradas para este perfil.')}{' '}
-          <a href="/settings#settings-application">
-            {t('Configure them in Settings → Application', 'Configuralas en Settings → Application')}
+    <>
+      <Card
+        title={t('Google Authenticator', 'Google Authenticator')}
+        hint={t(
+          '{count} keys match this profile',
+          '{count} keys coinciden con este perfil',
+          { count: visibleKeys.length },
+        )}
+        className="devutils-card"
+      >
+        <div className="devutils-actions">
+          <button
+            className="btn btn-primary btn-sm"
+            type="button"
+            onClick={() => setImportOpen(true)}
+          >
+            <Icon name="eye" width={12} height={12} />
+            {t('Import QR', 'Importar QR')}
+          </button>
+          <a className="btn btn-sm" href="/settings#settings-application">
+            {t('Manage filters', 'Administrar filtros')}
           </a>
-          .
+        </div>
+        <p className="devutils-totp-note">
+          {t(
+            'Keys are imported from a Google Authenticator QR and shown here when they match this profile\'s filters.',
+            'Las keys se importan desde un QR de Google Authenticator y se muestran acá cuando coinciden con los filtros de este perfil.',
+          )}
         </p>
-      ) : (
-        <>
-          <p className="devutils-totp-note">
-            {t('Keys are managed in', 'Las keys se administran en')}{' '}
-            <a href="/settings#settings-application">Settings → Application</a>.
+        {loading ? (
+          <p className="connection-empty">
+            {t('Loading authenticator keys…', 'Cargando keys del autenticador…')}
           </p>
+        ) : error ? (
+          <div className="alert alert-tight">{error}</div>
+        ) : keys.length === 0 ? (
+          <p className="connection-empty">
+            {t(
+              'No authenticator keys imported yet. Use “Import QR”.',
+              'Todavía no hay keys del autenticador importadas. Usá “Importar QR”.',
+            )}
+          </p>
+        ) : visibleKeys.length === 0 ? (
+          <p className="connection-empty">
+            {t(
+              'No keys match this profile. Adjust the wildcard filters in Settings.',
+              'Ninguna key coincide con este perfil. Ajustá los filtros wildcard en Settings.',
+            )}{' '}
+            <a href="/settings#settings-application">
+              {t('Open Settings', 'Abrir Settings')}
+            </a>
+          </p>
+        ) : (
           <div className="devutils-totp-grid">
-            {keys.map((key, index) => (
-              <TotpCodeCard key={`${key.label}-${index}`} account={key} />
+            {visibleKeys.map((key) => (
+              <TotpCodeCard key={key.id} account={key} />
             ))}
           </div>
-        </>
-      )}
-    </Card>
+        )}
+      </Card>
+      <QrImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={setKeys}
+      />
+    </>
   );
 }
 

@@ -127,6 +127,9 @@ import {
   getGithubReviewBasic,
   getGithubReviewDocument,
   getGithubReviewSession,
+  deleteAuthenticatorKey,
+  importAuthenticatorKeys,
+  listAuthenticatorKeys,
   listGithubReviewComments,
   normalizeReviewKind,
   normalizeReviewNumber,
@@ -512,6 +515,28 @@ app.post('/api/agents/:id/queue/resume', (req, res) =>
       optionalEnvironment((req.body ?? {}).environment),
     ),
   ),
+);
+
+app.get('/api/authenticator/keys', (_req, res) =>
+  settingsRoute(res, () => listAuthenticatorKeys()),
+);
+
+app.post('/api/authenticator/keys/import', (req, res) =>
+  settingsRoute(res, () => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    return { keys: importAuthenticatorKeys(body.keys) };
+  }),
+);
+
+app.delete('/api/authenticator/keys/:id', (req, res) =>
+  settingsRoute(res, () => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      throw new ConfigError('Invalid authenticator key.');
+    }
+    deleteAuthenticatorKey(id);
+    return { ok: true };
+  }),
 );
 
 app.get('/api/orca/projects', (_req, res) =>
