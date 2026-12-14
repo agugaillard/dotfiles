@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import { Icon } from './icons';
 import { api, type AppStatusPayload } from './lib/api';
 import {
+  lastUsedAwsProfile,
   readAwsProfileUsage,
   recordAwsProfileUse,
-  sortAwsProfileItems,
   subscribeAwsProfileUsage,
 } from './lib/awsProfiles';
 import { useI18n } from './lib/i18n';
@@ -155,20 +155,13 @@ export default function StatusBar({
   );
 
   // AWS profiles summary
-  const awsProfiles = useMemo(
-    () =>
-      sortAwsProfileItems(
-        status?.aws.profiles ?? [],
-        (profile) => profile.name,
-        awsProfileUsage,
-      ),
-    [awsProfileUsage, status?.aws.profiles],
-  );
+  const awsProfiles = status?.aws.profiles ?? [];
   const awsActive = status?.aws.activeProfile;
-  const recentAwsProfile =
-    awsProfiles.find((profile) => (awsProfileUsage[profile.name] ?? 0) > 0)?.name ??
-    null;
-  const activeAwsProfile = recentAwsProfile ?? awsActive;
+  const recentAwsProfile = lastUsedAwsProfile(awsProfileUsage);
+  const activeAwsProfile =
+    recentAwsProfile && awsProfiles.some((profile) => profile.name === recentAwsProfile)
+      ? recentAwsProfile
+      : awsActive;
   const awsTone =
     activeAwsProfile || awsProfiles.length > 0 || status?.aws.hasEnvCredentials
       ? 'ok'

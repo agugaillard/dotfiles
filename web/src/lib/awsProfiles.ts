@@ -52,27 +52,16 @@ export function subscribeAwsProfileUsage(listener: () => void): () => void {
   };
 }
 
-export function sortAwsProfileNames(
-  profiles: string[],
+export function lastUsedAwsProfile(
   usage: Record<string, number> = readAwsProfileUsage(),
-): string[] {
-  return profiles
-    .map((name, index) => ({ name, index, lastUsed: usage[name] ?? 0 }))
-    .sort((left, right) => right.lastUsed - left.lastUsed || left.index - right.index)
-    .map((item) => item.name);
-}
-
-export function sortAwsProfileItems<T>(
-  items: T[],
-  getName: (item: T) => string,
-  usage: Record<string, number> = readAwsProfileUsage(),
-): T[] {
-  const byName = new Map(items.map((item) => [getName(item), item] as const));
-  return sortAwsProfileNames(
-    items.map((item) => getName(item)),
-    usage,
-  ).flatMap((name) => {
-    const item = byName.get(name);
-    return item === undefined ? [] : [item];
-  });
+): string | null {
+  let best: string | null = null;
+  let latest = -Infinity;
+  for (const [name, value] of Object.entries(usage)) {
+    if (value > latest) {
+      latest = value;
+      best = name;
+    }
+  }
+  return best;
 }
