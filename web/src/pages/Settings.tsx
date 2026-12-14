@@ -19,6 +19,7 @@ import {
 import {
   api,
   type AppSettings,
+  type AuthenticatorKey,
   type DbConnection,
   type DbConnectionInput,
   type DbDriver,
@@ -45,7 +46,7 @@ type FormState = {
 type AppFormState = {
   terminalEnabled: 'auto' | 'true' | 'false';
   tasksEnabled: boolean;
-  authenticatorEmail: string;
+  authenticatorKeys: AuthenticatorKey[];
   awsRegion: string;
   k8sConfigPath: string;
   k8sContext: string;
@@ -696,7 +697,7 @@ export default function Settings() {
       setAppForm({
         terminalEnabled: app.terminalEnabled,
         tasksEnabled: app.tasksEnabled,
-        authenticatorEmail: app.authenticatorEmail,
+        authenticatorKeys: app.authenticatorKeys,
         awsRegion: app.awsRegion,
         k8sConfigPath: app.k8sConfigPath,
         k8sContext: app.k8sContext,
@@ -873,6 +874,22 @@ export default function Settings() {
     }
   };
 
+  const updateAuthenticatorKey = (
+    index: number,
+    patch: Partial<AuthenticatorKey>,
+  ) => {
+    setAppForm((current) =>
+      current
+        ? {
+            ...current,
+            authenticatorKeys: current.authenticatorKeys.map((key, keyIndex) =>
+              keyIndex === index ? { ...key, ...patch } : key,
+            ),
+          }
+        : current,
+    );
+  };
+
   const saveAppSettings = async () => {
     if (!appForm) return;
     const port = Number(appForm.opencodePort);
@@ -891,7 +908,7 @@ export default function Settings() {
       const updated = await api.settings.app.update({
         terminalEnabled: appForm.terminalEnabled,
         tasksEnabled: appForm.tasksEnabled,
-        authenticatorEmail: appForm.authenticatorEmail,
+        authenticatorKeys: appForm.authenticatorKeys,
         awsRegion: appForm.awsRegion,
         k8sConfigPath: appForm.k8sConfigPath,
         k8sContext: appForm.k8sContext,
@@ -905,7 +922,7 @@ export default function Settings() {
               ...current,
               terminalEnabled: updated.terminalEnabled,
               tasksEnabled: updated.tasksEnabled,
-              authenticatorEmail: updated.authenticatorEmail,
+              authenticatorKeys: updated.authenticatorKeys,
               awsRegion: updated.awsRegion,
               k8sConfigPath: updated.k8sConfigPath,
               k8sContext: updated.k8sContext,
@@ -1781,26 +1798,80 @@ export default function Settings() {
                   }
                 />
               </label>
-              <label className="field">
-                <span>{t('Authenticator email', 'Email del autenticador')}</span>
-                <input
-                  type="email"
-                  value={appForm.authenticatorEmail}
-                  placeholder="you@example.com"
-                  onChange={(event) =>
-                    setAppForm({
-                      ...appForm,
-                      authenticatorEmail: event.target.value,
-                    })
-                  }
-                />
+              <div className="field full settings-auth-keys">
+                <div className="settings-auth-keys-head">
+                  <span>{t('Authenticator keys', 'Keys del autenticador')}</span>
+                  <button
+                    className="btn btn-sm"
+                    type="button"
+                    onClick={() =>
+                      setAppForm({
+                        ...appForm,
+                        authenticatorKeys: [
+                          ...appForm.authenticatorKeys,
+                          { label: '', secret: '' },
+                        ],
+                      })
+                    }
+                  >
+                    <Icon name="plus" width={12} height={12} />
+                    {t('Add key', 'Agregar key')}
+                  </button>
+                </div>
                 <span className="settings-field-hint">
                   {t(
-                    'Default account used by DevUtils → Google Authenticator.',
-                    'Cuenta por defecto usada por DevUtils → Google Authenticator.',
+                    'TOTP keys shown in DevUtils → Google Authenticator for this profile. Use the Base32 secret.',
+                    'Keys TOTP que se muestran en DevUtils → Google Authenticator para este perfil. Usá el secret en Base32.',
                   )}
                 </span>
-              </label>
+                {appForm.authenticatorKeys.length === 0 ? (
+                  <p className="settings-auth-empty">
+                    {t('No authenticator keys yet.', 'Todavía no hay keys del autenticador.')}
+                  </p>
+                ) : (
+                  <div className="settings-auth-key-list">
+                    {appForm.authenticatorKeys.map((key, index) => (
+                      <div className="settings-auth-key-row" key={index}>
+                        <input
+                          value={key.label}
+                          placeholder={t('Service (GitHub, AWS…)', 'Servicio (GitHub, AWS…)')}
+                          onChange={(event) =>
+                            updateAuthenticatorKey(index, {
+                              label: event.target.value,
+                            })
+                          }
+                        />
+                        <input
+                          value={key.secret}
+                          spellCheck={false}
+                          placeholder={t('Base32 secret', 'Secret Base32')}
+                          onChange={(event) =>
+                            updateAuthenticatorKey(index, {
+                              secret: event.target.value,
+                            })
+                          }
+                        />
+                        <button
+                          className="icon-btn"
+                          type="button"
+                          onClick={() =>
+                            setAppForm({
+                              ...appForm,
+                              authenticatorKeys: appForm.authenticatorKeys.filter(
+                                (_, keyIndex) => keyIndex !== index,
+                              ),
+                            })
+                          }
+                          title={t('Remove key', 'Eliminar key')}
+                          aria-label={t('Remove key', 'Eliminar key')}
+                        >
+                          <Icon name="trash" width={13} height={13} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
               <label className="field full">
                 <span>{t('Default kubeconfig path', 'Ruta de kubeconfig por defecto')}</span>
                 <input

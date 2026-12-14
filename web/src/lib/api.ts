@@ -169,10 +169,15 @@ export type Deployment = {
   images: string[];
 };
 
+export type AuthenticatorKey = {
+  label: string;
+  secret: string;
+};
+
 export type AppSettings = {
   terminalEnabled: 'auto' | 'true' | 'false';
   tasksEnabled: boolean;
-  authenticatorEmail: string;
+  authenticatorKeys: AuthenticatorKey[];
   awsRegion: string;
   k8sConfigPath: string;
   k8sContext: string;

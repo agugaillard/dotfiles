@@ -3633,10 +3633,15 @@ export function deleteIntegrationAccount(id: number): void {
 
 // ------------------------------------------------------------ App settings
 
+export type AuthenticatorKey = {
+  label: string;
+  secret: string;
+};
+
 export type AppSettings = {
   terminalEnabled: 'auto' | 'true' | 'false';
   tasksEnabled: boolean;
-  authenticatorEmail: string;
+  authenticatorKeys: AuthenticatorKey[];
   awsRegion: string;
   k8sConfigPath: string;
   k8sContext: string;
@@ -3780,6 +3785,56 @@ export function getAppSetting(key: string): string | undefined {
   return row?.value;
 }
 
+function parseAuthenticatorKeys(value: string | undefined): AuthenticatorKey[] {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((item) => {
+      if (!item || typeof item !== 'object') return [];
+      const record = item as Record<string, unknown>;
+      const label = typeof record.label === 'string' ? record.label.trim() : '';
+      const secret =
+        typeof record.secret === 'string' ? record.secret.trim().toUpperCase() : '';
+      if (!label || !/^[A-Z2-7]{8,}$/.test(secret)) return [];
+      return [{ label, secret }];
+    });
+  } catch {
+    return [];
+  }
+}
+
+function normalizeAuthenticatorKeys(value: unknown): AuthenticatorKey[] {
+  if (!Array.isArray(value)) {
+    throw new ConfigError('Authenticator keys must be a list.');
+  }
+  if (value.length > 50) {
+    throw new ConfigError('Too many authenticator keys.');
+  }
+  const keys: AuthenticatorKey[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object') {
+      throw new ConfigError('Invalid authenticator key.');
+    }
+    const record = item as Record<string, unknown>;
+    const label = typeof record.label === 'string' ? record.label.trim() : '';
+    const secret =
+      typeof record.secret === 'string'
+        ? record.secret.replace(/[\s-]/g, '').toUpperCase()
+        : '';
+    if (!label && !secret) continue;
+    if (!label) throw new ConfigError('Authenticator key label is required.');
+    if (label.length > 100) {
+      throw new ConfigError('Authenticator key label is too long.');
+    }
+    if (!/^[A-Z2-7]{8,}$/.test(secret)) {
+      throw new ConfigError('Authenticator secret must be a valid Base32 value.');
+    }
+    keys.push({ label, secret });
+  }
+  return keys;
+}
+
 export function getAppSettings(): AppSettings {
   const values = { ...APP_SETTING_DEFAULTS, ...readSettingRows() };
   return {
@@ -3788,7 +3843,7 @@ export function getAppSettings(): AppSettings {
         ? values.terminal_enabled
         : 'auto',
     tasksEnabled: values.tasks_enabled !== 'false',
-    authenticatorEmail: values.authenticator_email || '',
+    authenticatorKeys: parseAuthenticatorKeys(values.authenticator_keys),
     awsRegion: values.aws_region || DEFAULT_AWS_REGION,
     k8sConfigPath: values.k8s_config_path || '',
     k8sContext: values.k8s_context || '',
@@ -3835,11 +3890,9 @@ export function updateAppSettings(raw: Record<string, unknown>): AppSettings {
     }
     updates.tasks_enabled = raw.tasksEnabled ? 'true' : 'false';
   }
-  if (raw.authenticatorEmail !== undefined) {
-    updates.authenticator_email = settingText(
-      raw.authenticatorEmail,
-      'Authenticator email',
-      255,
+  if (raw.authenticatorKeys !== undefined) {
+    updates.authenticator_keys = JSON.stringify(
+      normalizeAuthenticatorKeys(raw.authenticatorKeys),
     );
   }
   if (raw.awsRegion !== undefined) {

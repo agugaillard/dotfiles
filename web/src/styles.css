@@ -9552,6 +9552,60 @@ button.row-link {
   line-height: 1.4;
 }
 
+.settings-auth-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-auth-keys-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.settings-auth-keys-head > span {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.settings-auth-key-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-auth-key-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 34px;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-auth-key-row input {
+  width: 100%;
+  min-width: 0;
+}
+
+.settings-auth-empty {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 12.5px;
+}
+
+@media (max-width: 700px) {
+  .settings-auth-key-row {
+    grid-template-columns: minmax(0, 1fr) 34px;
+  }
+
+  .settings-auth-key-row input:nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
 .review-ai-summary .md-preview {
   margin: 0;
 }

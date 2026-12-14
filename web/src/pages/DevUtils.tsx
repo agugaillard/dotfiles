@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Card } from '../components';
 import { Icon, type IconName } from '../icons';
-import { api } from '../lib/api';
+import { api, type AuthenticatorKey } from '../lib/api';
 import { useI18n } from '../lib/i18n';
-import { profileStorageKey } from '../lib/profile';
 import { useUI } from '../ui';
 
 type Tool = 'json' | 'base64' | 'url' | 'uuid' | 'timestamp' | 'jwt' | 'totp';
@@ -442,54 +441,6 @@ function JwtTool() {
 }
 
 
-const TOTP_STORAGE_KEY = profileStorageKey('xj-devutils-totp-v1');
-
-type TotpAccount = {
-  id: string;
-  email: string;
-  issuer: string;
-  secret: string;
-};
-
-function readTotpAccounts(): TotpAccount[] {
-  try {
-    const raw = localStorage.getItem(TOTP_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.flatMap((item) => {
-      if (!item || typeof item !== 'object') return [];
-      const record = item as Record<string, unknown>;
-      if (
-        typeof record.id !== 'string' ||
-        typeof record.email !== 'string' ||
-        typeof record.issuer !== 'string' ||
-        typeof record.secret !== 'string'
-      ) {
-        return [];
-      }
-      return [
-        {
-          id: record.id,
-          email: record.email,
-          issuer: record.issuer,
-          secret: record.secret,
-        },
-      ];
-    });
-  } catch {
-    return [];
-  }
-}
-
-function writeTotpAccounts(accounts: TotpAccount[]): void {
-  try {
-    localStorage.setItem(TOTP_STORAGE_KEY, JSON.stringify(accounts));
-  } catch {
-    // ignore storage failures
-  }
-}
-
 function base32ToBytes(secret: string): Uint8Array {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
   const clean = secret.toUpperCase().replace(/[^A-Z2-7]/g, '');
@@ -539,40 +490,7 @@ async function generateTotp(
   return String(binary % 10 ** digits).padStart(digits, '0');
 }
 
-function parseTotpUri(value: string): {
-  email: string;
-  issuer: string;
-  secret: string;
-} | null {
-  const raw = value.trim();
-  if (!raw.startsWith('otpauth://')) return null;
-  try {
-    const url = new URL(raw);
-    const secret = url.searchParams.get('secret') ?? '';
-    if (!secret) return null;
-    const label = decodeURIComponent(
-      url.pathname.replace(/^\/totp\//i, '').replace(/^\//, ''),
-    );
-    const separator = label.indexOf(':');
-    const labelIssuer = separator >= 0 ? label.slice(0, separator) : '';
-    const labelEmail = separator >= 0 ? label.slice(separator + 1) : label;
-    return {
-      email: labelEmail.trim(),
-      issuer: (url.searchParams.get('issuer') || labelIssuer).trim(),
-      secret,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function TotpAccountCard({
-  account,
-  onRemove,
-}: {
-  account: TotpAccount;
-  onRemove: (id: string) => void;
-}) {
+function TotpCodeCard({ account }: { account: AuthenticatorKey }) {
   const { t } = useI18n();
   const [code, setCode] = useState('');
   const [remaining, setRemaining] = useState(30);
@@ -615,18 +533,9 @@ function TotpAccountCard({
     <section className="devutils-totp-card">
       <div className="devutils-totp-head">
         <div className="devutils-totp-title">
-          <strong>{account.issuer || t('Authenticator', 'Autenticador')}</strong>
-          <span>{account.email}</span>
+          <strong>{account.label}</strong>
+          <span>{t('TOTP', 'TOTP')}</span>
         </div>
-        <button
-          className="icon-link"
-          type="button"
-          onClick={() => onRemove(account.id)}
-          title={t('Remove account', 'Eliminar cuenta')}
-          aria-label={t('Remove account', 'Eliminar cuenta')}
-        >
-          <Icon name="trash" width={13} height={13} />
-        </button>
       </div>
       <div className="devutils-totp-code mono" aria-live="polite">
         {formatted}
@@ -648,11 +557,9 @@ function TotpAccountCard({
 
 function TotpTool() {
   const { t } = useI18n();
-  const [accounts, setAccounts] = useState<TotpAccount[]>(readTotpAccounts);
-  const [issuer, setIssuer] = useState('');
-  const [secret, setSecret] = useState('');
+  const [keys, setKeys] = useState<AuthenticatorKey[]>([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [defaultEmail, setDefaultEmail] = useState('');
 
   useEffect(() => {
     let alive = true;
@@ -660,145 +567,62 @@ function TotpTool() {
       .get()
       .then((settings) => {
         if (!alive) return;
-        setDefaultEmail(settings.authenticatorEmail);
+        setKeys(settings.authenticatorKeys ?? []);
+        setError(null);
       })
-      .catch(() => {
-        // The email can still be entered manually.
+      .catch((err: unknown) => {
+        if (!alive) return;
+        setError(
+          err instanceof Error
+            ? err.message
+            : t('Could not load authenticator keys', 'No se pudieron cargar las keys del autenticador'),
+        );
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
       });
     return () => {
       alive = false;
     };
-  }, []);
-
-  const persist = (next: TotpAccount[]) => {
-    setAccounts(next);
-    writeTotpAccounts(next);
-  };
-
-  const addAccount = () => {
-    const uri = parseTotpUri(secret);
-    const cleanSecret = (uri?.secret ?? secret)
-      .trim()
-      .replace(/[\s-]/g, '')
-      .toUpperCase();
-    if (!/^[A-Z2-7]{8,}$/.test(cleanSecret)) {
-      setError(
-        t(
-          'Enter a valid Base32 secret or an otpauth:// URI.',
-          'Ingresá un secret Base32 válido o una URI otpauth://.',
-        ),
-      );
-      return;
-    }
-    const accountEmail = defaultEmail.trim();
-    if (!accountEmail) {
-      setError(
-        t(
-          'Set the authenticator email in Settings first.',
-          'Configurá el email del autenticador en Settings primero.',
-        ),
-      );
-      return;
-    }
-    const next: TotpAccount[] = [
-      ...accounts,
-      {
-        id: crypto.randomUUID(),
-        email: accountEmail,
-        issuer: (uri?.issuer || issuer.trim()).trim(),
-        secret: cleanSecret,
-      },
-    ];
-    persist(next);
-    setSecret('');
-    setIssuer('');
-    setError(null);
-  };
-
-  const removeAccount = (id: string) => {
-    persist(accounts.filter((account) => account.id !== id));
-  };
+  }, [t]);
 
   return (
-    <>
-      <Card
-        title={t('Google Authenticator', 'Google Authenticator')}
-        hint={t(
-          'TOTP codes are generated locally in this browser',
-          'Los códigos TOTP se generan localmente en este navegador',
-        )}
-        className="devutils-card"
-      >
-        <p className="devutils-totp-note">
-          {defaultEmail ? (
-            <>
-              {t('Default account:', 'Cuenta por defecto:')}{' '}
-              <strong>{defaultEmail}</strong>{' '}
-              <a href="/settings#settings-application">
-                {t('Change in Settings', 'Cambiar en Settings')}
-              </a>
-            </>
-          ) : (
-            <>
-              {t('Set the authenticator email in', 'Configurá el email del autenticador en')}{' '}
-              <a href="/settings#settings-application">Settings → Application</a>.
-            </>
-          )}
-        </p>
-        <label className="field">
-          <span>{t('Service', 'Servicio')}</span>
-          <input
-            value={issuer}
-            placeholder={t('GitHub, AWS, Google…', 'GitHub, AWS, Google…')}
-            onChange={(event) => setIssuer(event.target.value)}
-          />
-        </label>
-        <label className="field">
-          <span>{t('Secret', 'Secret')}</span>
-          <input
-            value={secret}
-            spellCheck={false}
-            placeholder={t(
-              'Base32 secret or otpauth:// URI',
-              'Secret Base32 o URI otpauth://',
-            )}
-            onChange={(event) => setSecret(event.target.value)}
-          />
-          <span className="settings-field-hint">
-            {t(
-              'Secrets are stored only in this browser. The signature is generated locally.',
-              'Los secrets se guardan solo en este navegador. La firma se genera localmente.',
-            )}
-          </span>
-        </label>
-        {error && <div className="alert alert-tight">{error}</div>}
-        <div className="devutils-actions">
-          <button className="btn btn-primary btn-sm" type="button" onClick={addAccount}>
-            <Icon name="plus" width={12} height={12} />
-            {t('Add account', 'Agregar cuenta')}
-          </button>
-        </div>
-      </Card>
-
-      {accounts.length > 0 ? (
-        <div className="devutils-totp-grid">
-          {accounts.map((account) => (
-            <TotpAccountCard
-              key={account.id}
-              account={account}
-              onRemove={removeAccount}
-            />
-          ))}
-        </div>
-      ) : (
-        <p className="connection-empty">
-          {t(
-            'Add an account to start generating codes.',
-            'Agregá una cuenta para empezar a generar códigos.',
-          )}
-        </p>
+    <Card
+      title={t('Google Authenticator', 'Google Authenticator')}
+      hint={t(
+        'TOTP codes for the keys configured in this profile',
+        'Códigos TOTP para las keys configuradas en este perfil',
       )}
-    </>
+      className="devutils-card"
+    >
+      {loading ? (
+        <p className="connection-empty">
+          {t('Loading authenticator keys…', 'Cargando keys del autenticador…')}
+        </p>
+      ) : error ? (
+        <div className="alert alert-tight">{error}</div>
+      ) : keys.length === 0 ? (
+        <p className="devutils-totp-note">
+          {t('There are no authenticator keys configured for this profile.', 'No hay keys del autenticador configuradas para este perfil.')}{' '}
+          <a href="/settings#settings-application">
+            {t('Configure them in Settings → Application', 'Configuralas en Settings → Application')}
+          </a>
+          .
+        </p>
+      ) : (
+        <>
+          <p className="devutils-totp-note">
+            {t('Keys are managed in', 'Las keys se administran en')}{' '}
+            <a href="/settings#settings-application">Settings → Application</a>.
+          </p>
+          <div className="devutils-totp-grid">
+            {keys.map((key, index) => (
+              <TotpCodeCard key={`${key.label}-${index}`} account={key} />
+            ))}
+          </div>
+        </>
+      )}
+    </Card>
   );
 }
 
