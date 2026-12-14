@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import { Icon } from './icons';
 import { api, type AppStatusPayload } from './lib/api';
@@ -10,9 +10,10 @@ import {
   subscribeAwsProfileUsage,
 } from './lib/awsProfiles';
 import { useI18n } from './lib/i18n';
+import { profileStorageKey } from './lib/profile';
 import { useSamlLogin } from './SamlLogin';
 
-type PopoverKey = 'github' | 'jira' | 'k8s' | 'aws' | 'saml' | null;
+type PopoverKey = 'github' | 'jira' | 'k8s' | 'aws' | null;
 
 function summarizeList(items: string[], emptyLabel: string, maxInline = 2): string {
   if (items.length === 0) return emptyLabel;
@@ -26,6 +27,7 @@ export default function StatusBar({
   onOpenShortcuts?: () => void;
 }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const { t } = useI18n();
   const [status, setStatus] = useState<AppStatusPayload | null>(null);
   const [offline, setOffline] = useState(false);
@@ -87,6 +89,18 @@ export default function StatusBar({
 
   const toggle = (key: Exclude<PopoverKey, null>) => {
     setOpenPopover((current) => (current === key ? null : key));
+  };
+
+  const openKubernetesCluster = (accountId: number | null) => {
+    try {
+      const key = profileStorageKey('xj-k8s-account');
+      if (accountId) localStorage.setItem(key, String(accountId));
+      else localStorage.removeItem(key);
+    } catch {
+      // ignore storage failures
+    }
+    setOpenPopover(null);
+    navigate('/kubernetes');
   };
 
   // GitHub summary
@@ -151,14 +165,20 @@ export default function StatusBar({
     [awsProfileUsage, status?.aws.profiles],
   );
   const awsActive = status?.aws.activeProfile;
+  const recentAwsProfile =
+    awsProfiles.find((profile) => (awsProfileUsage[profile.name] ?? 0) > 0)?.name ??
+    null;
+  const activeAwsProfile = recentAwsProfile ?? awsActive;
   const awsTone =
-    awsActive || awsProfiles.length > 0 || status?.aws.hasEnvCredentials ? 'ok' : 'muted';
+    activeAwsProfile || awsProfiles.length > 0 || status?.aws.hasEnvCredentials
+      ? 'ok'
+      : 'muted';
   const awsLabel =
     awsProfiles.length > 0
-      ? awsActive
+      ? activeAwsProfile
         ? awsProfiles.length > 1
-          ? `${awsActive} (+${awsProfiles.length - 1})`
-          : awsActive
+          ? `${activeAwsProfile} (+${awsProfiles.length - 1})`
+          : activeAwsProfile
         : summarizeList(
             awsProfiles.map((p) => p.name),
             t('no profiles', 'sin perfiles'),
@@ -169,11 +189,6 @@ export default function StatusBar({
         : t('no profiles', 'sin perfiles');
 
   const samlAccounts = status?.saml.accounts ?? [];
-  const samlAvailable = status?.saml.available ?? false;
-  const samlTone = samlAvailable ? (samlAccounts.length > 0 ? 'ok' : 'muted') : 'muted';
-  const samlLabel = samlAvailable
-    ? summarizeList(samlAccounts, t('no accounts', 'sin cuentas'), 2)
-    : t('not installed', 'no instalado');
 
   const tunnelsCount = status?.k8s.activeTunnels ?? 0;
 
@@ -358,19 +373,28 @@ export default function StatusBar({
                     <ul className="status-popover-list">
                       {kubeAccounts.map((acc) => (
                         <li key={`${acc.id ?? 'default'}-${acc.name}`}>
-                          <span
-                            className={`status-dot status-dot-${acc.loaded ? 'ok' : 'bad'}`}
-                          />
-                          <span className="status-popover-main">
-                            <strong>{acc.name}</strong>
-                            <small className="mono">
-                              {acc.error
-                                ? acc.error
-                                : `${acc.configPath} · ${acc.contexts.length} ctx${
-                                    acc.currentContext ? ` (${acc.currentContext})` : ''
-                                  }`}
-                            </small>
-                          </span>
+                          <button
+                            type="button"
+                            className="status-popover-row"
+                            onClick={() => openKubernetesCluster(acc.id)}
+                            title={t('Open cluster {name}', 'Abrir cluster {name}', {
+                              name: acc.name,
+                            })}
+                          >
+                            <span
+                              className={`status-dot status-dot-${acc.loaded ? 'ok' : 'bad'}`}
+                            />
+                            <span className="status-popover-main">
+                              <strong>{acc.name}</strong>
+                              <small className="mono">
+                                {acc.error
+                                  ? acc.error
+                                  : `${acc.configPath} · ${acc.contexts.length} ctx${
+                                      acc.currentContext ? ` (${acc.currentContext})` : ''
+                                    }`}
+                              </small>
+                            </span>
+                          </button>
                         </li>
                       ))}
                     </ul>
@@ -389,79 +413,42 @@ export default function StatusBar({
                   </p>
                 ) : (
                   <ul className="status-popover-list">
-                    {kubeDirFiles.map((file) => (
-                      <li key={file.name}>
-                        <span
-                          className={`status-dot status-dot-${file.valid ? 'ok' : 'warn'}`}
-                        />
-                        <span className="status-popover-main">
-                          <strong className="mono">{file.name}</strong>
-                          <small>
-                            {file.contexts.length} ctx
-                            {file.currentContext ? ` · ${file.currentContext}` : ''}
-                          </small>
-                        </span>
-                      </li>
-                    ))}
+                    {kubeDirFiles.map((file) => {
+                      const account = kubeAccounts.find(
+                        (acc) =>
+                          acc.name === file.name ||
+                          acc.configPath === file.path ||
+                          acc.configPath.endsWith(`/${file.name}`),
+                      );
+                      return (
+                        <li key={file.name}>
+                          <button
+                            type="button"
+                            className="status-popover-row"
+                            onClick={() => openKubernetesCluster(account?.id ?? null)}
+                            title={t('Open {name}', 'Abrir {name}', {
+                              name: file.name,
+                            })}
+                          >
+                            <span
+                              className={`status-dot status-dot-${file.valid ? 'ok' : 'warn'}`}
+                            />
+                            <span className="status-popover-main">
+                              <strong className="mono">{file.name}</strong>
+                              <small>
+                                {file.contexts.length} ctx
+                                {file.currentContext ? ` · ${file.currentContext}` : ''}
+                              </small>
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </div>
             )}
           </div>
-
-          {/* SAML sessions */}
-          {samlAvailable && (
-            <div className="status-slot">
-              <button
-                type="button"
-                className={`status-item${openPopover === 'saml' ? ' is-open' : ''}`}
-                onClick={() => toggle('saml')}
-                title={t('SAML logins', 'Inicios de sesión SAML')}
-              >
-                <span className={`status-dot status-dot-${samlTone}`} />
-                <span className="status-item-value">saml: {samlLabel}</span>
-              </button>
-
-              {openPopover === 'saml' && (
-                <div
-                  className="status-popover"
-                  role="dialog"
-                  aria-label={t('SAML logins', 'Inicios de sesión SAML')}
-                >
-                  <div className="status-popover-head">
-                    <strong>{t('SAML logins', 'Inicios de sesión SAML')}</strong>
-                  </div>
-                  {samlAccounts.length === 0 ? (
-                    <p className="status-popover-empty">
-                      {t('No accounts in', 'No hay cuentas en')} <code>~/.saml2aws</code>.
-                    </p>
-                  ) : (
-                    <ul className="status-popover-list">
-                      {samlAccounts.map((account) => (
-                        <li key={account}>
-                          <button
-                            type="button"
-                            className="status-popover-row"
-                            onClick={() => {
-                              setOpenPopover(null);
-                              openSamlLogin(account);
-                            }}
-                            title={`saml2aws login -a ${account}`}
-                          >
-                            <span className="status-dot status-dot-muted" />
-                            <span className="status-popover-main">
-                              <strong className="mono">{account}</strong>
-                              <small>{t('click to sign in', 'clic para iniciar sesión')}</small>
-                            </span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
 
           {/* AWS Profiles */}
           <div className="status-slot">
@@ -504,7 +491,7 @@ export default function StatusBar({
                 ) : (
                   <ul className="status-popover-list">
                     {awsProfiles.map((profile) => {
-                      const isActive = profile.name === awsActive;
+                      const isActive = profile.name === activeAwsProfile;
                       const canSignIn = samlAccounts.includes(profile.name);
                       const body = (
                         <>
