@@ -22,6 +22,14 @@ function summarizeList(items: string[], emptyLabel: string, maxInline = 2): stri
   return `${items.slice(0, maxInline).join(', ')} +${items.length - maxInline}`;
 }
 
+function shortContextName(context: string): string {
+  const clusterSlash = context.lastIndexOf(':cluster/');
+  if (clusterSlash !== -1) return context.slice(clusterSlash + ':cluster/'.length);
+  const slash = context.lastIndexOf('/');
+  if (slash !== -1 && slash < context.length - 1) return context.slice(slash + 1);
+  return context;
+}
+
 function readActiveKubeAccountId(): number | null {
   try {
     const raw = localStorage.getItem(profileStorageKey('xj-k8s-account'));
@@ -166,9 +174,13 @@ export default function StatusBar({
           : 'warn';
   const noKube = t('no clusters', 'sin clusters');
   const kubeLabel =
-    kubeAccounts.length > 0
-      ? summarizeList(kubeAccounts.map((acc) => acc.name), noKube, 2)
-      : noKube;
+    kubeAccounts.length === 0
+      ? noKube
+      : activeKubeAccount
+        ? kubeAccounts.length > 1
+          ? `${activeKubeAccount.name} (+${kubeAccounts.length - 1})`
+          : activeKubeAccount.name
+        : summarizeList(kubeAccounts.map((acc) => acc.name), noKube, 2);
 
   useEffect(
     () =>
@@ -368,7 +380,11 @@ export default function StatusBar({
               type="button"
               className={`status-item${openPopover === 'k8s' ? ' is-open' : ''}`}
               onClick={() => toggle('k8s')}
-              title={t('Loaded .kube configs', 'Configuraciones .kube cargadas')}
+              title={
+                kubeAccounts.length > 0
+                  ? kubeAccounts.map((acc) => acc.name).join(', ')
+                  : t('Loaded .kube configs', 'Configuraciones .kube cargadas')
+              }
             >
               <span className={`status-dot status-dot-${kubeTone}`} />
               <Icon name="kubernetes" width={12} height={12} />
@@ -423,7 +439,7 @@ export default function StatusBar({
                                 {acc.error
                                   ? acc.error
                                   : `${acc.configPath} · ${acc.contexts.length} ctx${
-                                      acc.currentContext ? ` (${acc.currentContext})` : ''
+                                      acc.currentContext ? ` (${shortContextName(acc.currentContext)})` : ''
                                     }`}
                               </small>
                             </span>
