@@ -971,9 +971,11 @@ function LiveDiffSummary({ stats }: { stats: OrcaAgentDiffStats }) {
       >
         <Icon name="code" width={11} height={11} />
         <span className="orca-live-diff-files">
-          {t('{count} files', '{count} archivos', {
-            count: stats.files.length,
-          })}
+          {stats.files.length === 1
+            ? t('1 file', '1 archivo')
+            : t('{count} files', '{count} archivos', {
+                count: stats.files.length,
+              })}
         </span>
         <span className="orca-live-diff-added">
           +{stats.added.toLocaleString()}

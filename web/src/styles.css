@@ -14340,6 +14340,16 @@ button.task-assoc-chip {
   transition: border-color 120ms ease, background 120ms ease;
 }
 
+.orca-live-diff-toggle .orca-live-diff-added {
+  min-width: 42px;
+  text-align: right;
+}
+
+.orca-live-diff-toggle .orca-live-diff-removed {
+  min-width: 34px;
+  text-align: right;
+}
+
 .orca-live-diff-toggle:hover {
   border-color: var(--border-strong);
   background: var(--bg-raised);
@@ -14383,13 +14393,19 @@ button.task-assoc-chip {
 }
 
 .orca-live-diff-file {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px 56px;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
   padding: 2px 0;
   font-size: 11.5px;
+}
+
+.orca-live-diff-file .orca-live-diff-added,
+.orca-live-diff-file .orca-live-diff-removed {
+  justify-self: end;
+  text-align: right;
 }
 
 .orca-live-diff-path {
