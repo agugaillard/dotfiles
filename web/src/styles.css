@@ -9592,6 +9592,25 @@ button.row-link {
   line-height: 1.4;
 }
 
+.settings-auth-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-auth-filters-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.settings-auth-filters-head > span {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .review-ai-summary .md-preview {
   margin: 0;
 }

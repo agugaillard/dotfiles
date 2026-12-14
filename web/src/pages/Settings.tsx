@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Skeleton, ToggleButton } from '../components';
 import { Icon } from '../icons';
 import { useAppSettings } from '../lib/appSettings';
+import { QrImportModal } from '../QrImportModal';
 import { LanguagePicker, useI18n, type I18nContextValue } from '../lib/i18n';
 import { ThemePicker } from '../theme';
 import { useUI } from '../ui';
@@ -643,6 +644,8 @@ export default function Settings() {
   const [appForm, setAppForm] = useState<AppFormState | null>(null);
   const [appError, setAppError] = useState<string | null>(null);
   const [savingApp, setSavingApp] = useState(false);
+  const [authenticatorKeyCount, setAuthenticatorKeyCount] = useState(0);
+  const [qrImportOpen, setQrImportOpen] = useState(false);
   const [savingExperimental, setSavingExperimental] = useState(false);
   const [experimentalError, setExperimentalError] = useState<string | null>(null);
   const [savingOrca, setSavingOrca] = useState(false);
@@ -684,15 +687,17 @@ export default function Settings() {
         );
       });
     try {
-      const [list, redisList, accountList, app] = await Promise.all([
+      const [list, redisList, accountList, app, authKeys] = await Promise.all([
         api.settings.connections.list(),
         api.settings.redis.list(),
         api.settings.accounts.list(),
         api.settings.app.get(),
+        api.authenticator.keys.list().catch(() => []),
       ]);
       setConnections(list);
       setRedisConnections(redisList);
       setAccounts(accountList);
+      setAuthenticatorKeyCount(authKeys.length);
       setAppForm({
         terminalEnabled: app.terminalEnabled,
         tasksEnabled: app.tasksEnabled,
@@ -1781,8 +1786,18 @@ export default function Settings() {
                   }
                 />
               </label>
-              <label className="field full">
-                <span>{t('Authenticator filters', 'Filtros del autenticador')}</span>
+              <div className="field full settings-auth-filters">
+                <div className="settings-auth-filters-head">
+                  <span>{t('Authenticator filters', 'Filtros del autenticador')}</span>
+                  <button
+                    className="btn btn-sm"
+                    type="button"
+                    onClick={() => setQrImportOpen(true)}
+                  >
+                    <Icon name="eye" width={12} height={12} />
+                    {t('Import QR', 'Importar QR')}
+                  </button>
+                </div>
                 <textarea
                   rows={5}
                   value={appForm.authenticatorFilters}
@@ -1797,11 +1812,12 @@ export default function Settings() {
                 />
                 <span className="settings-field-hint">
                   {t(
-                    'One wildcard per line. Matches issuer:account, issuer, or account. Empty shows every imported key. Use * and ? as wildcards.',
-                    'Un wildcard por línea. Coincide con issuer:account, issuer o account. Vacío muestra todas las keys importadas. Usá * y ? como comodines.',
+                    '{count} keys imported in the shared vault. One wildcard per line matches issuer:account, issuer, or account. Empty shows all keys.',
+                    '{count} keys importadas en el vault compartido. Un wildcard por línea coincide con issuer:account, issuer o account. Vacío muestra todas las keys.',
+                    { count: authenticatorKeyCount },
                   )}
                 </span>
-              </label>
+              </div>
               <label className="field full">
                 <span>{t('Default kubeconfig path', 'Ruta de kubeconfig por defecto')}</span>
                 <input
@@ -2545,6 +2561,12 @@ export default function Settings() {
         showKubernetes,
       )}
         </div>
+
+        <QrImportModal
+          open={qrImportOpen}
+          onClose={() => setQrImportOpen(false)}
+          onImported={(keys) => setAuthenticatorKeyCount(keys.length)}
+        />
 
         <aside
           className="settings-toc"
