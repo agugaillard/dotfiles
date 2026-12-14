@@ -143,12 +143,12 @@ function expandHome(value: string): string {
   return value.startsWith('~') ? path.join(os.homedir(), value.slice(1)) : value;
 }
 
-function timeout<T>(promise: Promise<T>): Promise<T> {
+function timeout<T>(promise: Promise<T>, timeoutMs = REQUEST_TIMEOUT_MS): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const guard = new Promise<never>((_, reject) => {
     timer = setTimeout(
-      () => reject(new KubeError(`The cluster did not respond within ${REQUEST_TIMEOUT_MS / 1000}s`)),
-      REQUEST_TIMEOUT_MS,
+      () => reject(new KubeError(`The cluster did not respond within ${timeoutMs / 1000}s`)),
+      timeoutMs,
     );
     timer.unref();
   });
@@ -689,8 +689,8 @@ export async function listSecrets(
   const kc = loadConfig(accountId, context);
   const api = kc.makeApiClient(CoreV1Api);
   const list = namespace
-    ? await timeout(api.listNamespacedSecret({ namespace }))
-    : await timeout(api.listSecretForAllNamespaces());
+    ? await timeout(api.listNamespacedSecret({ namespace }), 30_000)
+    : await timeout(api.listSecretForAllNamespaces(), 30_000);
 
   return (list.items ?? [])
     .map((secret) => ({

@@ -2056,17 +2056,20 @@ export default function Kubernetes() {
   const loadData = useCallback(async () => {
     if (!reachable) return;
     setDataLoading(true);
+    const loadSecrets = tab === 'secrets';
     const [p, d, s, ns, ev] = await Promise.allSettled([
       api.k8s.pods(context, namespace, accountId ?? undefined),
       api.k8s.deployments(context, namespace, accountId ?? undefined),
-      api.k8s.secrets(context, namespace, accountId ?? undefined),
+      loadSecrets
+        ? api.k8s.secrets(context, namespace, accountId ?? undefined)
+        : Promise.resolve(null),
       api.k8s.namespaces(context, accountId ?? undefined),
       api.k8s.events(context, namespace, accountId ?? undefined),
     ]);
 
     if (p.status === 'fulfilled') setPods(p.value);
     if (d.status === 'fulfilled') setDeployments(d.value);
-    if (s.status === 'fulfilled') setSecrets(s.value);
+    if (loadSecrets && s.status === 'fulfilled') setSecrets(s.value ?? []);
     if (ns.status === 'fulfilled') setNamespaces(ns.value);
     if (ns.status === 'rejected') setNamespaces([]);
     if (ev.status === 'fulfilled') setEvents(ev.value);
@@ -2075,17 +2078,17 @@ export default function Kubernetes() {
     const failures = [
       ['pods', p],
       ['deployments', d],
-      ['secrets', s],
+      ...(loadSecrets ? [['secrets', s] as const] : []),
     ].filter(([, result]) => (result as PromiseSettledResult<unknown>).status === 'rejected');
 
     if (p.status === 'rejected') setPods([]);
     if (d.status === 'rejected') setDeployments([]);
-    if (s.status === 'rejected') setSecrets([]);
+    if (loadSecrets && s.status === 'rejected') setSecrets([]);
 
     if (failures.length === 0) {
       setDataError(null);
       setDataWarning(null);
-    } else if (failures.length === 3) {
+    } else if (failures.length === (loadSecrets ? 3 : 2)) {
       const first = failures[0]?.[1] as PromiseRejectedResult;
       setDataError(
         first.reason instanceof Error
@@ -2107,7 +2110,7 @@ export default function Kubernetes() {
 
     setLastUpdated(new Date());
     setDataLoading(false);
-  }, [accountId, context, namespace, reachable, loadStatus, t]);
+  }, [accountId, context, namespace, reachable, loadStatus, tab, t]);
 
   useEffect(() => {
     void loadData();
