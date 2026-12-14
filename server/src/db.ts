@@ -3636,6 +3636,7 @@ export function deleteIntegrationAccount(id: number): void {
 export type AppSettings = {
   terminalEnabled: 'auto' | 'true' | 'false';
   tasksEnabled: boolean;
+  authenticatorEmail: string;
   awsRegion: string;
   k8sConfigPath: string;
   k8sContext: string;
@@ -3787,6 +3788,7 @@ export function getAppSettings(): AppSettings {
         ? values.terminal_enabled
         : 'auto',
     tasksEnabled: values.tasks_enabled !== 'false',
+    authenticatorEmail: values.authenticator_email || '',
     awsRegion: values.aws_region || DEFAULT_AWS_REGION,
     k8sConfigPath: values.k8s_config_path || '',
     k8sContext: values.k8s_context || '',
@@ -3832,6 +3834,13 @@ export function updateAppSettings(raw: Record<string, unknown>): AppSettings {
       throw new ConfigError('Tasks enabled must be true or false.');
     }
     updates.tasks_enabled = raw.tasksEnabled ? 'true' : 'false';
+  }
+  if (raw.authenticatorEmail !== undefined) {
+    updates.authenticator_email = settingText(
+      raw.authenticatorEmail,
+      'Authenticator email',
+      255,
+    );
   }
   if (raw.awsRegion !== undefined) {
     updates.aws_region = settingText(raw.awsRegion, 'AWS region', 100);

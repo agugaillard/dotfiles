@@ -45,6 +45,7 @@ type FormState = {
 type AppFormState = {
   terminalEnabled: 'auto' | 'true' | 'false';
   tasksEnabled: boolean;
+  authenticatorEmail: string;
   awsRegion: string;
   k8sConfigPath: string;
   k8sContext: string;
@@ -695,6 +696,7 @@ export default function Settings() {
       setAppForm({
         terminalEnabled: app.terminalEnabled,
         tasksEnabled: app.tasksEnabled,
+        authenticatorEmail: app.authenticatorEmail,
         awsRegion: app.awsRegion,
         k8sConfigPath: app.k8sConfigPath,
         k8sContext: app.k8sContext,
@@ -889,6 +891,7 @@ export default function Settings() {
       const updated = await api.settings.app.update({
         terminalEnabled: appForm.terminalEnabled,
         tasksEnabled: appForm.tasksEnabled,
+        authenticatorEmail: appForm.authenticatorEmail,
         awsRegion: appForm.awsRegion,
         k8sConfigPath: appForm.k8sConfigPath,
         k8sContext: appForm.k8sContext,
@@ -902,6 +905,7 @@ export default function Settings() {
               ...current,
               terminalEnabled: updated.terminalEnabled,
               tasksEnabled: updated.tasksEnabled,
+              authenticatorEmail: updated.authenticatorEmail,
               awsRegion: updated.awsRegion,
               k8sConfigPath: updated.k8sConfigPath,
               k8sContext: updated.k8sContext,
@@ -1776,6 +1780,26 @@ export default function Settings() {
                     setAppForm({ ...appForm, awsRegion: event.target.value })
                   }
                 />
+              </label>
+              <label className="field">
+                <span>{t('Authenticator email', 'Email del autenticador')}</span>
+                <input
+                  type="email"
+                  value={appForm.authenticatorEmail}
+                  placeholder="you@example.com"
+                  onChange={(event) =>
+                    setAppForm({
+                      ...appForm,
+                      authenticatorEmail: event.target.value,
+                    })
+                  }
+                />
+                <span className="settings-field-hint">
+                  {t(
+                    'Default account used by DevUtils → Google Authenticator.',
+                    'Cuenta por defecto usada por DevUtils → Google Authenticator.',
+                  )}
+                </span>
               </label>
               <label className="field full">
                 <span>{t('Default kubeconfig path', 'Ruta de kubeconfig por defecto')}</span>
