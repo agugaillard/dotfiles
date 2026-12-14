@@ -189,11 +189,26 @@ export type OrcaAgentApproval = {
   resolution: OrcaAgentPromptResolution;
 };
 
+export type OrcaAgentDiffFile = {
+  path: string;
+  added: number;
+  removed: number;
+  edits: number;
+};
+
+export type OrcaAgentDiffStats = {
+  files: OrcaAgentDiffFile[];
+  added: number;
+  removed: number;
+  truncated: boolean;
+};
+
 export type OrcaAgentConversation = {
   id: string;
   state: string | null;
   limited: boolean;
   entries: OrcaAgentEntry[];
+  diffStats?: OrcaAgentDiffStats | null;
   runtime?: OrcaAgentRuntimeStatus | null;
 };
 
@@ -1090,6 +1105,78 @@ function toRuntimeAgentEntry(raw: unknown): OrcaAgentEntry | null {
   return null;
 }
 
+function diffPatchCounts(value: unknown): {
+  added: number;
+  removed: number;
+  truncated: boolean;
+} {
+  const patch =
+    value && typeof value === 'object'
+      ? (value as Record<string, unknown>)
+      : null;
+  const head = asText(patch?.head);
+  let added = 0;
+  let removed = 0;
+  for (const line of head.split(/\r?\n/)) {
+    if (
+      !line ||
+      line.startsWith('+++') ||
+      line.startsWith('---') ||
+      line.startsWith('\\')
+    ) {
+      continue;
+    }
+    if (line.startsWith('+')) added += 1;
+    else if (line.startsWith('-')) removed += 1;
+  }
+  return { added, removed, truncated: patch?.truncated === true };
+}
+
+function collectRuntimeDiffStats(
+  items: unknown[],
+): OrcaAgentDiffStats | null {
+  const byPath = new Map<string, OrcaAgentDiffFile>();
+  let truncated = false;
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index];
+    if (!item || typeof item !== 'object') continue;
+    const body = (item as Record<string, unknown>).body;
+    if (!body || typeof body !== 'object') continue;
+    const record = body as Record<string, unknown>;
+    const kind = asText(record.kind);
+    if (kind === 'message' && asText(record.role) === 'user') break;
+    if (kind !== 'diff') continue;
+    const path = asText(record.path).trim();
+    if (!path) continue;
+    const counts = diffPatchCounts(record.patch);
+    const current = byPath.get(path) ?? {
+      path,
+      added: 0,
+      removed: 0,
+      edits: 0,
+    };
+    current.added += counts.added;
+    current.removed += counts.removed;
+    current.edits += 1;
+    byPath.set(path, current);
+    if (counts.truncated) truncated = true;
+  }
+  if (byPath.size === 0) return null;
+  const files = [...byPath.values()].sort(
+    (left, right) =>
+      right.added +
+        right.removed -
+        (left.added + left.removed) ||
+      left.path.localeCompare(right.path),
+  );
+  return {
+    files,
+    added: files.reduce((sum, file) => sum + file.added, 0),
+    removed: files.reduce((sum, file) => sum + file.removed, 0),
+    truncated,
+  };
+}
+
 export async function readOrcaAgent(
   id: string,
   limit = 100,
@@ -1106,6 +1193,7 @@ export async function readOrcaAgent(
         state: null,
         limited: !fullHistory.complete,
         entries,
+        diffStats: collectRuntimeDiffStats(fullHistory.items),
         runtime,
       },
     };
@@ -1139,12 +1227,20 @@ export async function readOrcaAgent(
         state: asText(result.state) || null,
         limited: result.limited === true,
         entries,
+        diffStats: null,
         runtime,
       },
     };
   } catch (error) {
     return {
-      conversation: { id, state: null, limited: false, entries: [], runtime },
+      conversation: {
+        id,
+        state: null,
+        limited: false,
+        entries: [],
+        diffStats: null,
+        runtime,
+      },
       error: describeError(error),
     };
   }

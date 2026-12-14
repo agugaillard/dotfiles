@@ -16,6 +16,7 @@ import {
   modelLabel,
   type OrcaAgent,
   type OrcaAgentConversation,
+  type OrcaAgentDiffStats,
   type OrcaAgentEntry,
   type OrcaAgentModel,
   type OrcaAgentQuestionPrompt,
@@ -950,6 +951,65 @@ function AgentPromptCard({
   );
 }
 
+function LiveDiffSummary({ stats }: { stats: OrcaAgentDiffStats }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  if (stats.added === 0 && stats.removed === 0) return null;
+  const visible = open ? stats.files.slice(0, 20) : [];
+  return (
+    <div className={`orca-live-diff${open ? ' is-open' : ''}`}>
+      <button
+        type="button"
+        className="orca-live-diff-toggle"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        title={t('Files edited in this turn', 'Archivos editados en este turno')}
+      >
+        <Icon name="code" width={11} height={11} />
+        <span className="orca-live-diff-files">
+          {t('{count} files', '{count} archivos', {
+            count: stats.files.length,
+          })}
+        </span>
+        <span className="orca-live-diff-added">
+          +{stats.added.toLocaleString()}
+        </span>
+        <span className="orca-live-diff-removed">
+          −{stats.removed.toLocaleString()}
+        </span>
+        <Icon
+          name={open ? 'chevron-down' : 'chevron-right'}
+          width={11}
+          height={11}
+        />
+      </button>
+      {open && (
+        <div className="orca-live-diff-list">
+          {visible.map((file) => (
+            <div className="orca-live-diff-file" key={file.path} title={file.path}>
+              <span className="orca-live-diff-path">
+                {compactPath(file.path)}
+              </span>
+              <span className="orca-live-diff-added">+{file.added}</span>
+              <span className="orca-live-diff-removed">−{file.removed}</span>
+            </div>
+          ))}
+          {stats.files.length > visible.length && (
+            <div className="orca-live-diff-more">
+              +{stats.files.length - visible.length} {t('more', 'más')}
+            </div>
+          )}
+          {stats.truncated && (
+            <div className="orca-live-diff-more">
+              {t('Partial diff', 'Diff parcial')}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function WorkspaceStatusMenu({
   status,
   disabled,
@@ -1481,6 +1541,7 @@ export default function Orca() {
     }
     return null;
   }, [conversation?.entries]);
+  const diffStats = conversation?.diffStats ?? null;
   const queuedMessages = conversation?.runtime?.queuedMessages ?? [];
   const queuePaused = conversation?.runtime?.queuePaused === true;
 
@@ -3366,36 +3427,44 @@ export default function Orca() {
                           })
                         )}
                         {isAgentWorking && (
-                          <div
-                            className={`orca-working-indicator${
-                              pendingPrompt ? ' is-waiting' : ''
-                            }`}
-                          >
-                            <ProviderBadge agent={selectedAgent.agent} size="xs" />
-                            <span className="orca-working-text">
-                              {pendingPrompt
-                                ? t(
-                                    'Waiting for your answer',
-                                    'Esperando tu respuesta',
-                                  )
-                                : t(
-                                    '{name} is working',
-                                    '{name} está trabajando',
-                                    {
-                                      name: providerMeta(selectedAgent.agent)
-                                        .label,
-                                    },
-                                  )}
-                            </span>
-                            {!pendingPrompt && (
-                              <span
-                                className="orca-typing-dots"
-                                aria-hidden="true"
-                              >
-                                <span />
-                                <span />
-                                <span />
+                          <div className="orca-working-row">
+                            <div
+                              className={`orca-working-indicator${
+                                pendingPrompt ? ' is-waiting' : ''
+                              }`}
+                            >
+                              <ProviderBadge
+                                agent={selectedAgent.agent}
+                                size="xs"
+                              />
+                              <span className="orca-working-text">
+                                {pendingPrompt
+                                  ? t(
+                                      'Waiting for your answer',
+                                      'Esperando tu respuesta',
+                                    )
+                                  : t(
+                                      '{name} is working',
+                                      '{name} está trabajando',
+                                      {
+                                        name: providerMeta(selectedAgent.agent)
+                                          .label,
+                                      },
+                                    )}
                               </span>
+                              {!pendingPrompt && (
+                                <span
+                                  className="orca-typing-dots"
+                                  aria-hidden="true"
+                                >
+                                  <span />
+                                  <span />
+                                  <span />
+                                </span>
+                              )}
+                            </div>
+                            {diffStats && diffStats.files.length > 0 && (
+                              <LiveDiffSummary stats={diffStats} />
                             )}
                           </div>
                         )}

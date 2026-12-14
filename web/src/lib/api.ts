@@ -1319,6 +1319,20 @@ export type OrcaAgentApproval = {
   resolution: OrcaAgentPromptResolution;
 };
 
+export type OrcaAgentDiffFile = {
+  path: string;
+  added: number;
+  removed: number;
+  edits: number;
+};
+
+export type OrcaAgentDiffStats = {
+  files: OrcaAgentDiffFile[];
+  added: number;
+  removed: number;
+  truncated: boolean;
+};
+
 export type OrcaPromptResponseInput = {
   kind: 'question' | 'approval';
   itemId: string;
@@ -1348,6 +1362,7 @@ export type OrcaAgentConversation = {
   state: string | null;
   limited: boolean;
   entries: OrcaAgentEntry[];
+  diffStats?: OrcaAgentDiffStats | null;
   runtime?: OrcaAgentRuntimeStatus | null;
 };
 
