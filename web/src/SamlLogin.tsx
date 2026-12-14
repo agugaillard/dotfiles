@@ -1,10 +1,32 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { api, type SamlStatus } from './lib/api';
+import { api, type AuthenticatorKey, type SamlStatus } from './lib/api';
 import { TerminalSession } from './pages/Terminal';
 import { useTheme } from './theme';
 import { useI18n } from './lib/i18n';
+import { generateTotp, totpKeyLabel } from './lib/totp';
 
 type Phase = 'running' | 'mfa' | 'ok' | 'error' | 'terminal';
+
+function authenticatorStorageKey(account: string): string {
+  return `xj-aws-authenticator-key:${account}`;
+}
+
+function readSelectedAuthenticator(account: string): string {
+  try {
+    return localStorage.getItem(authenticatorStorageKey(account)) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function writeSelectedAuthenticator(account: string, keyId: string): void {
+  try {
+    if (keyId) localStorage.setItem(authenticatorStorageKey(account), keyId);
+    else localStorage.removeItem(authenticatorStorageKey(account));
+  } catch {
+    // ignore storage failures
+  }
+}
 
 /**
  * Signs in with saml2aws without prompting for the username or password:
@@ -22,6 +44,9 @@ export function SamlLoginDrawer({
   const { t } = useI18n();
   const [phase, setPhase] = useState<Phase>('running');
   const [token, setToken] = useState('');
+  const [authKeys, setAuthKeys] = useState<AuthenticatorKey[]>([]);
+  const [selectedKeyId, setSelectedKeyId] = useState('');
+  const [secondsLeft, setSecondsLeft] = useState(30);
   const [output, setOutput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -71,9 +96,56 @@ export function SamlLoginDrawer({
   }, [run]);
 
   useEffect(() => {
+    let alive = true;
+    api.authenticator.keys
+      .list()
+      .then((keys) => {
+        if (!alive) return;
+        setAuthKeys(keys);
+        const stored = readSelectedAuthenticator(account);
+        const selected =
+          keys.find((key) => String(key.id) === stored) ?? keys[0] ?? null;
+        setSelectedKeyId(selected ? String(selected.id) : '');
+      })
+      .catch(() => {
+        if (alive) setAuthKeys([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [account]);
+
+  const selectedKey =
+    authKeys.find((key) => String(key.id) === selectedKeyId) ?? null;
+
+  useEffect(() => {
+    if (phase !== 'mfa' || !selectedKey) return;
+    let alive = true;
+    let timer: number | undefined;
+    const period = selectedKey.period || 30;
+    const tick = async () => {
+      const seconds = Math.floor(Date.now() / 1000);
+      if (alive) setSecondsLeft(period - (seconds % period));
+      try {
+        const code = await generateTotp(selectedKey);
+        if (alive) setToken(code);
+      } catch {
+        // Keep the manual input usable if generation fails.
+      }
+      if (alive) timer = window.setTimeout(tick, 1000);
+    };
+    void tick();
+    return () => {
+      alive = false;
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [phase, selectedKey]);
+
+  useEffect(() => {
     if (phase !== 'mfa') return;
+    if (selectedKey) return;
     inputRef.current?.focus();
-  }, [phase]);
+  }, [phase, selectedKey]);
 
   useEffect(() => {
     if (phase !== 'ok') return;
@@ -159,18 +231,49 @@ export function SamlLoginDrawer({
                   submit();
                 }}
               >
-                <label className="field grow">
-                  <span>{t('MFA code', 'Código MFA')}</span>
-                  <input
-                    ref={inputRef}
-                    value={token}
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={8}
-                    placeholder="123456"
-                    onChange={(event) => setToken(event.target.value.replace(/\D/g, ''))}
-                  />
-                </label>
+                <div className="saml-mfa-fields">
+                  <label className="field grow">
+                    <span>{t('Authenticator key', 'Key del autenticador')}</span>
+                    <select
+                      value={selectedKeyId}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setSelectedKeyId(value);
+                        writeSelectedAuthenticator(account, value);
+                        if (!value) setToken('');
+                      }}
+                    >
+                      <option value="">{t('Manual code', 'Código manual')}</option>
+                      {authKeys.map((key) => (
+                        <option key={key.id} value={key.id}>
+                          {totpKeyLabel(key)}
+                        </option>
+                      ))}
+                    </select>
+                    {selectedKey && (
+                      <span className="settings-field-hint">
+                        {t(
+                          'Code refreshes in {seconds}s',
+                          'El código se renueva en {seconds}s',
+                          { seconds: secondsLeft },
+                        )}
+                      </span>
+                    )}
+                  </label>
+                  <label className="field grow">
+                    <span>{t('MFA code', 'Código MFA')}</span>
+                    <input
+                      ref={inputRef}
+                      value={token}
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={8}
+                      readOnly={Boolean(selectedKey)}
+                      placeholder="123456"
+                      onChange={(event) => setToken(event.target.value.replace(/\D/g, ''))}
+                    />
+                  </label>
+                </div>
                 <button
                   className="btn btn-primary"
                   type="submit"
@@ -179,6 +282,16 @@ export function SamlLoginDrawer({
                   {t('Sign in', 'Iniciar sesión')}
                 </button>
               </form>
+            )}
+
+            {phase === 'mfa' && authKeys.length === 0 && (
+              <p className="saml-login-hint">
+                {t(
+                  'No authenticator keys imported. Import one in',
+                  'No hay keys del autenticador importadas. Importá una en',
+                )}{' '}
+                <a href="/settings#settings-application">Settings → Application</a>.
+              </p>
             )}
 
             {phase === 'error' && (

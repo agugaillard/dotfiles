@@ -7925,12 +7925,46 @@ button.row-link {
 .saml-mfa {
   display: flex;
   align-items: flex-end;
+  flex-wrap: wrap;
   gap: 10px;
+}
+
+.saml-mfa-fields {
+  display: flex;
+  flex: 1 1 320px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.saml-mfa-fields .field {
+  flex: 1 1 170px;
+  min-width: 0;
+  margin: 0;
+}
+
+.saml-mfa-fields select,
+.saml-mfa-fields input {
+  width: 100%;
 }
 
 .saml-mfa input {
   letter-spacing: 0.18em;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.saml-login-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.saml-login-hint a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .saml-login-actions {
