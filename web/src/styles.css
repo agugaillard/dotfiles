@@ -14322,11 +14322,7 @@ button.task-assoc-chip {
 }
 
 .orca-live-diff {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  max-width: 100%;
+  display: contents;
 }
 
 .orca-live-diff-toggle {
@@ -14385,11 +14381,13 @@ button.task-assoc-chip {
 
 .orca-live-diff-list {
   display: flex;
+  flex: 0 0 100%;
   flex-direction: column;
+  order: 1;
   gap: 2px;
-  width: min(520px, 100%);
+  width: 100%;
   min-width: 0;
-  max-width: 100%;
+  max-width: min(520px, 100%);
   max-height: 220px;
   padding: 7px 9px;
   overflow-y: auto;
@@ -14432,11 +14430,7 @@ button.task-assoc-chip {
 }
 
 .orca-running-commands {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  max-width: 100%;
+  display: contents;
 }
 
 .orca-running-commands-toggle {
@@ -14477,11 +14471,13 @@ button.task-assoc-chip {
 
 .orca-running-commands-list {
   display: flex;
+  flex: 0 0 100%;
   flex-direction: column;
+  order: 1;
   gap: 6px;
-  width: min(620px, 100%);
+  width: 100%;
   min-width: 0;
-  max-width: 100%;
+  max-width: min(620px, 100%);
   max-height: 220px;
   padding: 8px 10px;
   overflow-y: auto;
