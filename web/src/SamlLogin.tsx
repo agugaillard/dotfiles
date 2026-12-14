@@ -87,6 +87,11 @@ export function SamlLoginDrawer({
     [account, t],
   );
 
+  useEffect(() => {
+    document.body.classList.add('saml-login-open');
+    return () => document.body.classList.remove('saml-login-open');
+  }, []);
+
   const started = useRef(false);
   useEffect(() => {
     // React StrictMode mounts twice in development; never fire two logins.

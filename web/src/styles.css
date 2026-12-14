@@ -299,6 +299,18 @@ code {
 
 /* Right-hand Orca agents & chats rail --------------------------------- */
 
+body.saml-login-open .shell.has-agents-sidebar {
+  grid-template-columns: 244px minmax(0, 1fr);
+}
+
+body.saml-login-open .shell.has-agents-sidebar.is-sidebar-collapsed {
+  grid-template-columns: 62px minmax(0, 1fr);
+}
+
+body.saml-login-open .agents-sidebar {
+  display: none;
+}
+
 .agents-sidebar {
   position: sticky;
   top: 0;
