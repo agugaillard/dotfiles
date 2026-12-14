@@ -21,7 +21,7 @@ import {
   type Pod,
 } from '../lib/api';
 
-type Tab = 'pods' | 'deployments' | 'secrets' | 'events' | 'tunnels';
+type Tab = 'pods' | 'deployments' | 'secrets' | 'tunnels';
 type PodDrawerTab = 'overview' | 'logs' | 'manifest';
 type Tone = 'ok' | 'warn' | 'bad' | 'neutral';
 
@@ -511,58 +511,6 @@ function DeploymentRowCard({
           <span>{t('Open', 'Abrir')}</span>
           <Icon name="chevron-right" width={13} height={13} />
         </button>
-      </div>
-    </div>
-  );
-}
-
-function EventRowCard({
-  event,
-  linkedPod,
-  onOpenPod,
-}: {
-  event: KubeEvent;
-  linkedPod: Pod | undefined;
-  onOpenPod: (pod: Pod) => void;
-}) {
-  const { t } = useI18n();
-  const isWarning = event.type === 'Warning';
-
-  return (
-    <div
-      className={`kube-event-row${isWarning ? ' is-warn' : ''}${linkedPod ? ' is-clickable' : ''}`}
-      role="listitem"
-      onClick={linkedPod ? () => onOpenPod(linkedPod) : undefined}
-    >
-      <div
-        className={`kube-state-icon ${isWarning ? 'is-warn' : 'is-neutral'}`}
-        title={event.type}
-        aria-hidden="true"
-      >
-        <Icon name={isWarning ? 'alert-triangle' : 'bell'} width={14} height={14} />
-      </div>
-
-      <div className="git-pr-main">
-        <div className="git-pr-title-line">
-          <span className="jira-key-pill mono">{event.namespace}</span>
-          <strong className="kube-event-reason">{event.reason}</strong>
-          <span className="kube-object-chip mono" title={event.object}>
-            {event.object}
-          </span>
-        </div>
-        <p className="kube-event-message" title={event.message}>
-          {event.message || '—'}
-        </p>
-      </div>
-
-      <div className="git-pr-signals">
-        <span className={`git-signal-pill tone-${isWarning ? 'warn' : 'neutral'}`}>
-          <span className={`git-status-dot tone-${isWarning ? 'warn' : 'neutral'}`} />
-          <span>{event.type}</span>
-        </span>
-        <span className="git-meta-time mono" title={t('Age', 'Antigüedad')}>
-          {formatAge(event.ageSeconds)}
-        </span>
       </div>
     </div>
   );
@@ -1995,7 +1943,6 @@ export default function Kubernetes() {
   const [deployments, setDeployments] = useState<Deployment[]>([]);
   const [secrets, setSecrets] = useState<KubeSecret[]>([]);
   const [events, setEvents] = useState<KubeEvent[]>([]);
-  const [eventsError, setEventsError] = useState<string | null>(null);
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
   const [dataWarning, setDataWarning] = useState<string | null>(null);
@@ -2097,7 +2044,6 @@ export default function Kubernetes() {
     setDeployments([]);
     setSecrets([]);
     setEvents([]);
-    setEventsError(null);
     setDrawerPod(null);
     setDrawerDeployment(null);
     setDrawerSecret(null);
@@ -2123,15 +2069,8 @@ export default function Kubernetes() {
     if (s.status === 'fulfilled') setSecrets(s.value);
     if (ns.status === 'fulfilled') setNamespaces(ns.value);
     if (ns.status === 'rejected') setNamespaces([]);
-    if (ev.status === 'fulfilled') {
-      setEvents(ev.value);
-      setEventsError(null);
-    } else {
-      setEvents([]);
-      setEventsError(
-        ev.reason instanceof Error ? ev.reason.message : String(ev.reason),
-      );
-    }
+    if (ev.status === 'fulfilled') setEvents(ev.value);
+    else setEvents([]);
 
     const failures = [
       ['pods', p],
@@ -2429,17 +2368,6 @@ export default function Kubernetes() {
     () => deployments.filter((dep) => isDeploymentDegraded(dep)).length,
     [deployments],
   );
-  const warningEventCount = useMemo(
-    () => events.filter((ev) => ev.type === 'Warning').length,
-    [events],
-  );
-
-  const podsByKey = useMemo(() => {
-    const map = new Map<string, Pod>();
-    for (const pod of pods) map.set(podKey(pod), pod);
-    return map;
-  }, [pods]);
-
   const tunnelsByPodKey = useMemo(() => {
     const map = new Map<string, KubeTunnel[]>();
     for (const tunnel of tunnels) {
@@ -2590,44 +2518,6 @@ export default function Kubernetes() {
       );
     });
   }, [secrets, term]);
-
-  const filteredEvents = useMemo(() => {
-    return events.filter((ev) => {
-      if (onlyIssues && ev.type !== 'Warning') return false;
-      if (!term) return true;
-      return (
-        ev.reason.toLowerCase().includes(term) ||
-        ev.object.toLowerCase().includes(term) ||
-        ev.message.toLowerCase().includes(term) ||
-        ev.namespace.toLowerCase().includes(term) ||
-        ev.type.toLowerCase().includes(term)
-      );
-    });
-  }, [events, onlyIssues, term]);
-
-  const groupedEvents = useMemo(() => {
-    if (!shouldGroup) return null;
-    const warnings = filteredEvents.filter((ev) => ev.type === 'Warning');
-    const normal = filteredEvents.filter((ev) => ev.type !== 'Warning');
-    const sections: { id: string; title: string; tone?: 'danger' | 'muted'; items: KubeEvent[] }[] = [];
-    if (warnings.length > 0) {
-      sections.push({
-        id: 'warnings',
-        title: t('Warnings', 'Advertencias'),
-        tone: 'danger',
-        items: warnings,
-      });
-    }
-    if (normal.length > 0) {
-      sections.push({
-        id: 'normal',
-        title: t('Normal', 'Normales'),
-        tone: 'muted',
-        items: normal,
-      });
-    }
-    return sections;
-  }, [shouldGroup, filteredEvents, t]);
 
   const filteredTunnels = useMemo(() => {
     if (!term) return tunnels;
@@ -2884,9 +2774,7 @@ export default function Kubernetes() {
       ? unhealthyPodCount
       : tab === 'deployments'
         ? degradedDeploymentCount
-        : tab === 'events'
-          ? warningEventCount
-          : 0;
+        : 0;
 
   const issueToggleLabel =
     tab === 'pods'
@@ -2902,9 +2790,7 @@ export default function Kubernetes() {
         ? t('Filter deployments by name, namespace, image…', 'Filtrar deployments por nombre, namespace, imagen…')
         : tab === 'secrets'
           ? t('Filter secrets by name, namespace, type, key…', 'Filtrar secrets por nombre, namespace, tipo, clave…')
-          : tab === 'events'
-            ? t('Filter events by reason, object, message…', 'Filtrar eventos por motivo, objeto, mensaje…')
-            : t('Filter tunnels and recordings…', 'Filtrar túneles y grabaciones…');
+          : t('Filter tunnels and recordings…', 'Filtrar túneles y grabaciones…');
 
   const activeRecordingsCount = recordings.filter((r) => r.status === 'recording').length;
 
@@ -2966,21 +2852,6 @@ export default function Kubernetes() {
               <Icon name="lock" width={13} height={13} />
               <span>{t('Secrets', 'Secrets')}</span>
               <span className="git-segmented-count">{secrets.length}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'events'}
-              className={`git-segmented-btn${tab === 'events' ? ' is-active' : ''}`}
-              onClick={() => switchTab('events')}
-            >
-              <Icon name="bell" width={13} height={13} />
-              <span>{t('Events', 'Eventos')}</span>
-              <span
-                className={`git-segmented-count${warningEventCount > 0 ? ' is-warn' : ''}`}
-              >
-                {events.length}
-              </span>
             </button>
             <button
               type="button"
@@ -3093,7 +2964,7 @@ export default function Kubernetes() {
             </select>
           )}
 
-          {(tab === 'pods' || tab === 'deployments' || tab === 'events') && (
+          {(tab === 'pods' || tab === 'deployments') && (
             <button
               type="button"
               className={`jira-closed-toggle kube-issues-toggle${onlyIssues ? ' is-active' : ''}${issueToggleCount > 0 ? ' has-issues' : ''}`}
@@ -3426,90 +3297,6 @@ export default function Kubernetes() {
           </>
         )}
 
-        {tab === 'events' && (
-          <>
-            {eventsError && <div className="alert alert-tight">{eventsError}</div>}
-            {dataLoading && events.length === 0 ? (
-              <div className="git-surface git-skeleton-surface">
-                <Skeleton lines={5} height={22} />
-              </div>
-            ) : filteredEvents.length === 0 ? (
-              <EmptyState
-                icon="bell"
-                title={
-                  hasActiveFilters
-                    ? t('No matching events', 'No hay eventos coincidentes')
-                    : t('No recent cluster events', 'No hay eventos recientes en el clúster')
-                }
-                description={
-                  hasActiveFilters
-                    ? t(
-                        'Try clearing your search or switching to another filter.',
-                        'Probá limpiar la búsqueda o cambiar a otro filtro.',
-                      )
-                    : t(
-                        'Kubernetes events from the selected namespace will appear here.',
-                        'Los eventos de Kubernetes del namespace seleccionado aparecerán acá.',
-                      )
-                }
-                action={
-                  hasActiveFilters ? (
-                    <button type="button" className="btn" onClick={clearAllFilters}>
-                      {t('Reset filters', 'Restablecer filtros')}
-                    </button>
-                  ) : undefined
-                }
-              />
-            ) : groupedEvents ? (
-              <div className="git-pr-sections">
-                {groupedEvents.map((section) => (
-                  <section key={section.id} className="git-pr-section">
-                    <div className="git-section-head">
-                      <span
-                        className={`git-section-title${section.tone ? ` tone-${section.tone}` : ''}`}
-                      >
-                        {section.title}
-                      </span>
-                      <span className="git-section-count mono">{section.items.length}</span>
-                    </div>
-                    <div className="git-surface" role="list">
-                      {section.items.map((ev) => {
-                        const podMatch = ev.object.startsWith('Pod/')
-                          ? podsByKey.get(`${ev.namespace}/${ev.object.slice(4)}`)
-                          : undefined;
-                        return (
-                          <EventRowCard
-                            key={`${ev.namespace}/${ev.name}`}
-                            event={ev}
-                            linkedPod={podMatch}
-                            onOpenPod={(pod) => setDrawerPod({ pod, tab: 'overview' })}
-                          />
-                        );
-                      })}
-                    </div>
-                  </section>
-                ))}
-              </div>
-            ) : (
-              <div className="git-surface" role="list">
-                {filteredEvents.map((ev) => {
-                  const podMatch = ev.object.startsWith('Pod/')
-                    ? podsByKey.get(`${ev.namespace}/${ev.object.slice(4)}`)
-                    : undefined;
-                  return (
-                    <EventRowCard
-                      key={`${ev.namespace}/${ev.name}`}
-                      event={ev}
-                      linkedPod={podMatch}
-                      onOpenPod={(pod) => setDrawerPod({ pod, tab: 'overview' })}
-                    />
-                  );
-                })}
-              </div>
-            )}
-          </>
-        )}
-
         {tab === 'tunnels' && (
           <div className="git-pr-sections">
             {tunnelsError && <div className="alert alert-tight">{tunnelsError}</div>}
@@ -3834,7 +3621,6 @@ export default function Kubernetes() {
         {((tab === 'pods' && orderedVisiblePods.length > 0) ||
           (tab === 'deployments' && orderedVisibleDeployments.length > 0) ||
           (tab === 'secrets' && filteredSecrets.length > 0) ||
-          (tab === 'events' && filteredEvents.length > 0) ||
           tab === 'tunnels') && (
           <div className="jira-footer-bar">
             <div className="git-footer-hints">
