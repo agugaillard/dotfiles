@@ -9592,20 +9592,20 @@ button.row-link {
   line-height: 1.4;
 }
 
-.settings-auth-filters {
+.settings-auth-keys {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.settings-auth-filters-head {
+.settings-auth-keys-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
 
-.settings-auth-filters-head > span {
+.settings-auth-keys-head > span {
   color: var(--text);
   font-size: 13px;
   font-weight: 600;

@@ -253,34 +253,6 @@ export function parseOtpAuthQr(value: string): TotpKey[] {
   return single ? [single] : [];
 }
 
-function wildcardMatch(pattern: string, value: string): boolean {
-  const escaped = pattern
-    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-    .replace(/\*/g, '.*')
-    .replace(/\?/g, '.');
-  return new RegExp(`^${escaped}$`, 'i').test(value);
-}
-
-export function matchesAuthenticatorFilters(
-  key: Pick<TotpKey, 'issuer' | 'account'>,
-  filters: string,
-): boolean {
-  const patterns = filters
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  if (patterns.length === 0) return true;
-  const candidates = [
-    `${key.issuer}:${key.account}`,
-    `${key.issuer}: ${key.account}`,
-    key.issuer,
-    key.account,
-  ].filter(Boolean);
-  return patterns.some((pattern) =>
-    candidates.some((candidate) => wildcardMatch(pattern, candidate)),
-  );
-}
-
 export function totpKeyLabel(key: Pick<TotpKey, 'issuer' | 'account'>): string {
   if (key.issuer && key.account) return `${key.issuer}: ${key.account}`;
   return key.issuer || key.account || 'Authenticator';

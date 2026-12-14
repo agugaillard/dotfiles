@@ -46,7 +46,6 @@ type FormState = {
 type AppFormState = {
   terminalEnabled: 'auto' | 'true' | 'false';
   tasksEnabled: boolean;
-  authenticatorFilters: string;
   awsRegion: string;
   k8sConfigPath: string;
   k8sContext: string;
@@ -701,7 +700,6 @@ export default function Settings() {
       setAppForm({
         terminalEnabled: app.terminalEnabled,
         tasksEnabled: app.tasksEnabled,
-        authenticatorFilters: app.authenticatorFilters,
         awsRegion: app.awsRegion,
         k8sConfigPath: app.k8sConfigPath,
         k8sContext: app.k8sContext,
@@ -896,7 +894,6 @@ export default function Settings() {
       const updated = await api.settings.app.update({
         terminalEnabled: appForm.terminalEnabled,
         tasksEnabled: appForm.tasksEnabled,
-        authenticatorFilters: appForm.authenticatorFilters,
         awsRegion: appForm.awsRegion,
         k8sConfigPath: appForm.k8sConfigPath,
         k8sContext: appForm.k8sContext,
@@ -910,7 +907,6 @@ export default function Settings() {
               ...current,
               terminalEnabled: updated.terminalEnabled,
               tasksEnabled: updated.tasksEnabled,
-              authenticatorFilters: updated.authenticatorFilters,
               awsRegion: updated.awsRegion,
               k8sConfigPath: updated.k8sConfigPath,
               k8sContext: updated.k8sContext,
@@ -1786,9 +1782,9 @@ export default function Settings() {
                   }
                 />
               </label>
-              <div className="field full settings-auth-filters">
-                <div className="settings-auth-filters-head">
-                  <span>{t('Authenticator filters', 'Filtros del autenticador')}</span>
+              <div className="field full settings-auth-keys">
+                <div className="settings-auth-keys-head">
+                  <span>{t('Authenticator keys', 'Keys del autenticador')}</span>
                   <button
                     className="btn btn-sm"
                     type="button"
@@ -1798,22 +1794,10 @@ export default function Settings() {
                     {t('Import QR', 'Importar QR')}
                   </button>
                 </div>
-                <textarea
-                  rows={5}
-                  value={appForm.authenticatorFilters}
-                  spellCheck={false}
-                  placeholder={'GitHub:*\nAWS:*\n*@example.com'}
-                  onChange={(event) =>
-                    setAppForm({
-                      ...appForm,
-                      authenticatorFilters: event.target.value,
-                    })
-                  }
-                />
                 <span className="settings-field-hint">
                   {t(
-                    '{count} keys imported in the shared vault. One wildcard per line matches issuer:account, issuer, or account. Empty shows all keys.',
-                    '{count} keys importadas en el vault compartido. Un wildcard por línea coincide con issuer:account, issuer o account. Vacío muestra todas las keys.',
+                    '{count} keys imported in the shared vault. They are shown in DevUtils → Google Authenticator.',
+                    '{count} keys importadas en el vault compartido. Se muestran en DevUtils → Google Authenticator.',
                     { count: authenticatorKeyCount },
                   )}
                 </span>

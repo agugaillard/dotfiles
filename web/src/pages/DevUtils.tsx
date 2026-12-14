@@ -5,7 +5,6 @@ import { api, type AuthenticatorKey } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import {
   generateTotp,
-  matchesAuthenticatorFilters,
   totpKeyLabel,
 } from '../lib/totp';
 import { useUI } from '../ui';
@@ -522,17 +521,16 @@ function TotpCodeCard({ account }: { account: AuthenticatorKey }) {
 function TotpTool() {
   const { t } = useI18n();
   const [keys, setKeys] = useState<AuthenticatorKey[]>([]);
-  const [filters, setFilters] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
-    Promise.all([api.authenticator.keys.list(), api.settings.app.get()])
-      .then(([nextKeys, settings]) => {
+    api.authenticator.keys
+      .list()
+      .then((nextKeys) => {
         if (!alive) return;
         setKeys(nextKeys);
-        setFilters(settings.authenticatorFilters ?? '');
         setError(null);
       })
       .catch((err: unknown) => {
@@ -551,25 +549,15 @@ function TotpTool() {
     };
   }, [t]);
 
-  const visibleKeys = useMemo(
-    () => keys.filter((key) => matchesAuthenticatorFilters(key, filters)),
-    [filters, keys],
-  );
 
   return (
     <Card
       title={t('Google Authenticator', 'Google Authenticator')}
-      hint={t(
-        '{count} keys match this profile',
-        '{count} keys coinciden con este perfil',
-        { count: visibleKeys.length },
-      )}
+      hint={t('{count} keys imported', '{count} keys importadas', {
+        count: keys.length,
+      })}
       className="devutils-card"
     >
-      <p className="devutils-totp-note">
-        {t('Authenticator keys, QR import, and filters are managed in', 'Las keys del autenticador, la importación por QR y los filtros se administran en')}{' '}
-        <a href="/settings#settings-application">Settings → Application</a>.
-      </p>
       {loading ? (
         <p className="connection-empty">
           {t('Loading authenticator keys…', 'Cargando keys del autenticador…')}
@@ -583,19 +571,9 @@ function TotpTool() {
             'Todavía no hay keys del autenticador importadas. Importá un QR desde Settings → Application.',
           )}
         </p>
-      ) : visibleKeys.length === 0 ? (
-        <p className="connection-empty">
-          {t(
-            'No keys match this profile. Adjust the wildcard filters in Settings.',
-            'Ninguna key coincide con este perfil. Ajustá los filtros wildcard en Settings.',
-          )}{' '}
-          <a href="/settings#settings-application">
-            {t('Open Settings', 'Abrir Settings')}
-          </a>
-        </p>
       ) : (
         <div className="devutils-totp-grid">
-          {visibleKeys.map((key) => (
+          {keys.map((key) => (
             <TotpCodeCard key={key.id} account={key} />
           ))}
         </div>
