@@ -1,8 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
 import { Icon } from './icons';
 import { api, type AppStatusPayload } from './lib/api';
+import {
+  readAwsProfileUsage,
+  recordAwsProfileUse,
+  sortAwsProfileItems,
+  subscribeAwsProfileUsage,
+} from './lib/awsProfiles';
 import { useI18n } from './lib/i18n';
 import { useSamlLogin } from './SamlLogin';
 
@@ -25,6 +31,7 @@ export default function StatusBar({
   const [offline, setOffline] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [openPopover, setOpenPopover] = useState<PopoverKey>(null);
+  const [awsProfileUsage, setAwsProfileUsage] = useState(readAwsProfileUsage);
   const barRef = useRef<HTMLElement>(null);
   const prevPath = useRef(location.pathname);
 
@@ -125,8 +132,24 @@ export default function StatusBar({
         ? summarizeList(kubeAccounts.map((acc) => acc.name), noKube, 2)
         : noKube;
 
+  useEffect(
+    () =>
+      subscribeAwsProfileUsage(() => {
+        setAwsProfileUsage(readAwsProfileUsage());
+      }),
+    [],
+  );
+
   // AWS profiles summary
-  const awsProfiles = status?.aws.profiles ?? [];
+  const awsProfiles = useMemo(
+    () =>
+      sortAwsProfileItems(
+        status?.aws.profiles ?? [],
+        (profile) => profile.name,
+        awsProfileUsage,
+      ),
+    [awsProfileUsage, status?.aws.profiles],
+  );
   const awsActive = status?.aws.activeProfile;
   const awsTone =
     awsActive || awsProfiles.length > 0 || status?.aws.hasEnvCredentials ? 'ok' : 'muted';
@@ -507,6 +530,7 @@ export default function StatusBar({
                               type="button"
                               className="status-popover-row"
                               onClick={() => {
+                                recordAwsProfileUse(profile.name);
                                 setOpenPopover(null);
                                 openSamlLogin(profile.name);
                               }}

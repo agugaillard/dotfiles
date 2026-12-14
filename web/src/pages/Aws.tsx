@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Card } from '../components';
+import {
+  readAwsProfileUsage,
+  recordAwsProfileUse,
+  sortAwsProfileNames,
+  subscribeAwsProfileUsage,
+} from '../lib/awsProfiles';
 import { useI18n } from '../lib/i18n';
 import { pickSamlAccount, useSamlAccounts, useSamlLogin } from '../SamlLogin';
 import {
@@ -74,6 +80,7 @@ export default function Aws() {
   const [status, setStatus] = useState<AwsStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [profile, setProfile] = useState('');
+  const [profileUsage, setProfileUsage] = useState(readAwsProfileUsage);
   const saml = useSamlAccounts();
   const { openSamlLogin, samlDrawer } = useSamlLogin(() => {
     void loadStatus(profile || undefined, region || undefined, true);
@@ -118,6 +125,19 @@ export default function Aws() {
 
   const reachable = status?.reachable ?? false;
 
+  useEffect(
+    () =>
+      subscribeAwsProfileUsage(() => {
+        setProfileUsage(readAwsProfileUsage());
+      }),
+    [],
+  );
+
+  const sortedProfiles = useMemo(
+    () => sortAwsProfileNames(status?.profiles ?? [], profileUsage),
+    [profileUsage, status?.profiles],
+  );
+
   const loadResources = useCallback(async () => {
     if (!reachable) return;
     setLoading(true);
@@ -159,6 +179,10 @@ export default function Aws() {
     setProfile(next);
     setRegion('');
     setResources(null);
+    if (next) {
+      recordAwsProfileUse(next);
+      setProfileUsage(readAwsProfileUsage());
+    }
     void loadStatus(next || undefined);
   };
 
@@ -239,12 +263,12 @@ export default function Aws() {
 
       <div className="toolbar">
         <div className="toolbar-group">
-          {status && status.profiles.length > 0 && (
+          {sortedProfiles.length > 0 && (
             <label className="field">
               <span>{t('Profile', 'Perfil')}</span>
               <select value={profile} onChange={(event) => changeProfile(event.target.value)}>
                 <option value="">{t('automatic', 'automático')}</option>
-                {status.profiles.map((item) => (
+                {sortedProfiles.map((item) => (
                   <option key={item} value={item}>
                     {item}
                   </option>
