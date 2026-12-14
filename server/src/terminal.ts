@@ -192,7 +192,17 @@ type TerminalSession = {
 
 const CONTAINER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const SAML_ACCOUNT_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
-const DOCKER_SHELLS = new Set(['bash', 'sh']);
+const DOCKER_SHELLS = new Set(['auto', 'zsh', 'bash', 'ash', 'sh']);
+const AUTO_DOCKER_SHELL_SCRIPT =
+  'case "${SHELL:-}" in */zsh|*/bash|*/fish|*/ash|*/sh) [ -x "$SHELL" ] && exec "$SHELL" ;; esac; for s in zsh bash ash sh; do command -v "$s" >/dev/null 2>&1 && exec "$s"; done; exec sh';
+
+function dockerExecShellArgs(container: string, shell: string): string[] {
+  const script =
+    shell === 'auto'
+      ? AUTO_DOCKER_SHELL_SCRIPT
+      : `command -v ${shell} >/dev/null 2>&1 && exec ${shell}; ${AUTO_DOCKER_SHELL_SCRIPT}`;
+  return ['exec', '-i', '-t', '-e', 'TERM=xterm-256color', container, 'sh', '-c', script];
+}
 
 const sessions = new Map<string, TerminalSession>();
 const MAX_BUFFER = 200_000;
@@ -241,7 +251,7 @@ function createSession(
     : container
     ? pty.spawn(
         'docker',
-        ['exec', '-i', '-t', '-e', 'TERM=xterm-256color', container, shell],
+        dockerExecShellArgs(container, shell),
         {
           name: 'xterm-256color',
           cols: 80,
@@ -354,7 +364,7 @@ export function attachTerminal(server: Server): void {
       return;
     }
 
-    const shell = url.searchParams.get('shell') ?? 'bash';
+    const shell = url.searchParams.get('shell') ?? 'auto';
     if (container && !DOCKER_SHELLS.has(shell)) {
       reject(socket, '400 Bad Request');
       return;

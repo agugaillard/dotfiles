@@ -89,7 +89,7 @@ function terminalTheme(mode: 'light' | 'dark') {
 export function TerminalSession({
   resolved,
   container,
-  shell = 'bash',
+  shell = 'auto',
   sessionKey = SESSION_STORAGE_KEY,
   samlAccount,
   tmuxWindow,
