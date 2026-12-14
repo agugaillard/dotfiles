@@ -7,6 +7,8 @@ import {
 import { profileStorageKey } from './lib/profile';
 import { useI18n } from './lib/i18n';
 
+export const INTEGRATION_ACCOUNT_EVENT = 'xj-integration-account-changed';
+
 function readAccountId(storageKey: string): number | null {
   try {
     const raw = localStorage.getItem(storageKey);
@@ -46,6 +48,16 @@ export function useIntegrationAccounts(kind: IntegrationKind, storageKey: string
     };
   }, [kind]);
 
+  useEffect(() => {
+    const onChanged = () => setAccountIdState(readAccountId(key));
+    window.addEventListener(INTEGRATION_ACCOUNT_EVENT, onChanged);
+    window.addEventListener('storage', onChanged);
+    return () => {
+      window.removeEventListener(INTEGRATION_ACCOUNT_EVENT, onChanged);
+      window.removeEventListener('storage', onChanged);
+    };
+  }, [key]);
+
   const setAccountId = (id: number | null) => {
     setAccountIdState(id);
     try {
@@ -53,6 +65,11 @@ export function useIntegrationAccounts(kind: IntegrationKind, storageKey: string
       else localStorage.removeItem(key);
     } catch {
       // no localStorage
+    }
+    try {
+      window.dispatchEvent(new Event(INTEGRATION_ACCOUNT_EVENT));
+    } catch {
+      // ignore event failures
     }
   };
 

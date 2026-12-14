@@ -1104,17 +1104,8 @@ export type KubeLoadedAccountSummary = {
   error?: string;
 };
 
-export type KubeDirFileSummary = {
-  name: string;
-  path: string;
-  currentContext: string | null;
-  contexts: string[];
-  valid: boolean;
-};
-
 export type KubeLocalSummary = {
   accounts: KubeLoadedAccountSummary[];
-  kubeDirFiles: KubeDirFileSummary[];
   activeTunnels: number;
 };
 
@@ -1137,44 +1128,6 @@ function inspectKubeconfig(configPath?: string, defaultContext?: string | null):
       error: err instanceof Error ? err.message : String(err),
     };
   }
-}
-
-function scanKubeDirectory(): KubeDirFileSummary[] {
-  const kubeDir = path.join(os.homedir(), '.kube');
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(kubeDir, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-
-  const files: KubeDirFileSummary[] = [];
-  for (const entry of entries) {
-    if (!entry.isFile()) continue;
-    if (entry.name.startsWith('.') || entry.name.endsWith('.lock')) continue;
-    const fullPath = path.join(kubeDir, entry.name);
-    try {
-      const stat = fs.statSync(fullPath);
-      if (stat.size === 0 || stat.size > 2_000_000) continue;
-      const kc = new KubeConfig();
-      kc.loadFromFile(fullPath);
-      const contexts = kc.getContexts().map((ctx) => ctx.name);
-      if (contexts.length === 0 && kc.getClusters().length === 0) continue;
-      files.push({
-        name: entry.name,
-        path: `~/.kube/${entry.name}`,
-        currentContext: kc.getCurrentContext() || contexts[0] || null,
-        contexts,
-        valid: contexts.length > 0,
-      });
-    } catch {
-      // Ignore non-kubeconfig files inside ~/.kube (e.g. cache files)
-    }
-  }
-
-  return files.sort((a, b) =>
-    a.name === 'config' ? -1 : b.name === 'config' ? 1 : a.name.localeCompare(b.name),
-  );
 }
 
 export function getKubeLocalSummary(): KubeLocalSummary {
@@ -1216,7 +1169,6 @@ export function getKubeLocalSummary(): KubeLocalSummary {
 
   return {
     accounts,
-    kubeDirFiles: scanKubeDirectory(),
     activeTunnels: listTunnels().length,
   };
 }

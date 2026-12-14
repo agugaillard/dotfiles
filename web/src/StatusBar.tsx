@@ -9,6 +9,7 @@ import {
   recordAwsProfileUse,
   subscribeAwsProfileUsage,
 } from './lib/awsProfiles';
+import { INTEGRATION_ACCOUNT_EVENT } from './accounts';
 import { useI18n } from './lib/i18n';
 import { profileStorageKey } from './lib/profile';
 import { useSamlLogin } from './SamlLogin';
@@ -19,6 +20,17 @@ function summarizeList(items: string[], emptyLabel: string, maxInline = 2): stri
   if (items.length === 0) return emptyLabel;
   if (items.length <= maxInline) return items.join(', ');
   return `${items.slice(0, maxInline).join(', ')} +${items.length - maxInline}`;
+}
+
+function readActiveKubeAccountId(): number | null {
+  try {
+    const raw = localStorage.getItem(profileStorageKey('xj-k8s-account'));
+    if (!raw) return null;
+    const id = Number(raw);
+    return Number.isInteger(id) && id > 0 ? id : null;
+  } catch {
+    return null;
+  }
 }
 
 export default function StatusBar({
@@ -34,6 +46,9 @@ export default function StatusBar({
   const [refreshing, setRefreshing] = useState(false);
   const [openPopover, setOpenPopover] = useState<PopoverKey>(null);
   const [awsProfileUsage, setAwsProfileUsage] = useState(readAwsProfileUsage);
+  const [activeKubeAccountId, setActiveKubeAccountId] = useState(
+    readActiveKubeAccountId,
+  );
   const barRef = useRef<HTMLElement>(null);
   const prevPath = useRef(location.pathname);
 
@@ -99,6 +114,12 @@ export default function StatusBar({
     } catch {
       // ignore storage failures
     }
+    setActiveKubeAccountId(accountId);
+    try {
+      window.dispatchEvent(new Event(INTEGRATION_ACCOUNT_EVENT));
+    } catch {
+      // ignore event failures
+    }
     setOpenPopover(null);
     navigate('/kubernetes');
   };
@@ -129,22 +150,25 @@ export default function StatusBar({
 
   // Kubernetes (.kube) summary
   const kubeAccounts = status?.k8s.accounts ?? [];
-  const kubeDirFiles = status?.k8s.kubeDirFiles ?? [];
-  const kubeFileNames = kubeDirFiles.map((file) => file.name);
-  const kubeLoadedCount = kubeAccounts.filter((acc) => acc.loaded).length;
+  const activeKubeId =
+    activeKubeAccountId ??
+    kubeAccounts.find((account) => account.id !== null)?.id ??
+    null;
+  const activeKubeAccount =
+    kubeAccounts.find((account) => account.id === activeKubeId) ?? null;
   const kubeTone =
-    kubeLoadedCount > 0 || kubeDirFiles.length > 0
-      ? kubeAccounts.some((acc) => !acc.loaded)
-        ? 'warn'
-        : 'ok'
-      : 'muted';
-  const noKube = t('no .kube', 'sin .kube');
+    kubeAccounts.length === 0
+      ? 'muted'
+      : activeKubeAccount?.loaded
+        ? 'ok'
+        : activeKubeAccount?.error
+          ? 'bad'
+          : 'warn';
+  const noKube = t('no clusters', 'sin clusters');
   const kubeLabel =
-    kubeFileNames.length > 0
-      ? summarizeList(kubeFileNames, noKube, 2)
-      : kubeAccounts.length > 0
-        ? summarizeList(kubeAccounts.map((acc) => acc.name), noKube, 2)
-        : noKube;
+    kubeAccounts.length > 0
+      ? summarizeList(kubeAccounts.map((acc) => acc.name), noKube, 2)
+      : noKube;
 
   useEffect(
     () =>
@@ -153,6 +177,16 @@ export default function StatusBar({
       }),
     [],
   );
+
+  useEffect(() => {
+    const refresh = () => setActiveKubeAccountId(readActiveKubeAccountId());
+    window.addEventListener(INTEGRATION_ACCOUNT_EVENT, refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener(INTEGRATION_ACCOUNT_EVENT, refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, []);
 
   // AWS profiles summary
   const awsProfiles = status?.aws.profiles ?? [];
@@ -348,7 +382,7 @@ export default function StatusBar({
                 aria-label={t('Kubernetes configs', 'Configuraciones de Kubernetes')}
               >
                 <div className="status-popover-head">
-                  <strong>{t('Kubernetes (.kube)', 'Kubernetes (.kube)')}</strong>
+                  <strong>{t('Kubernetes clusters', 'Clusters de Kubernetes')}</strong>
                   <Link
                     to="/kubernetes"
                     className="inline-link"
@@ -375,7 +409,13 @@ export default function StatusBar({
                             })}
                           >
                             <span
-                              className={`status-dot status-dot-${acc.loaded ? 'ok' : 'bad'}`}
+                              className={`status-dot status-dot-${
+                                !acc.loaded
+                                  ? 'bad'
+                                  : acc.id === activeKubeId
+                                    ? 'ok'
+                                    : 'muted'
+                              }`}
                             />
                             <span className="status-popover-main">
                               <strong>{acc.name}</strong>
@@ -394,51 +434,6 @@ export default function StatusBar({
                   </>
                 )}
 
-                <div className="status-popover-section">
-                  {t('Files in ~/.kube', 'Archivos en ~/.kube')}
-                </div>
-                {kubeDirFiles.length === 0 ? (
-                  <p className="status-popover-empty">
-                    {t(
-                      'No kubeconfig files found in ~/.kube.',
-                      'No se encontraron archivos kubeconfig en ~/.kube.',
-                    )}
-                  </p>
-                ) : (
-                  <ul className="status-popover-list">
-                    {kubeDirFiles.map((file) => {
-                      const account = kubeAccounts.find(
-                        (acc) =>
-                          acc.name === file.name ||
-                          acc.configPath === file.path ||
-                          acc.configPath.endsWith(`/${file.name}`),
-                      );
-                      return (
-                        <li key={file.name}>
-                          <button
-                            type="button"
-                            className="status-popover-row"
-                            onClick={() => openKubernetesCluster(account?.id ?? null)}
-                            title={t('Open {name}', 'Abrir {name}', {
-                              name: file.name,
-                            })}
-                          >
-                            <span
-                              className={`status-dot status-dot-${file.valid ? 'ok' : 'warn'}`}
-                            />
-                            <span className="status-popover-main">
-                              <strong className="mono">{file.name}</strong>
-                              <small>
-                                {file.contexts.length} ctx
-                                {file.currentContext ? ` · ${file.currentContext}` : ''}
-                              </small>
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
               </div>
             )}
           </div>

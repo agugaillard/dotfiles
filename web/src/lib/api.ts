@@ -1253,14 +1253,6 @@ export type KubeLoadedAccountSummary = {
   error?: string;
 };
 
-export type KubeDirFileSummary = {
-  name: string;
-  path: string;
-  currentContext: string | null;
-  contexts: string[];
-  valid: boolean;
-};
-
 export type SamlStatus = {
   available: boolean;
   accounts: string[];
@@ -1569,7 +1561,6 @@ export type AppStatusPayload = {
   saml: SamlStatus;
   k8s: {
     accounts: KubeLoadedAccountSummary[];
-    kubeDirFiles: KubeDirFileSummary[];
     activeTunnels: number;
   };
   aws: {
