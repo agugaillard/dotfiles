@@ -4,6 +4,7 @@ import { Skeleton, ToggleButton } from '../components';
 import { Icon } from '../icons';
 import { useAppSettings } from '../lib/appSettings';
 import { QrImportModal } from '../QrImportModal';
+import { totpKeyLabel } from '../lib/totp';
 import { LanguagePicker, useI18n, type I18nContextValue } from '../lib/i18n';
 import { ThemePicker } from '../theme';
 import { useUI } from '../ui';
@@ -20,6 +21,7 @@ import {
 import {
   api,
   type AppSettings,
+  type AuthenticatorKey,
   type DbConnection,
   type DbConnectionInput,
   type DbDriver,
@@ -643,7 +645,7 @@ export default function Settings() {
   const [appForm, setAppForm] = useState<AppFormState | null>(null);
   const [appError, setAppError] = useState<string | null>(null);
   const [savingApp, setSavingApp] = useState(false);
-  const [authenticatorKeyCount, setAuthenticatorKeyCount] = useState(0);
+  const [authenticatorKeys, setAuthenticatorKeys] = useState<AuthenticatorKey[]>([]);
   const [qrImportOpen, setQrImportOpen] = useState(false);
   const [savingExperimental, setSavingExperimental] = useState(false);
   const [experimentalError, setExperimentalError] = useState<string | null>(null);
@@ -696,7 +698,7 @@ export default function Settings() {
       setConnections(list);
       setRedisConnections(redisList);
       setAccounts(accountList);
-      setAuthenticatorKeyCount(authKeys.length);
+      setAuthenticatorKeys(authKeys);
       setAppForm({
         terminalEnabled: app.terminalEnabled,
         tasksEnabled: app.tasksEnabled,
@@ -873,6 +875,39 @@ export default function Settings() {
       );
     } finally {
       setSavingRedis(false);
+    }
+  };
+
+  const removeAuthenticatorKey = async (key: AuthenticatorKey) => {
+    const label = totpKeyLabel(key);
+    const confirmed = await ui.confirm({
+      title: t('Delete authenticator key', 'Eliminar key del autenticador'),
+      message: t(
+        'Delete the authenticator key "{name}"? This removes it for every profile.',
+        '¿Eliminar la key del autenticador "{name}"? Se elimina para todos los perfiles.',
+        { name: label },
+      ),
+      confirmLabel: t('Delete', 'Eliminar'),
+      cancelLabel: t('Cancel', 'Cancelar'),
+      danger: true,
+    });
+    if (!confirmed) return;
+    try {
+      await api.authenticator.keys.remove(key.id);
+      setAuthenticatorKeys((current) =>
+        current.filter((item) => item.id !== key.id),
+      );
+      ui.toast(
+        t('Authenticator key deleted', 'Key del autenticador eliminada'),
+        'ok',
+      );
+    } catch (err) {
+      ui.toast(
+        err instanceof Error
+          ? err.message
+          : t('Could not delete the key', 'No se pudo eliminar la key'),
+        'danger',
+      );
     }
   };
 
@@ -1798,9 +1833,30 @@ export default function Settings() {
                   {t(
                     '{count} keys imported in the shared vault. They are shown in DevUtils → Google Authenticator.',
                     '{count} keys importadas en el vault compartido. Se muestran en DevUtils → Google Authenticator.',
-                    { count: authenticatorKeyCount },
+                    { count: authenticatorKeys.length },
                   )}
                 </span>
+                {authenticatorKeys.length > 0 && (
+                  <div className="settings-auth-key-list">
+                    {authenticatorKeys.map((key) => (
+                      <div className="settings-auth-key-row" key={key.id}>
+                        <span className="mono strong">{totpKeyLabel(key)}</span>
+                        <span className="settings-auth-key-meta">
+                          {key.digits} {t('digits', 'dígitos')} · {key.algorithm}
+                        </span>
+                        <button
+                          className="icon-btn"
+                          type="button"
+                          onClick={() => void removeAuthenticatorKey(key)}
+                          title={t('Delete key', 'Eliminar key')}
+                          aria-label={t('Delete key', 'Eliminar key')}
+                        >
+                          <Icon name="trash" width={13} height={13} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
               <label className="field full">
                 <span>{t('Default kubeconfig path', 'Ruta de kubeconfig por defecto')}</span>
@@ -2549,7 +2605,7 @@ export default function Settings() {
         <QrImportModal
           open={qrImportOpen}
           onClose={() => setQrImportOpen(false)}
-          onImported={(keys) => setAuthenticatorKeyCount(keys.length)}
+          onImported={(keys) => setAuthenticatorKeys(keys)}
         />
 
         <aside

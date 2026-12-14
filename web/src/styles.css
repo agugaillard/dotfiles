@@ -9611,6 +9611,37 @@ button.row-link {
   font-weight: 600;
 }
 
+.settings-auth-key-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-auth-key-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 32px;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+}
+
+.settings-auth-key-row > .mono {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-auth-key-meta {
+  color: var(--text-dim);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .review-ai-summary .md-preview {
   margin: 0;
 }
