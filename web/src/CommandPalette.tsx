@@ -257,6 +257,12 @@ export default function CommandPalette({
         'http',
         'rest api curl environments entornos',
       ),
+      go(
+        '/devutils',
+        t('DevUtils', 'DevUtils'),
+        'code',
+        'json base64 url uuid timestamp jwt tools utilidades',
+      ),
     ] as Command[]).filter(
       (command) =>
         (settingsReady && tasksEnabled) || command.id !== 'nav-/tasks',

@@ -38,6 +38,7 @@ const ServicesPage = lazy(() => import('./pages/Services'));
 const TasksPage = lazy(() => import('./pages/Tasks'));
 const AutomationsPage = lazy(() => import('./pages/Automations'));
 const OrcaPage = lazy(() => import('./pages/Agents'));
+const DevUtilsPage = lazy(() => import('./pages/DevUtils'));
 
 const SIDEBAR_KEY = profileStorageKey('xj-sidebar-collapsed');
 const AGENTS_SIDEBAR_KEY = 'xj-agents-sidebar-open';
@@ -92,6 +93,7 @@ const navGroups: NavGroup[] = [
       { to: '/sql', label: ['SQL', 'SQL'], icon: 'database' },
       { to: '/redis', label: ['Redis', 'Redis'], icon: 'redis' },
       { to: '/http', label: ['HTTP', 'HTTP'], icon: 'http' },
+      { to: '/devutils', label: ['DevUtils', 'DevUtils'], icon: 'code' },
     ],
   },
 ];
@@ -646,6 +648,7 @@ export default function App() {
             <Route path="/sql" element={<Sql />} />
             <Route path="/redis" element={<RedisPage />} />
             <Route path="/http" element={<Http />} />
+            <Route path="/devutils" element={<DevUtilsPage />} />
             <Route path="/services" element={<ServicesPage />} />
             <Route
               path="/tasks"
