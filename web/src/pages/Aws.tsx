@@ -5,6 +5,7 @@ import {
   recordAwsProfileUse,
 } from '../lib/awsProfiles';
 import { useI18n } from '../lib/i18n';
+import { readQueryCache, writeQueryCache } from '../lib/queryCache';
 import { pickSamlAccount, useSamlAccounts, useSamlLogin } from '../SamlLogin';
 import {
   api,
@@ -15,6 +16,24 @@ import {
 } from '../lib/api';
 
 type Tab = 'ec2' | 's3' | 'lambda' | 'alarms';
+
+type AwsCatalog = {
+  profiles: string[];
+  regions: string[];
+};
+
+const AWS_CATALOG_CACHE_KEY = 'aws-catalog';
+
+function readCachedAwsCatalog(): AwsCatalog {
+  const entry = readQueryCache<Partial<AwsCatalog>>(AWS_CATALOG_CACHE_KEY);
+  const profiles = Array.isArray(entry?.data?.profiles)
+    ? entry.data.profiles.filter((item): item is string => typeof item === 'string')
+    : [];
+  const regions = Array.isArray(entry?.data?.regions)
+    ? entry.data.regions.filter((item): item is string => typeof item === 'string')
+    : [];
+  return { profiles, regions };
+}
 
 function ageFrom(iso: string | null): string {
   if (!iso) return '—';
@@ -77,7 +96,8 @@ export default function Aws() {
   const { t } = useI18n();
   const [status, setStatus] = useState<AwsStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
-  const [profile, setProfile] = useState('');
+  const [profile, setProfile] = useState(() => lastUsedAwsProfile() ?? '');
+  const [awsCatalog, setAwsCatalog] = useState<AwsCatalog>(readCachedAwsCatalog);
   const saml = useSamlAccounts();
   const { openSamlLogin, samlDrawer } = useSamlLogin(() => {
     void loadStatus(profile || undefined, region || undefined, true);
@@ -90,11 +110,19 @@ export default function Aws() {
   const [search, setSearch] = useState('');
   const [, setLastUpdated] = useState<Date | null>(null);
 
+  const rememberAwsCatalog = useCallback((data: AwsStatus) => {
+    if (data.profiles.length === 0 && data.regions.length === 0) return;
+    const next = { profiles: data.profiles, regions: data.regions };
+    setAwsCatalog(next);
+    writeQueryCache(AWS_CATALOG_CACHE_KEY, next);
+  }, []);
+
   const loadStatus = useCallback(async (nextProfile?: string, nextRegion?: string, silent = false) => {
     if (!silent) setStatusLoading(true);
     try {
       const data = await api.aws.status(nextProfile, nextRegion);
       setStatus(data);
+      rememberAwsCatalog(data);
       setProfile(data.profile ?? '');
       if (data.region) setRegion(data.region);
     } catch (err) {
@@ -113,7 +141,7 @@ export default function Aws() {
     } finally {
       if (!silent) setStatusLoading(false);
     }
-  }, [t]);
+  }, [rememberAwsCatalog, t]);
 
   useEffect(() => {
     let alive = true;
@@ -132,6 +160,7 @@ export default function Aws() {
           }
         }
         setStatus(data);
+        rememberAwsCatalog(data);
         setProfile(data.profile ?? '');
         if (data.region) setRegion(data.region);
       } catch (err) {
@@ -156,7 +185,7 @@ export default function Aws() {
     return () => {
       alive = false;
     };
-  }, [t]);
+  }, [rememberAwsCatalog, t]);
 
   useEffect(() => {
     if (!status || statusLoading) return;
@@ -168,6 +197,11 @@ export default function Aws() {
       void loadStatus(undefined, region || undefined, true);
     }
   }, [loadStatus, profile, region, status, statusLoading]);
+
+  const profileOptions =
+    status && status.profiles.length > 0 ? status.profiles : awsCatalog.profiles;
+  const regionOptions =
+    status && status.regions.length > 0 ? status.regions : awsCatalog.regions;
 
   const reachable = status?.reachable ?? false;
 
@@ -295,12 +329,12 @@ export default function Aws() {
 
       <div className="toolbar">
         <div className="toolbar-group">
-          {status && status.profiles.length > 0 && (
+          {profileOptions.length > 0 && (
             <label className="field">
               <span>{t('Profile', 'Perfil')}</span>
               <select value={profile} onChange={(event) => changeProfile(event.target.value)}>
                 <option value="">{t('automatic', 'automático')}</option>
-                {status.profiles.map((item) => (
+                {profileOptions.map((item) => (
                   <option key={item} value={item}>
                     {item}
                   </option>
@@ -312,7 +346,7 @@ export default function Aws() {
           <label className="field">
             <span>{t('Region', 'Región')}</span>
             <select value={region} onChange={(event) => setRegion(event.target.value)}>
-              {status?.regions.map((item) => (
+              {regionOptions.map((item) => (
                 <option key={item} value={item}>
                   {item}
                 </option>
