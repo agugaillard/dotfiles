@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import { api, type AuthenticatorKey, type SamlStatus } from './lib/api';
 import { TerminalSession } from './pages/Terminal';
 import { useTheme } from './theme';
@@ -6,6 +13,28 @@ import { useI18n } from './lib/i18n';
 import { generateTotp, totpKeyLabel } from './lib/totp';
 
 type Phase = 'running' | 'mfa' | 'ok' | 'error' | 'terminal';
+
+const openSamlDrawers = new Set<symbol>();
+const samlOpenListeners = new Set<() => void>();
+
+function emitSamlOpenChange(): void {
+  for (const listener of samlOpenListeners) listener();
+}
+
+function subscribeSamlOpen(listener: () => void): () => void {
+  samlOpenListeners.add(listener);
+  return () => {
+    samlOpenListeners.delete(listener);
+  };
+}
+
+function getSamlLoginOpen(): boolean {
+  return openSamlDrawers.size > 0;
+}
+
+export function useSamlLoginOpen(): boolean {
+  return useSyncExternalStore(subscribeSamlOpen, getSamlLoginOpen, getSamlLoginOpen);
+}
 
 function authenticatorStorageKey(account: string): string {
   return `xj-aws-authenticator-key:${account}`;
@@ -86,11 +115,6 @@ export function SamlLoginDrawer({
     },
     [account, t],
   );
-
-  useEffect(() => {
-    document.body.classList.add('saml-login-open');
-    return () => document.body.classList.remove('saml-login-open');
-  }, []);
 
   const started = useRef(false);
   useEffect(() => {
@@ -338,16 +362,38 @@ export function SamlLoginDrawer({
 
 export function useSamlLogin(onClosed?: () => void) {
   const [account, setAccount] = useState<string | null>(null);
+  const tokenRef = useRef<symbol | null>(null);
+  const onClosedRef = useRef(onClosed);
+  onClosedRef.current = onClosed;
+
+  const clearToken = useCallback(() => {
+    if (!tokenRef.current) return;
+    openSamlDrawers.delete(tokenRef.current);
+    tokenRef.current = null;
+    emitSamlOpenChange();
+  }, []);
+
+  const openSamlLogin = useCallback((nextAccount: string) => {
+    if (!tokenRef.current) {
+      tokenRef.current = Symbol('saml-login');
+      openSamlDrawers.add(tokenRef.current);
+      emitSamlOpenChange();
+    }
+    setAccount(nextAccount);
+  }, []);
+
+  const closeSamlLogin = useCallback(() => {
+    clearToken();
+    setAccount(null);
+    onClosedRef.current?.();
+  }, [clearToken]);
+
+  useEffect(() => clearToken, [clearToken]);
+
   const drawer: ReactNode = account ? (
-    <SamlLoginDrawer
-      account={account}
-      onClose={() => {
-        setAccount(null);
-        onClosed?.();
-      }}
-    />
+    <SamlLoginDrawer account={account} onClose={closeSamlLogin} />
   ) : null;
-  return { openSamlLogin: setAccount, samlDrawer: drawer };
+  return { openSamlLogin, samlDrawer: drawer };
 }
 
 /** SAML accounts from ~/.saml2aws, fetched once and cached for the session. */

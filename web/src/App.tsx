@@ -14,6 +14,7 @@ import StatusBar from './StatusBar';
 import { api, type SettingsProfile } from './lib/api';
 import { applyAccent, cacheAccent, profileColorBackground } from './lib/accent';
 import { useAppSettings } from './lib/appSettings';
+import { useSamlLoginOpen } from './SamlLogin';
 import { useI18n } from './lib/i18n';
 import {
   ADMIN_PROFILE_ID,
@@ -237,6 +238,8 @@ function Shell({
   const { t } = useI18n();
   const { pathname } = useLocation();
   const { tasksEnabled, ready: settingsReady } = useAppSettings();
+  const samlLoginOpen = useSamlLoginOpen();
+  const showAgentsSidebar = agentsSidebarOpen && !samlLoginOpen;
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [adminWriteId, setAdminWriteId] = useState(readAdminWriteProfileId);
   const profileWrapRef = useRef<HTMLDivElement>(null);
@@ -283,7 +286,7 @@ function Shell({
 
   return (
     <div
-      className={`shell${agentsSidebarOpen ? ' has-agents-sidebar' : ''}${
+      className={`shell${showAgentsSidebar ? ' has-agents-sidebar' : ''}${
         collapsed ? ' is-sidebar-collapsed' : ''
       }`}
     >
@@ -476,13 +479,14 @@ function Shell({
         {children}
       </main>
 
-      {agentsSidebarOpen && <OrcaAgentsSidebar />}
+      {showAgentsSidebar && <OrcaAgentsSidebar />}
     </div>
   );
 }
 
 export default function App() {
   const { t } = useI18n();
+  const samlLoginOpen = useSamlLoginOpen();
   const { tasksEnabled, ready: settingsReady } = useAppSettings();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -493,6 +497,9 @@ export default function App() {
       return true;
     }
   });
+  useEffect(() => {
+    if (samlLoginOpen) setAgentsSidebarOpen(false);
+  }, [samlLoginOpen]);
   const [profiles, setProfiles] = useState<SettingsProfile[]>([]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
@@ -606,6 +613,7 @@ export default function App() {
         !event.shiftKey &&
         !event.altKey &&
         key === 'i' &&
+        !samlLoginOpen &&
         !(event.target instanceof HTMLElement && event.target.closest('.terminal-host'))
       ) {
         event.preventDefault();
@@ -627,7 +635,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [paletteOpen]);
+  }, [paletteOpen, samlLoginOpen]);
 
   return (
     <>
