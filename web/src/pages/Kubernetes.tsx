@@ -65,7 +65,10 @@ function SetupHelp() {
 export default function Kubernetes() {
   const { t } = useI18n();
   const ui = useUI();
-  const { accountId } = useIntegrationAccounts('k8s', 'xj-k8s-account');
+  const { accounts, accountId, setAccountId } = useIntegrationAccounts(
+    'k8s',
+    'xj-k8s-account',
+  );
   const [status, setStatus] = useState<KubeStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [context, setContext] = useState('');
@@ -174,6 +177,26 @@ export default function Kubernetes() {
     setPods([]);
     setDeployments([]);
   }, [accountId]);
+
+  const clusterSelector =
+    accounts.length > 1 ? (
+      <label className="field">
+        <span>{t('Cluster', 'Clúster')}</span>
+        <select
+          value={accountId ?? ''}
+          onChange={(event) => {
+            const next = event.target.value ? Number(event.target.value) : null;
+            setAccountId(next);
+          }}
+        >
+          {accounts.map((account) => (
+            <option key={account.id} value={account.id}>
+              {account.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    ) : null;
 
   const reachable = status?.reachable ?? false;
 
@@ -547,6 +570,11 @@ export default function Kubernetes() {
   if (!statusLoading && status && !status.configured) {
     return (
       <>
+        {clusterSelector && (
+          <div className="toolbar">
+            <div className="toolbar-group">{clusterSelector}</div>
+          </div>
+        )}
         <SetupHelp />
         {status.error && <div className="alert mt">{status.error}</div>}
       </>
@@ -627,6 +655,8 @@ export default function Kubernetes() {
 
       <div className="toolbar">
         <div className="toolbar-group">
+          {clusterSelector}
+
           {status && status.contexts.length > 1 && (
             <label className="field">
               <span>{t('Context', 'Contexto')}</span>
