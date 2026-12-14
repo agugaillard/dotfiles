@@ -281,19 +281,36 @@ export async function getAwsStatus(
     };
   }
 
-  try {
-    const client = new STSClient(clientOptions('sts', profile, region));
-    const identity = await timeout(client.send(new GetCallerIdentityCommand({})), 'AWS STS');
-    return {
-      ...base,
-      reachable: true,
-      account: identity.Account ?? null,
-      arn: identity.Arn ?? null,
-      userId: identity.UserId ?? null,
-    };
-  } catch (err) {
-    return { ...base, error: toAwsMessage(err, profile) };
+  const explicitProfile = Boolean(requestedProfile || process.env.AWS_PROFILE);
+  const autoCandidates =
+    !explicitProfile && !process.env.AWS_ACCESS_KEY_ID && profiles.length > 0
+      ? [profile, ...profiles.map((item) => item.name).filter((name) => name !== profile)]
+      : [profile];
+  let lastError: unknown = null;
+  let lastProfile: string | null = profile;
+
+  for (const candidate of autoCandidates) {
+    const candidateRegion = resolveRegion(requestedRegion, candidate, profiles);
+    try {
+      const client = new STSClient(clientOptions('sts', candidate, candidateRegion));
+      const identity = await timeout(client.send(new GetCallerIdentityCommand({})), 'AWS STS');
+      return {
+        ...base,
+        profile: candidate,
+        region: candidateRegion,
+        regions: [...new Set([candidateRegion, ...AWS_REGIONS])],
+        reachable: true,
+        account: identity.Account ?? null,
+        arn: identity.Arn ?? null,
+        userId: identity.UserId ?? null,
+      };
+    } catch (err) {
+      lastError = err;
+      lastProfile = candidate;
+    }
   }
+
+  return { ...base, error: toAwsMessage(lastError, lastProfile) };
 }
 
 async function section<T>(fn: () => Promise<T[]>, profile: string | null): Promise<AwsSection<T>> {

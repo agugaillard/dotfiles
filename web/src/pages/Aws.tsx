@@ -95,8 +95,7 @@ export default function Aws() {
     try {
       const data = await api.aws.status(nextProfile, nextRegion);
       setStatus(data);
-      if (data.profile) setProfile(data.profile);
-      else setProfile('');
+      setProfile(data.profile ?? '');
       if (data.region) setRegion(data.region);
     } catch (err) {
       setStatus({
@@ -117,8 +116,47 @@ export default function Aws() {
   }, [t]);
 
   useEffect(() => {
-    void loadStatus(lastUsedAwsProfile() || undefined);
-  }, [loadStatus]);
+    let alive = true;
+    const initial = lastUsedAwsProfile() || undefined;
+    setStatusLoading(true);
+    const run = async () => {
+      try {
+        let data = await api.aws.status(initial);
+        if (!alive) return;
+        if (initial && !data.reachable && data.profiles.length > 0) {
+          const fallback = await api.aws.status(undefined);
+          if (!alive) return;
+          data = fallback;
+          if (fallback.reachable && fallback.profile) {
+            recordAwsProfileUse(fallback.profile);
+          }
+        }
+        setStatus(data);
+        setProfile(data.profile ?? '');
+        if (data.region) setRegion(data.region);
+      } catch (err) {
+        if (!alive) return;
+        setStatus({
+          configured: true,
+          reachable: false,
+          profile: initial ?? null,
+          account: null,
+          arn: null,
+          userId: null,
+          region: '',
+          regions: [],
+          profiles: [],
+          error: err instanceof Error ? err.message : t('Could not query AWS', 'No se pudo consultar AWS'),
+        });
+      } finally {
+        if (alive) setStatusLoading(false);
+      }
+    };
+    void run();
+    return () => {
+      alive = false;
+    };
+  }, [t]);
 
   useEffect(() => {
     if (!status || statusLoading) return;
