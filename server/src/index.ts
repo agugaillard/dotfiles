@@ -1692,12 +1692,19 @@ app.get('/api/github/reviews/:owner/:repo/:number/comments', (req, res) =>
 app.post('/api/github/reviews/:owner/:repo/:number/comments', (req, res) =>
   githubReviewRoute(res, () => {
     const { repo, number } = reviewKey(req.params);
-    const body = (req.body as { body?: unknown } | undefined)?.body;
+    const body = (req.body ?? {}) as Record<string, unknown>;
     return {
       comment: createGithubReviewComment(
         repo,
         number,
-        typeof body === 'string' ? body : '',
+        typeof body.body === 'string' ? body.body : '',
+        {
+          filePath: body.filePath,
+          lineNumber: body.lineNumber,
+          side: body.side,
+          lineText: body.lineText,
+          diffHunk: body.diffHunk,
+        },
       ),
     };
   }),

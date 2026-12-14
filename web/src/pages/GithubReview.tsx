@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -17,6 +18,7 @@ import {
   type GithubPullRequestReview,
   type GithubReviewBasic,
   type GithubReviewComment,
+  type GithubReviewCommentInput,
   type GithubReviewDocument,
   type GithubReviewDocumentKind,
   type GithubReviewJob,
@@ -532,20 +534,225 @@ function noiseGroupMessage(
       });
 }
 
+type InlineCommentTarget = {
+  lineNumber: number;
+  side: 'new' | 'old';
+  lineText: string;
+};
+
+function groupInlineComments(
+  comments: GithubReviewComment[],
+): Map<string, GithubReviewComment[]> {
+  const grouped = new Map<string, GithubReviewComment[]>();
+  for (const comment of comments) {
+    if (!comment.filePath || !comment.lineNumber || !comment.side) continue;
+    const key = `${comment.side}:${comment.lineNumber}`;
+    const list = grouped.get(key);
+    if (list) list.push(comment);
+    else grouped.set(key, [comment]);
+  }
+  return grouped;
+}
+
+function InlineCommentThread({
+  comments,
+  busy,
+  onDelete,
+}: {
+  comments: GithubReviewComment[];
+  busy: string | null;
+  onDelete: (id: number) => void;
+}) {
+  const { t, locale } = useI18n();
+  if (comments.length === 0) return null;
+  return (
+    <div className="diff-inline-comments">
+      {comments.map((comment) => (
+        <article className="diff-inline-comment" key={comment.id}>
+          <header className="diff-inline-comment-head">
+            <span className="diff-inline-comment-context mono">
+              {comment.filePath}:{comment.lineNumber}
+              {comment.side === 'old' ? ' (old)' : ''}
+            </span>
+            <span className="diff-inline-comment-time">
+              {formatWhen(comment.createdAt, locale)}
+            </span>
+            <button
+              className="icon-link diff-inline-comment-delete"
+              type="button"
+              onClick={() => onDelete(comment.id)}
+              disabled={busy === `delete-${comment.id}`}
+              title={t('Delete comment', 'Eliminar comentario')}
+              aria-label={t('Delete comment', 'Eliminar comentario')}
+            >
+              <Icon name="trash" width={12} height={12} />
+            </button>
+          </header>
+          <p className="diff-inline-comment-body">{comment.body}</p>
+          {comment.answer ? (
+            <div className="diff-inline-comment-answer">
+              <div className="diff-inline-comment-answer-head">
+                <Icon name="sparkles" width={11} height={11} />
+                <strong>{t('AI answer', 'Respuesta de la IA')}</strong>
+              </div>
+              <MarkdownPreview content={comment.answer} />
+            </div>
+          ) : (
+            <span className="diff-inline-comment-pending">
+              {t('awaiting AI answer', 'esperando respuesta de la IA')}
+            </span>
+          )}
+        </article>
+      ))}
+    </div>
+  );
+}
+
+function InlineCommentComposer({
+  filePath,
+  target,
+  diffHunk,
+  onSave,
+  onCancel,
+}: {
+  filePath: string;
+  target: InlineCommentTarget;
+  diffHunk: string;
+  onSave: (input: GithubReviewCommentInput) => Promise<boolean>;
+  onCancel: () => void;
+}) {
+  const { t } = useI18n();
+  const [body, setBody] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  const save = async () => {
+    const text = body.trim();
+    if (!text || saving) return;
+    setSaving(true);
+    setError(null);
+    const saved = await onSave({
+      body: text,
+      filePath,
+      lineNumber: target.lineNumber,
+      side: target.side,
+      lineText: target.lineText,
+      diffHunk,
+    });
+    setSaving(false);
+    if (saved) onCancel();
+    else {
+      setError(
+        t('Could not save the comment.', 'No se pudo guardar el comentario.'),
+      );
+    }
+  };
+
+  return (
+    <div className="diff-inline-composer">
+      <div className="diff-inline-composer-head">
+        <span className="diff-inline-comment-context mono">
+          {filePath}:{target.lineNumber}
+        </span>
+        <span className={`diff-inline-side is-${target.side}`}>
+          {target.side === 'new' ? '+' : '−'}
+        </span>
+      </div>
+      <pre className="diff-inline-context">{target.lineText || ' '}</pre>
+      <textarea
+        ref={inputRef}
+        className="diff-inline-input"
+        rows={3}
+        value={body}
+        placeholder={t(
+          'Leave a comment on this line…',
+          'Dejá un comentario en esta línea…',
+        )}
+        disabled={saving}
+        onChange={(event) => setBody(event.target.value)}
+        onKeyDown={(event) => {
+          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+            event.preventDefault();
+            void save();
+          }
+        }}
+      />
+      {error && <div className="alert alert-tight">{error}</div>}
+      <div className="diff-inline-composer-actions">
+        <button
+          className="btn btn-ghost btn-sm"
+          type="button"
+          onClick={onCancel}
+          disabled={saving}
+        >
+          {t('Cancel', 'Cancelar')}
+        </button>
+        <button
+          className="btn btn-primary btn-sm"
+          type="button"
+          onClick={() => void save()}
+          disabled={!body.trim() || saving}
+        >
+          {saving
+            ? t('Saving…', 'Guardando…')
+            : t('Comment', 'Comentar')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function diffLineTarget(line: DiffLine): InlineCommentTarget | null {
+  if (line.kind === 'del' && line.oldLine) {
+    return { lineNumber: line.oldLine, side: 'old', lineText: line.text };
+  }
+  if ((line.kind === 'add' || line.kind === 'context') && line.newLine) {
+    return { lineNumber: line.newLine, side: 'new', lineText: line.text };
+  }
+  return null;
+}
+
+function splitCellTarget(
+  line: DiffLine,
+  side: 'new' | 'old',
+): InlineCommentTarget | null {
+  const lineNumber = side === 'old' ? line.oldLine : line.newLine;
+  return lineNumber
+    ? { lineNumber, side, lineText: line.text }
+    : null;
+}
+
 function DiffLinesUnified({
   patch,
+  filename,
   language,
+  comments,
+  busy,
   applyNoise,
   showHidden,
+  onAddComment,
+  onDeleteComment,
 }: {
   patch: string;
+  filename: string;
   language?: string;
+  comments: GithubReviewComment[];
+  busy: string | null;
   applyNoise?: boolean;
   showHidden?: boolean;
+  onAddComment: (input: GithubReviewCommentInput) => Promise<boolean>;
+  onDeleteComment: (id: number) => void;
 }) {
   const { t } = useI18n();
   const [revealedRuns, setRevealedRuns] = useState<Record<number, boolean>>({});
+  const [active, setActive] = useState<InlineCommentTarget | null>(null);
   const lines = useMemo(() => parsePatch(patch), [patch]);
+  const commentsByLine = useMemo(() => groupInlineComments(comments), [comments]);
   const noise = useMemo(
     () => (applyNoise ? findNoiseLines(patch) : new Map<number, LineNoiseReason>()),
     [patch, applyNoise],
@@ -556,21 +763,74 @@ function DiffLinesUnified({
     let hiddenBuffer: { line: DiffLine; index: number; reason: LineNoiseReason }[] = [];
     let runId = 0;
 
+    const pushLine = (line: DiffLine, index: number, extraClass = '') => {
+      const target = diffLineTarget(line);
+      const commentMap = new Map<number, GithubReviewComment>();
+      if (target) {
+        for (const comment of commentsByLine.get(`${target.side}:${target.lineNumber}`) ?? []) {
+          commentMap.set(comment.id, comment);
+        }
+        if (line.kind === 'context' && line.oldLine) {
+          for (const comment of commentsByLine.get(`old:${line.oldLine}`) ?? []) {
+            commentMap.set(comment.id, comment);
+          }
+        }
+      }
+      const lineComments = [...commentMap.values()];
+      const isComposer =
+        Boolean(target) &&
+        active?.side === target?.side &&
+        active?.lineNumber === target?.lineNumber;
+      result.push(
+        <Fragment key={index}>
+          <div className={`diff-line diff-${line.kind}${extraClass}`}>
+            <span className="diff-num">{line.oldLine ?? ''}</span>
+            <span className="diff-num">{line.newLine ?? ''}</span>
+            <span className="diff-sign">
+              {line.kind === 'add' ? '+' : line.kind === 'del' ? '−' : ' '}
+            </span>
+            {target && (
+              <button
+                type="button"
+                className={`diff-comment-btn${lineComments.length > 0 ? ' has-comments' : ''}`}
+                onClick={() => setActive(target)}
+                title={t('Comment on this line', 'Comentar en esta línea')}
+                aria-label={t('Comment on this line', 'Comentar en esta línea')}
+              >
+                <Icon name="message" width={11} height={11} />
+                {lineComments.length > 0 && (
+                  <span className="diff-comment-btn-count">{lineComments.length}</span>
+                )}
+              </button>
+            )}
+            <HighlightedCodeCell text={line.text} language={language} />
+          </div>
+          {lineComments.length > 0 && (
+            <InlineCommentThread
+              comments={lineComments}
+              busy={busy}
+              onDelete={onDeleteComment}
+            />
+          )}
+          {isComposer && target && (
+            <InlineCommentComposer
+              filePath={filename}
+              target={target}
+              diffHunk={patch}
+              onSave={onAddComment}
+              onCancel={() => setActive(null)}
+            />
+          )}
+        </Fragment>,
+      );
+    };
+
     const flush = () => {
       if (hiddenBuffer.length === 0) return;
       const currentRun = runId++;
       if (revealedRuns[currentRun]) {
         for (const item of hiddenBuffer) {
-          result.push(
-            <div key={item.index} className={`diff-line diff-${item.line.kind} is-revealed-noise`}>
-              <span className="diff-num">{item.line.oldLine ?? ''}</span>
-              <span className="diff-num">{item.line.newLine ?? ''}</span>
-              <span className="diff-sign">
-                {item.line.kind === 'add' ? '+' : item.line.kind === 'del' ? '−' : ' '}
-              </span>
-              <HighlightedCodeCell text={item.line.text} language={language} />
-            </div>,
-          );
+          pushLine(item.line, item.index, ' is-revealed-noise');
         }
       } else {
         const message = noiseGroupMessage(
@@ -603,44 +863,63 @@ function DiffLinesUnified({
         return;
       }
       flush();
-      result.push(
-        line.kind === 'hunk' || line.kind === 'meta' ? (
+      if (line.kind === 'hunk' || line.kind === 'meta') {
+        result.push(
           <div key={index} className={`diff-line diff-${line.kind}`}>
             <span className="diff-hunk-text">{line.text}</span>
-          </div>
-        ) : (
-          <div key={index} className={`diff-line diff-${line.kind}`}>
-            <span className="diff-num">{line.oldLine ?? ''}</span>
-            <span className="diff-num">{line.newLine ?? ''}</span>
-            <span className="diff-sign">
-              {line.kind === 'add' ? '+' : line.kind === 'del' ? '−' : ' '}
-            </span>
-            <HighlightedCodeCell text={line.text} language={language} />
-          </div>
-        ),
-      );
+          </div>,
+        );
+        return;
+      }
+      pushLine(line, index);
     });
     flush();
     return result;
-  }, [lines, noise, showHidden, revealedRuns, language, t]);
+  }, [
+    lines,
+    noise,
+    showHidden,
+    revealedRuns,
+    language,
+    t,
+    commentsByLine,
+    active,
+    busy,
+    filename,
+    patch,
+    onAddComment,
+    onDeleteComment,
+  ]);
 
   return <>{nodes}</>;
 }
 
 function DiffLinesSplit({
   patch,
+  filename,
   language,
+  comments,
+  busy,
   applyNoise,
   showHidden,
+  onAddComment,
+  onDeleteComment,
 }: {
   patch: string;
+  filename: string;
   language?: string;
+  comments: GithubReviewComment[];
+  busy: string | null;
   applyNoise?: boolean;
   showHidden?: boolean;
+  onAddComment: (input: GithubReviewCommentInput) => Promise<boolean>;
+  onDeleteComment: (id: number) => void;
 }) {
   const { t } = useI18n();
   const [forceShow, setForceShow] = useState(false);
+  const [active, setActive] = useState<InlineCommentTarget | null>(null);
   const lines = useMemo(() => parsePatch(patch), [patch]);
+  const commentsByLine = useMemo(() => groupInlineComments(comments), [comments]);
   const noise = useMemo(
     () => (applyNoise ? findNoiseLines(patch) : new Map<number, LineNoiseReason>()),
     [patch, applyNoise],
@@ -688,32 +967,118 @@ function DiffLinesSplit({
             ? 'diff-add'
             : 'diff-context'
           : 'diff-empty-cell';
+        const leftTarget = left ? splitCellTarget(left, 'old') : null;
+        const rightTarget = right ? splitCellTarget(right, 'new') : null;
+        const leftComments = leftTarget
+          ? commentsByLine.get(`old:${leftTarget.lineNumber}`) ?? []
+          : [];
+        const rightComments = rightTarget
+          ? commentsByLine.get(`new:${rightTarget.lineNumber}`) ?? []
+          : [];
+        const leftComposer =
+          Boolean(leftTarget) &&
+          active?.side === 'old' &&
+          active.lineNumber === leftTarget?.lineNumber;
+        const rightComposer =
+          Boolean(rightTarget) &&
+          active?.side === 'new' &&
+          active.lineNumber === rightTarget?.lineNumber;
 
         return (
-          <div key={index} className="diff-split-row">
-            <div className={`diff-split-cell ${leftClass}`}>
-              <span className="diff-num">{left?.oldLine ?? ''}</span>
-              <span className="diff-sign">
-                {left?.kind === 'del' ? '−' : ' '}
-              </span>
-              {left ? (
-                <HighlightedCodeCell text={left.text} language={language} />
-              ) : (
-                <span className="diff-code"> </span>
-              )}
+          <Fragment key={index}>
+            <div className="diff-split-row">
+              <div className={`diff-split-cell ${leftClass}`}>
+                <span className="diff-num">{left?.oldLine ?? ''}</span>
+                <span className="diff-sign">
+                  {left?.kind === 'del' ? '−' : ' '}
+                </span>
+                {leftTarget && (
+                  <button
+                    type="button"
+                    className={`diff-comment-btn${
+                      leftComments.length > 0 ? ' has-comments' : ''
+                    }`}
+                    onClick={() => setActive(leftTarget)}
+                    title={t('Comment on this line', 'Comentar en esta línea')}
+                    aria-label={t('Comment on this line', 'Comentar en esta línea')}
+                  >
+                    <Icon name="message" width={11} height={11} />
+                    {leftComments.length > 0 && (
+                      <span className="diff-comment-btn-count">
+                        {leftComments.length}
+                      </span>
+                    )}
+                  </button>
+                )}
+                {left ? (
+                  <HighlightedCodeCell text={left.text} language={language} />
+                ) : (
+                  <span className="diff-code"> </span>
+                )}
+              </div>
+              <div className={`diff-split-cell ${rightClass}`}>
+                <span className="diff-num">{right?.newLine ?? ''}</span>
+                <span className="diff-sign">
+                  {right?.kind === 'add' ? '+' : ' '}
+                </span>
+                {rightTarget && (
+                  <button
+                    type="button"
+                    className={`diff-comment-btn${
+                      rightComments.length > 0 ? ' has-comments' : ''
+                    }`}
+                    onClick={() => setActive(rightTarget)}
+                    title={t('Comment on this line', 'Comentar en esta línea')}
+                    aria-label={t('Comment on this line', 'Comentar en esta línea')}
+                  >
+                    <Icon name="message" width={11} height={11} />
+                    {rightComments.length > 0 && (
+                      <span className="diff-comment-btn-count">
+                        {rightComments.length}
+                      </span>
+                    )}
+                  </button>
+                )}
+                {right ? (
+                  <HighlightedCodeCell text={right.text} language={language} />
+                ) : (
+                  <span className="diff-code"> </span>
+                )}
+              </div>
             </div>
-            <div className={`diff-split-cell ${rightClass}`}>
-              <span className="diff-num">{right?.newLine ?? ''}</span>
-              <span className="diff-sign">
-                {right?.kind === 'add' ? '+' : ' '}
-              </span>
-              {right ? (
-                <HighlightedCodeCell text={right.text} language={language} />
-              ) : (
-                <span className="diff-code"> </span>
-              )}
-            </div>
-          </div>
+            {leftComments.length > 0 && (
+              <InlineCommentThread
+                comments={leftComments}
+                busy={busy}
+                onDelete={onDeleteComment}
+              />
+            )}
+            {rightComments.length > 0 && (
+              <InlineCommentThread
+                comments={rightComments}
+                busy={busy}
+                onDelete={onDeleteComment}
+              />
+            )}
+            {leftComposer && leftTarget && (
+              <InlineCommentComposer
+                filePath={filename}
+                target={leftTarget}
+                diffHunk={patch}
+                onSave={onAddComment}
+                onCancel={() => setActive(null)}
+              />
+            )}
+            {rightComposer && rightTarget && (
+              <InlineCommentComposer
+                filePath={filename}
+                target={rightTarget}
+                diffHunk={patch}
+                onSave={onAddComment}
+                onCancel={() => setActive(null)}
+              />
+            )}
+          </Fragment>
         );
       })}
     </>
@@ -728,6 +1093,10 @@ function DiffView({
   hiddenHunks,
   showHidden,
   applyNoise,
+  comments,
+  busy,
+  onAddComment,
+  onDeleteComment,
 }: {
   patch: string;
   filename: string;
@@ -736,6 +1105,10 @@ function DiffView({
   hiddenHunks?: Map<number, string>;
   showHidden?: boolean;
   applyNoise?: boolean;
+  comments: GithubReviewComment[];
+  busy: string | null;
+  onAddComment: (input: GithubReviewCommentInput) => Promise<boolean>;
+  onDeleteComment: (id: number) => void;
 }) {
   const { t } = useI18n();
   const [revealedHunks, setRevealedHunks] = useState<Record<number, boolean>>({});
@@ -776,17 +1149,27 @@ function DiffView({
           <DiffLinesSplit
             key={index}
             patch={hunk}
+            filename={filename}
             language={language}
+            comments={comments}
+            busy={busy}
             applyNoise={applyNoise}
             showHidden={showHidden}
+            onAddComment={onAddComment}
+            onDeleteComment={onDeleteComment}
           />
         ) : (
           <DiffLinesUnified
             key={index}
             patch={hunk}
+            filename={filename}
             language={language}
+            comments={comments}
+            busy={busy}
             applyNoise={applyNoise}
             showHidden={showHidden}
+            onAddComment={onAddComment}
+            onDeleteComment={onDeleteComment}
           />
         );
       })}
@@ -814,6 +1197,10 @@ function BasicTab({
   viewedFiles,
   onToggleViewed,
   onAnalyze,
+  comments,
+  busy,
+  onAddComment,
+  onDeleteComment,
 }: {
   review: GithubPullRequestReview;
   basic: GithubReviewBasic | null;
@@ -834,6 +1221,10 @@ function BasicTab({
   viewedFiles: Record<string, boolean>;
   onToggleViewed: (path: string) => void;
   onAnalyze: () => void;
+  comments: GithubReviewComment[];
+  busy: string | null;
+  onAddComment: (input: GithubReviewCommentInput) => Promise<boolean>;
+  onDeleteComment: (id: number) => void;
 }) {
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -869,6 +1260,16 @@ function BasicTab({
     }
     return map;
   }, [basic]);
+  const commentsByFile = useMemo(() => {
+    const map = new Map<string, GithubReviewComment[]>();
+    for (const comment of comments) {
+      if (!comment.filePath) continue;
+      const list = map.get(comment.filePath);
+      if (list) list.push(comment);
+      else map.set(comment.filePath, [comment]);
+    }
+    return map;
+  }, [comments]);
   const fullyHidden = useMemo(() => {
     const paths = new Set<string>();
     for (const file of review.files) {
@@ -1341,6 +1742,10 @@ function BasicTab({
                       hiddenHunks={hiddenHunks.get(file.filename)}
                       showHidden={showHidden}
                       applyNoise={Boolean(basic)}
+                      comments={commentsByFile.get(file.filename) ?? []}
+                      busy={busy}
+                      onAddComment={onAddComment}
+                      onDeleteComment={onDeleteComment}
                     />
                   ) : (
                     <p className="review-file-empty">
@@ -1396,23 +1801,17 @@ function BasicTab({
 function CommentsDrawer({
   open,
   comments,
-  draft,
   busy,
   askDisabled,
   onClose,
-  onDraft,
-  onAdd,
   onAsk,
   onDelete,
 }: {
   open: boolean;
   comments: GithubReviewComment[];
-  draft: string;
   busy: string | null;
   askDisabled?: boolean;
   onClose: () => void;
-  onDraft: (value: string) => void;
-  onAdd: () => void;
   onAsk: () => void;
   onDelete: (id: number) => void;
 }) {
@@ -1464,11 +1863,11 @@ function CommentsDrawer({
               <span className="pr-qa-empty-icon">
                 <Icon name="sparkles" width={18} height={18} />
               </span>
-              <strong>{t('Ask the AI about this PR', 'Pregunta a la IA sobre este PR')}</strong>
+              <strong>{t('Comment directly in the diff', 'Comentá directamente en el diff')}</strong>
               <p>
                 {t(
-                  'Leave review notes or ask questions while inspecting the diff. The AI answers with full PR context and the guided review.',
-                  'Deja notas de revisión o haz preguntas mientras inspeccionas el diff. La IA responde con el contexto completo del PR y la revisión guiada.',
+                  'Hover a line in the Basic tab to leave an inline comment with its file, line, and surrounding context. Comments and AI answers appear here too.',
+                  'Pasá el mouse por una línea en la pestaña Basic para dejar un comentario inline con su archivo, línea y contexto. Los comentarios y respuestas de la IA también aparecen acá.',
                 )}
               </p>
             </div>
@@ -1499,6 +1898,10 @@ function CommentsDrawer({
                     </div>
                   )}
                   <span className="review-comment-meta mono">
+                    {comment.filePath
+                      ? `${comment.filePath}:${comment.lineNumber ?? '?'}`
+                      : t('general note', 'nota general')}
+                    {' · '}
                     {formatWhen(comment.createdAt, locale)}
                     {!comment.answer && (
                       <span className="review-comment-pending">
@@ -1513,40 +1916,23 @@ function CommentsDrawer({
         </div>
 
         <div className="pr-qa-composer">
-          <textarea
-            className="review-comment-input"
-            rows={3}
-            placeholder={t(
-              'Ask about edge cases, architecture, or leave a note…',
-              'Pregunta sobre casos borde, arquitectura o deja una nota…',
-            )}
-            value={draft}
-            onChange={(event) => onDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-                event.preventDefault();
-                if ((hasUnanswered || draft.trim()) && busy !== 'ask' && !askDisabled) {
-                  onAsk();
-                }
-              }
-            }}
-          />
+          <p className="pr-qa-hint">
+            {hasUnanswered
+              ? t(
+                  'Ask the AI to answer the comments that are still waiting.',
+                  'Pedile a la IA que responda los comentarios que siguen esperando.',
+                )
+              : t(
+                  'All comments have an AI answer.',
+                  'Todos los comentarios tienen respuesta de la IA.',
+                )}
+          </p>
           <div className="review-comment-actions">
-            <button
-              className="btn"
-              type="button"
-              onClick={onAdd}
-              disabled={!draft.trim() || busy === 'comment'}
-            >
-              {busy === 'comment'
-                ? t('Saving…', 'Guardando…')
-                : t('Save note', 'Guardar nota')}
-            </button>
             <button
               className="btn btn-primary"
               type="button"
               onClick={onAsk}
-              disabled={(!hasUnanswered && !draft.trim()) || busy === 'ask' || askDisabled}
+              disabled={!hasUnanswered || busy === 'ask' || askDisabled}
             >
               <Icon name="sparkles" width={13} height={13} />
               {busy === 'ask'
@@ -1601,7 +1987,6 @@ export default function GithubReview({
   const [showHidden, setShowHidden] = useState(false);
   const [comments, setComments] = useState<GithubReviewComment[]>([]);
   const [commentsLoaded, setCommentsLoaded] = useState(false);
-  const [draft, setDraft] = useState('');
   const [qaOpen, setQaOpen] = useState(false);
   const [descOpen, setDescOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
@@ -1945,47 +2330,40 @@ export default function GithubReview({
     [pr.repo, pr.number, accountId, t],
   );
 
-  const addComment = useCallback(async () => {
-    const body = draft.trim();
-    if (!body) return;
-    setBusy('comment');
-    setActionError(null);
-    try {
-      const result = await api.github.addReviewComment(
-        pr.repo,
-        pr.number,
-        body,
-        accountId,
-      );
-      setComments((current) => [...current, result.comment]);
-      setDraft('');
-    } catch (err) {
-      setActionError(
-        errorMessage(
-          err,
-          t('Could not save the comment.', 'No se pudo guardar el comentario.'),
-        ),
-      );
-    } finally {
-      setBusy(null);
-    }
-  }, [draft, pr.repo, pr.number, accountId, t]);
+  const addInlineComment = useCallback(
+    async (input: GithubReviewCommentInput) => {
+      const body = input.body.trim();
+      if (!body) return false;
+      setBusy('comment');
+      setActionError(null);
+      try {
+        const result = await api.github.addReviewComment(
+          pr.repo,
+          pr.number,
+          { ...input, body },
+          accountId,
+        );
+        setComments((current) => [...current, result.comment]);
+        return true;
+      } catch (err) {
+        setActionError(
+          errorMessage(
+            err,
+            t('Could not save the comment.', 'No se pudo guardar el comentario.'),
+          ),
+        );
+        return false;
+      } finally {
+        setBusy(null);
+      }
+    },
+    [pr.repo, pr.number, accountId, t],
+  );
 
   const askAi = useCallback(async () => {
     setBusy('ask');
     setActionError(null);
     try {
-      const body = draft.trim();
-      if (body) {
-        const added = await api.github.addReviewComment(
-          pr.repo,
-          pr.number,
-          body,
-          accountId,
-        );
-        setComments((current) => [...current, added.comment]);
-        setDraft('');
-      }
       const result = await api.github.askReviewAi(
         pr.repo,
         pr.number,
@@ -2001,7 +2379,7 @@ export default function GithubReview({
     } finally {
       setBusy(null);
     }
-  }, [draft, pr.repo, pr.number, tab, accountId, t]);
+  }, [pr.repo, pr.number, tab, accountId, t]);
 
   const deleteComment = useCallback(
     async (id: number) => {
@@ -2526,6 +2904,10 @@ export default function GithubReview({
               viewedFiles={viewedFiles}
               onToggleViewed={toggleViewedFile}
               onAnalyze={() => void analyzeAll()}
+              comments={comments}
+              busy={busy}
+              onAddComment={addInlineComment}
+              onDeleteComment={(id) => void deleteComment(id)}
             />
           )}
 
@@ -2718,44 +3100,15 @@ export default function GithubReview({
               </div>
             </div>
           )}
-
-          <div className="pr-qa-footer-cta">
-            <div className="pr-qa-footer-copy">
-              <Icon name="message" width={14} height={14} />
-              <span>
-                {comments.length === 0
-                  ? t(
-                      'Have a question about this PR? Ask the AI with full diff context.',
-                      '¿Tienes alguna pregunta sobre este PR? Pregunta a la IA con el contexto completo del diff.',
-                    )
-                  : t(
-                      '{count} saved review notes · {unanswered} awaiting AI answer',
-                      '{count} notas guardadas · {unanswered} esperando respuesta de IA',
-                      { count: comments.length, unanswered: unansweredCount },
-                    )}
-              </span>
-            </div>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => setQaOpen(true)}
-            >
-              <Icon name="sparkles" width={13} height={13} />
-              {t('Open Q&A & Notes', 'Abrir Preguntas y Notas')}
-            </button>
-          </div>
         </>
       )}
 
       <CommentsDrawer
         open={qaOpen}
         comments={comments}
-        draft={draft}
         busy={busy}
         askDisabled={generating || basicGenerating}
         onClose={() => setQaOpen(false)}
-        onDraft={setDraft}
-        onAdd={() => void addComment()}
         onAsk={() => void askAi()}
         onDelete={(id) => void deleteComment(id)}
       />

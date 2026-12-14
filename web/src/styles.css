@@ -17047,6 +17047,224 @@ button.task-assoc-chip {
   overflow-wrap: anywhere;
 }
 
+/* Inline review comments */
+
+.diff-comment-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 24px;
+  height: 19px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 9px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 100ms ease, background 100ms ease, color 100ms ease;
+}
+
+.diff-line:hover .diff-comment-btn,
+.diff-split-cell:hover .diff-comment-btn,
+.diff-comment-btn:focus-visible,
+.diff-comment-btn.has-comments {
+  opacity: 1;
+}
+
+.diff-comment-btn:hover {
+  background: var(--bg-hover);
+  color: var(--accent-ink);
+}
+
+.diff-comment-btn.has-comments {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+}
+
+.diff-comment-btn-count {
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.diff-inline-comments {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border-soft);
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--bg-raised);
+}
+
+.diff-inline-comment {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+}
+
+.diff-inline-comment-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.diff-inline-comment-context {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--accent-ink);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diff-inline-comment-time {
+  color: var(--text-dim);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.diff-inline-comment-delete {
+  margin-left: auto;
+  flex: none;
+}
+
+.diff-inline-comment-body {
+  margin: 6px 0 0;
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.diff-inline-comment-answer {
+  margin-top: 8px;
+  padding: 7px 9px;
+  border-left: 2px solid var(--accent-border);
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+  background: var(--accent-soft);
+}
+
+.diff-inline-comment-answer-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 4px;
+  color: var(--accent-ink);
+  font-size: 10.5px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.diff-inline-comment-answer .md-preview {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.diff-inline-comment-pending {
+  display: block;
+  margin-top: 6px;
+  color: var(--text-dim);
+  font-size: 10.5px;
+}
+
+.diff-inline-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--accent-border);
+  border-bottom: 1px solid var(--accent-border);
+  background: color-mix(in srgb, var(--accent-soft) 45%, var(--bg-panel));
+}
+
+.diff-inline-composer-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.diff-inline-side {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.diff-inline-side.is-new {
+  background: var(--diff-add-bg);
+  color: var(--diff-add-sign);
+}
+
+.diff-inline-side.is-old {
+  background: var(--diff-del-bg);
+  color: var(--diff-del-sign);
+}
+
+.diff-inline-context {
+  max-height: 130px;
+  margin: 0;
+  padding: 6px 8px;
+  overflow: auto;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xs);
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.diff-inline-input {
+  width: 100%;
+  min-height: 64px;
+  padding: 8px 10px;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.diff-inline-input:focus {
+  outline: none;
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 2.5px var(--ring);
+}
+
+.diff-inline-composer-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.pr-qa-hint {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
 .diff-line.diff-add {
   background: var(--diff-add-bg);
   box-shadow: inset 3px 0 0 var(--diff-add-sign);
@@ -17401,28 +17619,7 @@ button.task-assoc-chip {
   color: var(--text);
 }
 
-/* --- Q&A Footer Strip & Slide-Over Drawer --------------------------------- */
-
-.pr-qa-footer-cta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 4px;
-  padding: 11px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-panel);
-}
-
-.pr-qa-footer-copy {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-muted);
-  font-size: 12.5px;
-}
+/* --- Q&A Slide-Over Drawer ------------------------------------------------ */
 
 .pr-qa-backdrop {
   position: fixed;

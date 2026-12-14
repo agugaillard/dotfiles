@@ -318,6 +318,11 @@ const TABLE_DEFINITIONS: Record<string, string> = {
     pr_number INTEGER NOT NULL,
     body TEXT NOT NULL,
     answer TEXT NOT NULL DEFAULT '',
+    file_path TEXT NOT NULL DEFAULT '',
+    line_number INTEGER,
+    side TEXT NOT NULL DEFAULT '',
+    line_text TEXT NOT NULL DEFAULT '',
+    diff_hunk TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     answered_at TEXT
   )`,
@@ -727,6 +732,22 @@ function migrateGithubReviewSessionKinds(db: DatabaseSync): void {
   db.exec(`DROP TABLE ${legacy}`);
 }
 
+function migrateGithubReviewCommentContext(db: DatabaseSync): void {
+  const columns = db
+    .prepare('PRAGMA table_info(github_review_comments)')
+    .all() as unknown as { name: string }[];
+  const existing = new Set(columns.map((column) => column.name));
+  for (const [name, definition] of [
+    ['file_path', "file_path TEXT NOT NULL DEFAULT ''"],
+    ['line_number', 'line_number INTEGER'],
+    ['side', "side TEXT NOT NULL DEFAULT ''"],
+    ['line_text', "line_text TEXT NOT NULL DEFAULT ''"],
+    ['diff_hunk', "diff_hunk TEXT NOT NULL DEFAULT ''"],
+  ] as const) {
+    if (!existing.has(name)) db.exec(`ALTER TABLE github_review_comments ADD COLUMN ${definition}`);
+  }
+}
+
 function migrateProfileColumns(db: DatabaseSync): void {
   for (const [name, definition] of Object.entries(TABLE_DEFINITIONS)) {
     const columns = db.prepare(`PRAGMA table_info(${name})`).all() as unknown as {
@@ -899,6 +920,7 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
   db.exec(DATABASE_SCHEMA);
   migrateProfileColumns(db);
   migrateGithubReviewSessionKinds(db);
+  migrateGithubReviewCommentContext(db);
   db.exec(
     'CREATE INDEX IF NOT EXISTS automation_runs_automation_idx ON automation_runs(profile_id, automation_id);',
   );
@@ -4720,6 +4742,11 @@ export type GithubReviewComment = {
   prNumber: number;
   body: string;
   answer: string;
+  filePath: string;
+  lineNumber: number | null;
+  side: 'new' | 'old' | null;
+  lineText: string;
+  diffHunk: string;
   createdAt: string;
   answeredAt: string | null;
 };
@@ -4741,6 +4768,11 @@ type GithubReviewCommentRow = {
   pr_number: number;
   body: string;
   answer: string;
+  file_path: string;
+  line_number: number | null;
+  side: string;
+  line_text: string;
+  diff_hunk: string;
   created_at: string;
   answered_at: string | null;
 };
@@ -4830,6 +4862,11 @@ function toReviewComment(row: GithubReviewCommentRow): GithubReviewComment {
     prNumber: row.pr_number,
     body: row.body,
     answer: row.answer,
+    filePath: row.file_path,
+    lineNumber: row.line_number,
+    side: row.side === 'new' || row.side === 'old' ? row.side : null,
+    lineText: row.line_text,
+    diffHunk: row.diff_hunk,
     createdAt: row.created_at,
     answeredAt: row.answered_at,
   };
@@ -4840,7 +4877,8 @@ const reviewDocumentSelect = `
 `;
 
 const reviewCommentSelect = `
-  id, repo, pr_number, body, answer, created_at, answered_at
+  id, repo, pr_number, body, answer, file_path, line_number, side,
+  line_text, diff_hunk, created_at, answered_at
 `;
 
 export function getGithubReviewDocument(
@@ -4907,13 +4945,61 @@ export function createGithubReviewComment(
   repo: string,
   prNumber: number,
   body: string,
+  context: {
+    filePath?: unknown;
+    lineNumber?: unknown;
+    side?: unknown;
+    lineText?: unknown;
+    diffHunk?: unknown;
+  } = {},
 ): GithubReviewComment {
   const text = typeof body === 'string' ? body.trim() : '';
   if (!text) throw new ConfigError('Comment cannot be empty.', 400);
   if (text.length > 20_000) throw new ConfigError('Comment cannot exceed 20 KB.', 400);
+
+  let filePath = '';
+  let lineNumber: number | null = null;
+  let side: 'new' | 'old' | null = null;
+  if (typeof context.filePath === 'string' && context.filePath.trim()) {
+    filePath = context.filePath.trim();
+    if (filePath.length > 1_000) {
+      throw new ConfigError('Comment file path is too long.', 400);
+    }
+    const parsedLine = Number(context.lineNumber);
+    if (!Number.isInteger(parsedLine) || parsedLine <= 0) {
+      throw new ConfigError('Comment line number is invalid.', 400);
+    }
+    if (context.side !== 'new' && context.side !== 'old') {
+      throw new ConfigError('Comment side is invalid.', 400);
+    }
+    lineNumber = parsedLine;
+    side = context.side;
+  }
+  const lineText =
+    filePath && typeof context.lineText === 'string'
+      ? context.lineText.slice(0, 4_000)
+      : '';
+  const diffHunk =
+    filePath && typeof context.diffHunk === 'string'
+      ? context.diffHunk.slice(0, 12_000)
+      : '';
+
   const result = db
-    .prepare('INSERT INTO github_review_comments (repo, pr_number, body) VALUES (?, ?, ?)')
-    .run(repo, prNumber, text);
+    .prepare(
+      `INSERT INTO github_review_comments
+         (repo, pr_number, body, file_path, line_number, side, line_text, diff_hunk)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      repo,
+      prNumber,
+      text,
+      filePath,
+      lineNumber,
+      side ?? '',
+      lineText,
+      diffHunk,
+    );
   return getGithubReviewComment(Number(result.lastInsertRowid));
 }
 

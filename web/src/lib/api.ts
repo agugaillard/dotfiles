@@ -465,8 +465,22 @@ export type GithubReviewComment = {
   prNumber: number;
   body: string;
   answer: string;
+  filePath: string;
+  lineNumber: number | null;
+  side: 'new' | 'old' | null;
+  lineText: string;
+  diffHunk: string;
   createdAt: string;
   answeredAt: string | null;
+};
+
+export type GithubReviewCommentInput = {
+  body: string;
+  filePath?: string;
+  lineNumber?: number;
+  side?: 'new' | 'old';
+  lineText?: string;
+  diffHunk?: string;
 };
 
 export type JiraPullRequest = {
@@ -1883,13 +1897,13 @@ export const api = {
     addReviewComment: (
       repo: string,
       number: number,
-      body: string,
+      input: GithubReviewCommentInput,
       account?: number,
     ) =>
       sendJson<{ comment: GithubReviewComment }>(
         `${reviewPath(repo, number)}/comments${query({ account })}`,
         'POST',
-        { body },
+        input,
       ),
     deleteReviewComment: (id: number) =>
       requestJson<{ ok: true }>(`/api/github/reviews/comments/${id}`, {

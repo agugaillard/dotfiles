@@ -102,13 +102,26 @@ function fileHeader(file: GithubPullRequestReview['files'][number]): string {
 
 const MAX_COMMENTS_CHARS = 40_000;
 
+function buildCommentInlineContext(comment: GithubReviewComment): string {
+  if (!comment.filePath) return '';
+  const side = comment.side === 'old' ? 'old/deleted line' : 'new/current line';
+  const lines = [
+    `File: ${comment.filePath}`,
+    `Line: ${comment.lineNumber ?? '?'} (${side})`,
+  ];
+  if (comment.lineText.trim()) lines.push(`Line text: ${comment.lineText.trim()}`);
+  if (comment.diffHunk.trim()) lines.push('Diff hunk:', comment.diffHunk.trim());
+  return lines.join('\n');
+}
+
 function buildCommentsPrompt(comments: GithubReviewComment[]): string {
   if (comments.length === 0) return '';
   const lines = ['## Review comments and answers'];
   let used = 0;
   for (const comment of comments) {
     const answer = comment.answer.trim();
-    const block = `### Comment ${comment.id}
+    const context = buildCommentInlineContext(comment);
+    const block = `### Comment ${comment.id}${context ? `\n${context}` : ''}
 ${comment.body.trim()}
 
 ${answer ? `Answer:\n${answer}` : 'Answer: (unanswered)'}`;
@@ -379,6 +392,10 @@ function buildAnswerPrompt(
   const reference = options.sessionId
     ? notes
     : `## Pull request context\n${options.context}\n\n${notes}`;
+  const inlineContext = buildCommentInlineContext(comment);
+  const commentContext = inlineContext
+    ? `## Comment context\n${inlineContext}\n\n`
+    : '';
   const workspace = options.workspace
     ? `${buildWorkspacePrompt(options.workspace, { tools: true })}\n\n`
     : '';
@@ -388,7 +405,7 @@ function buildAnswerPrompt(
 
   return `${workspace}Answer this question about the pull request using the context above. Be concise, cite files or lines when useful, answer in the language of the question, and return only the answer in Markdown.
 
-${toolRule}${reference}Question:
+${toolRule}${reference}${commentContext}Question:
 ${comment.body}`;
 }
 
