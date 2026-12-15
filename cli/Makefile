@@ -1,4 +1,4 @@
-BINARY := bin/xj
+BINARY := bin/xj-cli
 COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
 LDFLAGS := -X xj/cli/internal/cmd.Commit=$(COMMIT)
 SKILL_SRC := $(CURDIR)/skills/xj-cli
@@ -8,13 +8,13 @@ SKILL_DIRS := $(HOME)/.agents/skills $(HOME)/.claude/skills $(HOME)/.codex/skill
 
 build:
 	@mkdir -p bin
-	go build -ldflags "$(LDFLAGS)" -o $(BINARY) ./cmd/xj
+	go build -ldflags "$(LDFLAGS)" -o $(BINARY) ./cmd/xj-cli
 
 test:
 	go test -v ./...
 
 install:
-	go install -ldflags "$(LDFLAGS)" ./cmd/xj
+	go install -ldflags "$(LDFLAGS)" ./cmd/xj-cli
 
 install-skill:
 	@for dir in $(SKILL_DIRS); do \

@@ -34,9 +34,9 @@ func NewRootCmd() (*cobra.Command, *App) {
 	app := &App{}
 
 	rootCmd := &cobra.Command{
-		Use:           "xj",
+		Use:           "xj-cli",
 		Short:         "CLI for agents and humans to interact with the xj webapp",
-		Long:          "xj is a command-line interface for configuring and interacting with the xj dashboard webapp.",
+		Long:          "xj-cli is a command-line interface for configuring and interacting with the xj dashboard webapp.",
 		SilenceErrors: true,
 		SilenceUsage:  true,
 	}
@@ -168,7 +168,7 @@ func newVersionCmd(app *App) *cobra.Command {
 					"commit":  Commit,
 				})
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "xj %s (%s)\n", Version, Commit)
+			fmt.Fprintf(cmd.OutOrStdout(), "xj-cli %s (%s)\n", Version, Commit)
 			return nil
 		},
 	}
