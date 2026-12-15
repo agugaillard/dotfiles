@@ -29073,8 +29073,7 @@ button.task-assoc-chip {
   min-width: 0;
 }
 
-.skill-source-pill,
-.skill-extra-pill {
+.skill-source-pill {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -29130,11 +29129,6 @@ button.task-assoc-chip {
 
 .skill-source-pill.is-external {
   border-style: dashed;
-  color: var(--text-dim);
-}
-
-.skill-extra-pill {
-  font-size: 10.5px;
   color: var(--text-dim);
 }
 

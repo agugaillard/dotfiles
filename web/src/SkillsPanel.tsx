@@ -643,11 +643,6 @@ export function SkillsPanel({
                         <span>{t('External', 'Externa')}</span>
                       </span>
                     )}
-                    {skill.extraFiles.map((file) => (
-                      <span key={file} className="skill-extra-pill mono">
-                        {file}
-                      </span>
-                    ))}
                   </div>
 
                   <button
@@ -803,21 +798,6 @@ export function SkillsPanel({
                     )}
                   </div>
                 </div>
-
-                {detail.extraFiles.length > 0 && (
-                  <div className="skill-drawer-meta-group">
-                    <span className="skill-drawer-meta-label">
-                      {t('Companion files', 'Archivos adjuntos')}
-                    </span>
-                    <div className="skill-source-list">
-                      {detail.extraFiles.map((file) => (
-                        <span key={file} className="skill-extra-pill mono">
-                          {file}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
             )}
 
