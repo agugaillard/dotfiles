@@ -1140,6 +1140,7 @@ export type Automation = {
   lastRunAt: string | null;
   lastStatus: 'ok' | 'error' | null;
   runCount: number;
+  metadata: unknown;
   createdAt: string;
   updatedAt: string;
 };
@@ -1151,6 +1152,7 @@ export type AutomationInput = {
   target: string;
   schedule: AutomationSchedule;
   enabled: boolean;
+  metadata?: unknown;
 };
 
 export type AutomationRun = {

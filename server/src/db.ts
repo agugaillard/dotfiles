@@ -381,6 +381,7 @@ const TABLE_DEFINITIONS: Record<string, string> = {
     last_status TEXT CHECK (last_status IN ('ok', 'error')),
     run_count INTEGER NOT NULL DEFAULT 0,
     last_scheduled_at TEXT,
+    metadata TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   )`,
@@ -1020,6 +1021,14 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
 
   if (countNotes() === 0) {
     db.prepare('INSERT INTO scratchpad_notes (title, content) VALUES (?, ?)').run('', '');
+  }
+
+  // Migration for existing databases: unstructured JSON metadata on automations.
+  const automationColumns = db.prepare('PRAGMA table_info(automations)').all() as unknown as {
+    name: string;
+  }[];
+  if (!automationColumns.some((column) => column.name === 'metadata')) {
+    db.exec("ALTER TABLE automations ADD COLUMN metadata TEXT NOT NULL DEFAULT '{}'");
   }
 
   // Migration for existing databases: folder_id column in scratchpad_notes.
@@ -4458,6 +4467,7 @@ export type Automation = {
   lastRunAt: string | null;
   lastStatus: 'ok' | 'error' | null;
   runCount: number;
+  metadata: unknown;
   createdAt: string;
   updatedAt: string;
 };
@@ -4489,6 +4499,7 @@ type AutomationRow = {
   last_run_at: string | null;
   last_status: 'ok' | 'error' | null;
   run_count: number;
+  metadata: string;
   created_at: string;
   updated_at: string;
 };
@@ -4505,7 +4516,7 @@ type AutomationRunRow = {
   duration_ms: number | null;
 };
 
-const automationSelect = `SELECT id, name, description, kind, target, schedule_preset, schedule_time, schedule_weekday, schedule_day, schedule_cron, enabled, last_run_at, last_status, run_count, created_at, updated_at FROM automations`;
+const automationSelect = `SELECT id, name, description, kind, target, schedule_preset, schedule_time, schedule_weekday, schedule_day, schedule_cron, enabled, last_run_at, last_status, run_count, metadata, created_at, updated_at FROM automations`;
 
 const AUTOMATION_KINDS = new Set<AutomationKind>(['prompt', 'command', 'http']);
 const SCHEDULE_PRESETS = new Set<AutomationSchedulePreset>([
@@ -4525,6 +4536,32 @@ const WEEKDAYS = new Set<AutomationWeekday>([
   'sun',
 ]);
 
+function parseAutomationMetadata(raw: string | null | undefined): unknown {
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return {};
+  }
+}
+
+function normalizeAutomationMetadata(value: unknown): unknown {
+  if (value === undefined || value === null) return {};
+  let serialized: string;
+  try {
+    serialized = JSON.stringify(value);
+  } catch {
+    throw new ConfigError('Automation metadata must be valid JSON.');
+  }
+  if (serialized === undefined) {
+    throw new ConfigError('Automation metadata must be valid JSON.');
+  }
+  if (serialized.length > 64_000) {
+    throw new ConfigError('Automation metadata is too large (max 64 KB).');
+  }
+  return JSON.parse(serialized) as unknown;
+}
+
 function toAutomation(row: AutomationRow): Automation {
   return {
     id: row.id,
@@ -4543,6 +4580,7 @@ function toAutomation(row: AutomationRow): Automation {
     lastRunAt: row.last_run_at,
     lastStatus: row.last_status,
     runCount: Number(row.run_count),
+    metadata: parseAutomationMetadata(row.metadata),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -4638,12 +4676,13 @@ export function createAutomation(input: unknown): Automation {
       ? (input as Record<string, unknown>)
       : {};
   const schedule = normalizeAutomationSchedule(raw.schedule);
+  const metadata = normalizeAutomationMetadata(raw.metadata);
   const result = db
     .prepare(
       `INSERT INTO automations
         (name, description, kind, target, schedule_preset, schedule_time,
-         schedule_weekday, schedule_day, schedule_cron, enabled)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         schedule_weekday, schedule_day, schedule_cron, enabled, metadata)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       automationText(raw.name, 'Automation name', 120),
@@ -4656,6 +4695,7 @@ export function createAutomation(input: unknown): Automation {
       schedule.dayOfMonth,
       schedule.cron,
       raw.enabled === false ? 0 : 1,
+      JSON.stringify(metadata),
     );
   return getAutomation(Number(result.lastInsertRowid));
 }
@@ -4669,11 +4709,15 @@ export function updateAutomation(
     raw.schedule === undefined
       ? current.schedule
       : normalizeAutomationSchedule(raw.schedule);
+  const metadata =
+    raw.metadata === undefined
+      ? current.metadata
+      : normalizeAutomationMetadata(raw.metadata);
   db.prepare(
     `UPDATE automations SET
        name = ?, description = ?, kind = ?, target = ?,
        schedule_preset = ?, schedule_time = ?, schedule_weekday = ?,
-       schedule_day = ?, schedule_cron = ?, enabled = ?,
+       schedule_day = ?, schedule_cron = ?, enabled = ?, metadata = ?,
        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
      WHERE id = ?`,
   ).run(
@@ -4695,6 +4739,7 @@ export function updateAutomation(
     schedule.dayOfMonth,
     schedule.cron,
     raw.enabled === undefined ? (current.enabled ? 1 : 0) : raw.enabled ? 1 : 0,
+    JSON.stringify(metadata),
     id,
   );
   return getAutomation(id);
