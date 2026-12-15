@@ -2282,6 +2282,11 @@ export const api = {
     status: () => getJson<TerminalStatus>('/api/terminal/status'),
   },
   sql: {
+    generate: (connection: string, prompt: string) =>
+      sendJson<{ sql: string; explanation: string }>('/api/sql/generate', 'POST', {
+        connection,
+        prompt,
+      }),
     config: () => getJson<SqliteConfigInfo>('/api/sql/config'),
     query: (sql: string, limit: number) =>
       sendJson<SqliteQueryResult>('/api/sql/config/query', 'POST', { sql, limit }),

@@ -246,6 +246,12 @@ export default function Sql() {
   const [deleteInput, setDeleteInput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiExplanation, setAiExplanation] = useState('');
+  const aiInputRef = useRef<HTMLInputElement>(null);
 
   const selectedConnection = connections.find(
     (connection) => String(connection.id) === selection,
@@ -544,6 +550,12 @@ export default function Sql() {
   }, [editorHeight]);
 
   useEffect(() => {
+    if (!aiOpen) return;
+    const frame = requestAnimationFrame(() => aiInputRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [aiOpen]);
+
+  useEffect(() => {
     if (!exportOpen) return;
     const onPointerDown = (event: MouseEvent) => {
       if (exportMenuRef.current && !exportMenuRef.current.contains(event.target as Node)) {
@@ -586,6 +598,29 @@ export default function Sql() {
     },
     [],
   );
+
+  const generateWithAi = async () => {
+    const prompt = aiPrompt.trim();
+    if (!prompt || aiGenerating || loadingSchema || !schema) return;
+    setAiGenerating(true);
+    setAiError(null);
+    setAiExplanation('');
+    try {
+      const result = await api.sql.generate(selection, prompt);
+      setSql(result.sql);
+      setError(null);
+      setAiExplanation(result.explanation);
+      ui.toast(t('Query generated', 'Consulta generada'), 'ok');
+    } catch (err) {
+      setAiError(
+        err instanceof Error
+          ? err.message
+          : t('Could not generate the query', 'No se pudo generar la consulta'),
+      );
+    } finally {
+      setAiGenerating(false);
+    }
+  };
 
   const formatQuery = () => {
     if (!sql.trim()) return;
@@ -1864,6 +1899,18 @@ export default function Sql() {
                 </select>
 
                 <button
+                  className={`btn btn-sm sql-tool-btn sql-ai-toggle${aiOpen ? ' is-active' : ''}`}
+                  type="button"
+                  onClick={() => setAiOpen((open) => !open)}
+                  disabled={loadingSchema || !schema}
+                  title={t('Generate query with AI', 'Generar consulta con IA')}
+                  aria-expanded={aiOpen}
+                >
+                  <Icon name="sparkles" width={13} height={13} />
+                  <span>{t('AI', 'IA')}</span>
+                </button>
+
+                <button
                   className="btn btn-sm sql-tool-btn"
                   type="button"
                   onClick={formatQuery}
@@ -1898,6 +1945,83 @@ export default function Sql() {
                 </button>
               </div>
             </div>
+
+            {aiOpen && (
+              <div className="sql-ai-panel">
+                <form
+                  className="sql-ai-form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void generateWithAi();
+                  }}
+                >
+                  <div className="sql-ai-panel-head">
+                    <div className="sql-ai-panel-title">
+                      <Icon name="sparkles" width={13} height={13} />
+                      <strong>{t('Generate query with AI', 'Generar consulta con IA')}</strong>
+                      <span className="sql-ai-panel-context mono">
+                        {connectionLabel(selection)} · {driverShortLabel(activeDialect)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={() => setAiOpen(false)}
+                      disabled={aiGenerating}
+                      aria-label={t('Close', 'Cerrar')}
+                    >
+                      <Icon name="x" width={13} height={13} />
+                    </button>
+                  </div>
+                  <div className="sql-ai-row">
+                    <input
+                      ref={aiInputRef}
+                      value={aiPrompt}
+                      maxLength={4000}
+                      placeholder={t(
+                        'e.g. count rows per table, or list the 10 most recent records',
+                        'ej. contar filas por tabla, o listar los 10 registros más recientes',
+                      )}
+                      onChange={(event) => setAiPrompt(event.target.value)}
+                    />
+                    <button
+                      className="btn btn-sm btn-primary"
+                      type="submit"
+                      disabled={
+                        aiGenerating || !aiPrompt.trim() || loadingSchema || !schema
+                      }
+                    >
+                      <Icon
+                        name={aiGenerating ? 'refresh' : 'sparkles'}
+                        width={13}
+                        height={13}
+                        className={aiGenerating ? 'sql-spin' : undefined}
+                      />
+                      <span>
+                        {aiGenerating
+                          ? t('Generating…', 'Generando…')
+                          : t('Generate', 'Generar')}
+                      </span>
+                    </button>
+                  </div>
+                  <p className="sql-ai-hint">
+                    {t(
+                      'Uses the current connection schema and the OpenCode model from Settings.',
+                      'Usa el esquema de la conexión actual y el modelo de OpenCode de Configuración.',
+                    )}
+                  </p>
+                  {aiExplanation && (
+                    <p className="sql-ai-explanation">{aiExplanation}</p>
+                  )}
+                  {aiError && (
+                    <div className="sql-ai-error" role="alert">
+                      <Icon name="alert-triangle" width={13} height={13} />
+                      <span>{aiError}</span>
+                    </div>
+                  )}
+                </form>
+              </div>
+            )}
 
             <div className="sql-editor-surface" style={{ height: editorHeight }}>
               <CodeEditor

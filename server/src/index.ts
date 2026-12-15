@@ -210,6 +210,7 @@ import {
   runConnectionQuery,
   updateConnectionRow,
 } from './sql.js';
+import { generateSqlQuery } from './sql-ai.js';
 import { sendHttpRequest } from './http.js';
 import { resolveServiceWorkspace } from './service-workspace.js';
 import { runDashboardBlock } from './dashboard-block.js';
@@ -1169,6 +1170,10 @@ app.delete('/api/sql/folders/:id', (req, res) =>
 
 app.post('/api/sql/folders/:id/duplicate', (req, res) =>
   settingsRoute(res, () => duplicateSqlQueryFolder(sqlFolderId(req))),
+);
+
+app.post('/api/sql/generate', (req, res) =>
+  settingsRoute(res, () => generateSqlQuery((req.body ?? {}) as Record<string, unknown>)),
 );
 
 app.get('/api/sql/config', (_req, res) => settingsRoute(res, () => getConfigDatabaseInfo()));

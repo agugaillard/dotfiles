@@ -565,12 +565,16 @@ Selecting a connection reads its schema and lists the tables. All queries are
 - SQLite opens with `readOnly: true` and `PRAGMA query_only = ON`.
 - Configurable row limit (up to 1000) and a 15 s timeout.
 - In the configuration SQLite, sensitive columns are returned as `[hidden]`.
+- The **AI** button next to **Format** opens a prompt box that generates a
+  read-only query from the current connection schema using the configured
+  OpenCode model and inserts it into the editor.
 
 Endpoints:
 
 ```
 GET  /api/sql/config
 POST /api/sql/config/query
+POST /api/sql/generate                { "connection": "config" | <id>, "prompt": "..." }
 GET  /api/sql/connections/:id/schema
 POST /api/sql/connections/:id/query   { "sql": "...", "limit": 200 }
 GET/POST            /api/sql/folders
