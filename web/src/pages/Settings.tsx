@@ -2382,20 +2382,22 @@ export default function Settings() {
                     <div className="sv-list-main">
                       <div className="sv-list-title">
                         <strong className="mono">xj-cli</strong>
-                        <span className="sv-pill is-ok">
-                          {t('Installed', 'Instalado')}
-                        </span>
-                        <span
-                          className={`sv-pill ${
-                            xjCliStatus.inPath ? 'is-ok' : 'is-warn'
-                          }`}
-                        >
-                          {xjCliStatus.inPath
-                            ? t('Available in PATH', 'Disponible en el PATH')
-                            : t('Directory not in PATH', 'Directorio fuera del PATH')}
-                        </span>
                       </div>
                       <span className="sv-list-meta mono">{xjCliStatus.path}</span>
+                    </div>
+                    <div className="sv-list-actions">
+                      <span className="sv-pill is-ok">
+                        {t('Installed', 'Instalado')}
+                      </span>
+                      <span
+                        className={`sv-pill ${
+                          xjCliStatus.inPath ? 'is-ok' : 'is-warn'
+                        }`}
+                      >
+                        {xjCliStatus.inPath
+                          ? t('Available in PATH', 'Disponible en el PATH')
+                          : t('Directory not in PATH', 'Directorio fuera del PATH')}
+                      </span>
                     </div>
                   </div>
                 ) : (
@@ -2403,9 +2405,6 @@ export default function Settings() {
                     <div className="sv-list-main">
                       <div className="sv-list-title">
                         <strong className="mono">xj-cli</strong>
-                        <span className="sv-pill is-warn">
-                          {t('Not installed', 'No instalado')}
-                        </span>
                       </div>
                       <span className="sv-list-meta mono">{xjCliStatus.path}</span>
                       <span className="sv-list-meta">
@@ -2420,6 +2419,11 @@ export default function Settings() {
                               'El directorio de instalación {dir} no está en el PATH.',
                               { dir: xjCliStatus.directory },
                             )}
+                      </span>
+                    </div>
+                    <div className="sv-list-actions">
+                      <span className="sv-pill is-warn">
+                        {t('Not installed', 'No instalado')}
                       </span>
                     </div>
                   </div>
