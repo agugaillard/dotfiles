@@ -53,6 +53,7 @@ func NewRootCmd() (*cobra.Command, *App) {
 	rootCmd.AddCommand(newProfilesCmd(app))
 	rootCmd.AddCommand(newSettingsCmd(app))
 	rootCmd.AddCommand(newTasksCmd(app))
+	rootCmd.AddCommand(newAutomationsCmd(app))
 	rootCmd.AddCommand(newNotificationsCmd(app))
 	rootCmd.AddCommand(newVersionCmd(app))
 

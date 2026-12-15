@@ -118,6 +118,39 @@ xj tasks card run 1 block-1
 xj tasks card delete 1 block-1
 ```
 
+## Automations
+
+Manage scheduled automations (`prompt`, `command`, `http`), run history, natural-language cron generation, and per-automation JSON metadata:
+
+```bash
+# List & inspect automations
+xj automations list [--kind prompt|command|http] [--enabled | --disabled] --json
+xj automations get <id-or-name> --json
+
+# Create an automation (presets: daily, weekdays, weekly, monthly, custom)
+xj automations create "Morning check" \
+  --kind prompt \
+  --target "Summarize open PRs and failing CI runs" \
+  --preset weekdays --time 09:00 \
+  --metadata '{"channel":"daily"}'
+
+# Or using a custom 5-field cron (automatically sets --preset custom)
+xj automations create "Health ping" \
+  --kind http --target https://api.example.com/health \
+  --cron "*/15 * * * *"
+
+# Update, toggle, run, inspect runs, generate cron, and manage metadata
+xj automations update "Morning check" --time 09:30
+xj automations disable "Morning check"
+xj automations enable "Morning check"
+xj automations run "Morning check" --json
+xj automations runs "Morning check" --limit 5 --json
+xj automations cron "every weekday at 9am" --json
+xj automations metadata get "Morning check"
+xj automations metadata set "Morning check" '{"lastCursor":42}' --merge
+xj automations delete "Morning check"
+```
+
 ## Notifications
 
 Push and manage notifications in the `xj` inbox (`GET/POST /api/notifications`, `PATCH/DELETE /api/notifications/:id`, `read-all`, `reset`):
