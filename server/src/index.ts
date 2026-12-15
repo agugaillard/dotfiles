@@ -164,6 +164,11 @@ import {
   updateSkill,
 } from './skills.js';
 import {
+  getXjCliStatus,
+  installXjCli,
+  uninstallXjCli,
+} from './xj-cli.js';
+import {
   activateOrcaWorkspace,
   createOrcaProject,
   createOrcaWorkspace,
@@ -808,6 +813,18 @@ app.get('/api/settings/app', (_req, res) =>
 
 app.patch('/api/settings/app', (req, res) =>
   settingsRoute(res, () => updateAppSettings((req.body ?? {}) as Record<string, unknown>)),
+);
+
+app.get('/api/settings/xj-cli', (_req, res) =>
+  settingsRoute(res, () => getXjCliStatus()),
+);
+
+app.post('/api/settings/xj-cli/install', (_req, res) =>
+  settingsRoute(res, () => installXjCli()),
+);
+
+app.delete('/api/settings/xj-cli', (_req, res) =>
+  settingsRoute(res, () => uninstallXjCli()),
 );
 
 app.get('/api/settings/accounts', (req, res) =>

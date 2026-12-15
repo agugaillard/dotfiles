@@ -23,6 +23,7 @@ import {
   type RedisConnection,
   type RedisConnectionInput,
   type SettingsProfile,
+  type XjCliStatus,
 } from '../lib/api';
 import { useAppSettings } from '../lib/appSettings';
 import { LanguagePicker, useI18n, type I18nContextValue } from '../lib/i18n';
@@ -761,6 +762,9 @@ export default function Settings() {
   const [appError, setAppError] = useState<string | null>(null);
   const [savingApp, setSavingApp] = useState(false);
   const [authenticatorKeys, setAuthenticatorKeys] = useState<AuthenticatorKey[]>([]);
+  const [xjCliStatus, setXjCliStatus] = useState<XjCliStatus | null>(null);
+  const [xjCliBusy, setXjCliBusy] = useState(false);
+  const [xjCliError, setXjCliError] = useState<string | null>(null);
   const [qrImportOpen, setQrImportOpen] = useState(false);
   const [savingExperimental, setSavingExperimental] = useState(false);
   const [experimentalError, setExperimentalError] = useState<string | null>(null);
@@ -811,19 +815,22 @@ export default function Settings() {
         );
       });
     try {
-      const [profileList, list, redisList, accountList, app, authKeys] = await Promise.all([
-        api.settings.profiles.list().catch(() => []),
-        api.settings.connections.list(),
-        api.settings.redis.list(),
-        api.settings.accounts.list(),
-        api.settings.app.get(),
-        api.authenticator.keys.list().catch(() => []),
-      ]);
+      const [profileList, list, redisList, accountList, app, authKeys, cliStatus] =
+        await Promise.all([
+          api.settings.profiles.list().catch(() => []),
+          api.settings.connections.list(),
+          api.settings.redis.list(),
+          api.settings.accounts.list(),
+          api.settings.app.get(),
+          api.authenticator.keys.list().catch(() => []),
+          api.settings.xjCli.status().catch(() => null),
+        ]);
       setProfiles(profileList);
       setConnections(list);
       setRedisConnections(redisList);
       setAccounts(accountList);
       setAuthenticatorKeys(authKeys);
+      setXjCliStatus(cliStatus);
       setAppForm({
         terminalEnabled: app.terminalEnabled,
         tasksEnabled: app.tasksEnabled,
@@ -1034,6 +1041,55 @@ export default function Settings() {
           : t('Could not delete the key', 'No se pudo eliminar la key'),
         'danger',
       );
+    }
+  };
+
+  const installXjCli = async () => {
+    if (xjCliBusy) return;
+    setXjCliBusy(true);
+    setXjCliError(null);
+    try {
+      const next = await api.settings.xjCli.install();
+      setXjCliStatus(next);
+      ui.toast(t('xj-cli installed', 'xj-cli instalado'), 'ok');
+    } catch (err) {
+      setXjCliError(
+        err instanceof Error
+          ? err.message
+          : t('Could not install xj-cli', 'No se pudo instalar xj-cli'),
+      );
+    } finally {
+      setXjCliBusy(false);
+    }
+  };
+
+  const uninstallXjCli = async () => {
+    if (xjCliBusy) return;
+    const confirmed = await ui.confirm({
+      title: t('Uninstall xj-cli', 'Desinstalar xj-cli'),
+      message: t(
+        'Remove the xj-cli binary from your PATH? You can install it again later.',
+        '¿Eliminar el binario xj-cli del PATH? Lo podés volver a instalar después.',
+      ),
+      confirmLabel: t('Uninstall', 'Desinstalar'),
+      cancelLabel: t('Cancel', 'Cancelar'),
+      danger: true,
+    });
+    if (!confirmed) return;
+    setXjCliBusy(true);
+    setXjCliError(null);
+    try {
+      const next = await api.settings.xjCli.uninstall();
+      setXjCliStatus(next);
+      ui.toast(t('xj-cli uninstalled', 'xj-cli desinstalado'), 'ok');
+    } catch (err) {
+      setXjCliError(
+        err instanceof Error
+          ? err.message
+          : t('Could not uninstall xj-cli', 'No se pudo desinstalar xj-cli'),
+      );
+    } finally {
+      setXjCliBusy(false);
     }
   };
 
@@ -1373,7 +1429,7 @@ export default function Settings() {
     'appearance theme light dark browser language apariencia tema idioma interfaz claro oscuro',
   );
   const showApplication = matchesText(
-    'application terminal aws profile region kubernetes kubeconfig context opencode port server model home prompt authenticator totp qr aplicación perfil región contexto servidor puerto modelo autenticador',
+    'application terminal aws profile region kubernetes kubeconfig context opencode port server model home prompt authenticator totp qr xj-cli xjcli cli install uninstall path binary aplicación perfil región contexto servidor puerto modelo autenticador instalar desinstalar',
   );
   const showOrca = matchesText(
     'orca host hosts environment environments project projects filter filters wildcard wildcards tool calls herramientas sesiones agentes',
@@ -1466,6 +1522,10 @@ export default function Settings() {
         id: 'settings-application',
         label: t('Application', 'Aplicación'),
         children: [
+          {
+            id: 'settings-xj-cli',
+            label: 'xj-cli',
+          },
           {
             id: 'settings-authenticator',
             label: t('Authenticator', 'Autenticador'),
@@ -2247,6 +2307,109 @@ export default function Settings() {
                 </div>
               </form>
             )}
+
+            <div id="settings-xj-cli" className="sv-subsection">
+              <div className="sv-section-head">
+                <div>
+                  <h3>xj-cli</h3>
+                  <p>
+                    {t(
+                      'Install the xj-cli command on your PATH so terminals and agents can use it. You can uninstall it at any time.',
+                      'Instalá el comando xj-cli en el PATH para que terminales y agentes puedan usarlo. Lo podés desinstalar cuando quieras.',
+                    )}
+                  </p>
+                </div>
+                <div className="sv-head-actions">
+                  {xjCliStatus?.installed ? (
+                    <button
+                      className="btn btn-sm btn-danger sv-btn"
+                      type="button"
+                      disabled={xjCliBusy}
+                      onClick={() => void uninstallXjCli()}
+                    >
+                      <Icon
+                        name={xjCliBusy ? 'refresh' : 'trash'}
+                        width={12}
+                        height={12}
+                        className={xjCliBusy ? 'sql-spin' : undefined}
+                      />
+                      <span>
+                        {xjCliBusy
+                          ? t('Uninstalling…', 'Desinstalando…')
+                          : t('Uninstall', 'Desinstalar')}
+                      </span>
+                    </button>
+                  ) : (
+                    <button
+                      className="btn btn-sm btn-primary sv-btn"
+                      type="button"
+                      disabled={
+                        xjCliBusy || !xjCliStatus || !xjCliStatus.sourceAvailable
+                      }
+                      title={
+                        xjCliStatus && !xjCliStatus.sourceAvailable
+                          ? t(
+                              'xj-cli source is not available in this installation.',
+                              'El código de xj-cli no está disponible en esta instalación.',
+                            )
+                          : undefined
+                      }
+                      onClick={() => void installXjCli()}
+                    >
+                      <Icon
+                        name={xjCliBusy ? 'refresh' : 'download'}
+                        width={12}
+                        height={12}
+                        className={xjCliBusy ? 'sql-spin' : undefined}
+                      />
+                      <span>
+                        {xjCliBusy
+                          ? t('Installing…', 'Instalando…')
+                          : t('Install xj-cli', 'Instalar xj-cli')}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="sv-surface">
+                {!xjCliStatus ? (
+                  <div className="sv-pad">
+                    <Skeleton lines={2} height={16} />
+                  </div>
+                ) : (
+                  <div className="sv-list-row">
+                    <div className="sv-list-main">
+                      <div className="sv-list-title">
+                        <strong className="mono">xj-cli</strong>
+                        <span
+                          className={`sv-pill ${
+                            xjCliStatus.installed ? 'is-ok' : 'is-warn'
+                          }`}
+                        >
+                          {xjCliStatus.installed
+                            ? t('Installed', 'Instalado')
+                            : t('Not installed', 'No instalado')}
+                        </span>
+                      </div>
+                      <span className="sv-list-meta mono">{xjCliStatus.path}</span>
+                    </div>
+                    <div className="sv-list-actions">
+                      <span
+                        className={`sv-pill ${
+                          xjCliStatus.inPath ? 'is-ok' : 'is-warn'
+                        }`}
+                      >
+                        {xjCliStatus.inPath
+                          ? t('In PATH', 'En el PATH')
+                          : t('Not in PATH', 'No está en el PATH')}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+              {xjCliError && <div className="alert alert-tight">{xjCliError}</div>}
+            </div>
 
             <div id="settings-authenticator" className="sv-subsection">
               <div className="sv-section-head">

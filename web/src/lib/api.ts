@@ -4,6 +4,14 @@ import {
   readAdminWriteProfileId,
 } from './profile';
 
+export type XjCliStatus = {
+  installed: boolean;
+  path: string;
+  directory: string;
+  inPath: boolean;
+  sourceAvailable: boolean;
+};
+
 export type SettingsProfile = {
   id: number;
   name: string;
@@ -2159,6 +2167,12 @@ export const api = {
       get: () => getJson<AppSettings>('/api/settings/app'),
       update: (input: Partial<AppSettings>) =>
         sendJson<AppSettings>('/api/settings/app', 'PATCH', input),
+    },
+    xjCli: {
+      status: () => getJson<XjCliStatus>('/api/settings/xj-cli'),
+      install: () => sendJson<XjCliStatus>('/api/settings/xj-cli/install', 'POST', {}),
+      uninstall: () =>
+        requestJson<XjCliStatus>('/api/settings/xj-cli', { method: 'DELETE' }),
     },
     accounts: {
       list: (kind?: IntegrationKind) =>
