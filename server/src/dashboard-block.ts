@@ -16,8 +16,8 @@ export async function runDashboardBlock(block: TaskBlock) {
     const query = block.query?.trim();
     if (!query) throw new ConfigError('SQL query is empty.', 400);
     const result = block.connectionId
-      ? await runConnectionQuery(block.connectionId, query, 200)
-      : runConfigQuery(query, 200);
+      ? await runConnectionQuery(block.connectionId, query, 200, false)
+      : runConfigQuery(query, 200, false);
     return { kind: 'sql' as const, ok: true as const, ...result };
   }
 

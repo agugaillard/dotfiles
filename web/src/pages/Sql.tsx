@@ -1438,16 +1438,32 @@ export default function Sql() {
         </div>
 
         <div className="sql-topbar-right">
-          <span
-            className="sql-readonly-pill"
-            title={t(
-              'Queries run read-only. Opening a table with a primary key enables inline Edit and Delete actions.',
-              'Las consultas se ejecutan en solo lectura. Abrir una tabla con clave primaria habilita Editar y Eliminar por fila.',
-            )}
-          >
-            <Icon name="lock" width={11} height={11} />
-            <span>{t('Read-only', 'Solo lectura')}</span>
-          </span>
+          {(() => {
+            const writable = schema?.kind === 'sqlite';
+            return (
+              <span
+                className={`sql-readonly-pill${writable ? ' is-writable' : ''}`}
+                title={
+                  writable
+                    ? t(
+                        'SQLite connections allow read and write queries.',
+                        'Las conexiones SQLite permiten consultas de lectura y escritura.',
+                      )
+                    : t(
+                        'Queries run read-only. Opening a table with a primary key enables inline Edit and Delete actions.',
+                        'Las consultas se ejecutan en solo lectura. Abrir una tabla con clave primaria habilita Editar y Eliminar por fila.',
+                      )
+                }
+              >
+                <Icon name={writable ? 'edit' : 'lock'} width={11} height={11} />
+                <span>
+                  {writable
+                    ? t('Read & write', 'Lectura y escritura')
+                    : t('Read-only', 'Solo lectura')}
+                </span>
+              </span>
+            );
+          })()}
 
           <button
             type="button"

@@ -24,7 +24,7 @@ export type SqlSchema = {
   kind: 'sqlite' | 'postgres' | 'mysql';
   label: string;
   path: string | null;
-  readOnly: true;
+  readOnly: boolean;
   tables: SqlTableInfo[];
 };
 
@@ -49,19 +49,24 @@ function limitOf(value: unknown): number {
   return Number.isFinite(parsed) ? Math.min(Math.max(Math.trunc(parsed), 1), MAX_LIMIT) : DEFAULT_LIMIT;
 }
 
-function normalizeReadOnlySql(raw: unknown): string {
+function normalizeConnectionSql(raw: unknown, allowWrite: boolean): string {
   if (typeof raw !== 'string') throw new ConfigError('Query is required.');
 
   const sql = raw.trim().replace(/;\s*$/, '');
   if (!sql) throw new ConfigError('Query is empty.');
   if (sql.includes(';')) throw new ConfigError('Only one statement is allowed at a time.');
 
-  const withoutComments = sql.replace(/^(?:\s*--[^\n]*\n|\s*\/\*[\s\S]*?\*\/)*\s*/, '');
-  const firstWord = withoutComments.split(/\s+/, 1)[0]?.toLowerCase();
-  if (!firstWord || !['select', 'with', 'explain', 'show', 'describe', 'desc'].includes(firstWord)) {
-    throw new ConfigError(
-      'Connections are queried in read-only mode: use SELECT, WITH, EXPLAIN, SHOW, or DESCRIBE.',
-    );
+  if (!allowWrite) {
+    const withoutComments = sql.replace(/^(?:\s*--[^\n]*\n|\s*\/\*[\s\S]*?\*\/)*\s*/, '');
+    const firstWord = withoutComments.split(/\s+/, 1)[0]?.toLowerCase();
+    if (
+      !firstWord ||
+      !['select', 'with', 'explain', 'show', 'describe', 'desc'].includes(firstWord)
+    ) {
+      throw new ConfigError(
+        'Connections are queried in read-only mode: use SELECT, WITH, EXPLAIN, SHOW, or DESCRIBE.',
+      );
+    }
   }
 
   return sql;
@@ -147,7 +152,7 @@ function sqliteSchema(filePath: string, connection: DbConnection): SqlSchema {
     kind: 'sqlite',
     label: connection.name,
     path: describe(connection),
-    readOnly: true,
+    readOnly: false,
     tables: readSqliteSchema(resolveSqlitePath(filePath)),
   };
 }
@@ -306,20 +311,31 @@ export async function runConnectionQuery(
   id: number,
   rawSql: unknown,
   rawLimit: unknown,
+  allowWrite = true,
 ): Promise<SqlQueryResult> {
-  const sql = normalizeReadOnlySql(rawSql);
-  const limit = limitOf(rawLimit);
   const connection = getConnectionForQuery(id);
+  const canWrite = allowWrite && connection.driver === 'sqlite';
+  const sql = normalizeConnectionSql(rawSql, canWrite);
+  const limit = limitOf(rawLimit);
   const started = performance.now();
 
   try {
     if (connection.driver === 'sqlite') {
       if (!connection.filePath) throw new ConfigError('SQLite connection has no file.');
-      const db = new DatabaseSync(resolveSqlitePath(connection.filePath), { readOnly: true });
+      const db = new DatabaseSync(resolveSqlitePath(connection.filePath), { readOnly: !canWrite });
       try {
-        db.exec('PRAGMA query_only = ON;');
+        if (!canWrite) db.exec('PRAGMA query_only = ON;');
         const statement = db.prepare(sql);
         const columns = statement.columns().map((column) => column.name);
+        if (canWrite && columns.length === 0) {
+          const result = statement.run();
+          return {
+            columns: ['changes'],
+            rows: [{ changes: Number(result.changes ?? 0) }],
+            truncated: false,
+            elapsedMs: Math.round(performance.now() - started),
+          };
+        }
         const rows: Record<string, unknown>[] = [];
         let truncated = false;
         for (const row of statement.iterate()) {

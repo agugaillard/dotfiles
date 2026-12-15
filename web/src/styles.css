@@ -19735,6 +19735,11 @@ button.task-assoc-chip {
   white-space: nowrap;
 }
 
+.sql-readonly-pill.is-writable {
+  border-color: color-mix(in srgb, var(--ok-text) 32%, var(--border-soft));
+  color: var(--ok-text);
+}
+
 .sql-topbar-link {
   display: inline-flex;
   align-items: center;
