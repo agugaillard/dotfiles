@@ -509,9 +509,6 @@ export function SkillsPanel({
                     className="skill-card-title-btn"
                     onClick={() => void openSkill(skill.id, 'preview')}
                   >
-                    <span className="skill-icon-tile">
-                      <Icon name="file" width={14} height={14} />
-                    </span>
                     <span className="skill-title-meta">
                       <span className="skill-name-row">
                         <strong className="skill-name">{skill.name}</strong>
@@ -590,14 +587,11 @@ export function SkillsPanel({
                         <span>{t('External', 'Externa')}</span>
                       </span>
                     )}
-                    {skill.extraFiles.length > 0 && (
-                      <span
-                        className="skill-extra-pill mono"
-                        title={skill.extraFiles.join(', ')}
-                      >
-                        +{skill.extraFiles.length}
+                    {skill.extraFiles.map((file) => (
+                      <span key={file} className="skill-extra-pill mono">
+                        {file}
                       </span>
-                    )}
+                    ))}
                   </div>
 
                   <button

@@ -28979,7 +28979,7 @@ button.task-assoc-chip {
 
 .skill-card-title-btn {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
   min-width: 0;
   flex: 1;
@@ -28990,24 +28990,6 @@ button.task-assoc-chip {
   font: inherit;
   text-align: left;
   cursor: pointer;
-}
-
-.skill-icon-tile {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--accent-border);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-  margin-top: 1px;
-}
-
-[data-theme='dark'] .skill-icon-tile {
-  color: color-mix(in srgb, var(--accent) 68%, #ffffff);
 }
 
 .skill-title-meta {

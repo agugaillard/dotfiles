@@ -45,7 +45,7 @@ const PAGE_LABELS: Record<string, string> = {
   '/redis': 'Redis',
   '/http': 'HTTP',
   '/tasks': 'Tasks',
-  '/automations': 'Automations',
+  '/automations': 'Automations & Skills',
   '/settings': 'Settings',
 };
 

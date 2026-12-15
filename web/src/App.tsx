@@ -319,7 +319,7 @@ function Shell({
           <div className="sidebar-bottom-row">
             <NavLink
               to="/automations"
-              title={collapsed ? t('Automations', 'Automatizaciones') : undefined}
+              title={collapsed ? t('Automations & Skills', 'Automatizaciones y Skills') : undefined}
               className={({ isActive }) =>
                 `nav-link sidebar-settings-link${isActive ? ' is-active' : ''}`
               }
@@ -327,7 +327,7 @@ function Shell({
               <span className="nav-icon">
                 <Icon name="clock" />
               </span>
-              <span className="nav-text">{t('Automations', 'Automatizaciones')}</span>
+              <span className="nav-text">{t('Automations & Skills', 'Automatizaciones y Skills')}</span>
             </NavLink>
           </div>
           <div className="sidebar-bottom-row">

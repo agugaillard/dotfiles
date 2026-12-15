@@ -199,9 +199,9 @@ export default function CommandPalette({
       ),
       go(
         '/automations',
-        t('Automations', 'Automatizaciones'),
+        t('Automations & Skills', 'Automatizaciones y Skills'),
         'clock',
-        'schedules cron jobs tareas programadas automatizaciones',
+        'schedules cron jobs skills tareas programadas automatizaciones',
       ),
       go(
         '/github',
