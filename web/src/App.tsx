@@ -65,11 +65,6 @@ const navGroups: NavGroup[] = [
     items: [
       { to: '/', label: ['Home', 'Inicio'], icon: 'home', end: true },
       { to: '/tasks', label: ['Tasks', 'Tareas'], icon: 'check' },
-      {
-        to: '/automations',
-        label: ['Automations', 'Automatizaciones'],
-        icon: 'clock',
-      },
     ],
   },
   {
@@ -321,6 +316,20 @@ function Shell({
         </nav>
 
         <div className="sidebar-bottom">
+          <div className="sidebar-bottom-row">
+            <NavLink
+              to="/automations"
+              title={collapsed ? t('Automations', 'Automatizaciones') : undefined}
+              className={({ isActive }) =>
+                `nav-link sidebar-settings-link${isActive ? ' is-active' : ''}`
+              }
+            >
+              <span className="nav-icon">
+                <Icon name="clock" />
+              </span>
+              <span className="nav-text">{t('Automations', 'Automatizaciones')}</span>
+            </NavLink>
+          </div>
           <div className="sidebar-bottom-row">
             <NavLink
               to="/settings"

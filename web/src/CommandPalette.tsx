@@ -261,7 +261,7 @@ export default function CommandPalette({
         '/devutils',
         t('DevUtils', 'DevUtils'),
         'code',
-        'json base64 url uuid timestamp jwt tools utilidades',
+        'authenticator totp jwt json timestamp tools utilidades',
       ),
     ] as Command[]).filter(
       (command) =>

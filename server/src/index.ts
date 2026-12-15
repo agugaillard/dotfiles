@@ -156,6 +156,13 @@ import {
   startAutomationScheduler,
 } from './automations.js';
 import {
+  createSkill,
+  deleteSkill,
+  getSkill,
+  listSkills,
+  updateSkill,
+} from './skills.js';
+import {
   activateOrcaWorkspace,
   createOrcaProject,
   createOrcaWorkspace,
@@ -1039,6 +1046,35 @@ app.delete('/api/automations/:id', (req, res) =>
     deleteAutomation(automationId(req));
     return { ok: true };
   }),
+);
+
+// ------------------------------------------------------------------- Skills
+
+app.get('/api/skills', (_req, res) =>
+  settingsRoute(res, () => listSkills()),
+);
+
+app.get('/api/skills/:id', (req, res) =>
+  settingsRoute(res, () => getSkill(String(req.params.id ?? ''))),
+);
+
+app.post('/api/skills', (req, res) =>
+  settingsRoute(res, () =>
+    createSkill((req.body ?? {}) as Record<string, unknown>),
+  ),
+);
+
+app.put('/api/skills/:id', (req, res) =>
+  settingsRoute(res, () =>
+    updateSkill(
+      String(req.params.id ?? ''),
+      (req.body ?? {}) as Record<string, unknown>,
+    ),
+  ),
+);
+
+app.delete('/api/skills/:id', (req, res) =>
+  settingsRoute(res, () => deleteSkill(String(req.params.id ?? ''))),
 );
 
 // ------------------------------------------------------------- SQLite local

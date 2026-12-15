@@ -1175,6 +1175,64 @@ export type CronGeneration = {
   explanation: string;
 };
 
+export type SkillSource = 'agents' | 'claude' | 'codex' | 'gemini' | 'opencode';
+
+export type SkillRootInfo = {
+  source: SkillSource;
+  label: string;
+  dir: string;
+  displayDir: string;
+  exists: boolean;
+};
+
+export type SkillSourceRef = {
+  source: SkillSource;
+  path: string;
+  displayPath: string;
+  isSymlink: boolean;
+};
+
+export type SkillSummary = {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  primarySource: SkillSource;
+  sources: SkillSourceRef[];
+  filePath: string;
+  displayFilePath: string;
+  realFilePath: string;
+  displayRealFilePath: string;
+  isExternalSymlink: boolean;
+  updatedAt: string;
+  sizeBytes: number;
+  extraFiles: string[];
+};
+
+export type SkillDetail = SkillSummary & {
+  content: string;
+  body: string;
+};
+
+export type SkillListResponse = {
+  roots: SkillRootInfo[];
+  skills: SkillSummary[];
+};
+
+export type SkillCreateInput = {
+  name: string;
+  slug?: string;
+  description?: string;
+  content: string;
+  source?: SkillSource;
+  symlinkTo?: SkillSource[];
+};
+
+export type SkillUpdateInput = {
+  content: string;
+  symlinkTo?: SkillSource[];
+};
+
 export type TaskTerminal = {
   cwd: string | null;
   window: string;
@@ -2304,6 +2362,20 @@ export const api = {
       getJson<AutomationRun[]>(`/api/automations/${id}/runs`),
     generateCron: (prompt: string) =>
       sendJson<CronGeneration>('/api/automations/cron', 'POST', { prompt }),
+  },
+  skills: {
+    list: () => getJson<SkillListResponse>('/api/skills'),
+    get: (id: string) =>
+      getJson<SkillDetail>(`/api/skills/${encodeURIComponent(id)}`),
+    create: (input: SkillCreateInput) =>
+      sendJson<SkillDetail>('/api/skills', 'POST', input),
+    update: (id: string, input: SkillUpdateInput) =>
+      sendJson<SkillDetail>(`/api/skills/${encodeURIComponent(id)}`, 'PUT', input),
+    remove: (id: string) =>
+      requestJson<{ ok: boolean; keptExternalTarget: boolean }>(
+        `/api/skills/${encodeURIComponent(id)}`,
+        { method: 'DELETE' },
+      ),
   },
   scratchpad: {
     list: () => getJson<ScratchpadNote[]>('/api/scratchpad/notes'),
