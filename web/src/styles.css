@@ -19518,11 +19518,15 @@ button.task-assoc-chip {
 /* SQL Workbench Redesign                                                    */
 /* ========================================================================= */
 
+.content:has(.sql-workbench) {
+  padding-bottom: 0;
+}
+
 .sql-workbench {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  height: calc(100dvh - 82px);
+  height: calc(100dvh - 42px);
   min-height: 540px;
   min-width: 0;
 }
