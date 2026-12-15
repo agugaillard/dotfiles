@@ -179,6 +179,33 @@ xj notifications dismiss 1
 xj notifications reset
 ```
 
+## Jira
+
+Inspect and update Jira issues, comments, and workflow transitions (`--account <id-or-name>` selects a specific Jira account):
+
+```bash
+# Connection status & issue overview
+xj jira status [--account "Work Jira"] --json
+xj jira overview [--assigned | --reported] [--include-closed] [--project PAY] [--search retry] --json
+
+# Inspect full issue details (including description, sprint, estimate, PRs, and comments)
+xj jira issue PAY-123 [--comments] --json
+
+# Update assignee (by ID, name, or email), sprint (ID or name), estimate, or Markdown description
+xj jira update PAY-123 --assignee "Alice Smith" --sprint "Sprint 42" --estimate 5
+xj jira update PAY-123 --description-file spec.md
+xj jira update PAY-123 --unassign --clear-sprint --clear-estimate
+
+# Post a comment (inline or from file/stdin)
+xj jira comment PAY-123 "Deployed to staging and verified."
+xj jira comment PAY-123 --body-file comment.md
+
+# List available workflow transitions & move an issue (by transition ID, name, or target status)
+xj jira transitions PAY-123 --json
+xj jira move PAY-123 "QA"
+xj jira move PAY-123 "Done" --fields '{"resolution":{"name":"Done"}}'
+```
+
 ## Settings
 
 Inspect and manage webapp settings, integration accounts, SQL connections, and Redis connections:
