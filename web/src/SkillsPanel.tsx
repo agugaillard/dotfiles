@@ -150,6 +150,7 @@ export function SkillsPanel({
     const q = search.trim().toLowerCase();
     return originSkills.filter((skill) => {
       if (
+        originFilter === 'all' &&
         sourceFilter !== 'all' &&
         !skill.sources.some((ref) => ref.source === sourceFilter)
       ) {
@@ -164,7 +165,7 @@ export function SkillsPanel({
         skill.sources.some((ref) => SOURCE_LABELS[ref.source].toLowerCase().includes(q))
       );
     });
-  }, [originSkills, sourceFilter, search]);
+  }, [originFilter, originSkills, sourceFilter, search]);
 
   const initialSymlinksFor = useCallback((skill: SkillDetail): SkillSource[] => {
     const list: SkillSource[] = [];
@@ -393,6 +394,7 @@ export function SkillsPanel({
 
       <div className="auto-bar skill-filter-bar">
         <div className="auto-bar-left">
+          {originFilter === 'all' && (
           <div className="auto-status-pills" role="tablist" aria-label={t('Filter by directory', 'Filtrar por directorio')}>
             <button
               type="button"
@@ -419,6 +421,7 @@ export function SkillsPanel({
               </button>
             ))}
           </div>
+          )}
         </div>
 
         <div className="auto-bar-right">
@@ -432,7 +435,10 @@ export function SkillsPanel({
               role="tab"
               aria-selected={originFilter === 'app'}
               className={`auto-filter-pill${originFilter === 'app' ? ' is-active' : ''}`}
-              onClick={() => setOriginFilter('app')}
+              onClick={() => {
+                setOriginFilter('app');
+                setSourceFilter('all');
+              }}
             >
               <span>{t('Created by app', 'Creadas por la app')}</span>
               <span className="auto-pill-count mono">{appCreatedCount}</span>
