@@ -20,7 +20,7 @@ func newStatefulProfileServer(t *testing.T) *httptest.Server {
 	nextID := 2
 	defaultColor := "#b7d8f0"
 	profiles := []client.Profile{
-		{ID: 1, Name: "Invenco", Color: &defaultColor},
+		{ID: 1, Name: "Default", Color: &defaultColor},
 	}
 
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -220,14 +220,14 @@ func TestProfilesCLILifecycle(t *testing.T) {
 		t.Fatalf("unexpected import response: %q (%v)", out, err)
 	}
 
-	// Switch active profile back to Invenco
+	// Switch active profile back to Default
 	code, _, errOut = runCLI("--config", cfgPath, "profiles", "use", "1")
 	if code != 0 || errOut != "" {
 		t.Fatalf("profiles use failed: %d %q", code, errOut)
 	}
 	code, out, _ = runCLI("--config", cfgPath, "config", "get", "profile")
-	if code != 0 || strings.TrimSpace(out) != "Invenco" {
-		t.Fatalf("expected active profile Invenco, got (%d, %q)", code, out)
+	if code != 0 || strings.TrimSpace(out) != "Default" {
+		t.Fatalf("expected active profile Default, got (%d, %q)", code, out)
 	}
 
 	// Delete QA profile
@@ -237,7 +237,7 @@ func TestProfilesCLILifecycle(t *testing.T) {
 	}
 
 	// Deleting main profile must fail cleanly
-	code, _, errOut = runCLI("--config", cfgPath, "--json", "profiles", "delete", "Invenco")
+	code, _, errOut = runCLI("--config", cfgPath, "--json", "profiles", "delete", "Default")
 	if code == 0 || !strings.Contains(errOut, "cannot be deleted") {
 		t.Fatalf("expected error deleting main profile, got code=%d stderr=%q", code, errOut)
 	}

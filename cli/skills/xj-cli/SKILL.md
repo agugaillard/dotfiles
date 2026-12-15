@@ -21,8 +21,8 @@ Use the `xj` CLI to read and modify state in the local `xj` dashboard webapp cle
 Resolve the binary once per session and reuse it:
 
 1. If `xj` is on `PATH` (`command -v xj`), run `xj`.
-2. Otherwise, if `/Users/agu/Dev/xj/cli/bin/xj` exists, run `/Users/agu/Dev/xj/cli/bin/xj`.
-3. Otherwise, build it first with `make -C /Users/agu/Dev/xj/cli build` and run `/Users/agu/Dev/xj/cli/bin/xj`.
+2. Otherwise, use `./cli/bin/xj` from the `xj` repository checkout (or `go run ./cmd/xj` inside `cli/`).
+3. If the binary does not exist yet, build it with `make -C <xj-repo>/cli build` (or install globally with `make -C <xj-repo>/cli install`).
 
 If the command fails to connect, verify the backend and profile with:
 
@@ -42,10 +42,10 @@ xj config check --json
 
 ### Connection & CLI config (`xj config`)
 ```bash
-xj config init --url http://127.0.0.1:3001 --profile Invenco --json
+xj config init --url http://127.0.0.1:3001 --profile Default --json
 xj config show --json
 xj config get url
-xj config set profile Invenco
+xj config set profile Default
 xj config check --json
 ```
 
@@ -54,9 +54,9 @@ xj config check --json
 xj profiles list --json
 xj profiles create "Work" --color "mono" --work --use --json
 xj profiles update "Work" --name "Client A" --color "#3b82f6" --personal --json
-xj profiles use "Invenco" --json
-xj profiles export "Invenco" --file invenco.json
-xj profiles import invenco.json --use --json
+xj profiles use "Default" --json
+xj profiles export "Default" --file profile-backup.json
+xj profiles import profile-backup.json --use --json
 ```
 Note: Profile ID `1` (main profile) cannot be deleted. Valid colors are `#rrggbb` or `mono`.
 
@@ -116,7 +116,7 @@ xj automations disable "CI Watch" --json
 xj automations run "CI Watch" --metadata '{"cursor":100}' --json
 xj automations runs "CI Watch" --limit 5 --json
 xj automations metadata get "CI Watch" [--run <run-id>]
-xj automations metadata set "CI Watch" '{"lastTicket":"CSC-123"}' --merge [--run <run-id>] --json
+xj automations metadata set "CI Watch" '{"lastTicket":"PROJ-123"}' --merge [--run <run-id>] --json
 xj automations cron "every weekday at 9am" --json
 ```
 
@@ -148,13 +148,13 @@ Defaults on `add`: `tone=info`, `scope=profile`, `source=Agent/Agente`, `icon=be
 Use `--account <id-or-name>` if multiple Jira accounts are configured.
 ```bash
 xj jira status [--account "Work Jira"] --json
-xj jira overview [--assigned | --reported] [--include-closed] [--project CSC] [--search term] --json
-xj jira issue CSC-123 --json
-xj jira update CSC-123 --assignee "Alice Smith" --sprint "Sprint 42" --estimate 5 --json
-xj jira update CSC-123 --description-file spec.md --json
-xj jira comment CSC-123 "Verified in staging." --json
-xj jira transitions CSC-123 --json
-xj jira move CSC-123 "QA" [--fields '{"resolution":{"name":"Done"}}'] --json
+xj jira overview [--assigned | --reported] [--include-closed] [--project PROJ] [--search term] --json
+xj jira issue PROJ-123 --json
+xj jira update PROJ-123 --assignee "Alice Smith" --sprint "Sprint 42" --estimate 5 --json
+xj jira update PROJ-123 --description-file spec.md --json
+xj jira comment PROJ-123 "Verified in staging." --json
+xj jira transitions PROJ-123 --json
+xj jira move PROJ-123 "QA" [--fields '{"resolution":{"name":"Done"}}'] --json
 ```
 `update` resolves `--assignee` by ID, display name, or email and `--sprint` by ID or name; `move` resolves transitions by ID, transition name, or target status name.
 

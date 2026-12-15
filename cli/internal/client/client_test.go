@@ -22,7 +22,7 @@ func TestHealthAndProfiles(t *testing.T) {
 			})
 		case "/api/settings/profiles":
 			_ = json.NewEncoder(w).Encode([]map[string]any{
-				{"id": 1, "name": "Invenco", "color": "#b7d8f0"},
+				{"id": 1, "name": "Default", "color": "#b7d8f0"},
 				{"id": 2, "name": "Personal", "color": nil},
 			})
 		case "/api/settings/app":
@@ -79,7 +79,7 @@ func TestHealthAndProfiles(t *testing.T) {
 func TestResolveProfileNotFound(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode([]map[string]any{
-			{"id": 1, "name": "Invenco", "color": nil},
+			{"id": 1, "name": "Default", "color": nil},
 		})
 	}))
 	defer srv.Close()

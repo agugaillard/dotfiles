@@ -23,7 +23,7 @@ func newFakeXJServer(t *testing.T) *httptest.Server {
 			})
 		case "/api/settings/profiles":
 			_ = json.NewEncoder(w).Encode([]map[string]any{
-				{"id": 1, "name": "Invenco", "color": "#b7d8f0"},
+				{"id": 1, "name": "Default", "color": "#b7d8f0"},
 				{"id": 2, "name": "Work", "color": "#112233"},
 			})
 		default:
@@ -123,7 +123,7 @@ func TestConfigLifecycle(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &checkResp); err != nil {
 		t.Fatalf("parse check json: %v\nraw: %s", err, out)
 	}
-	if !checkResp.OK || checkResp.Profile == nil || checkResp.Profile.Name != "Invenco" {
+	if !checkResp.OK || checkResp.Profile == nil || checkResp.Profile.Name != "Default" {
 		t.Fatalf("unexpected check response: %+v", checkResp)
 	}
 

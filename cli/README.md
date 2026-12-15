@@ -31,7 +31,7 @@ Use `--config <path>` or `XJ_CONFIG` to point to a custom config file, and `--js
 
 ```bash
 # Initialize config and verify connectivity against /api/health & /api/settings/profiles
-xj config init --url http://127.0.0.1:3001 --profile Invenco
+xj config init --url http://127.0.0.1:3001 --profile Default
 
 # Save without checking connectivity
 xj config init --url http://127.0.0.1:3001 --no-check
@@ -42,7 +42,7 @@ xj config show --json
 
 # Read / update / clear individual keys
 xj config get url
-xj config set profile Invenco
+xj config set profile Default
 xj config set output json
 xj config unset profile
 
@@ -71,11 +71,11 @@ xj profiles update "Work" --name "Side Projects" --color "#3b82f6" --personal
 xj profiles update "Side Projects" --clear-color
 
 # Switch the active CLI profile (verifies it exists on the server)
-xj profiles use "Invenco"
+xj profiles use "Default"
 
 # Export / import a profile
-xj profiles export "Invenco" --file invenco.json
-xj profiles import invenco.json --use
+xj profiles export "Default" --file profile-backup.json
+xj profiles import profile-backup.json --use
 
 # Delete a profile (main profile cannot be deleted)
 xj profiles delete "Side Projects"
@@ -143,7 +143,7 @@ xj automations create "Health ping" \
 xj automations update "Morning check" --time 09:30
 xj automations disable "Morning check"
 xj automations enable "Morning check"
-xj automations run "Morning check" --metadata '{"tickets":["CSC-123"]}' --json
+xj automations run "Morning check" --metadata '{"tickets":["PROJ-123"]}' --json
 xj automations runs "Morning check" --limit 5 --json
 xj automations cron "every weekday at 9am" --json
 xj automations metadata get "Morning check" [--run <run-id>]

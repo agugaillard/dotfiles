@@ -11,7 +11,7 @@ import (
 func TestResolvePrecedence(t *testing.T) {
 	fc := FileConfig{
 		URL:     "http://127.0.0.1:4001/",
-		Profile: "Invenco",
+		Profile: "Default",
 		Timeout: "15s",
 		Output:  "json",
 	}
@@ -83,7 +83,7 @@ func TestSaveLoadRemoveFile(t *testing.T) {
 
 	want := FileConfig{
 		URL:     "http://127.0.0.1:3001",
-		Profile: "Invenco",
+		Profile: "Default",
 		Timeout: "20s",
 		Output:  "json",
 	}

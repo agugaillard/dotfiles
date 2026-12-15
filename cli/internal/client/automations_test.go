@@ -129,16 +129,16 @@ func TestAutomationsClient(t *testing.T) {
 	if _, err := c.RunAutomation(ctx, 5, json.RawMessage(`{bad`)); err == nil {
 		t.Fatal("expected error for invalid run metadata")
 	}
-	runResp, err := c.RunAutomation(ctx, 5, json.RawMessage(`{"tickets":["CSC-1"]}`))
+	runResp, err := c.RunAutomation(ctx, 5, json.RawMessage(`{"tickets":["PROJ-1"]}`))
 	if err != nil || runResp.Run.Status != "ok" || runResp.Run.Output != "all green" {
 		t.Fatalf("RunAutomation() = (%+v, %v)", runResp, err)
 	}
-	if string(runResp.Run.Metadata) != `{"tickets":["CSC-1"]}` {
+	if string(runResp.Run.Metadata) != `{"tickets":["PROJ-1"]}` {
 		t.Fatalf("unexpected run metadata: %s", runResp.Run.Metadata)
 	}
 
-	patchedRun, err := c.UpdateAutomationRunMetadata(ctx, 5, 11, json.RawMessage(`{"tickets":["CSC-2"],"reviewed":true}`))
-	if err != nil || string(patchedRun.Metadata) != `{"tickets":["CSC-2"],"reviewed":true}` {
+	patchedRun, err := c.UpdateAutomationRunMetadata(ctx, 5, 11, json.RawMessage(`{"tickets":["PROJ-2"],"reviewed":true}`))
+	if err != nil || string(patchedRun.Metadata) != `{"tickets":["PROJ-2"],"reviewed":true}` {
 		t.Fatalf("UpdateAutomationRunMetadata() = (%+v, %v)", patchedRun, err)
 	}
 	if _, err := c.UpdateAutomationRunMetadata(ctx, 5, 11, json.RawMessage(`{bad`)); err == nil {
@@ -146,7 +146,7 @@ func TestAutomationsClient(t *testing.T) {
 	}
 
 	runs, err := c.ListAutomationRuns(ctx, 5)
-	if err != nil || len(runs) != 1 || string(runs[0].Metadata) != `{"tickets":["CSC-2"],"reviewed":true}` {
+	if err != nil || len(runs) != 1 || string(runs[0].Metadata) != `{"tickets":["PROJ-2"],"reviewed":true}` {
 		t.Fatalf("ListAutomationRuns() = (%+v, %v)", runs, err)
 	}
 
