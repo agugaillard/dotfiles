@@ -44,10 +44,6 @@ func newStatefulAutomationServer(t *testing.T) *httptest.Server {
 			if in.Enabled != nil {
 				enabled = *in.Enabled
 			}
-			meta := in.Metadata
-			if len(meta) == 0 {
-				meta = json.RawMessage(`{}`)
-			}
 			a := client.Automation{
 				ID:          nextID,
 				Name:        in.Name,
@@ -56,7 +52,6 @@ func newStatefulAutomationServer(t *testing.T) *httptest.Server {
 				Target:      in.Target,
 				Schedule:    in.Schedule,
 				Enabled:     enabled,
-				Metadata:    meta,
 			}
 			nextID++
 			items = append(items, a)
@@ -89,6 +84,13 @@ func newStatefulAutomationServer(t *testing.T) *httptest.Server {
 			}
 
 			if len(parts) == 2 && parts[1] == "run" && r.Method == http.MethodPost {
+				var in struct {
+					Metadata json.RawMessage `json:"metadata"`
+				}
+				_ = json.NewDecoder(r.Body).Decode(&in)
+				if len(in.Metadata) == 0 {
+					in.Metadata = json.RawMessage(`{}`)
+				}
 				ok := "ok"
 				dur := 45
 				run := client.AutomationRun{
@@ -97,6 +99,7 @@ func newStatefulAutomationServer(t *testing.T) *httptest.Server {
 					Trigger:      "manual",
 					Status:       "ok",
 					Output:       "executed " + items[idx].Name,
+					Metadata:     in.Metadata,
 					StartedAt:    "2026-12-15T16:50:00.000Z",
 					DurationMs:   &dur,
 				}
@@ -108,6 +111,26 @@ func newStatefulAutomationServer(t *testing.T) *httptest.Server {
 					Automation: items[idx],
 					Run:        run,
 				})
+				return
+			}
+
+			if len(parts) == 3 && parts[1] == "runs" && r.Method == http.MethodPatch {
+				runID, _ := strconv.Atoi(parts[2])
+				var in struct {
+					Metadata json.RawMessage `json:"metadata"`
+				}
+				_ = json.NewDecoder(r.Body).Decode(&in)
+				runs := runsByAuto[id]
+				for i := range runs {
+					if runs[i].ID == runID {
+						runs[i].Metadata = in.Metadata
+						runsByAuto[id] = runs
+						_ = json.NewEncoder(w).Encode(runs[i])
+						return
+					}
+				}
+				w.WriteHeader(http.StatusNotFound)
+				_ = json.NewEncoder(w).Encode(map[string]string{"error": "Automation run does not exist."})
 				return
 			}
 
@@ -132,9 +155,6 @@ func newStatefulAutomationServer(t *testing.T) *httptest.Server {
 				}
 				if patch.Enabled != nil {
 					items[idx].Enabled = *patch.Enabled
-				}
-				if len(patch.Metadata) > 0 {
-					items[idx].Metadata = patch.Metadata
 				}
 				_ = json.NewEncoder(w).Encode(items[idx])
 
@@ -162,7 +182,7 @@ func TestAutomationsCLILifecycle(t *testing.T) {
 		t.Fatalf("config set url failed: %d %q", code, errOut)
 	}
 
-	// 1. Create automation with --target-file, --cron (auto custom preset), and --metadata
+	// 1. Create automation with --target-file and --cron (auto custom preset)
 	promptFile := filepath.Join(dir, "prompt.txt")
 	if err := os.WriteFile(promptFile, []byte("Check failing builds"), 0o600); err != nil {
 		t.Fatalf("write prompt: %v", err)
@@ -173,7 +193,6 @@ func TestAutomationsCLILifecycle(t *testing.T) {
 		"--kind", "prompt",
 		"--target-file", promptFile,
 		"--cron", "*/15 * * * *",
-		"--metadata", `{"lastChecked":100}`,
 	)
 	if code != 0 || errOut != "" {
 		t.Fatalf("automations create failed: %d %q %q", code, out, errOut)
@@ -225,7 +244,22 @@ func TestAutomationsCLILifecycle(t *testing.T) {
 		t.Fatalf("enable failed: %d %q", code, errOut)
 	}
 
-	// 5. Metadata merge & get
+	// 5. Run once with metadata, then merge & get run metadata
+	code, out, errOut = runCLI(
+		"--config", cfgPath, "--json",
+		"automations", "run", "1", "--metadata", `{"lastChecked":100}`,
+	)
+	if code != 0 || errOut != "" || !strings.Contains(out, "executed CI Watch") {
+		t.Fatalf("run failed: %d %q %q", code, out, errOut)
+	}
+	var runResp client.AutomationRunResponse
+	if err := json.Unmarshal([]byte(out), &runResp); err != nil {
+		t.Fatalf("unexpected run response: %q (%v)", out, err)
+	}
+	var runMeta map[string]any
+	if err := json.Unmarshal(runResp.Run.Metadata, &runMeta); err != nil || runMeta["lastChecked"] != float64(100) {
+		t.Fatalf("unexpected run response metadata: %q (%v)", runResp.Run.Metadata, err)
+	}
 	code, out, errOut = runCLI(
 		"--config", cfgPath, "--json",
 		"automations", "metadata", "set", "1", `{"cursor":"abc"}`, "--merge",
@@ -242,11 +276,7 @@ func TestAutomationsCLILifecycle(t *testing.T) {
 		t.Fatalf("unexpected merged metadata: %q (%v)", out, err)
 	}
 
-	// 6. Run twice and check runs --limit 1
-	code, out, errOut = runCLI("--config", cfgPath, "--json", "automations", "run", "1")
-	if code != 0 || errOut != "" || !strings.Contains(out, "executed CI Watch") {
-		t.Fatalf("run failed: %d %q %q", code, out, errOut)
-	}
+	// 6. Run again without metadata and check runs --limit 1
 	code, _, _ = runCLI("--config", cfgPath, "--json", "automations", "run", "1")
 	if code != 0 {
 		t.Fatalf("second run failed")
@@ -256,8 +286,16 @@ func TestAutomationsCLILifecycle(t *testing.T) {
 		t.Fatalf("runs failed: %d %q", code, errOut)
 	}
 	var runs []client.AutomationRun
-	if err := json.Unmarshal([]byte(out), &runs); err != nil || len(runs) != 1 || runs[0].ID != 2 {
+	if err := json.Unmarshal([]byte(out), &runs); err != nil || len(runs) != 1 || runs[0].ID != 2 || string(runs[0].Metadata) != `{}` {
 		t.Fatalf("unexpected runs output: %q (%v)", out, err)
+	}
+	code, out, errOut = runCLI("--config", cfgPath, "automations", "metadata", "get", "1", "--run", "1")
+	if code != 0 || errOut != "" {
+		t.Fatalf("metadata get by run failed: %d %q %q", code, out, errOut)
+	}
+	meta = nil
+	if err := json.Unmarshal([]byte(out), &meta); err != nil || meta["cursor"] != "abc" {
+		t.Fatalf("unexpected run 1 metadata: %q (%v)", out, err)
 	}
 
 	// 7. Cron generator

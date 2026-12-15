@@ -120,7 +120,7 @@ xj tasks card delete 1 block-1
 
 ## Automations
 
-Manage scheduled automations (`prompt`, `command`, `http`), run history, natural-language cron generation, and per-automation JSON metadata:
+Manage scheduled automations (`prompt`, `command`, `http`), run history, natural-language cron generation, and per-run JSON metadata:
 
 ```bash
 # List & inspect automations
@@ -131,8 +131,7 @@ xj automations get <id-or-name> --json
 xj automations create "Morning check" \
   --kind prompt \
   --target "Summarize open PRs and failing CI runs" \
-  --preset weekdays --time 09:00 \
-  --metadata '{"channel":"daily"}'
+  --preset weekdays --time 09:00
 
 # Or using a custom 5-field cron (automatically sets --preset custom)
 xj automations create "Health ping" \
@@ -143,11 +142,11 @@ xj automations create "Health ping" \
 xj automations update "Morning check" --time 09:30
 xj automations disable "Morning check"
 xj automations enable "Morning check"
-xj automations run "Morning check" --json
+xj automations run "Morning check" --metadata '{"tickets":["CSC-123"]}' --json
 xj automations runs "Morning check" --limit 5 --json
 xj automations cron "every weekday at 9am" --json
-xj automations metadata get "Morning check"
-xj automations metadata set "Morning check" '{"lastCursor":42}' --merge
+xj automations metadata get "Morning check" [--run <run-id>]
+xj automations metadata set "Morning check" '{"lastCursor":42}' --merge [--run <run-id>]
 xj automations delete "Morning check"
 ```
 

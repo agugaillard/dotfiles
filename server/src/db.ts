@@ -381,7 +381,6 @@ const TABLE_DEFINITIONS: Record<string, string> = {
     last_status TEXT CHECK (last_status IN ('ok', 'error')),
     run_count INTEGER NOT NULL DEFAULT 0,
     last_scheduled_at TEXT,
-    metadata TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   )`,
@@ -393,6 +392,7 @@ const TABLE_DEFINITIONS: Record<string, string> = {
     status TEXT NOT NULL CHECK (status IN ('running', 'ok', 'error')),
     output TEXT NOT NULL DEFAULT '',
     error TEXT,
+    metadata TEXT NOT NULL DEFAULT '{}',
     started_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     finished_at TEXT,
     duration_ms INTEGER
@@ -1023,12 +1023,18 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
     db.prepare('INSERT INTO scratchpad_notes (title, content) VALUES (?, ?)').run('', '');
   }
 
-  // Migration for existing databases: unstructured JSON metadata on automations.
+  // Migration for existing databases: unstructured JSON metadata belongs to runs.
   const automationColumns = db.prepare('PRAGMA table_info(automations)').all() as unknown as {
     name: string;
   }[];
-  if (!automationColumns.some((column) => column.name === 'metadata')) {
-    db.exec("ALTER TABLE automations ADD COLUMN metadata TEXT NOT NULL DEFAULT '{}'");
+  if (automationColumns.some((column) => column.name === 'metadata')) {
+    db.exec('ALTER TABLE automations DROP COLUMN metadata');
+  }
+  const automationRunColumns = db
+    .prepare('PRAGMA table_info(automation_runs)')
+    .all() as unknown as { name: string }[];
+  if (!automationRunColumns.some((column) => column.name === 'metadata')) {
+    db.exec("ALTER TABLE automation_runs ADD COLUMN metadata TEXT NOT NULL DEFAULT '{}'");
   }
 
   // Migration for existing databases: folder_id column in scratchpad_notes.
@@ -4467,7 +4473,6 @@ export type Automation = {
   lastRunAt: string | null;
   lastStatus: 'ok' | 'error' | null;
   runCount: number;
-  metadata: unknown;
   createdAt: string;
   updatedAt: string;
 };
@@ -4479,6 +4484,7 @@ export type AutomationRun = {
   status: 'running' | 'ok' | 'error';
   output: string;
   error: string | null;
+  metadata: unknown;
   startedAt: string;
   finishedAt: string | null;
   durationMs: number | null;
@@ -4499,7 +4505,6 @@ type AutomationRow = {
   last_run_at: string | null;
   last_status: 'ok' | 'error' | null;
   run_count: number;
-  metadata: string;
   created_at: string;
   updated_at: string;
 };
@@ -4511,12 +4516,13 @@ type AutomationRunRow = {
   status: 'running' | 'ok' | 'error';
   output: string;
   error: string | null;
+  metadata: string;
   started_at: string;
   finished_at: string | null;
   duration_ms: number | null;
 };
 
-const automationSelect = `SELECT id, name, description, kind, target, schedule_preset, schedule_time, schedule_weekday, schedule_day, schedule_cron, enabled, last_run_at, last_status, run_count, metadata, created_at, updated_at FROM automations`;
+const automationSelect = `SELECT id, name, description, kind, target, schedule_preset, schedule_time, schedule_weekday, schedule_day, schedule_cron, enabled, last_run_at, last_status, run_count, created_at, updated_at FROM automations`;
 
 const AUTOMATION_KINDS = new Set<AutomationKind>(['prompt', 'command', 'http']);
 const SCHEDULE_PRESETS = new Set<AutomationSchedulePreset>([
@@ -4536,7 +4542,7 @@ const WEEKDAYS = new Set<AutomationWeekday>([
   'sun',
 ]);
 
-function parseAutomationMetadata(raw: string | null | undefined): unknown {
+function parseJsonMetadata(raw: string | null | undefined): unknown {
   if (!raw) return {};
   try {
     return JSON.parse(raw) as unknown;
@@ -4545,19 +4551,19 @@ function parseAutomationMetadata(raw: string | null | undefined): unknown {
   }
 }
 
-function normalizeAutomationMetadata(value: unknown): unknown {
+function normalizeJsonMetadata(value: unknown): unknown {
   if (value === undefined || value === null) return {};
   let serialized: string;
   try {
     serialized = JSON.stringify(value);
   } catch {
-    throw new ConfigError('Automation metadata must be valid JSON.');
+    throw new ConfigError('Automation run metadata must be valid JSON.');
   }
   if (serialized === undefined) {
-    throw new ConfigError('Automation metadata must be valid JSON.');
+    throw new ConfigError('Automation run metadata must be valid JSON.');
   }
   if (serialized.length > 64_000) {
-    throw new ConfigError('Automation metadata is too large (max 64 KB).');
+    throw new ConfigError('Automation run metadata is too large (max 64 KB).');
   }
   return JSON.parse(serialized) as unknown;
 }
@@ -4580,7 +4586,6 @@ function toAutomation(row: AutomationRow): Automation {
     lastRunAt: row.last_run_at,
     lastStatus: row.last_status,
     runCount: Number(row.run_count),
-    metadata: parseAutomationMetadata(row.metadata),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -4594,6 +4599,7 @@ function toAutomationRun(row: AutomationRunRow): AutomationRun {
     status: row.status,
     output: row.output,
     error: row.error,
+    metadata: parseJsonMetadata(row.metadata),
     startedAt: row.started_at,
     finishedAt: row.finished_at,
     durationMs: row.duration_ms === null ? null : Number(row.duration_ms),
@@ -4676,13 +4682,12 @@ export function createAutomation(input: unknown): Automation {
       ? (input as Record<string, unknown>)
       : {};
   const schedule = normalizeAutomationSchedule(raw.schedule);
-  const metadata = normalizeAutomationMetadata(raw.metadata);
   const result = db
     .prepare(
       `INSERT INTO automations
         (name, description, kind, target, schedule_preset, schedule_time,
-         schedule_weekday, schedule_day, schedule_cron, enabled, metadata)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         schedule_weekday, schedule_day, schedule_cron, enabled)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       automationText(raw.name, 'Automation name', 120),
@@ -4695,7 +4700,6 @@ export function createAutomation(input: unknown): Automation {
       schedule.dayOfMonth,
       schedule.cron,
       raw.enabled === false ? 0 : 1,
-      JSON.stringify(metadata),
     );
   return getAutomation(Number(result.lastInsertRowid));
 }
@@ -4709,15 +4713,11 @@ export function updateAutomation(
     raw.schedule === undefined
       ? current.schedule
       : normalizeAutomationSchedule(raw.schedule);
-  const metadata =
-    raw.metadata === undefined
-      ? current.metadata
-      : normalizeAutomationMetadata(raw.metadata);
   db.prepare(
     `UPDATE automations SET
        name = ?, description = ?, kind = ?, target = ?,
        schedule_preset = ?, schedule_time = ?, schedule_weekday = ?,
-       schedule_day = ?, schedule_cron = ?, enabled = ?, metadata = ?,
+       schedule_day = ?, schedule_cron = ?, enabled = ?,
        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
      WHERE id = ?`,
   ).run(
@@ -4739,7 +4739,6 @@ export function updateAutomation(
     schedule.dayOfMonth,
     schedule.cron,
     raw.enabled === undefined ? (current.enabled ? 1 : 0) : raw.enabled ? 1 : 0,
-    JSON.stringify(metadata),
     id,
   );
   return getAutomation(id);
@@ -4768,13 +4767,15 @@ export function claimAutomationSchedule(id: number, minute: string): boolean {
 export function startAutomationRun(
   automationId: number,
   trigger: 'manual' | 'schedule',
+  metadataValue?: unknown,
 ): number {
+  const metadata = normalizeJsonMetadata(metadataValue);
   const result = db
     .prepare(
-      `INSERT INTO automation_runs (automation_id, trigger, status)
-       VALUES (?, ?, 'running')`,
+      `INSERT INTO automation_runs (automation_id, trigger, status, metadata)
+       VALUES (?, ?, 'running', ?)`,
     )
-    .run(automationId, trigger);
+    .run(automationId, trigger, JSON.stringify(metadata));
   return Number(result.lastInsertRowid);
 }
 
@@ -4810,8 +4811,8 @@ export function finishAutomationRun(
 export function listAutomationRuns(automationId: number): AutomationRun[] {
   const rows = db
     .prepare(
-      `SELECT id, automation_id, trigger, status, output, error, started_at,
-              finished_at, duration_ms
+      `SELECT id, automation_id, trigger, status, output, error, metadata,
+              started_at, finished_at, duration_ms
        FROM automation_runs
        WHERE automation_id = ?
        ORDER BY id DESC
@@ -4819,6 +4820,30 @@ export function listAutomationRuns(automationId: number): AutomationRun[] {
     )
     .all(automationId) as unknown as AutomationRunRow[];
   return rows.map(toAutomationRun);
+}
+
+export function updateAutomationRunMetadata(
+  automationId: number,
+  runId: number,
+  metadataValue: unknown,
+): AutomationRun {
+  const existing = db
+    .prepare(
+      `SELECT id, automation_id, trigger, status, output, error, metadata,
+              started_at, finished_at, duration_ms
+       FROM automation_runs
+       WHERE id = ? AND automation_id = ?`,
+    )
+    .get(runId, automationId) as AutomationRunRow | undefined;
+  if (!existing) throw new ConfigError('Automation run does not exist.', 404);
+  const metadata = normalizeJsonMetadata(metadataValue);
+  db.prepare(
+    `UPDATE automation_runs SET metadata = ? WHERE id = ? AND automation_id = ?`,
+  ).run(JSON.stringify(metadata), runId, automationId);
+  return toAutomationRun({
+    ...existing,
+    metadata: JSON.stringify(metadata),
+  });
 }
 
 // ------------------------------------------------------ Home analysis records

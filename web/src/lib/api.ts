@@ -1140,7 +1140,6 @@ export type Automation = {
   lastRunAt: string | null;
   lastStatus: 'ok' | 'error' | null;
   runCount: number;
-  metadata: unknown;
   createdAt: string;
   updatedAt: string;
 };
@@ -1152,7 +1151,6 @@ export type AutomationInput = {
   target: string;
   schedule: AutomationSchedule;
   enabled: boolean;
-  metadata?: unknown;
 };
 
 export type AutomationRun = {
@@ -1162,6 +1160,7 @@ export type AutomationRun = {
   status: 'running' | 'ok' | 'error';
   output: string;
   error: string | null;
+  metadata: unknown;
   startedAt: string;
   finishedAt: string | null;
   durationMs: number | null;
@@ -2363,6 +2362,12 @@ export const api = {
       sendJson<AutomationRunResult>(`/api/automations/${id}/run`, 'POST', {}),
     runs: (id: number) =>
       getJson<AutomationRun[]>(`/api/automations/${id}/runs`),
+    updateRun: (id: number, runId: number, metadata: unknown) =>
+      sendJson<AutomationRun>(
+        `/api/automations/${id}/runs/${runId}`,
+        'PATCH',
+        { metadata },
+      ),
     generateCron: (prompt: string) =>
       sendJson<CronGeneration>('/api/automations/cron', 'POST', { prompt }),
   },

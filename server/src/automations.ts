@@ -135,6 +135,7 @@ export async function generateCron(description: unknown): Promise<{
 export async function runAutomation(
   id: number,
   trigger: 'manual' | 'schedule',
+  metadata?: unknown,
 ): Promise<{ automation: Automation; run: AutomationRun }> {
   const automation = getAutomation(id);
   const key = String(id);
@@ -144,7 +145,7 @@ export async function runAutomation(
   runningAutomations.add(key);
 
   const startedAt = new Date();
-  const runId = startAutomationRun(id, trigger);
+  const runId = startAutomationRun(id, trigger, metadata);
   let status: 'ok' | 'error' = 'ok';
   let output = '';
   let error: string | null = null;
@@ -211,6 +212,7 @@ export async function runAutomation(
         status,
         output,
         error,
+        metadata: metadata ?? {},
         startedAt: startedAt.toISOString(),
         finishedAt: new Date().toISOString(),
         durationMs: Date.now() - startedAt.getTime(),

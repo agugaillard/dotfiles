@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,8 +18,8 @@ func newAutomationsCmd(app *App) *cobra.Command {
 	autoCmd := &cobra.Command{
 		Use:     "automations",
 		Aliases: []string{"automation", "auto"},
-		Short:   "Manage scheduled automations, runs, cron generation, and metadata",
-		Long:    "List, create, update, enable/disable, run, inspect history, generate cron expressions, and manage JSON metadata for xj automations.",
+		Short:   "Manage scheduled automations, runs, cron generation, and run metadata",
+		Long:    "List, create, update, enable/disable, run, inspect history, generate cron expressions, and manage JSON metadata for automation runs.",
 	}
 
 	autoCmd.AddCommand(
@@ -144,9 +145,6 @@ func newAutomationsGetCmd(app *App) *cobra.Command {
 			fmt.Fprintf(w, "  schedule:    %s\n", formatScheduleSummary(a.Schedule))
 			fmt.Fprintf(w, "  runs:        %d (last=%s)\n", a.RunCount, derefStrOrDash(a.LastStatus))
 			fmt.Fprintf(w, "  target:      %s\n", a.Target)
-			if len(a.Metadata) > 0 && string(a.Metadata) != "{}" {
-				fmt.Fprintf(w, "  metadata:    %s\n", string(a.Metadata))
-			}
 			return nil
 		},
 	}
@@ -183,9 +181,12 @@ func registerAutomationFlags(cmd *cobra.Command, f *automationFlags) {
 	cmd.Flags().StringVar(&f.cron, "cron", "", "5-field cron expression (implies --preset custom if --preset omitted)")
 	cmd.Flags().BoolVar(&f.enabled, "enabled", false, "Enable the automation")
 	cmd.Flags().BoolVar(&f.disabled, "disabled", false, "Disable the automation")
-	cmd.Flags().StringVar(&f.metadata, "metadata", "", "JSON metadata payload (e.g. '{\"cursor\":10}')")
-	cmd.Flags().StringVar(&f.metadataFile, "metadata-file", "", "Read JSON metadata from file (or '-' for stdin)")
 	cmd.Flags().StringVarP(&f.filePath, "file", "f", "", "JSON file with automation payload (or '-' for stdin)")
+}
+
+func registerRunMetadataFlags(cmd *cobra.Command, f *automationFlags) {
+	cmd.Flags().StringVar(&f.metadata, "metadata", "", "JSON metadata payload for this run (e.g. '{\"cursor\":10}')")
+	cmd.Flags().StringVar(&f.metadataFile, "metadata-file", "", "Read JSON metadata from file for this run (or '-' for stdin)")
 }
 
 func validateMutualExclusions(cmd *cobra.Command, f *automationFlags) error {
@@ -308,12 +309,6 @@ func newAutomationsCreateCmd(app *App) *cobra.Command {
 				input.Enabled = &v
 			}
 
-			if meta, ok, err := readMetadataFlags(cmd, &f); err != nil {
-				return err
-			} else if ok {
-				input.Metadata = meta
-			}
-
 			cfg, err := app.loadConfig(cmd)
 			if err != nil {
 				return err
@@ -341,7 +336,7 @@ func newAutomationsUpdateCmd(app *App) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "update <id-or-name>",
-		Short: "Update an automation's action, schedule, status, or metadata",
+		Short: "Update an automation's action, schedule, or status",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := validateMutualExclusions(cmd, &f); err != nil {
@@ -440,15 +435,8 @@ func newAutomationsUpdateCmd(app *App) *cobra.Command {
 				changed = true
 			}
 
-			if meta, ok, err := readMetadataFlags(cmd, &f); err != nil {
-				return err
-			} else if ok {
-				patch.Metadata = meta
-				changed = true
-			}
-
 			if !changed {
-				return errors.New("specify at least one field to update (e.g. --name, --target, --time, --cron, --metadata, --file)")
+				return errors.New("specify at least one field to update (e.g. --name, --target, --time, --cron, --file)")
 			}
 
 			updated, err := c.UpdateAutomation(cmd.Context(), existing.ID, patch)
@@ -539,11 +527,15 @@ func newAutomationsDeleteCmd(app *App) *cobra.Command {
 }
 
 func newAutomationsRunCmd(app *App) *cobra.Command {
-	return &cobra.Command{
+	var f automationFlags
+	cmd := &cobra.Command{
 		Use:   "run <id-or-name>",
 		Short: "Trigger an immediate manual run of an automation",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := validateMutualExclusions(cmd, &f); err != nil {
+				return err
+			}
 			cfg, err := app.loadConfig(cmd)
 			if err != nil {
 				return err
@@ -553,7 +545,11 @@ func newAutomationsRunCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			resp, err := c.RunAutomation(cmd.Context(), target.ID)
+			meta, _, err := readMetadataFlags(cmd, &f)
+			if err != nil {
+				return err
+			}
+			resp, err := c.RunAutomation(cmd.Context(), target.ID, meta)
 			if err != nil {
 				return err
 			}
@@ -577,6 +573,8 @@ func newAutomationsRunCmd(app *App) *cobra.Command {
 			return nil
 		},
 	}
+	registerRunMetadataFlags(cmd, &f)
+	return cmd
 }
 
 func newAutomationsRunsCmd(app *App) *cobra.Command {
@@ -662,7 +660,7 @@ func newAutomationsMetadataCmd(app *App) *cobra.Command {
 	metaCmd := &cobra.Command{
 		Use:     "metadata",
 		Aliases: []string{"meta"},
-		Short:   "Read or update an automation's JSON metadata field",
+		Short:   "Read or update JSON metadata on an automation run",
 	}
 
 	metaCmd.AddCommand(
@@ -672,22 +670,47 @@ func newAutomationsMetadataCmd(app *App) *cobra.Command {
 	return metaCmd
 }
 
+func resolveRunForMetadata(ctx context.Context, c *client.Client, automation *client.Automation, runID int) (client.AutomationRun, error) {
+	runs, err := c.ListAutomationRuns(ctx, automation.ID)
+	if err != nil {
+		return client.AutomationRun{}, err
+	}
+	if runID > 0 {
+		for _, run := range runs {
+			if run.ID == runID {
+				return run, nil
+			}
+		}
+		return client.AutomationRun{}, fmt.Errorf("run %d not found for automation %q", runID, automation.Name)
+	}
+	if len(runs) == 0 {
+		return client.AutomationRun{}, fmt.Errorf("automation %q has no runs yet", automation.Name)
+	}
+	return runs[0], nil
+}
+
 func newAutomationsMetadataGetCmd(app *App) *cobra.Command {
-	return &cobra.Command{
+	var runID int
+	cmd := &cobra.Command{
 		Use:     "get <id-or-name>",
 		Aliases: []string{"show"},
-		Short:   "Print an automation's JSON metadata",
+		Short:   "Print the JSON metadata of a run (latest run by default)",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := app.loadConfig(cmd)
 			if err != nil {
 				return err
 			}
-			a, err := app.newClient(cfg).ResolveAutomation(cmd.Context(), args[0])
+			c := app.newClient(cfg)
+			a, err := c.ResolveAutomation(cmd.Context(), args[0])
 			if err != nil {
 				return err
 			}
-			raw := a.Metadata
+			run, err := resolveRunForMetadata(cmd.Context(), c, a, runID)
+			if err != nil {
+				return err
+			}
+			raw := run.Metadata
 			if len(raw) == 0 {
 				raw = json.RawMessage(`{}`)
 			}
@@ -701,15 +724,18 @@ func newAutomationsMetadataGetCmd(app *App) *cobra.Command {
 			return err
 		},
 	}
+	cmd.Flags().IntVar(&runID, "run", 0, "Run ID (defaults to the latest run)")
+	return cmd
 }
 
 func newAutomationsMetadataSetCmd(app *App) *cobra.Command {
 	var filePath string
 	var merge bool
+	var runID int
 
 	cmd := &cobra.Command{
 		Use:   "set <id-or-name> [json]",
-		Short: "Replace or merge an automation's JSON metadata",
+		Short: "Replace or merge JSON metadata on an automation run",
 		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 2 && filePath != "" {
@@ -742,13 +768,17 @@ func newAutomationsMetadataSetCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			run, err := resolveRunForMetadata(cmd.Context(), c, target, runID)
+			if err != nil {
+				return err
+			}
 
 			finalMeta := json.RawMessage(raw)
 			if merge {
 				var baseObj map[string]any
-				if len(target.Metadata) > 0 {
-					if err := json.Unmarshal(target.Metadata, &baseObj); err != nil {
-						return errors.New("existing metadata is not a JSON object; cannot use --merge")
+				if len(run.Metadata) > 0 {
+					if err := json.Unmarshal(run.Metadata, &baseObj); err != nil {
+						return errors.New("existing run metadata is not a JSON object; cannot use --merge")
 					}
 				}
 				if baseObj == nil {
@@ -768,9 +798,7 @@ func newAutomationsMetadataSetCmd(app *App) *cobra.Command {
 				finalMeta = json.RawMessage(encoded)
 			}
 
-			updated, err := c.UpdateAutomation(cmd.Context(), target.ID, client.AutomationUpdateInput{
-				Metadata: finalMeta,
-			})
+			updated, err := c.UpdateAutomationRunMetadata(cmd.Context(), target.ID, run.ID, finalMeta)
 			if err != nil {
 				return err
 			}
@@ -779,16 +807,18 @@ func newAutomationsMetadataSetCmd(app *App) *cobra.Command {
 				return output.WriteJSON(cmd.OutOrStdout(), map[string]any{
 					"ok":       true,
 					"id":       updated.ID,
+					"runId":    updated.ID,
 					"metadata": updated.Metadata,
 				})
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Updated metadata for automation #%d: %s\n", updated.ID, updated.Name)
+			fmt.Fprintf(cmd.OutOrStdout(), "Updated metadata for run #%d of automation #%d: %s\n", updated.ID, target.ID, target.Name)
 			return nil
 		},
 	}
 
 	cmd.Flags().StringVarP(&filePath, "file", "f", "", "Read JSON metadata from file (or '-' for stdin)")
 	cmd.Flags().BoolVar(&merge, "merge", false, "Shallow-merge top-level JSON object keys into existing metadata")
+	cmd.Flags().IntVar(&runID, "run", 0, "Run ID (defaults to the latest run)")
 	return cmd
 }
 

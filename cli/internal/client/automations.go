@@ -11,9 +11,9 @@ import (
 )
 
 var (
-	ValidAutomationKinds   = []string{"prompt", "command", "http"}
-	ValidSchedulePresets   = []string{"daily", "weekdays", "weekly", "monthly", "custom"}
-	ValidScheduleWeekdays  = []string{"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
+	ValidAutomationKinds  = []string{"prompt", "command", "http"}
+	ValidSchedulePresets  = []string{"daily", "weekdays", "weekly", "monthly", "custom"}
+	ValidScheduleWeekdays = []string{"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
 )
 
 // AutomationSchedule matches the schedule object on /api/automations.
@@ -37,22 +37,22 @@ type Automation struct {
 	LastRunAt   *string            `json:"lastRunAt"`
 	LastStatus  *string            `json:"lastStatus"`
 	RunCount    int                `json:"runCount"`
-	Metadata    json.RawMessage    `json:"metadata"`
 	CreatedAt   string             `json:"createdAt"`
 	UpdatedAt   string             `json:"updatedAt"`
 }
 
 // AutomationRun matches entries returned by /api/automations/:id/runs.
 type AutomationRun struct {
-	ID           int     `json:"id"`
-	AutomationID int     `json:"automationId"`
-	Trigger      string  `json:"trigger"`
-	Status       string  `json:"status"`
-	Output       string  `json:"output"`
-	Error        *string `json:"error"`
-	StartedAt    string  `json:"startedAt"`
-	FinishedAt   *string `json:"finishedAt"`
-	DurationMs   *int    `json:"durationMs"`
+	ID           int             `json:"id"`
+	AutomationID int             `json:"automationId"`
+	Trigger      string          `json:"trigger"`
+	Status       string          `json:"status"`
+	Output       string          `json:"output"`
+	Error        *string         `json:"error"`
+	Metadata     json.RawMessage `json:"metadata"`
+	StartedAt    string          `json:"startedAt"`
+	FinishedAt   *string         `json:"finishedAt"`
+	DurationMs   *int            `json:"durationMs"`
 }
 
 // AutomationRunResponse matches POST /api/automations/:id/run.
@@ -75,7 +75,6 @@ type AutomationCreateInput struct {
 	Target      string             `json:"target"`
 	Schedule    AutomationSchedule `json:"schedule"`
 	Enabled     *bool              `json:"enabled,omitempty"`
-	Metadata    json.RawMessage    `json:"metadata,omitempty"`
 }
 
 // AutomationUpdateInput is the payload for PATCH /api/automations/:id.
@@ -86,7 +85,6 @@ type AutomationUpdateInput struct {
 	Target      *string             `json:"target,omitempty"`
 	Schedule    *AutomationSchedule `json:"schedule,omitempty"`
 	Enabled     *bool               `json:"enabled,omitempty"`
-	Metadata    json.RawMessage     `json:"metadata,omitempty"`
 }
 
 // ValidateAutomationKind validates and normalizes an automation kind.
@@ -199,10 +197,6 @@ func (c *Client) CreateAutomation(ctx context.Context, input AutomationCreateInp
 	if err := validateSchedule(&input.Schedule); err != nil {
 		return Automation{}, err
 	}
-	if len(input.Metadata) > 0 && !json.Valid(input.Metadata) {
-		return Automation{}, errors.New("automation metadata must be valid JSON")
-	}
-
 	var created Automation
 	if err := c.DoJSON(ctx, http.MethodPost, "/api/automations", input, &created); err != nil {
 		return Automation{}, err
@@ -227,10 +221,6 @@ func (c *Client) UpdateAutomation(ctx context.Context, id int, input AutomationU
 			return Automation{}, err
 		}
 	}
-	if len(input.Metadata) > 0 && !json.Valid(input.Metadata) {
-		return Automation{}, errors.New("automation metadata must be valid JSON")
-	}
-
 	var updated Automation
 	path := fmt.Sprintf("/api/automations/%d", id)
 	if err := c.DoJSON(ctx, http.MethodPatch, path, input, &updated); err != nil {
@@ -262,16 +252,46 @@ func (c *Client) ListAutomationRuns(ctx context.Context, id int) ([]AutomationRu
 }
 
 // RunAutomation triggers a manual run via POST /api/automations/:id/run.
-func (c *Client) RunAutomation(ctx context.Context, id int) (AutomationRunResponse, error) {
+func (c *Client) RunAutomation(ctx context.Context, id int, metadata json.RawMessage) (AutomationRunResponse, error) {
 	if id < 1 {
 		return AutomationRunResponse{}, errors.New("invalid automation id")
 	}
+	if len(metadata) > 0 && !json.Valid(metadata) {
+		return AutomationRunResponse{}, errors.New("run metadata must be valid JSON")
+	}
 	var resp AutomationRunResponse
 	path := fmt.Sprintf("/api/automations/%d/run", id)
-	if err := c.DoJSON(ctx, http.MethodPost, path, nil, &resp); err != nil {
+	var body any
+	if len(metadata) > 0 {
+		body = map[string]json.RawMessage{"metadata": metadata}
+	}
+	if err := c.DoJSON(ctx, http.MethodPost, path, body, &resp); err != nil {
 		return AutomationRunResponse{}, err
 	}
 	return resp, nil
+}
+
+// UpdateAutomationRunMetadata patches a run's JSON metadata via PATCH /api/automations/:id/runs/:runId.
+func (c *Client) UpdateAutomationRunMetadata(ctx context.Context, automationID, runID int, metadata json.RawMessage) (AutomationRun, error) {
+	if automationID < 1 {
+		return AutomationRun{}, errors.New("invalid automation id")
+	}
+	if runID < 1 {
+		return AutomationRun{}, errors.New("invalid run id")
+	}
+	if len(metadata) == 0 {
+		metadata = json.RawMessage(`{}`)
+	}
+	if !json.Valid(metadata) {
+		return AutomationRun{}, errors.New("run metadata must be valid JSON")
+	}
+	var updated AutomationRun
+	path := fmt.Sprintf("/api/automations/%d/runs/%d", automationID, runID)
+	body := map[string]json.RawMessage{"metadata": metadata}
+	if err := c.DoJSON(ctx, http.MethodPatch, path, body, &updated); err != nil {
+		return AutomationRun{}, err
+	}
+	return updated, nil
 }
 
 // GenerateCron converts a natural-language schedule into a 5-field cron via POST /api/automations/cron.

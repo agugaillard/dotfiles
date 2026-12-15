@@ -11,6 +11,7 @@ import (
 
 func TestAutomationsClient(t *testing.T) {
 	var saved Automation
+	var savedRun AutomationRun
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -21,10 +22,6 @@ func TestAutomationsClient(t *testing.T) {
 			if in.Enabled != nil {
 				enabled = *in.Enabled
 			}
-			meta := in.Metadata
-			if len(meta) == 0 {
-				meta = json.RawMessage(`{}`)
-			}
 			saved = Automation{
 				ID:          5,
 				Name:        in.Name,
@@ -33,7 +30,6 @@ func TestAutomationsClient(t *testing.T) {
 				Target:      in.Target,
 				Schedule:    in.Schedule,
 				Enabled:     enabled,
-				Metadata:    meta,
 			}
 			_ = json.NewEncoder(w).Encode(saved)
 		case r.Method == http.MethodGet && r.URL.Path == "/api/automations":
@@ -44,30 +40,45 @@ func TestAutomationsClient(t *testing.T) {
 			if patch.Enabled != nil {
 				saved.Enabled = *patch.Enabled
 			}
-			if len(patch.Metadata) > 0 {
-				saved.Metadata = patch.Metadata
-			}
 			_ = json.NewEncoder(w).Encode(saved)
 		case r.Method == http.MethodPost && r.URL.Path == "/api/automations/5/run":
+			var in struct {
+				Metadata json.RawMessage `json:"metadata"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			if len(in.Metadata) == 0 {
+				in.Metadata = json.RawMessage(`{}`)
+			}
 			okStatus := "ok"
 			dur := 120
 			saved.RunCount++
 			saved.LastStatus = &okStatus
+			savedRun = AutomationRun{
+				ID:           11,
+				AutomationID: 5,
+				Trigger:      "manual",
+				Status:       "ok",
+				Output:       "all green",
+				Metadata:     in.Metadata,
+				DurationMs:   &dur,
+			}
 			_ = json.NewEncoder(w).Encode(AutomationRunResponse{
 				Automation: saved,
-				Run: AutomationRun{
-					ID:           11,
-					AutomationID: 5,
-					Trigger:      "manual",
-					Status:       "ok",
-					Output:       "all green",
-					DurationMs:   &dur,
-				},
+				Run:        savedRun,
 			})
+		case r.Method == http.MethodPatch && r.URL.Path == "/api/automations/5/runs/11":
+			var in struct {
+				Metadata json.RawMessage `json:"metadata"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			savedRun.Metadata = in.Metadata
+			_ = json.NewEncoder(w).Encode(savedRun)
 		case r.Method == http.MethodGet && r.URL.Path == "/api/automations/5/runs":
-			_ = json.NewEncoder(w).Encode([]AutomationRun{
-				{ID: 11, AutomationID: 5, Trigger: "manual", Status: "ok", Output: "all green"},
-			})
+			runs := []AutomationRun{}
+			if savedRun.ID != 0 {
+				runs = append(runs, savedRun)
+			}
+			_ = json.NewEncoder(w).Encode(runs)
 		case r.Method == http.MethodPost && r.URL.Path == "/api/automations/cron":
 			_ = json.NewEncoder(w).Encode(CronGenerateResponse{
 				Cron:        "0 9 * * 1-5",
@@ -97,7 +108,6 @@ func TestAutomationsClient(t *testing.T) {
 		Kind:     "http",
 		Target:   "https://httpbin.org/get",
 		Schedule: AutomationSchedule{Preset: "weekdays", Time: "09:30"},
-		Metadata: json.RawMessage(`{"owner":"ops"}`),
 	})
 	if err != nil || created.ID != 5 {
 		t.Fatalf("CreateAutomation() = (%+v, %v)", created, err)
@@ -110,20 +120,33 @@ func TestAutomationsClient(t *testing.T) {
 
 	disabled := false
 	updated, err := c.UpdateAutomation(ctx, 5, AutomationUpdateInput{
-		Enabled:  &disabled,
-		Metadata: json.RawMessage(`{"owner":"ops","cursor":42}`),
+		Enabled: &disabled,
 	})
 	if err != nil || updated.Enabled {
 		t.Fatalf("UpdateAutomation() = (%+v, %v)", updated, err)
 	}
 
-	runResp, err := c.RunAutomation(ctx, 5)
+	if _, err := c.RunAutomation(ctx, 5, json.RawMessage(`{bad`)); err == nil {
+		t.Fatal("expected error for invalid run metadata")
+	}
+	runResp, err := c.RunAutomation(ctx, 5, json.RawMessage(`{"tickets":["CSC-1"]}`))
 	if err != nil || runResp.Run.Status != "ok" || runResp.Run.Output != "all green" {
 		t.Fatalf("RunAutomation() = (%+v, %v)", runResp, err)
 	}
+	if string(runResp.Run.Metadata) != `{"tickets":["CSC-1"]}` {
+		t.Fatalf("unexpected run metadata: %s", runResp.Run.Metadata)
+	}
+
+	patchedRun, err := c.UpdateAutomationRunMetadata(ctx, 5, 11, json.RawMessage(`{"tickets":["CSC-2"],"reviewed":true}`))
+	if err != nil || string(patchedRun.Metadata) != `{"tickets":["CSC-2"],"reviewed":true}` {
+		t.Fatalf("UpdateAutomationRunMetadata() = (%+v, %v)", patchedRun, err)
+	}
+	if _, err := c.UpdateAutomationRunMetadata(ctx, 5, 11, json.RawMessage(`{bad`)); err == nil {
+		t.Fatal("expected error for invalid run metadata patch")
+	}
 
 	runs, err := c.ListAutomationRuns(ctx, 5)
-	if err != nil || len(runs) != 1 {
+	if err != nil || len(runs) != 1 || string(runs[0].Metadata) != `{"tickets":["CSC-2"],"reviewed":true}` {
 		t.Fatalf("ListAutomationRuns() = (%+v, %v)", runs, err)
 	}
 

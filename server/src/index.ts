@@ -148,6 +148,7 @@ import {
   listAutomationRuns,
   listAutomations,
   updateAutomation,
+  updateAutomationRunMetadata,
 } from './db.js';
 import {
   checkAutomationSchedules,
@@ -1038,7 +1039,31 @@ app.get('/api/automations/:id/runs', (req, res) =>
 );
 
 app.post('/api/automations/:id/run', (req, res) =>
-  settingsRoute(res, () => runAutomation(automationId(req), 'manual')),
+  settingsRoute(res, () => {
+    const body =
+      req.body && typeof req.body === 'object'
+        ? (req.body as Record<string, unknown>)
+        : {};
+    return runAutomation(automationId(req), 'manual', body.metadata);
+  }),
+);
+
+app.patch('/api/automations/:id/runs/:runId', (req, res) =>
+  settingsRoute(res, () => {
+    const runId = Number(req.params.runId);
+    if (!Number.isInteger(runId) || runId <= 0) {
+      throw new ConfigError('Invalid automation run.', 400);
+    }
+    const body =
+      req.body && typeof req.body === 'object'
+        ? (req.body as Record<string, unknown>)
+        : {};
+    return updateAutomationRunMetadata(
+      automationId(req),
+      runId,
+      body.metadata,
+    );
+  }),
 );
 
 app.delete('/api/automations/:id', (req, res) =>
