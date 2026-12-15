@@ -6,9 +6,10 @@ Go CLI for agents and humans to interact with the `xj` dashboard webapp.
 
 ```bash
 cd cli
-make build      # builds cli/bin/xj
-make test       # runs unit & CLI tests
-make install    # installs `xj` into $GOPATH/bin
+make build          # builds cli/bin/xj
+make test           # runs unit & CLI tests
+make install        # installs `xj` into $GOPATH/bin
+make install-skill  # symlinks cli/skills/xj-cli into local agent skill dirs
 ```
 
 ## Configuration

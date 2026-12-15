@@ -1,8 +1,10 @@
 BINARY := bin/xj
 COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
 LDFLAGS := -X xj/cli/internal/cmd.Commit=$(COMMIT)
+SKILL_SRC := $(CURDIR)/skills/xj-cli
+SKILL_DIRS := $(HOME)/.agents/skills $(HOME)/.claude/skills $(HOME)/.codex/skills $(HOME)/.gemini/config/skills $(HOME)/.config/opencode/skills
 
-.PHONY: build test install clean
+.PHONY: build test install install-skill clean
 
 build:
 	@mkdir -p bin
@@ -13,6 +15,14 @@ test:
 
 install:
 	go install -ldflags "$(LDFLAGS)" ./cmd/xj
+
+install-skill:
+	@for dir in $(SKILL_DIRS); do \
+		if [ -d "$$dir" ]; then \
+			ln -sfn "$(SKILL_SRC)" "$$dir/xj-cli"; \
+			echo "Linked $$dir/xj-cli -> $(SKILL_SRC)"; \
+		fi; \
+	done
 
 clean:
 	rm -rf bin
