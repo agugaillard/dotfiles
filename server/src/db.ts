@@ -337,6 +337,10 @@ const TABLE_DEFINITIONS: Record<string, string> = {
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     UNIQUE (issuer, account, secret)
   )`,
+  created_skills: `CREATE TABLE IF NOT EXISTS created_skills (
+    skill_id TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  )`,
   github_review_sessions: `CREATE TABLE IF NOT EXISTS github_review_sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     profile_id INTEGER NOT NULL DEFAULT 1,
@@ -761,7 +765,7 @@ function migrateGithubReviewCommentContext(db: DatabaseSync): void {
 
 function migrateProfileColumns(db: DatabaseSync): void {
   for (const [name, definition] of Object.entries(TABLE_DEFINITIONS)) {
-    if (name === 'authenticator_keys') continue;
+    if (name === 'authenticator_keys' || name === 'created_skills') continue;
     const columns = db.prepare(`PRAGMA table_info(${name})`).all() as unknown as {
       name: string;
     }[];
@@ -1579,6 +1583,7 @@ const GLOBAL_TABLES = new Set([
   'automations',
   'automation_runs',
   'authenticator_keys',
+  'created_skills',
 ]);
 const PROFILE_TABLES = Object.keys(TABLE_DEFINITIONS).filter(
   (table) => !GLOBAL_TABLES.has(table),
@@ -3793,6 +3798,23 @@ export function getAppSetting(key: string): string | undefined {
     .prepare('SELECT value FROM app_settings WHERE key = ?')
     .get(key) as { value: string } | undefined;
   return row?.value;
+}
+
+export function listCreatedSkillIds(): string[] {
+  const rows = db
+    .prepare('SELECT skill_id FROM created_skills')
+    .all() as unknown as { skill_id: string }[];
+  return rows.map((row) => row.skill_id);
+}
+
+export function markSkillCreatedByApp(skillId: string): void {
+  db.prepare(
+    'INSERT INTO created_skills (skill_id) VALUES (?) ON CONFLICT(skill_id) DO NOTHING',
+  ).run(skillId);
+}
+
+export function unmarkSkillCreatedByApp(skillId: string): void {
+  db.prepare('DELETE FROM created_skills WHERE skill_id = ?').run(skillId);
 }
 
 export type AuthenticatorKey = {

@@ -92,6 +92,7 @@ export function SkillsPanel({
   const { toast, confirm } = useUI();
 
   const [sourceFilter, setSourceFilter] = useState<'all' | SkillSource>('all');
+  const [originFilter, setOriginFilter] = useState<'app' | 'all'>('app');
   const [search, setSearch] = useState('');
 
   // Drawer state
@@ -120,10 +121,20 @@ export function SkillsPanel({
     [roots],
   );
 
+  const appCreatedCount = useMemo(
+    () => skills.filter((skill) => skill.createdByApp).length,
+    [skills],
+  );
+
+  const originSkills = useMemo(
+    () => (originFilter === 'app' ? skills.filter((skill) => skill.createdByApp) : skills),
+    [originFilter, skills],
+  );
+
   const sourceCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: skills.length };
+    const counts: Record<string, number> = { all: originSkills.length };
     for (const root of visibleRoots) counts[root.source] = 0;
-    for (const skill of skills) {
+    for (const skill of originSkills) {
       const seen = new Set<SkillSource>();
       for (const ref of skill.sources) {
         if (!seen.has(ref.source)) {
@@ -133,11 +144,11 @@ export function SkillsPanel({
       }
     }
     return counts;
-  }, [skills, visibleRoots]);
+  }, [originSkills, visibleRoots]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return skills.filter((skill) => {
+    return originSkills.filter((skill) => {
       if (
         sourceFilter !== 'all' &&
         !skill.sources.some((ref) => ref.source === sourceFilter)
@@ -153,7 +164,7 @@ export function SkillsPanel({
         skill.sources.some((ref) => SOURCE_LABELS[ref.source].toLowerCase().includes(q))
       );
     });
-  }, [skills, sourceFilter, search]);
+  }, [originSkills, sourceFilter, search]);
 
   const initialSymlinksFor = useCallback((skill: SkillDetail): SkillSource[] => {
     const list: SkillSource[] = [];
@@ -202,11 +213,10 @@ export function SkillsPanel({
     setSlugTouched(false);
     setNewDescription('');
     setNewSource('agents');
-    // Default symlinks to other existing agent dirs if user uses agents root
-    const existingOthers = roots
-      .filter((r) => r.exists && r.source !== 'agents')
-      .map((r) => r.source);
-    setNewSymlinks(existingOthers.filter((s) => s === 'claude' || s === 'codex'));
+    // Default symlinks to every other agent skill directory.
+    setNewSymlinks(
+      roots.map((root) => root.source).filter((source) => source !== 'agents'),
+    );
     setNewContent(DEFAULT_NEW_CONTENT);
     setCreateError(null);
   }, [createOpen, roots]);
@@ -412,6 +422,32 @@ export function SkillsPanel({
         </div>
 
         <div className="auto-bar-right">
+          <div
+            className="auto-status-pills skill-origin-pills"
+            role="tablist"
+            aria-label={t('Filter skills by origin', 'Filtrar skills por origen')}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={originFilter === 'app'}
+              className={`auto-filter-pill${originFilter === 'app' ? ' is-active' : ''}`}
+              onClick={() => setOriginFilter('app')}
+            >
+              <span>{t('Created by app', 'Creadas por la app')}</span>
+              <span className="auto-pill-count mono">{appCreatedCount}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={originFilter === 'all'}
+              className={`auto-filter-pill${originFilter === 'all' ? ' is-active' : ''}`}
+              onClick={() => setOriginFilter('all')}
+            >
+              <span>{t('All skills', 'Todas las skills')}</span>
+              <span className="auto-pill-count mono">{skills.length}</span>
+            </button>
+          </div>
           <div className="auto-search skill-search">
             <Icon name="search" width={13} height={13} />
             <input
@@ -467,6 +503,26 @@ export function SkillsPanel({
               >
                 <Icon name="plus" width={13} height={13} />
                 <span>{t('Create your first skill', 'Crea tu primera skill')}</span>
+              </button>
+            }
+          />
+        </div>
+      ) : originFilter === 'app' && appCreatedCount === 0 ? (
+        <div className="auto-empty-wrap">
+          <EmptyState
+            icon="sparkles"
+            title={t('No app-created skills yet', 'Todavía no hay skills creadas desde la app')}
+            description={t(
+              'Skills created from this app appear here. You can still browse every local skill.',
+              'Las skills creadas desde esta app aparecen acá. Igual podés ver todas las skills locales.',
+            )}
+            action={
+              <button
+                className="btn btn-sm"
+                type="button"
+                onClick={() => setOriginFilter('all')}
+              >
+                {t('Show all skills', 'Ver todas las skills')}
               </button>
             }
           />
@@ -920,7 +976,13 @@ export function SkillsPanel({
                     onChange={(event) => {
                       const next = event.target.value as SkillSource;
                       setNewSource(next);
-                      setNewSymlinks((prev) => prev.filter((s) => s !== next));
+                      setNewSymlinks((prev) => {
+                        const updated = prev.filter((source) => source !== next);
+                        if (next !== newSource && !updated.includes(newSource)) {
+                          updated.push(newSource);
+                        }
+                        return updated;
+                      });
                     }}
                   >
                     {roots.map((root) => (

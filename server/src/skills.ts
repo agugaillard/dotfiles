@@ -1,7 +1,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ConfigError } from './db.js';
+import {
+  ConfigError,
+  listCreatedSkillIds,
+  markSkillCreatedByApp,
+  unmarkSkillCreatedByApp,
+} from './db.js';
 
 export type SkillSource = 'agents' | 'claude' | 'codex' | 'gemini' | 'opencode';
 
@@ -32,6 +37,7 @@ export type SkillSummary = {
   realFilePath: string;
   displayRealFilePath: string;
   isExternalSymlink: boolean;
+  createdByApp: boolean;
   updatedAt: string;
   sizeBytes: number;
   extraFiles: string[];
@@ -232,6 +238,7 @@ function scanSkills(): ScannedSkill[] {
     {
       slug: string;
       primarySource: SkillSource;
+      primaryIsSymlink: boolean;
       filePath: string;
       realFilePath: string;
       realDirPath: string;
@@ -287,19 +294,18 @@ function scanSkills(): ScannedSkill[] {
         if (!existing.sources.some((s) => s.source === def.source && s.path === entryPath)) {
           existing.sources.push(sourceRef);
         }
-        // Prefer a real (non-symlink) directory over a symlink alias within the same root
-        if (
-          existing.primarySource === def.source &&
-          !sourceRef.isSymlink &&
-          existing.sources[0]?.isSymlink
-        ) {
+        // Prefer the real (non-symlink) directory over any symlink alias.
+        if (existing.primaryIsSymlink && !sourceRef.isSymlink) {
+          existing.primarySource = def.source;
           existing.slug = entry.name;
           existing.filePath = skillFile;
+          existing.primaryIsSymlink = false;
         }
       } else {
         byRealFile.set(realFilePath, {
           slug: entry.name,
           primarySource: def.source,
+          primaryIsSymlink: sourceRef.isSymlink,
           filePath: skillFile,
           realFilePath,
           realDirPath,
@@ -309,6 +315,7 @@ function scanSkills(): ScannedSkill[] {
     }
   }
 
+  const createdSkillIds = new Set(listCreatedSkillIds());
   const results: ScannedSkill[] = [];
   for (const item of byRealFile.values()) {
     let raw = '';
@@ -335,6 +342,7 @@ function scanSkills(): ScannedSkill[] {
         realFilePath: item.realFilePath,
         displayRealFilePath: toDisplayPath(item.realFilePath),
         isExternalSymlink: !isInsideAnySkillRoot(item.realDirPath),
+        createdByApp: createdSkillIds.has(id),
         updatedAt: stat.mtime.toISOString(),
         sizeBytes: stat.size,
         extraFiles: listExtraFiles(item.realDirPath),
@@ -460,7 +468,10 @@ export function createSkill(input: Record<string, unknown>): SkillDetail {
   }
 
   const source = parseSource(input.source, 'agents');
-  const symlinkTargets = parseSymlinkTargets(input.symlinkTo, source);
+  const symlinkTargets =
+    input.symlinkTo === undefined || input.symlinkTo === null
+      ? SKILL_ROOT_DEFS.map((def) => def.source).filter((item) => item !== source)
+      : parseSymlinkTargets(input.symlinkTo, source);
   const rootDir = rootDirFor(source);
   const skillDir = path.join(rootDir, slug);
   if (!isInsideDir(skillDir, rootDir)) {
@@ -481,7 +492,9 @@ export function createSkill(input: Record<string, unknown>): SkillDetail {
     syncSymlinks(realDirPath, slug, source, symlinkTargets);
   }
 
-  return getSkill(`${source}:${slug}`);
+  const created = getSkill(`${source}:${slug}`);
+  markSkillCreatedByApp(created.id);
+  return { ...created, createdByApp: true };
 }
 
 export function updateSkill(id: string, input: Record<string, unknown>): SkillDetail {
@@ -528,6 +541,8 @@ export function deleteSkill(id: string): { ok: boolean; keptExternalTarget: bool
       // ignore already removed
     }
   }
+
+  unmarkSkillCreatedByApp(found.summary.id);
 
   // If the real directory lives OUTSIDE the agent skill roots (for example
   // ~/Dev/me/skills/personal), never delete the user's external source repo.

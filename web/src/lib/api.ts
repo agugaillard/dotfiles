@@ -1204,6 +1204,7 @@ export type SkillSummary = {
   realFilePath: string;
   displayRealFilePath: string;
   isExternalSymlink: boolean;
+  createdByApp: boolean;
   updatedAt: string;
   sizeBytes: number;
   extraFiles: string[];
