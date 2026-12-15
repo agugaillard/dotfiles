@@ -55,10 +55,6 @@ const SKILL_ROOT_DEFS: { source: SkillSource; label: string; rel: string[] }[] =
   { source: 'gemini', label: 'Gemini', rel: ['.gemini', 'config', 'skills'] },
 ];
 
-function skillIdFor(source: SkillSource, slug: string): string {
-  return source === 'agents' ? slug : `${source}:${slug}`;
-}
-
 const VALID_SOURCES = new Set<SkillSource>(SKILL_ROOT_DEFS.map((r) => r.source));
 const SLUG_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const MAX_SKILL_BYTES = 512 * 1024;
@@ -330,7 +326,7 @@ function scanSkills(): ScannedSkill[] {
       continue;
     }
     const parsed = parseSkillFrontmatter(raw);
-    const id = skillIdFor(item.primarySource, item.slug);
+    const id = `${item.primarySource}:${item.slug}`;
     results.push({
       realDirPath: item.realDirPath,
       summary: {
@@ -495,7 +491,7 @@ export function createSkill(input: Record<string, unknown>): SkillDetail {
     syncSymlinks(realDirPath, slug, source, symlinkTargets);
   }
 
-  const created = getSkill(skillIdFor(source, slug));
+  const created = getSkill(`${source}:${slug}`);
   markSkillCreatedByApp(created.id);
   return { ...created, createdByApp: true };
 }

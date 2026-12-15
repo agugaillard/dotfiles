@@ -938,11 +938,11 @@ function initializeDatabase(db: DatabaseSync, filePath: string): void {
   migrateProfileColumns(db);
   migrateGithubReviewSessionKinds(db);
   migrateGithubReviewCommentContext(db);
-  // Legacy app-created skill IDs included the default "agents:" prefix.
+  // App-created skills in the default agents directory use the agents: prefix.
   db.exec(
-    "UPDATE OR IGNORE created_skills SET skill_id = substr(skill_id, 8) WHERE skill_id LIKE 'agents:%'",
+    "UPDATE OR IGNORE created_skills SET skill_id = 'agents:' || skill_id WHERE skill_id NOT LIKE '%:%'",
   );
-  db.exec("DELETE FROM created_skills WHERE skill_id LIKE 'agents:%'");
+  db.exec("DELETE FROM created_skills WHERE skill_id NOT LIKE '%:%'");
   db.exec(
     'CREATE INDEX IF NOT EXISTS automation_runs_automation_idx ON automation_runs(profile_id, automation_id);',
   );
