@@ -15136,7 +15136,6 @@ button.task-assoc-chip {
   min-height: 0;
   overflow-y: auto;
   padding: 24px 28px 36px;
-  scroll-behavior: smooth;
 }
 
 .orca-chat-column {
@@ -29412,6 +29411,279 @@ button.task-assoc-chip {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.skill-file-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.skill-file-tab,
+.skill-file-tab-wrap {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 1;
+}
+
+.skill-file-tab {
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.skill-file-tab:hover,
+.skill-file-tab-wrap:hover {
+  color: var(--text);
+  border-color: var(--accent-border);
+}
+
+.skill-file-tab.is-active,
+.skill-file-tab-wrap.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--text);
+}
+
+.skill-file-tab-main {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 11.5px;
+  padding: 6px 4px 6px 10px;
+  cursor: pointer;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skill-file-tab-remove {
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 7px 5px 2px;
+}
+
+.skill-file-tab-remove:hover {
+  color: var(--danger);
+}
+
+.skill-file-tab.is-add {
+  border-style: dashed;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.skill-file-path-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+}
+
+.skill-file-path-input:focus {
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.skill-extra-files-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.skill-extra-files-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.skill-extra-files-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.skill-extra-files-hint {
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.skill-extra-files-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skill-extra-file {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+}
+
+.skill-extra-file-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.skill-extra-file-textarea {
+  width: 100%;
+  min-height: 110px;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+.skill-import-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.skill-import-summary {
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.skill-import-link-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.skill-import-link-check input {
+  margin-top: 2px;
+}
+
+.skill-path-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.skill-path-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.skill-dir-browser {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+}
+
+.skill-dir-browser-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.skill-dir-current {
+  font-size: 11.5px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.skill-dir-browser-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.skill-dir-has-skill {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--ok, var(--accent));
+}
+
+.skill-dir-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.skill-dir-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.skill-dir-entry:hover {
+  background: var(--bg-hover, rgba(127, 127, 127, 0.1));
+  border-color: var(--border-soft);
+}
+
+.skill-dir-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skill-dir-badge {
+  font-size: 10px;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.skill-dir-empty {
+  padding: 8px 4px;
+  font-size: 11.5px;
 }
 
 /* Create Skill Modal ----------------------------------------------------- */
