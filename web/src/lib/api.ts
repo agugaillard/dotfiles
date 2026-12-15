@@ -1184,7 +1184,7 @@ export type CronGeneration = {
   explanation: string;
 };
 
-export type SkillSource = 'agents' | 'claude' | 'codex' | 'gemini' | 'opencode';
+export type SkillSource = 'agents' | 'claude' | 'codex' | 'gemini';
 
 export type SkillRootInfo = {
   source: SkillSource;

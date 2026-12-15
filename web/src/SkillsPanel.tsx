@@ -30,7 +30,6 @@ const SOURCE_LABELS: Record<SkillSource, string> = {
   claude: 'Claude',
   codex: 'Codex',
   gemini: 'Gemini',
-  opencode: 'OpenCode',
 };
 
 function slugify(value: string): string {

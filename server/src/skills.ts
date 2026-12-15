@@ -8,7 +8,7 @@ import {
   unmarkSkillCreatedByApp,
 } from './db.js';
 
-export type SkillSource = 'agents' | 'claude' | 'codex' | 'gemini' | 'opencode';
+export type SkillSource = 'agents' | 'claude' | 'codex' | 'gemini';
 
 export type SkillRootInfo = {
   source: SkillSource;
@@ -53,7 +53,6 @@ const SKILL_ROOT_DEFS: { source: SkillSource; label: string; rel: string[] }[] =
   { source: 'claude', label: 'Claude', rel: ['.claude', 'skills'] },
   { source: 'codex', label: 'Codex', rel: ['.codex', 'skills'] },
   { source: 'gemini', label: 'Gemini', rel: ['.gemini', 'config', 'skills'] },
-  { source: 'opencode', label: 'OpenCode', rel: ['.config', 'opencode', 'skills'] },
 ];
 
 const VALID_SOURCES = new Set<SkillSource>(SKILL_ROOT_DEFS.map((r) => r.source));
