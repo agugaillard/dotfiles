@@ -2389,15 +2389,11 @@ export default function Settings() {
                       <span className="sv-pill is-ok">
                         {t('Installed', 'Instalado')}
                       </span>
-                      <span
-                        className={`sv-pill ${
-                          xjCliStatus.inPath ? 'is-ok' : 'is-warn'
-                        }`}
-                      >
-                        {xjCliStatus.inPath
-                          ? t('Available in PATH', 'Disponible en el PATH')
-                          : t('Directory not in PATH', 'Directorio fuera del PATH')}
-                      </span>
+                      {!xjCliStatus.inPath && (
+                        <span className="sv-pill is-warn">
+                          {t('Directory not in PATH', 'Directorio fuera del PATH')}
+                        </span>
+                      )}
                     </div>
                   </div>
                 ) : (
