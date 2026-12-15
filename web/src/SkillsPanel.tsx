@@ -394,6 +394,35 @@ export function SkillsPanel({
 
       <div className="auto-bar skill-filter-bar">
         <div className="auto-bar-left">
+          <div
+            className="auto-status-pills skill-origin-pills"
+            role="tablist"
+            aria-label={t('Filter skills by origin', 'Filtrar skills por origen')}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={originFilter === 'app'}
+              className={`auto-filter-pill${originFilter === 'app' ? ' is-active' : ''}`}
+              onClick={() => {
+                setOriginFilter('app');
+                setSourceFilter('all');
+              }}
+            >
+              <span>{t('Created by app', 'Creadas por la app')}</span>
+              <span className="auto-pill-count mono">{appCreatedCount}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={originFilter === 'all'}
+              className={`auto-filter-pill${originFilter === 'all' ? ' is-active' : ''}`}
+              onClick={() => setOriginFilter('all')}
+            >
+              <span>{t('All skills', 'Todas las skills')}</span>
+              <span className="auto-pill-count mono">{skills.length}</span>
+            </button>
+          </div>
           {originFilter === 'all' && (
           <div className="auto-status-pills" role="tablist" aria-label={t('Filter by directory', 'Filtrar por directorio')}>
             <button
@@ -425,35 +454,6 @@ export function SkillsPanel({
         </div>
 
         <div className="auto-bar-right">
-          <div
-            className="auto-status-pills skill-origin-pills"
-            role="tablist"
-            aria-label={t('Filter skills by origin', 'Filtrar skills por origen')}
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={originFilter === 'app'}
-              className={`auto-filter-pill${originFilter === 'app' ? ' is-active' : ''}`}
-              onClick={() => {
-                setOriginFilter('app');
-                setSourceFilter('all');
-              }}
-            >
-              <span>{t('Created by app', 'Creadas por la app')}</span>
-              <span className="auto-pill-count mono">{appCreatedCount}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={originFilter === 'all'}
-              className={`auto-filter-pill${originFilter === 'all' ? ' is-active' : ''}`}
-              onClick={() => setOriginFilter('all')}
-            >
-              <span>{t('All skills', 'Todas las skills')}</span>
-              <span className="auto-pill-count mono">{skills.length}</span>
-            </button>
-          </div>
           <div className="auto-search skill-search">
             <Icon name="search" width={13} height={13} />
             <input

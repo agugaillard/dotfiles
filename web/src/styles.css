@@ -28929,6 +28929,10 @@ button.task-assoc-chip {
   margin-top: 0;
 }
 
+.skill-filter-bar .auto-bar-right {
+  margin-left: auto;
+}
+
 .skill-search input {
   width: 240px;
 }
