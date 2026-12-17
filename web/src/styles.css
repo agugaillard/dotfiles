@@ -274,14 +274,14 @@ code {
 
 .shell {
   display: grid;
-  grid-template-columns: 244px minmax(0, 1fr);
+  grid-template-columns: 216px minmax(0, 1fr);
   min-height: calc(100vh - 30px);
   padding-bottom: 30px;
   background: var(--bg);
 }
 
 .shell.has-agents-sidebar {
-  grid-template-columns: 244px minmax(0, 1fr) 360px;
+  grid-template-columns: 216px minmax(0, 1fr) 360px;
 }
 
 .sidebar {
@@ -291,7 +291,7 @@ code {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 12px 10px 10px;
+  padding: 12px 8px 10px;
   background: var(--bg-sidebar);
   border-right: 1px solid var(--border);
   z-index: 20;
@@ -2190,11 +2190,11 @@ code {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 6px 9px;
+  gap: 8px;
+  padding: 6px 7px;
   border-radius: var(--radius-sm);
   color: var(--text-muted);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
   transition: background 120ms ease, color 120ms ease;
 }
@@ -4989,7 +4989,7 @@ button.row-link {
 
 .pr-terminal-drawer {
   position: fixed;
-  left: 244px;
+  left: 216px;
   right: 0;
   bottom: 30px;
   z-index: 80;
@@ -6136,7 +6136,7 @@ button.row-link {
 
 @media (max-width: 980px) {
   .shell.has-agents-sidebar {
-    grid-template-columns: 244px minmax(0, 1fr);
+    grid-template-columns: 216px minmax(0, 1fr);
   }
 
   .shell.has-agents-sidebar.is-sidebar-collapsed {
