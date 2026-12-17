@@ -12951,8 +12951,8 @@ button.task-assoc-chip {
 }
 
 .side-chat-context-toggle.is-on {
-  border-color: color-mix(in srgb, var(--ok-border) 85%, var(--border-soft));
-  background: color-mix(in srgb, var(--ok-soft) 50%, var(--bg-raised));
+  border-color: color-mix(in srgb, var(--accent-border) 85%, var(--border-soft));
+  background: color-mix(in srgb, var(--accent-soft) 50%, var(--bg-raised));
 }
 
 .side-chat-context-switch {
@@ -12978,7 +12978,7 @@ button.task-assoc-chip {
 }
 
 .side-chat-context-toggle.is-on .side-chat-context-switch {
-  background: var(--ok-text);
+  background: var(--accent);
 }
 
 .side-chat-context-toggle.is-on .side-chat-context-switch::after {
