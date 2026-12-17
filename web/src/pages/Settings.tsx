@@ -2528,8 +2528,8 @@ export default function Settings() {
                 <h2>AWS</h2>
                 <p>
                   {t(
-                    'Choose which authenticator key SAML login uses for each AWS / SAML account. You can still change it on each login.',
-                    'Elegí qué key del autenticador usa el login SAML para cada cuenta de AWS / SAML. También la podés cambiar en cada login.',
+                    'Choose which authenticator key SAML login uses for each AWS / SAML account. By default no key is used and the MFA code is requested manually.',
+                    'Elegí qué key del autenticador usa el login SAML para cada cuenta de AWS / SAML. Por defecto no se usa ninguna key y el código MFA se pide manualmente.',
                   )}
                 </p>
               </div>
@@ -2551,13 +2551,11 @@ export default function Settings() {
                 samlAccounts.accounts.map((account) => {
                   const stored = awsAuthKeys[account] ?? readSelectedAuthenticator(account);
                   const selectValue =
-                    stored === 'manual'
-                      ? 'manual'
-                      : stored &&
-                          authenticatorKeys.some((key) => String(key.id) === stored)
-                        ? stored
-                        : '';
-                  const firstKey = authenticatorKeys[0];
+                    stored &&
+                    stored !== 'manual' &&
+                    authenticatorKeys.some((key) => String(key.id) === stored)
+                      ? stored
+                      : '';
                   return (
                     <div className="sv-list-row" key={account}>
                       <div className="sv-list-main">
@@ -2595,16 +2593,7 @@ export default function Settings() {
                           }}
                         >
                           <option value="">
-                            {firstKey
-                              ? t(
-                                  'Default ({name})',
-                                  'Por defecto ({name})',
-                                  { name: totpKeyLabel(firstKey) },
-                                )
-                              : t('Default (manual code)', 'Por defecto (código manual)')}
-                          </option>
-                          <option value="manual">
-                            {t('Manual code', 'Código manual')}
+                            {t('Default (no key)', 'Por defecto (sin key)')}
                           </option>
                           {authenticatorKeys.map((key) => (
                             <option key={key.id} value={String(key.id)}>

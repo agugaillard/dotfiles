@@ -132,12 +132,11 @@ export function SamlLoginDrawer({
         if (!alive) return;
         setAuthKeys(keys);
         const stored = readSelectedAuthenticator(account);
-        if (stored === 'manual') {
-          setSelectedKeyId('');
-        } else {
-          const selected =
-            keys.find((key) => String(key.id) === stored) ?? keys[0] ?? null;
+        if (stored && stored !== 'manual') {
+          const selected = keys.find((key) => String(key.id) === stored) ?? null;
           setSelectedKeyId(selected ? String(selected.id) : '');
+        } else {
+          setSelectedKeyId('');
         }
       })
       .catch(() => {
