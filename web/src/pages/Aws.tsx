@@ -337,7 +337,7 @@ function SetupHelp({
                 onClick={() => onOpenSaml(samlAccount)}
               >
                 <Icon name="key" width={14} height={14} />
-                <span>{t('SAML login', 'Login SAML')}</span>
+                <span>{t('Sign in', 'Iniciar sesión')}</span>
               </button>
             )}
             <button
@@ -1851,6 +1851,24 @@ export default function Aws() {
               </span>
             )}
 
+            {samlAccount && (
+              <button
+                type="button"
+                className={`btn git-refresh-btn aws-login-btn${
+                  status?.configured && !status.reachable ? ' btn-primary' : ''
+                }`}
+                title={t(
+                  'Sign in to AWS as {account}',
+                  'Iniciar sesión en AWS como {account}',
+                  { account: samlAccount },
+                )}
+                onClick={() => openSamlLogin(samlAccount)}
+              >
+                <Icon name="key" width={13} height={13} />
+                <span>{t('Sign in', 'Iniciar sesión')}</span>
+              </button>
+            )}
+
             <button
               type="button"
               className={`btn git-refresh-btn kube-refresh-btn${
@@ -1951,25 +1969,6 @@ export default function Aws() {
           </div>
 
           <div className="aws-identity-right">
-            <button
-              className={`btn btn-sm aws-saml-btn${
-                status?.configured && !status.reachable && samlAccount ? ' btn-primary' : ''
-              }`}
-              type="button"
-              disabled={!samlAccount}
-              title={
-                samlAccount
-                  ? `saml2aws login -a ${samlAccount}`
-                  : t('No SAML accounts configured', 'No hay cuentas SAML configuradas')
-              }
-              onClick={() => {
-                if (samlAccount) openSamlLogin(samlAccount);
-              }}
-            >
-              <Icon name="key" width={12} height={12} />
-              <span>{t('SAML', 'SAML')}</span>
-            </button>
-
             {status?.reachable && (
               <a
                 className="aws-console-link"
@@ -2156,7 +2155,7 @@ export default function Aws() {
                 onClick={() => openSamlLogin(samlAccount)}
               >
                 <Icon name="key" width={12} height={12} />
-                <span>{t('SAML login', 'Login SAML')}</span>
+                <span>{t('Sign in', 'Iniciar sesión')}</span>
               </button>
             )}
             <button
