@@ -2115,17 +2115,17 @@ code {
   }
 
   .shell.is-sidebar-collapsed {
-    grid-template-columns: 62px minmax(0, 1fr);
+    grid-template-columns: 48px minmax(0, 1fr);
   }
 
   .shell.has-agents-sidebar.is-sidebar-collapsed {
-    grid-template-columns: 62px minmax(0, 1fr) 360px;
+    grid-template-columns: 48px minmax(0, 1fr) 360px;
   }
 
   .sidebar.is-collapsed {
     align-items: center;
-    padding-left: 8px;
-    padding-right: 8px;
+    padding-left: 6px;
+    padding-right: 6px;
   }
 
   .sidebar.is-collapsed .sidebar-top,
@@ -5002,7 +5002,7 @@ button.row-link {
 }
 
 .shell.is-sidebar-collapsed .pr-terminal-drawer {
-  left: 62px;
+  left: 48px;
 }
 
 .pr-terminal-bar {
@@ -6140,7 +6140,7 @@ button.row-link {
   }
 
   .shell.has-agents-sidebar.is-sidebar-collapsed {
-    grid-template-columns: 62px minmax(0, 1fr);
+    grid-template-columns: 48px minmax(0, 1fr);
   }
 
   .agents-sidebar {
