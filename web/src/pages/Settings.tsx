@@ -777,6 +777,8 @@ export default function Settings() {
   const [experimentalError, setExperimentalError] = useState<string | null>(null);
   const [savingOrca, setSavingOrca] = useState(false);
   const [orcaError, setOrcaError] = useState<string | null>(null);
+  const [savingAws, setSavingAws] = useState(false);
+  const [awsError, setAwsError] = useState<string | null>(null);
   const [savingGitPrompts, setSavingGitPrompts] = useState(false);
   const [gitPromptsError, setGitPromptsError] = useState<string | null>(null);
   const [promptTab, setPromptTab] = useState<'basic' | 'guided' | 'ai'>('basic');
@@ -1166,6 +1168,29 @@ export default function Settings() {
     }
   };
 
+  const saveAwsSettings = async () => {
+    if (!appForm) return;
+    setSavingAws(true);
+    setAwsError(null);
+    try {
+      const updated = await api.settings.app.update({
+        awsRegion: appForm.awsRegion,
+      } satisfies Partial<AppSettings>);
+      setAppForm((current) =>
+        current ? { ...current, awsRegion: updated.awsRegion } : current,
+      );
+      ui.toast(t('AWS settings saved', 'Configuración de AWS guardada'), 'ok');
+    } catch (err) {
+      setAwsError(
+        err instanceof Error
+          ? err.message
+          : t('Could not save AWS settings', 'No se pudo guardar la configuración de AWS'),
+      );
+    } finally {
+      setSavingAws(false);
+    }
+  };
+
   const saveOrcaSettings = async () => {
     if (!appForm) return;
     setSavingOrca(true);
@@ -1445,10 +1470,10 @@ export default function Settings() {
     'appearance theme light dark browser language apariencia tema idioma interfaz claro oscuro',
   );
   const showApplication = matchesText(
-    'application terminal aws profile region kubernetes kubeconfig context opencode port server model home prompt authenticator totp qr xj-cli xjcli cli install uninstall path binary aplicación perfil región contexto servidor puerto modelo autenticador instalar desinstalar',
+    'application terminal kubernetes kubeconfig context opencode port server model home prompt authenticator totp qr xj-cli xjcli cli install uninstall path binary aplicación perfil región contexto servidor puerto modelo autenticador instalar desinstalar',
   );
   const showAws = matchesText(
-    'aws saml login authenticator key clave autenticador sso saml2aws perfil profile',
+    'aws region región default profile perfil saml login authenticator key clave autenticador sso saml2aws',
   );
   const showOrca = matchesText(
     'orca host hosts environment environments project projects filter filters wildcard wildcards tool calls herramientas sesiones agentes',
@@ -2095,8 +2120,8 @@ export default function Settings() {
                 <h2>{t('Application', 'Aplicación')}</h2>
                 <p>
                   {t(
-                    'Terminal, AWS, Kubernetes defaults, OpenCode server, and the Home analysis prompt.',
-                    'Terminal, valores por defecto de AWS y Kubernetes, servidor OpenCode y prompt de análisis de Inicio.',
+                    'Terminal, Kubernetes defaults, OpenCode server, and the Home analysis prompt.',
+                    'Terminal, valores por defecto de Kubernetes, servidor OpenCode y prompt de análisis de Inicio.',
                   )}
                 </p>
               </div>
@@ -2141,28 +2166,6 @@ export default function Settings() {
                       <option value="true">{t('Enabled', 'Habilitado')}</option>
                       <option value="false">{t('Disabled', 'Deshabilitado')}</option>
                     </select>
-                  </div>
-                </div>
-
-                <div className="sv-row">
-                  <div className="sv-row-info">
-                    <strong>{t('Default AWS region', 'Región de AWS por defecto')}</strong>
-                    <span>
-                      {t(
-                        'Fallback region used alongside profiles discovered in ~/.aws.',
-                        'Región base usada junto con los perfiles descubiertos en ~/.aws.',
-                      )}
-                    </span>
-                  </div>
-                  <div className="sv-row-control">
-                    <input
-                      className="mono"
-                      value={appForm.awsRegion}
-                      placeholder="us-east-1"
-                      onChange={(event) =>
-                        setAppForm({ ...appForm, awsRegion: event.target.value })
-                      }
-                    />
                   </div>
                 </div>
 
@@ -2528,27 +2531,61 @@ export default function Settings() {
                 <h2>AWS</h2>
                 <p>
                   {t(
-                    'Choose which authenticator key SAML login uses for each AWS / SAML account. By default no key is used and the MFA code is requested manually.',
-                    'Elegí qué key del autenticador usa el login SAML para cada cuenta de AWS / SAML. Por defecto no se usa ninguna key y el código MFA se pide manualmente.',
+                    'Default AWS region and the authenticator key SAML login uses for each AWS / SAML account. By default no key is used and the MFA code is requested manually.',
+                    'Región de AWS por defecto y la key del autenticador que usa el login SAML para cada cuenta de AWS / SAML. Por defecto no se usa ninguna key y el código MFA se pide manualmente.',
                   )}
                 </p>
               </div>
             </div>
 
-            <div className="sv-surface">
-              {!samlAccounts ? (
-                <div className="sv-pad">
-                  <Skeleton lines={3} height={18} />
+            {loading || !appForm ? (
+              <div className="sv-surface sv-pad">
+                <Skeleton lines={4} height={18} />
+              </div>
+            ) : (
+              <form
+                id="aws-settings-form"
+                className="sv-surface"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void saveAwsSettings();
+                }}
+              >
+                <div className="sv-row">
+                  <div className="sv-row-info">
+                    <strong>{t('Default AWS region', 'Región de AWS por defecto')}</strong>
+                    <span>
+                      {t(
+                        'Fallback region used alongside profiles discovered in ~/.aws.',
+                        'Región base usada junto con los perfiles descubiertos en ~/.aws.',
+                      )}
+                    </span>
+                  </div>
+                  <div className="sv-row-control">
+                    <input
+                      className="mono"
+                      value={appForm.awsRegion}
+                      placeholder="us-east-1"
+                      onChange={(event) =>
+                        setAppForm({ ...appForm, awsRegion: event.target.value })
+                      }
+                    />
+                  </div>
                 </div>
-              ) : !samlAccounts.available || samlAccounts.accounts.length === 0 ? (
-                <p className="sv-empty">
-                  {t(
-                    'No SAML accounts found in ~/.saml2aws.',
-                    'No se encontraron cuentas SAML en ~/.saml2aws.',
-                  )}
-                </p>
-              ) : (
-                samlAccounts.accounts.map((account) => {
+
+                {!samlAccounts ? (
+                  <div className="sv-pad">
+                    <Skeleton lines={3} height={18} />
+                  </div>
+                ) : !samlAccounts.available || samlAccounts.accounts.length === 0 ? (
+                  <p className="sv-empty">
+                    {t(
+                      'No SAML accounts found in ~/.saml2aws.',
+                      'No se encontraron cuentas SAML en ~/.saml2aws.',
+                    )}
+                  </p>
+                ) : (
+                  samlAccounts.accounts.map((account) => {
                   const stored = awsAuthKeys[account] ?? readSelectedAuthenticator(account);
                   const selectValue =
                     stored &&
@@ -2604,9 +2641,31 @@ export default function Settings() {
                       </div>
                     </div>
                   );
-                })
-              )}
-            </div>
+                  })
+                )}
+
+                {awsError && (
+                  <div className="sv-pad">
+                    <div className="alert">{awsError}</div>
+                  </div>
+                )}
+
+                <div className="sv-surface-foot">
+                  <span>
+                    {t('Saved for the active profile.', 'Se guarda por perfil activo.')}
+                  </span>
+                  <button
+                    className="btn btn-sm btn-primary sv-btn"
+                    type="submit"
+                    disabled={savingAws}
+                  >
+                    {savingAws
+                      ? t('Saving…', 'Guardando…')
+                      : t('Save changes', 'Guardar cambios')}
+                  </button>
+                </div>
+              </form>
+            )}
             {authenticatorKeys.length === 0 && samlAccounts?.available && (
               <p className="sv-empty">
                 {t(
