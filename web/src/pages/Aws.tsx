@@ -1735,12 +1735,19 @@ export default function Aws() {
 
   const searchPlaceholder =
     tab === 'ec2'
-      ? t('Filter instances by name, ID, type, state, AZ, IP…', 'Filtrar instancias por nombre, ID, tipo, estado, AZ, IP…')
+      ? t('Search EC2…', 'Buscar en EC2…')
       : tab === 's3'
-        ? t('Filter buckets by name…', 'Filtrar buckets por nombre…')
+        ? t('Search buckets…', 'Buscar buckets…')
         : tab === 'lambda'
-          ? t('Filter functions by name, runtime…', 'Filtrar funciones por nombre, runtime…')
-          : t('Filter alarms by name, metric, namespace…', 'Filtrar alarmas por nombre, métrica, namespace…');
+          ? t('Search functions…', 'Buscar funciones…')
+          : t('Search alarms…', 'Buscar alarmas…');
+
+  const hasTabFilters =
+    (tab === 'ec2' && availableAzs.length > 1) ||
+    (tab === 's3' && allBuckets.length > 1) ||
+    (tab === 'lambda' &&
+      (availableRuntimes.length > 1 || allFunctions.length > 1)) ||
+    (tab === 'alarms' && availableNamespaces.length > 1);
 
   const principalLabel = shortPrincipalFromArn(status?.arn ?? null);
   const footerSummary = [
@@ -1757,9 +1764,9 @@ export default function Aws() {
   return (
     <div className="git-hub aws-hub">
       <div className="jira-toolbar aws-toolbar">
-        <div className="git-topbar aws-topbar">
+        <div className="aws-topline">
           <div
-            className="git-segmented"
+            className="git-segmented aws-service-tabs"
             role="tablist"
             aria-label={t('AWS services', 'Servicios de AWS')}
           >
@@ -1839,7 +1846,77 @@ export default function Aws() {
             </button>
           </div>
 
-          <div className="git-topbar-right">
+          <div className="aws-context">
+            <span
+              className={`git-status-dot tone-${
+                reachable ? 'accent' : statusLoading ? 'warn' : 'bad'
+              }${statusLoading ? ' is-pulse' : ''}`}
+              title={
+                reachable
+                  ? t('Connected to AWS', 'Conectado a AWS')
+                  : statusLoading
+                    ? t('Checking AWS session…', 'Comprobando sesión de AWS…')
+                    : t('Not authenticated', 'Sin autenticar')
+              }
+            />
+            <Icon name="aws" width={15} height={15} className="aws-identity-logo" />
+
+            {profileOptions.length > 0 && (
+              <select
+                className="git-select aws-inline-select aws-profile-select"
+                value={profile}
+                aria-label={t('AWS profile', 'Perfil de AWS')}
+                onChange={(event) => changeProfile(event.target.value)}
+              >
+                <option value="">{t('Auto profile', 'Perfil automático')}</option>
+                {profileOptions.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {regionOptions.length > 0 && (
+              <select
+                className="git-select aws-inline-select aws-region-select mono"
+                value={activeRegion}
+                aria-label={t('AWS region', 'Región de AWS')}
+                onChange={(event) => changeRegion(event.target.value)}
+              >
+                {regionOptions.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          <div className="git-search-wrap jira-search-wrap aws-search-wrap">
+            <Icon name="search" width={14} height={14} />
+            <input
+              ref={searchRef}
+              type="search"
+              placeholder={searchPlaceholder}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            {search ? (
+              <button
+                type="button"
+                className="git-search-clear"
+                onClick={() => setSearch('')}
+                aria-label={t('Clear search', 'Limpiar búsqueda')}
+              >
+                <Icon name="x" width={12} height={12} />
+              </button>
+            ) : (
+              <kbd className="git-search-kbd">/</kbd>
+            )}
+          </div>
+
+          <div className="aws-topline-actions">
             {lastUpdated && (
               <span className="git-updated-at mono">
                 {loading
@@ -1871,7 +1948,7 @@ export default function Aws() {
 
             <button
               type="button"
-              className={`btn git-refresh-btn kube-refresh-btn${
+              className={`btn git-refresh-btn kube-refresh-btn aws-refresh-btn${
                 loading || statusLoading ? ' is-spinning' : ''
               }`}
               onClick={() => {
@@ -1880,96 +1957,51 @@ export default function Aws() {
               }}
               disabled={loading || statusLoading}
               title={t('Refresh AWS data (R)', 'Actualizar datos de AWS (R)')}
+              aria-label={t('Refresh AWS data (R)', 'Actualizar datos de AWS (R)')}
             >
               <Icon name="refresh" width={13} height={13} />
-              <span>{t('Refresh', 'Actualizar')}</span>
             </button>
           </div>
         </div>
 
-        <div className="aws-identity-strip">
-          <div className="aws-identity-left">
-            <span
-              className={`git-status-dot tone-${
-                reachable ? 'accent' : statusLoading ? 'warn' : 'bad'
-              }${statusLoading ? ' is-pulse' : ''}`}
-              title={
-                reachable
-                  ? t('Connected to AWS', 'Conectado a AWS')
-                  : statusLoading
-                    ? t('Checking AWS session…', 'Comprobando sesión de AWS…')
-                    : t('Not authenticated', 'Sin autenticar')
-              }
-            />
-            <Icon name="aws" width={15} height={15} className="aws-identity-logo" />
+        {status?.reachable && (
+          <div className="aws-identity-strip">
+            <div className="aws-identity-left">
+              {status.account && (
+                <button
+                  type="button"
+                  className="aws-identity-chip mono"
+                  title={t('Click to copy AWS Account ID', 'Hacé clic para copiar el ID de cuenta AWS')}
+                  onClick={() =>
+                    void copyWithToast(
+                      status.account!,
+                      t('Account ID copied', 'ID de cuenta copiado'),
+                    )
+                  }
+                >
+                  <span>{status.account}</span>
+                  <Icon name="copy" width={11} height={11} />
+                </button>
+              )}
 
-            {profileOptions.length > 0 && (
-              <select
-                className="git-select aws-inline-select"
-                value={profile}
-                aria-label={t('AWS profile', 'Perfil de AWS')}
-                onChange={(event) => changeProfile(event.target.value)}
-              >
-                <option value="">{t('Auto profile', 'Perfil automático')}</option>
-                {profileOptions.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            )}
+              {principalLabel && (
+                <button
+                  type="button"
+                  className="aws-identity-arn mono"
+                  title={status.arn ?? principalLabel}
+                  onClick={() =>
+                    void copyWithToast(
+                      status.arn ?? principalLabel,
+                      t('Caller ARN copied', 'ARN copiado'),
+                    )
+                  }
+                >
+                  {principalLabel}
+                </button>
+              )}
+            </div>
 
-            {regionOptions.length > 0 && (
-              <select
-                className="git-select aws-inline-select mono"
-                value={activeRegion}
-                aria-label={t('AWS region', 'Región de AWS')}
-                onChange={(event) => changeRegion(event.target.value)}
-              >
-                {regionOptions.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            )}
-
-            {status?.reachable && status.account && (
-              <button
-                type="button"
-                className="aws-identity-chip mono"
-                title={t('Click to copy AWS Account ID', 'Hacé clic para copiar el ID de cuenta AWS')}
-                onClick={() =>
-                  void copyWithToast(
-                    status.account!,
-                    t('Account ID copied', 'ID de cuenta copiado'),
-                  )
-                }
-              >
-                <span>{status.account}</span>
-                <Icon name="copy" width={11} height={11} />
-              </button>
-            )}
-
-            {status?.reachable && principalLabel && (
-              <button
-                type="button"
-                className="aws-identity-arn mono"
-                title={status.arn ?? principalLabel}
-                onClick={() =>
-                  void copyWithToast(
-                    status.arn ?? principalLabel,
-                    t('Caller ARN copied', 'ARN copiado'),
-                  )
-                }
-              >
-                {principalLabel}
-              </button>
-            )}
-          </div>
-
-          <div className="aws-identity-right">
-            {status?.reachable && (
+            <div className="aws-identity-right">
               <a
                 className="aws-console-link"
                 href={awsConsoleUrl(tab, activeRegion)}
@@ -1982,121 +2014,100 @@ export default function Aws() {
                 <span>{t('Console', 'Consola')}</span>
                 <Icon name="external" width={12} height={12} />
               </a>
-            )}
+            </div>
           </div>
-        </div>
+        )}
 
-        <div className="jira-toolbar-main aws-filter-row">
-          <div className="git-search-wrap jira-search-wrap">
-            <Icon name="search" width={14} height={14} />
-            <input
-              ref={searchRef}
-              type="search"
-              placeholder={searchPlaceholder}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-            {search ? (
-              <button
-                type="button"
-                className="git-search-clear"
-                onClick={() => setSearch('')}
-                aria-label={t('Clear search', 'Limpiar búsqueda')}
+        {hasTabFilters && (
+          <div className="jira-toolbar-main aws-filter-row">
+            {tab === 'ec2' && availableAzs.length > 1 && (
+              <select
+                className="git-select jira-toolbar-select mono"
+                value={azFilter}
+                aria-label={t('Filter by Availability Zone', 'Filtrar por zona de disponibilidad')}
+                onChange={(event) => {
+                  setAzFilter(event.target.value);
+                  setFocusedKey(null);
+                }}
               >
-                <Icon name="x" width={12} height={12} />
-              </button>
-            ) : (
-              <kbd className="git-search-kbd">/</kbd>
+                <option value="">{t('All AZs', 'Todas las AZ')}</option>
+                {availableAzs.map((az) => (
+                  <option key={az} value={az}>
+                    {az}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {tab === 's3' && allBuckets.length > 1 && (
+              <select
+                className="git-select jira-toolbar-select"
+                value={s3Sort}
+                aria-label={t('Sort buckets', 'Ordenar buckets')}
+                onChange={(event) => setS3Sort(event.target.value as S3Sort)}
+              >
+                <option value="name">{t('Name (A–Z)', 'Nombre (A–Z)')}</option>
+                <option value="newest">{t('Newest first', 'Más recientes')}</option>
+                <option value="oldest">{t('Oldest first', 'Más antiguos')}</option>
+              </select>
+            )}
+
+            {tab === 'lambda' && (
+              <>
+                {availableRuntimes.length > 1 && (
+                  <select
+                    className="git-select jira-toolbar-select mono"
+                    value={runtimeFilter}
+                    aria-label={t('Filter by runtime', 'Filtrar por runtime')}
+                    onChange={(event) => {
+                      setRuntimeFilter(event.target.value);
+                      setFocusedKey(null);
+                    }}
+                  >
+                    <option value="">{t('All runtimes', 'Todos los runtimes')}</option>
+                    {availableRuntimes.map((rt) => (
+                      <option key={rt} value={rt}>
+                        {rt}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {allFunctions.length > 1 && (
+                  <select
+                    className="git-select jira-toolbar-select"
+                    value={lambdaSort}
+                    aria-label={t('Sort functions', 'Ordenar funciones')}
+                    onChange={(event) => setLambdaSort(event.target.value as LambdaSort)}
+                  >
+                    <option value="name">{t('Name (A–Z)', 'Nombre (A–Z)')}</option>
+                    <option value="modified">{t('Recently modified', 'Modificadas recientemente')}</option>
+                    <option value="memory">{t('Highest memory', 'Mayor memoria')}</option>
+                    <option value="size">{t('Largest package', 'Mayor tamaño')}</option>
+                  </select>
+                )}
+              </>
+            )}
+
+            {tab === 'alarms' && availableNamespaces.length > 1 && (
+              <select
+                className="git-select jira-toolbar-select mono"
+                value={namespaceFilter}
+                aria-label={t('Filter by namespace', 'Filtrar por namespace')}
+                onChange={(event) => {
+                  setNamespaceFilter(event.target.value);
+                  setFocusedKey(null);
+                }}
+              >
+                <option value="">{t('All namespaces', 'Todos los namespaces')}</option>
+                {availableNamespaces.map((ns) => (
+                  <option key={ns} value={ns}>
+                    {ns}
+                  </option>
+                ))}
+              </select>
             )}
           </div>
-
-          {tab === 'ec2' && availableAzs.length > 1 && (
-            <select
-              className="git-select jira-toolbar-select mono"
-              value={azFilter}
-              aria-label={t('Filter by Availability Zone', 'Filtrar por zona de disponibilidad')}
-              onChange={(event) => {
-                setAzFilter(event.target.value);
-                setFocusedKey(null);
-              }}
-            >
-              <option value="">{t('All AZs', 'Todas las AZ')}</option>
-              {availableAzs.map((az) => (
-                <option key={az} value={az}>
-                  {az}
-                </option>
-              ))}
-            </select>
-          )}
-
-          {tab === 's3' && allBuckets.length > 1 && (
-            <select
-              className="git-select jira-toolbar-select"
-              value={s3Sort}
-              aria-label={t('Sort buckets', 'Ordenar buckets')}
-              onChange={(event) => setS3Sort(event.target.value as S3Sort)}
-            >
-              <option value="name">{t('Name (A–Z)', 'Nombre (A–Z)')}</option>
-              <option value="newest">{t('Newest first', 'Más recientes')}</option>
-              <option value="oldest">{t('Oldest first', 'Más antiguos')}</option>
-            </select>
-          )}
-
-          {tab === 'lambda' && (
-            <>
-              {availableRuntimes.length > 1 && (
-                <select
-                  className="git-select jira-toolbar-select mono"
-                  value={runtimeFilter}
-                  aria-label={t('Filter by runtime', 'Filtrar por runtime')}
-                  onChange={(event) => {
-                    setRuntimeFilter(event.target.value);
-                    setFocusedKey(null);
-                  }}
-                >
-                  <option value="">{t('All runtimes', 'Todos los runtimes')}</option>
-                  {availableRuntimes.map((rt) => (
-                    <option key={rt} value={rt}>
-                      {rt}
-                    </option>
-                  ))}
-                </select>
-              )}
-              {allFunctions.length > 1 && (
-                <select
-                  className="git-select jira-toolbar-select"
-                  value={lambdaSort}
-                  aria-label={t('Sort functions', 'Ordenar funciones')}
-                  onChange={(event) => setLambdaSort(event.target.value as LambdaSort)}
-                >
-                  <option value="name">{t('Name (A–Z)', 'Nombre (A–Z)')}</option>
-                  <option value="modified">{t('Recently modified', 'Modificadas recientemente')}</option>
-                  <option value="memory">{t('Highest memory', 'Mayor memoria')}</option>
-                  <option value="size">{t('Largest package', 'Mayor tamaño')}</option>
-                </select>
-              )}
-            </>
-          )}
-
-          {tab === 'alarms' && availableNamespaces.length > 1 && (
-            <select
-              className="git-select jira-toolbar-select mono"
-              value={namespaceFilter}
-              aria-label={t('Filter by namespace', 'Filtrar por namespace')}
-              onChange={(event) => {
-                setNamespaceFilter(event.target.value);
-                setFocusedKey(null);
-              }}
-            >
-              <option value="">{t('All namespaces', 'Todos los namespaces')}</option>
-              {availableNamespaces.map((ns) => (
-                <option key={ns} value={ns}>
-                  {ns}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
+        )}
 
         {tab === 'ec2' && allInstances.length > 0 && (
           <div className="git-filter-pills" role="group" aria-label={t('EC2 state filters', 'Filtros de estado EC2')}>

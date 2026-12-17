@@ -30428,13 +30428,91 @@ button.task-assoc-chip {
   gap: 8px;
 }
 
-.aws-inline-select {
+.aws-topline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.aws-service-tabs {
+  flex: none;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 8px;
+}
+
+.aws-service-tabs .git-segmented-btn {
   height: 26px;
-  max-width: 170px;
+  gap: 5px;
   padding: 0 8px;
+  font-size: 11.5px;
+}
+
+.aws-service-tabs .git-segmented-count {
+  min-width: 16px;
+  height: 15px;
+  padding: 0 4px;
+  font-size: 10px;
+}
+
+.aws-context {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-width: 0;
+}
+
+.aws-inline-select {
+  height: 28px;
+  max-width: 124px;
+  padding: 0 6px;
   border-color: var(--border-soft);
   background: var(--bg-raised);
+  font-size: 11px;
+}
+
+.aws-region-select {
+  max-width: 98px;
+}
+
+.aws-search-wrap {
+  flex: 1 1 120px;
+  min-width: 110px;
+}
+
+.aws-search-wrap > svg {
+  left: 8px;
+}
+
+.aws-search-wrap input {
+  height: 28px;
+  padding: 0 28px 0 27px;
+  font-size: 12px;
+}
+
+.aws-topline-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+
+.aws-topline-actions .aws-login-btn,
+.aws-topline-actions .aws-refresh-btn {
+  height: 28px;
+  padding: 0 8px;
+  gap: 5px;
   font-size: 11.5px;
+}
+
+.aws-topline-actions .aws-refresh-btn {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
 }
 
 .aws-saml-btn {
