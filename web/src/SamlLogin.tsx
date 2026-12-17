@@ -40,7 +40,7 @@ function authenticatorStorageKey(account: string): string {
   return `xj-aws-authenticator-key:${account}`;
 }
 
-function readSelectedAuthenticator(account: string): string {
+export function readSelectedAuthenticator(account: string): string {
   try {
     return localStorage.getItem(authenticatorStorageKey(account)) ?? '';
   } catch {
@@ -48,7 +48,7 @@ function readSelectedAuthenticator(account: string): string {
   }
 }
 
-function writeSelectedAuthenticator(account: string, keyId: string): void {
+export function writeSelectedAuthenticator(account: string, keyId: string): void {
   try {
     if (keyId) localStorage.setItem(authenticatorStorageKey(account), keyId);
     else localStorage.removeItem(authenticatorStorageKey(account));
@@ -132,9 +132,13 @@ export function SamlLoginDrawer({
         if (!alive) return;
         setAuthKeys(keys);
         const stored = readSelectedAuthenticator(account);
-        const selected =
-          keys.find((key) => String(key.id) === stored) ?? keys[0] ?? null;
-        setSelectedKeyId(selected ? String(selected.id) : '');
+        if (stored === 'manual') {
+          setSelectedKeyId('');
+        } else {
+          const selected =
+            keys.find((key) => String(key.id) === stored) ?? keys[0] ?? null;
+          setSelectedKeyId(selected ? String(selected.id) : '');
+        }
       })
       .catch(() => {
         if (alive) setAuthKeys([]);
@@ -268,7 +272,7 @@ export function SamlLoginDrawer({
                       onChange={(event) => {
                         const value = event.target.value;
                         setSelectedKeyId(value);
-                        writeSelectedAuthenticator(account, value);
+                        writeSelectedAuthenticator(account, value || 'manual');
                         if (!value) setToken('');
                       }}
                     >

@@ -31,6 +31,11 @@ import { activateProfile, activeProfileId } from '../lib/profile';
 import { totpKeyLabel } from '../lib/totp';
 import { useSetViewContext } from '../lib/viewContext';
 import { QrImportModal } from '../QrImportModal';
+import {
+  readSelectedAuthenticator,
+  useSamlAccounts,
+  writeSelectedAuthenticator,
+} from '../SamlLogin';
 import { ThemePicker } from '../theme';
 import { useUI } from '../ui';
 
@@ -762,6 +767,8 @@ export default function Settings() {
   const [appError, setAppError] = useState<string | null>(null);
   const [savingApp, setSavingApp] = useState(false);
   const [authenticatorKeys, setAuthenticatorKeys] = useState<AuthenticatorKey[]>([]);
+  const samlAccounts = useSamlAccounts();
+  const [awsAuthKeys, setAwsAuthKeys] = useState<Record<string, string>>({});
   const [xjCliStatus, setXjCliStatus] = useState<XjCliStatus | null>(null);
   const [xjCliBusy, setXjCliBusy] = useState(false);
   const [xjCliError, setXjCliError] = useState<string | null>(null);
@@ -861,6 +868,15 @@ export default function Settings() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!samlAccounts) return;
+    const next: Record<string, string> = {};
+    for (const account of samlAccounts.accounts) {
+      next[account] = readSelectedAuthenticator(account);
+    }
+    setAwsAuthKeys(next);
+  }, [samlAccounts]);
 
   const openCreate = () => {
     setForm({ ...emptyForm });
@@ -1431,6 +1447,9 @@ export default function Settings() {
   const showApplication = matchesText(
     'application terminal aws profile region kubernetes kubeconfig context opencode port server model home prompt authenticator totp qr xj-cli xjcli cli install uninstall path binary aplicación perfil región contexto servidor puerto modelo autenticador instalar desinstalar',
   );
+  const showAws = matchesText(
+    'aws saml login authenticator key clave autenticador sso saml2aws perfil profile',
+  );
   const showOrca = matchesText(
     'orca host hosts environment environments project projects filter filters wildcard wildcards tool calls herramientas sesiones agentes',
   );
@@ -1491,6 +1510,7 @@ export default function Settings() {
     showProfiles ||
     showAppearance ||
     showApplication ||
+    showAws ||
     showOrca ||
     showExperimental ||
     showGit ||
@@ -1532,6 +1552,13 @@ export default function Settings() {
             count: authenticatorKeys.length || undefined,
           },
         ],
+      });
+    }
+    if (showAws) {
+      items.push({
+        id: 'settings-aws',
+        label: 'AWS',
+        count: samlAccounts?.accounts.length || undefined,
       });
     }
     if (showOrca) {
@@ -1598,6 +1625,8 @@ export default function Settings() {
     profiles.length,
     showAppearance,
     showApplication,
+    showAws,
+    samlAccounts?.accounts.length,
     authenticatorKeys.length,
     showOrca,
     showExperimental,
@@ -2491,6 +2520,112 @@ export default function Settings() {
                 )}
               </div>
             </div>
+          </section>
+
+          <section id="settings-aws" className="sv-section" hidden={!showAws}>
+            <div className="sv-section-head">
+              <div>
+                <h2>AWS</h2>
+                <p>
+                  {t(
+                    'Choose which authenticator key SAML login uses for each AWS / SAML account. You can still change it on each login.',
+                    'Elegí qué key del autenticador usa el login SAML para cada cuenta de AWS / SAML. También la podés cambiar en cada login.',
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="sv-surface">
+              {!samlAccounts ? (
+                <div className="sv-pad">
+                  <Skeleton lines={3} height={18} />
+                </div>
+              ) : !samlAccounts.available || samlAccounts.accounts.length === 0 ? (
+                <p className="sv-empty">
+                  {t(
+                    'No SAML accounts found in ~/.saml2aws.',
+                    'No se encontraron cuentas SAML en ~/.saml2aws.',
+                  )}
+                </p>
+              ) : (
+                samlAccounts.accounts.map((account) => {
+                  const stored = awsAuthKeys[account] ?? readSelectedAuthenticator(account);
+                  const selectValue =
+                    stored === 'manual'
+                      ? 'manual'
+                      : stored &&
+                          authenticatorKeys.some((key) => String(key.id) === stored)
+                        ? stored
+                        : '';
+                  const firstKey = authenticatorKeys[0];
+                  return (
+                    <div className="sv-list-row" key={account}>
+                      <div className="sv-list-main">
+                        <div className="sv-list-title">
+                          <strong className="mono">{account}</strong>
+                          <span className="sv-pill mono">SAML</span>
+                        </div>
+                        <span className="sv-list-meta">
+                          {t(
+                            'Authenticator key used on SAML login for this account.',
+                            'Key del autenticador usada en el login SAML de esta cuenta.',
+                          )}
+                        </span>
+                      </div>
+                      <div className="sv-row-control">
+                        <select
+                          value={selectValue}
+                          aria-label={t(
+                            'Authenticator key for {account}',
+                            'Key del autenticador para {account}',
+                            { account },
+                          )}
+                          onChange={(event) => {
+                            const value = event.target.value;
+                            writeSelectedAuthenticator(account, value);
+                            setAwsAuthKeys((current) => ({ ...current, [account]: value }));
+                            ui.toast(
+                              t(
+                                'Authenticator key updated for {account}',
+                                'Key del autenticador actualizada para {account}',
+                                { account },
+                              ),
+                              'ok',
+                            );
+                          }}
+                        >
+                          <option value="">
+                            {firstKey
+                              ? t(
+                                  'Default ({name})',
+                                  'Por defecto ({name})',
+                                  { name: totpKeyLabel(firstKey) },
+                                )
+                              : t('Default (manual code)', 'Por defecto (código manual)')}
+                          </option>
+                          <option value="manual">
+                            {t('Manual code', 'Código manual')}
+                          </option>
+                          {authenticatorKeys.map((key) => (
+                            <option key={key.id} value={String(key.id)}>
+                              {totpKeyLabel(key)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+            {authenticatorKeys.length === 0 && samlAccounts?.available && (
+              <p className="sv-empty">
+                {t(
+                  'No authenticator keys imported yet. Import one in Settings → Application.',
+                  'Todavía no hay keys del autenticador importadas. Importá una en Configuración → Aplicación.',
+                )}
+              </p>
+            )}
           </section>
 
           <section id="settings-orca" className="sv-section" hidden={!showOrca}>
