@@ -40,6 +40,7 @@ const TasksPage = lazy(() => import('./pages/Tasks'));
 const AutomationsPage = lazy(() => import('./pages/Automations'));
 const OrcaPage = lazy(() => import('./pages/Agents'));
 const DevUtilsPage = lazy(() => import('./pages/DevUtils'));
+const TablePage = lazy(() => import('./pages/Table'));
 
 const SIDEBAR_KEY = profileStorageKey('xj-sidebar-collapsed');
 const AGENTS_SIDEBAR_KEY = 'xj-agents-sidebar-open';
@@ -52,6 +53,7 @@ type NavItem = {
   label: [string, string];
   icon: IconName;
   end?: boolean;
+  experimental?: boolean;
 };
 
 type NavGroup = {
@@ -90,6 +92,7 @@ const navGroups: NavGroup[] = [
       { to: '/redis', label: ['Redis', 'Redis'], icon: 'redis' },
       { to: '/http', label: ['HTTP', 'HTTP'], icon: 'http' },
       { to: '/devutils', label: ['DevUtils', 'DevUtils'], icon: 'code' },
+      { to: '/table', label: ['Table', 'Table'], icon: 'table', experimental: true },
     ],
   },
 ];
@@ -307,6 +310,9 @@ function Shell({
                     <Icon name={item.icon} />
                   </span>
                   <span className="nav-text">{itemLabel}</span>
+                  {item.experimental && (
+                    <span className="nav-tag">{t('Experimental', 'Experimental')}</span>
+                  )}
                 </NavLink>
                 );
               })}
@@ -666,6 +672,7 @@ export default function App() {
             <Route path="/redis" element={<RedisPage />} />
             <Route path="/http" element={<Http />} />
             <Route path="/devutils" element={<DevUtilsPage />} />
+            <Route path="/table" element={<TablePage />} />
             <Route path="/services" element={<ServicesPage />} />
             <Route
               path="/tasks"

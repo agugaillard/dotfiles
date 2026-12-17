@@ -263,6 +263,12 @@ export default function CommandPalette({
         'code',
         'authenticator totp jwt json timestamp tools utilidades',
       ),
+      go(
+        '/table',
+        t('Table', 'Table'),
+        'table',
+        'table tabla experimental data datos',
+      ),
     ] as Command[]).filter(
       (command) =>
         (settingsReady && tasksEnabled) || command.id !== 'nav-/tasks',
