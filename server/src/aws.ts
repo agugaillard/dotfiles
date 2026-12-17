@@ -203,7 +203,9 @@ function resolveRegion(requested: string | undefined, profile: string | null, pr
 }
 
 function credentialsFor(profile: string | null) {
-  return profile ? fromIni({ profile }) : fromNodeProviderChain();
+  return profile
+    ? fromIni({ profile, ignoreCache: true })
+    : fromNodeProviderChain({ ignoreCache: true });
 }
 
 function endpointFor(service: string): string | undefined {
@@ -236,17 +238,20 @@ function timeout<T>(promise: Promise<T>, service: string): Promise<T> {
 function toAwsMessage(err: unknown, profile: string | null): string {
   const raw = err as { name?: string; message?: string; Code?: string };
   const name = raw?.name ?? raw?.Code ?? 'Error';
-  let message = raw?.message ?? String(err);
+  const message = raw?.message ?? String(err);
 
-  if (/expired|ExpiredToken/i.test(name) || /session.*expired|token.*expired/i.test(message)) {
+  if (/AccessDenied|UnauthorizedOperation|Forbidden/i.test(name)) {
+    return `${name}: ${message} Credentials are valid, but this profile lacks IAM permissions for this operation.`;
+  }
+  if (
+    /expired|ExpiredToken/i.test(name) ||
+    /session.*expired|token.*expired|request has expired|provided token has expired/i.test(message)
+  ) {
     const hint = profile ? `aws sso login --profile ${profile}` : 'aws sso login';
     return `${message} (try: ${hint})`;
   }
   if (/CredentialsProviderError|ProfileNotFound|Credential/i.test(name)) {
     return `${message} Check ~/.aws/credentials, ~/.aws/config, or AWS_* environment variables`;
-  }
-  if (/AccessDenied|UnauthorizedOperation|Forbidden/i.test(name)) {
-    return `${name}: ${message} Missing IAM permissions for this operation.`;
   }
   return message;
 }
