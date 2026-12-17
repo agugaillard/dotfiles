@@ -1161,7 +1161,7 @@ export default function Aws() {
     [rememberAwsCatalog, t],
   );
 
-  const { openSamlLogin, samlDrawer } = useSamlLogin(() => {
+  const { openSamlLogin } = useSamlLogin(() => {
     void loadStatus(profile || undefined, region || undefined, true);
   });
 
@@ -1703,7 +1703,6 @@ export default function Aws() {
           onOpenSaml={openSamlLogin}
           onRetry={() => void loadStatus(profile || undefined, activeRegion || undefined)}
         />
-        {samlDrawer}
       </>
     );
   }
@@ -2495,7 +2494,6 @@ export default function Aws() {
         />
       )}
 
-      {samlDrawer}
     </div>
   );
 }

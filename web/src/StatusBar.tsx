@@ -73,7 +73,7 @@ export default function StatusBar({
     }
   }, []);
 
-  const { openSamlLogin, samlDrawer } = useSamlLogin(() => void load(true));
+  const { openSamlLogin } = useSamlLogin(() => void load(true));
 
   useEffect(() => {
     void load(false);
@@ -582,7 +582,6 @@ export default function StatusBar({
           </button>
         </div>
       </footer>
-      {samlDrawer}
     </>
   );
 }
