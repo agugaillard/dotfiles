@@ -1,36 +1,8 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type SamlStatus } from './lib/api';
 import { useI18n } from './lib/i18n';
 import { generateTotp } from './lib/totp';
 import { useUI } from './ui';
-
-const openSamlLogins = new Set<symbol>();
-const samlOpenListeners = new Set<() => void>();
-
-function emitSamlOpenChange(): void {
-  for (const listener of samlOpenListeners) listener();
-}
-
-function subscribeSamlOpen(listener: () => void): () => void {
-  samlOpenListeners.add(listener);
-  return () => {
-    samlOpenListeners.delete(listener);
-  };
-}
-
-function getSamlLoginOpen(): boolean {
-  return openSamlLogins.size > 0;
-}
-
-export function useSamlLoginOpen(): boolean {
-  return useSyncExternalStore(subscribeSamlOpen, getSamlLoginOpen, getSamlLoginOpen);
-}
 
 function authenticatorStorageKey(account: string): string {
   return `xj-aws-authenticator-key:${account}`;
@@ -68,26 +40,14 @@ function conciseError(output: string): string {
 export function useSamlLogin(onClosed?: () => void) {
   const { t } = useI18n();
   const { toast } = useUI();
-  const tokenRef = useRef<symbol | null>(null);
+  const inFlightRef = useRef(false);
   const onClosedRef = useRef(onClosed);
   onClosedRef.current = onClosed;
 
-  const clearToken = useCallback(() => {
-    if (!tokenRef.current) return;
-    openSamlLogins.delete(tokenRef.current);
-    tokenRef.current = null;
-    emitSamlOpenChange();
-  }, []);
-
-  useEffect(() => clearToken, [clearToken]);
-
   const openSamlLogin = useCallback(
     (account: string) => {
-      if (tokenRef.current) return;
-      const token = Symbol('saml-login');
-      tokenRef.current = token;
-      openSamlLogins.add(token);
-      emitSamlOpenChange();
+      if (inFlightRef.current) return;
+      inFlightRef.current = true;
 
       toast(
         t('Signing in as {account}…', 'Iniciando sesión como {account}…', { account }),
@@ -184,12 +144,12 @@ export function useSamlLogin(onClosed?: () => void) {
             'danger',
           );
         } finally {
-          if (tokenRef.current === token) clearToken();
+          inFlightRef.current = false;
           onClosedRef.current?.();
         }
       })();
     },
-    [clearToken, t, toast],
+    [t, toast],
   );
 
   return { openSamlLogin };
