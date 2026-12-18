@@ -157,9 +157,11 @@ import {
   startAutomationScheduler,
 } from './automations.js';
 import {
+  browseSkillDirs,
   createSkill,
   deleteSkill,
   getSkill,
+  importSkillFromPath,
   listSkills,
   updateSkill,
 } from './skills.js';
@@ -1110,6 +1112,10 @@ app.get('/api/skills', (_req, res) =>
   settingsRoute(res, () => listSkills()),
 );
 
+app.get('/api/skills/browse', (req, res) =>
+  settingsRoute(res, () => browseSkillDirs(String(req.query.path ?? ''))),
+);
+
 app.get('/api/skills/:id', (req, res) =>
   settingsRoute(res, () => getSkill(String(req.params.id ?? ''))),
 );
@@ -1117,6 +1123,12 @@ app.get('/api/skills/:id', (req, res) =>
 app.post('/api/skills', (req, res) =>
   settingsRoute(res, () =>
     createSkill((req.body ?? {}) as Record<string, unknown>),
+  ),
+);
+
+app.post('/api/skills/import', (req, res) =>
+  settingsRoute(res, () =>
+    importSkillFromPath((req.body ?? {}) as Record<string, unknown>),
   ),
 );
 

@@ -1220,9 +1220,15 @@ export type SkillSummary = {
   extraFiles: string[];
 };
 
+export type SkillFile = {
+  path: string;
+  content: string;
+};
+
 export type SkillDetail = SkillSummary & {
   content: string;
   body: string;
+  files: SkillFile[];
 };
 
 export type SkillListResponse = {
@@ -1237,11 +1243,36 @@ export type SkillCreateInput = {
   content: string;
   source?: SkillSource;
   symlinkTo?: SkillSource[];
+  files?: SkillFile[];
 };
 
 export type SkillUpdateInput = {
   content: string;
   symlinkTo?: SkillSource[];
+  files?: SkillFile[];
+};
+
+export type SkillImportInput = {
+  path: string;
+  slug?: string;
+  source?: SkillSource;
+  symlinkTo?: SkillSource[];
+  link?: boolean;
+};
+
+export type SkillBrowseEntry = {
+  name: string;
+  path: string;
+  displayPath: string;
+  hasSkillMd: boolean;
+};
+
+export type SkillBrowseResult = {
+  path: string;
+  displayPath: string;
+  parent: string | null;
+  hasSkillMd: boolean;
+  entries: SkillBrowseEntry[];
 };
 
 export type TaskTerminal = {
@@ -2408,6 +2439,10 @@ export const api = {
       getJson<SkillDetail>(`/api/skills/${encodeURIComponent(id)}`),
     create: (input: SkillCreateInput) =>
       sendJson<SkillDetail>('/api/skills', 'POST', input),
+    import: (input: SkillImportInput) =>
+      sendJson<SkillDetail>('/api/skills/import', 'POST', input),
+    browse: (path = '') =>
+      getJson<SkillBrowseResult>(`/api/skills/browse?path=${encodeURIComponent(path)}`),
     update: (id: string, input: SkillUpdateInput) =>
       sendJson<SkillDetail>(`/api/skills/${encodeURIComponent(id)}`, 'PUT', input),
     remove: (id: string) =>

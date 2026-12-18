@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState, Skeleton } from './components';
 import { Icon } from './icons';
 import {
   api,
   formatAge,
+  type SkillBrowseResult,
   type SkillDetail,
+  type SkillFile,
   type SkillRootInfo,
   type SkillSource,
   type SkillSummary,
@@ -21,6 +23,8 @@ type Props = {
   createOpen: boolean;
   onCloseCreate: () => void;
   onOpenCreate: () => void;
+  importOpen: boolean;
+  onCloseImport: () => void;
   onReload: () => Promise<void>;
   onUseInAutomation: (skill: SkillSummary) => void;
 };
@@ -68,6 +72,84 @@ function uniqueSourceBadges(skill: SkillSummary): { source: SkillSource; isSymli
   return Array.from(map.entries()).map(([source, isSymlink]) => ({ source, isSymlink }));
 }
 
+type SkillFileDraft = {
+  id: number;
+  path: string;
+  content: string;
+};
+
+const SKILL_TAB = '__skill__';
+
+function parseSkillMarkdownMeta(raw: string): { name: string; description: string } {
+  const normalized = raw.replace(/\r\n/g, '\n');
+  const match = normalized.match(/^---\n([\s\S]*?)\n---(?:\n|$)/);
+  if (!match) return { name: '', description: '' };
+  const fields: Record<string, string> = {};
+  let activeKey: string | null = null;
+  for (const line of (match[1] ?? '').split('\n')) {
+    if (activeKey && /^\s+/.test(line)) {
+      const part = line.trim();
+      fields[activeKey] = fields[activeKey] ? `${fields[activeKey]} ${part}` : part;
+      continue;
+    }
+    const kv = line.match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
+    if (!kv) {
+      activeKey = null;
+      continue;
+    }
+    const key = kv[1].toLowerCase();
+    let value = (kv[2] ?? '').trim();
+    if (value === '|' || value === '>' || value === '|-' || value === '>-') {
+      fields[key] = '';
+      activeKey = key;
+      continue;
+    }
+    activeKey = null;
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    fields[key] = value;
+  }
+  return {
+    name: (fields.name ?? '').trim(),
+    description: (fields.description ?? '').trim(),
+  };
+}
+
+type ImportedFolderData = {
+  folderName: string;
+  skillContent: string | null;
+  files: { path: string; content: string }[];
+};
+
+async function readSkillFolderFiles(fileList: File[]): Promise<ImportedFolderData> {
+  let skillContent: string | null = null;
+  let folderName = '';
+  const files: { path: string; content: string }[] = [];
+  for (const file of fileList) {
+    const rawRel = (file.webkitRelativePath || file.name).replace(/\\/g, '/');
+    const parts = rawRel.split('/').filter(Boolean);
+    if (parts.length > 1) folderName = folderName || parts[0];
+    const rel = parts.length > 1 ? parts.slice(1).join('/') : parts[0] ?? '';
+    if (!rel || rel.split('/').some((segment) => !segment || segment.startsWith('.'))) {
+      continue;
+    }
+    if (file.size > 512 * 1024) continue;
+    if (rel.toLowerCase() === 'skill.md' && !rel.includes('/')) {
+      skillContent = await file.text();
+      continue;
+    }
+    const content = await file.text();
+    if (content.includes('\0')) continue;
+    files.push({ path: rel, content });
+  }
+  files.sort((a, b) => a.path.localeCompare(b.path));
+  return { folderName, skillContent, files };
+}
+
 const DEFAULT_NEW_CONTENT = `## When to use
 Describe when an agent should activate this skill.
 
@@ -84,6 +166,8 @@ export function SkillsPanel({
   createOpen,
   onCloseCreate,
   onOpenCreate,
+  importOpen,
+  onCloseImport,
   onReload,
   onUseInAutomation,
 }: Props) {
@@ -100,6 +184,8 @@ export function SkillsPanel({
   const [detailLoading, setDetailLoading] = useState(false);
   const [drawerMode, setDrawerMode] = useState<'preview' | 'edit'>('preview');
   const [editContent, setEditContent] = useState('');
+  const [editFiles, setEditFiles] = useState<SkillFileDraft[]>([]);
+  const [editActiveFile, setEditActiveFile] = useState(SKILL_TAB);
   const [editSymlinks, setEditSymlinks] = useState<SkillSource[]>([]);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
@@ -112,8 +198,33 @@ export function SkillsPanel({
   const [newSource, setNewSource] = useState<SkillSource>('agents');
   const [newSymlinks, setNewSymlinks] = useState<SkillSource[]>([]);
   const [newContent, setNewContent] = useState(DEFAULT_NEW_CONTENT);
+  const [newFiles, setNewFiles] = useState<SkillFileDraft[]>([]);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+
+  // Import modal state
+  const [importPath, setImportPath] = useState('');
+  const [importSlug, setImportSlug] = useState('');
+  const [importLink, setImportLink] = useState(true);
+  const [importSource, setImportSource] = useState<SkillSource>('agents');
+  const [importSymlinks, setImportSymlinks] = useState<SkillSource[]>([]);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [browseOpen, setBrowseOpen] = useState(false);
+  const [browseLoading, setBrowseLoading] = useState(false);
+  const [browseError, setBrowseError] = useState<string | null>(null);
+  const [browseData, setBrowseData] = useState<SkillBrowseResult | null>(null);
+
+  const fileIdRef = useRef(1);
+  const createFolderInputRef = useRef<HTMLInputElement | null>(null);
+
+  const makeFileDrafts = useCallback((files: SkillFile[] | undefined): SkillFileDraft[] => {
+    return (files ?? []).map((file) => ({
+      id: fileIdRef.current++,
+      path: file.path,
+      content: file.content,
+    }));
+  }, []);
 
   const visibleRoots = useMemo(
     () => roots.filter((r) => r.exists || r.source === 'agents'),
@@ -186,6 +297,8 @@ export function SkillsPanel({
         const loaded = await api.skills.get(skillId);
         setDetail(loaded);
         setEditContent(loaded.content);
+        setEditFiles(makeFileDrafts(loaded.files));
+        setEditActiveFile(SKILL_TAB);
         setEditSymlinks(initialSymlinksFor(loaded));
       } catch (err) {
         setDetail(null);
@@ -195,15 +308,32 @@ export function SkillsPanel({
         setDetailLoading(false);
       }
     },
-    [initialSymlinksFor, toast],
+    [initialSymlinksFor, makeFileDrafts, toast],
   );
 
   const closeDrawer = useCallback(() => {
     setSelectedId(null);
     setDetail(null);
+    setEditFiles([]);
+    setEditActiveFile(SKILL_TAB);
     setEditError(null);
     setDrawerMode('preview');
   }, []);
+
+  // Reset import form whenever modal opens
+  useEffect(() => {
+    if (!importOpen) return;
+    setImportPath('');
+    setImportSlug('');
+    setImportLink(true);
+    setImportSource('agents');
+    setImportSymlinks(roots.map((root) => root.source));
+    setImportError(null);
+    setBrowseOpen(false);
+    setBrowseData(null);
+    setBrowseError(null);
+    setBrowseLoading(false);
+  }, [importOpen, roots]);
 
   // Reset create form whenever modal opens
   useEffect(() => {
@@ -218,28 +348,84 @@ export function SkillsPanel({
       roots.map((root) => root.source).filter((source) => source !== 'agents'),
     );
     setNewContent(DEFAULT_NEW_CONTENT);
+    setNewFiles([]);
     setCreateError(null);
   }, [createOpen, roots]);
+
+  const activeDraft = useMemo(
+    () => editFiles.find((file) => `file:${file.id}` === editActiveFile) ?? null,
+    [editActiveFile, editFiles],
+  );
 
   const isDirty = useMemo(() => {
     if (!detail) return false;
     if (editContent !== detail.content) return true;
+    const origFiles = JSON.stringify(
+      [...(detail.files ?? [])].sort((a, b) => a.path.localeCompare(b.path)),
+    );
+    const currFiles = JSON.stringify(
+      [...editFiles]
+        .map((file) => ({ path: file.path, content: file.content }))
+        .sort((a, b) => a.path.localeCompare(b.path)),
+    );
+    if (origFiles !== currFiles) return true;
     const orig = [...initialSymlinksFor(detail)].sort().join(',');
     const curr = [...editSymlinks].sort().join(',');
     return orig !== curr;
-  }, [detail, editContent, editSymlinks, initialSymlinksFor]);
+  }, [detail, editContent, editFiles, editSymlinks, initialSymlinksFor]);
+
+  const addEditFile = useCallback(() => {
+    const id = fileIdRef.current++;
+    setEditFiles((prev) => [...prev, { id, path: '', content: '' }]);
+    setEditActiveFile(`file:${id}`);
+  }, []);
+
+  const removeEditFile = useCallback((id: number) => {
+    setEditFiles((prev) => prev.filter((file) => file.id !== id));
+    setEditActiveFile((current) => (current === `file:${id}` ? SKILL_TAB : current));
+  }, []);
+
+  const updateEditFile = useCallback(
+    (id: number, patch: Partial<Pick<SkillFileDraft, 'path' | 'content'>>) => {
+      setEditFiles((prev) =>
+        prev.map((file) => (file.id === id ? { ...file, ...patch } : file)),
+      );
+    },
+    [],
+  );
 
   const saveEdit = useCallback(async () => {
     if (!detail || savingEdit) return;
+    const files = editFiles.map((file) => ({ path: file.path.trim(), content: file.content }));
+    if (files.some((file) => !file.path)) {
+      setEditError(
+        t('Every additional file needs a path.', 'Cada archivo adicional necesita una ruta.'),
+      );
+      return;
+    }
+    if (new Set(files.map((file) => file.path)).size !== files.length) {
+      setEditError(
+        t('Duplicate file paths are not allowed.', 'No se permiten rutas de archivo duplicadas.'),
+      );
+      return;
+    }
     setSavingEdit(true);
     setEditError(null);
     try {
+      const activePath = activeDraft?.path.trim();
       const updated = await api.skills.update(detail.id, {
         content: editContent,
         symlinkTo: editSymlinks,
+        files,
       });
       setDetail(updated);
       setEditContent(updated.content);
+      const nextFiles = makeFileDrafts(updated.files);
+      setEditFiles(nextFiles);
+      const nextActive = activePath
+        ? nextFiles.find((file) => file.path === activePath)
+        : null;
+      setEditActiveFile(nextActive ? `file:${nextActive.id}` : SKILL_TAB);
       setEditSymlinks(initialSymlinksFor(updated));
       toast(t('Skill saved', 'Skill guardada'), 'ok');
       await onReload();
@@ -248,14 +434,29 @@ export function SkillsPanel({
     } finally {
       setSavingEdit(false);
     }
-  }, [detail, savingEdit, editContent, editSymlinks, initialSymlinksFor, toast, t, onReload]);
+  }, [
+    detail,
+    savingEdit,
+    editFiles,
+    activeDraft,
+    editContent,
+    editSymlinks,
+    makeFileDrafts,
+    initialSymlinksFor,
+    toast,
+    t,
+    onReload,
+  ]);
 
   // Keyboard shortcuts: Escape closes modal/drawer; Cmd/Ctrl+S saves in edit mode
   useEffect(() => {
-    if (!selectedId && !createOpen) return;
+    if (!selectedId && !createOpen && !importOpen) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        if (createOpen && !creating) {
+        if (importOpen && !importing) {
+          event.preventDefault();
+          onCloseImport();
+        } else if (createOpen && !creating) {
           event.preventDefault();
           onCloseCreate();
         } else if (selectedId && !savingEdit) {
@@ -275,13 +476,155 @@ export function SkillsPanel({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedId, createOpen, creating, savingEdit, drawerMode, isDirty, onCloseCreate, closeDrawer, saveEdit]);
+  }, [selectedId, createOpen, importOpen, creating, importing, savingEdit, drawerMode, isDirty, onCloseCreate, onCloseImport, closeDrawer, saveEdit]);
+
+  const addNewFile = () => {
+    const id = fileIdRef.current++;
+    setNewFiles((prev) => [...prev, { id, path: '', content: '' }]);
+  };
+
+  const removeNewFile = (id: number) => {
+    setNewFiles((prev) => prev.filter((file) => file.id !== id));
+  };
+
+  const updateNewFile = (
+    id: number,
+    patch: Partial<Pick<SkillFileDraft, 'path' | 'content'>>,
+  ) => {
+    setNewFiles((prev) => prev.map((file) => (file.id === id ? { ...file, ...patch } : file)));
+  };
+
+  const handleImportFolder = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = Array.from(event.target.files ?? []);
+    event.target.value = '';
+    if (fileList.length === 0) return;
+    const { folderName, skillContent, files } = await readSkillFolderFiles(fileList);
+    const imported: SkillFileDraft[] = files.map((file) => ({
+      id: fileIdRef.current++,
+      ...file,
+    }));
+
+    if (skillContent !== null) {
+      setNewContent(skillContent);
+      const meta = parseSkillMarkdownMeta(skillContent);
+      const fallbackName = folderName || meta.name;
+      if (!newName.trim() && fallbackName) {
+        setNewName(meta.name || fallbackName);
+        if (!slugTouched) setNewSlug(slugify(folderName || meta.name || fallbackName));
+      }
+      if (!newDescription.trim() && meta.description) {
+        setNewDescription(meta.description);
+      }
+    } else if (!newName.trim() && folderName) {
+      setNewName(folderName);
+      if (!slugTouched) setNewSlug(slugify(folderName));
+    }
+
+    if (imported.length > 0) {
+      const importedPaths = new Set(imported.map((file) => file.path));
+      setNewFiles((prev) => [
+        ...prev.filter((file) => !importedPaths.has(file.path)),
+        ...imported,
+      ]);
+    }
+  };
+
+  const loadBrowse = async (targetPath: string) => {
+    setBrowseLoading(true);
+    setBrowseError(null);
+    try {
+      const result = await api.skills.browse(targetPath);
+      setBrowseData(result);
+    } catch (err) {
+      setBrowseError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBrowseLoading(false);
+    }
+  };
+
+  const openBrowse = () => {
+    setBrowseOpen(true);
+    void loadBrowse(importPath.trim() || '~');
+  };
+
+  const selectBrowsedFolder = () => {
+    if (!browseData) return;
+    setImportPath(browseData.displayPath);
+    if (!importSlug.trim()) {
+      const folder = browseData.path.split('/').filter(Boolean).pop() ?? '';
+      setImportSlug(slugify(folder));
+    }
+    setBrowseOpen(false);
+    setImportError(null);
+  };
+
+  const handleImportSubmit = async () => {
+    const cleanPath = importPath.trim();
+    if (!cleanPath) {
+      setImportError(
+        t('Enter the local folder path to import.', 'Ingresá la ruta local de la carpeta a importar.'),
+      );
+      return;
+    }
+    if (importLink && importSymlinks.length === 0) {
+      setImportError(
+        t('Choose at least one directory for the symlinks.', 'Elegí al menos un directorio para los symlinks.'),
+      );
+      return;
+    }
+    setImportError(null);
+    setImporting(true);
+    let created: SkillDetail;
+    try {
+      created = await api.skills.import({
+        path: cleanPath,
+        slug: importSlug.trim() || undefined,
+        source: importSource,
+        symlinkTo: importLink
+          ? importSymlinks
+          : importSymlinks.filter((source) => source !== importSource),
+        link: importLink,
+      });
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : String(err));
+      setImporting(false);
+      return;
+    }
+
+    try {
+      toast(t('Skill imported', 'Skill importada'), 'ok');
+      onCloseImport();
+      await onReload();
+      setSelectedId(created.id);
+      setDetail(created);
+      setEditContent(created.content);
+      setEditFiles(makeFileDrafts(created.files));
+      setEditActiveFile(SKILL_TAB);
+      setEditSymlinks(initialSymlinksFor(created));
+      setDrawerMode('preview');
+    } finally {
+      setImporting(false);
+    }
+  };
 
   const handleCreate = async () => {
     const cleanName = newName.trim();
     const cleanSlug = slugify(slugTouched ? newSlug : cleanName);
     if (!cleanName || !cleanSlug) {
       setCreateError(t('Skill name is required.', 'El nombre de la skill es obligatorio.'));
+      return;
+    }
+    const files = newFiles.map((file) => ({ path: file.path.trim(), content: file.content }));
+    if (files.some((file) => !file.path)) {
+      setCreateError(
+        t('Every additional file needs a path.', 'Cada archivo adicional necesita una ruta.'),
+      );
+      return;
+    }
+    if (new Set(files.map((file) => file.path)).size !== files.length) {
+      setCreateError(
+        t('Duplicate file paths are not allowed.', 'No se permiten rutas de archivo duplicadas.'),
+      );
       return;
     }
     setCreating(true);
@@ -294,6 +637,7 @@ export function SkillsPanel({
         content: newContent,
         source: newSource,
         symlinkTo: newSymlinks.filter((s) => s !== newSource),
+        files,
       });
       toast(t('Skill created', 'Skill creada'), 'ok');
       onCloseCreate();
@@ -301,6 +645,8 @@ export function SkillsPanel({
       setSelectedId(created.id);
       setDetail(created);
       setEditContent(created.content);
+      setEditFiles(makeFileDrafts(created.files));
+      setEditActiveFile(SKILL_TAB);
       setEditSymlinks(initialSymlinksFor(created));
       setDrawerMode('preview');
     } catch (err) {
@@ -408,7 +754,7 @@ export function SkillsPanel({
                 setSourceFilter('all');
               }}
             >
-              <span>{t('Created by app', 'Creadas por la app')}</span>
+              <span>{t('Installed by app', 'Instaladas por la app')}</span>
               <span className="auto-pill-count mono">{appCreatedCount}</span>
             </button>
             <button
@@ -516,10 +862,10 @@ export function SkillsPanel({
         <div className="auto-empty-wrap">
           <EmptyState
             icon="sparkles"
-            title={t('No app-created skills yet', 'Todavía no hay skills creadas desde la app')}
+            title={t('No skills installed by the app yet', 'Todavía no hay skills instaladas por la app')}
             description={t(
-              'Skills created from this app appear here. You can still browse every local skill.',
-              'Las skills creadas desde esta app aparecen acá. Igual podés ver todas las skills locales.',
+              'Skills installed from this app appear here. You can still browse every local skill.',
+              'Las skills instaladas desde esta app aparecen acá. Igual podés ver todas las skills locales.',
             )}
             action={
               <button
@@ -824,15 +1170,96 @@ export function SkillsPanel({
               ) : (
                 <div className="skill-editor-wrap">
                   {editError && <div className="alert alert-tight">{editError}</div>}
+                  <div className="skill-file-tabs" role="tablist" aria-label={t('Skill files', 'Archivos de la skill')}>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={editActiveFile === SKILL_TAB}
+                      className={`skill-file-tab${editActiveFile === SKILL_TAB ? ' is-active' : ''}`}
+                      onClick={() => setEditActiveFile(SKILL_TAB)}
+                    >
+                      SKILL.md
+                    </button>
+                    {editFiles.map((file) => {
+                      const tabKey = `file:${file.id}`;
+                      const active = editActiveFile === tabKey;
+                      return (
+                        <span
+                          key={file.id}
+                          className={`skill-file-tab-wrap${active ? ' is-active' : ''}`}
+                        >
+                          <button
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            className="skill-file-tab-main mono"
+                            onClick={() => setEditActiveFile(tabKey)}
+                            title={file.path || undefined}
+                          >
+                            {file.path || t('(untitled)', '(sin nombre)')}
+                          </button>
+                          <button
+                            type="button"
+                            className="skill-file-tab-remove"
+                            title={t('Remove file', 'Quitar archivo')}
+                            aria-label={t('Remove file', 'Quitar archivo')}
+                            onClick={() => removeEditFile(file.id)}
+                          >
+                            <Icon name="x" width={10} height={10} />
+                          </button>
+                        </span>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      className="skill-file-tab is-add"
+                      onClick={addEditFile}
+                    >
+                      <Icon name="plus" width={11} height={11} />
+                      <span>{t('Add file', 'Agregar archivo')}</span>
+                    </button>
+                  </div>
+                  {activeDraft && (
+                    <input
+                      type="text"
+                      className="skill-file-path-input mono"
+                      value={activeDraft.path}
+                      placeholder="references/commands.md"
+                      onChange={(event) =>
+                        updateEditFile(activeDraft.id, { path: event.target.value })
+                      }
+                      aria-label={t('File path', 'Ruta del archivo')}
+                    />
+                  )}
                   <textarea
                     className="skill-editor-textarea mono"
-                    value={editContent}
-                    onChange={(event) => setEditContent(event.target.value)}
+                    value={activeDraft ? activeDraft.content : editContent}
+                    onChange={(event) => {
+                      if (activeDraft) {
+                        updateEditFile(activeDraft.id, { content: event.target.value });
+                      } else {
+                        setEditContent(event.target.value);
+                      }
+                    }}
                     onKeyDown={(event) =>
-                      handleTextareaKeyDown(event, editContent, setEditContent)
+                      handleTextareaKeyDown(
+                        event,
+                        activeDraft ? activeDraft.content : editContent,
+                        (next) => {
+                          if (activeDraft) {
+                            updateEditFile(activeDraft.id, { content: next });
+                          } else {
+                            setEditContent(next);
+                          }
+                        },
+                      )
                     }
                     spellCheck={false}
-                    aria-label={t('SKILL.md content', 'Contenido de SKILL.md')}
+                    aria-label={
+                      activeDraft
+                        ? `${activeDraft.path || t('File', 'Archivo')} content`
+                        : t('SKILL.md content', 'Contenido de SKILL.md')
+                    }
                   />
                 </div>
               )}
@@ -841,7 +1268,9 @@ export function SkillsPanel({
             {detail && drawerMode === 'edit' && (
               <footer className="drawer-foot skill-drawer-foot">
                 <span className="skill-editor-status muted mono">
-                  {editContent.split('\n').length} {t('lines', 'líneas')}
+                  {(activeDraft ? activeDraft.content : editContent).split('\n').length}{' '}
+                  {t('lines', 'líneas')}
+                  {activeDraft ? ` · ${activeDraft.path || t('(untitled)', '(sin nombre)')}` : ''}
                   {isDirty ? ` · ${t('Unsaved changes', 'Cambios sin guardar')}` : ''}
                 </span>
                 <div className="skill-drawer-foot-actions">
@@ -851,6 +1280,8 @@ export function SkillsPanel({
                     disabled={!isDirty || savingEdit}
                     onClick={() => {
                       setEditContent(detail.content);
+                      setEditFiles(makeFileDrafts(detail.files));
+                      setEditActiveFile(SKILL_TAB);
                       setEditSymlinks(initialSymlinksFor(detail));
                       setEditError(null);
                     }}
@@ -1018,6 +1449,87 @@ export function SkillsPanel({
                 />
               </label>
 
+              <div className="skill-extra-files-block">
+                <div className="skill-extra-files-head">
+                  <span>{t('Additional files', 'Archivos adicionales')}</span>
+                  <div className="skill-extra-files-actions">
+                    <input
+                      ref={(node) => {
+                        createFolderInputRef.current = node;
+                        if (node) node.setAttribute('webkitdirectory', '');
+                      }}
+                      type="file"
+                      multiple
+                      hidden
+                      onChange={(event) => void handleImportFolder(event)}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => createFolderInputRef.current?.click()}
+                    >
+                      <Icon name="folder" width={12} height={12} />
+                      <span>{t('Import folder', 'Importar carpeta')}</span>
+                    </button>
+                    <button type="button" className="btn btn-sm" onClick={addNewFile}>
+                      <Icon name="plus" width={12} height={12} />
+                      <span>{t('Add file', 'Agregar archivo')}</span>
+                    </button>
+                  </div>
+                </div>
+                {newFiles.length === 0 ? (
+                  <span className="skill-extra-files-hint muted">
+                    {t(
+                      'Add extra files like references/commands.md, or import an existing skill folder (SKILL.md + references).',
+                      'Agrega archivos extra como references/commands.md, o importa una carpeta de skill existente (SKILL.md + references).',
+                    )}
+                  </span>
+                ) : (
+                  <div className="skill-extra-files-list">
+                    {newFiles.map((file) => (
+                      <div key={file.id} className="skill-extra-file">
+                        <div className="skill-extra-file-head">
+                          <input
+                            type="text"
+                            className="skill-file-path-input mono"
+                            value={file.path}
+                            placeholder="references/commands.md"
+                            onChange={(event) =>
+                              updateNewFile(file.id, { path: event.target.value })
+                            }
+                            aria-label={t('File path', 'Ruta del archivo')}
+                          />
+                          <button
+                            type="button"
+                            className="auto-icon-btn is-danger"
+                            title={t('Remove file', 'Quitar archivo')}
+                            aria-label={t('Remove file', 'Quitar archivo')}
+                            onClick={() => removeNewFile(file.id)}
+                          >
+                            <Icon name="trash" width={13} height={13} />
+                          </button>
+                        </div>
+                        <textarea
+                          className="service-notes-input mono skill-extra-file-textarea"
+                          rows={5}
+                          value={file.content}
+                          onChange={(event) =>
+                            updateNewFile(file.id, { content: event.target.value })
+                          }
+                          onKeyDown={(event) =>
+                            handleTextareaKeyDown(event, file.content, (next) =>
+                              updateNewFile(file.id, { content: next }),
+                            )
+                          }
+                          spellCheck={false}
+                          aria-label={`${file.path || t('File', 'Archivo')} content`}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {createError && <div className="alert alert-tight">{createError}</div>}
 
               <div className="move-dialog-actions">
@@ -1037,6 +1549,312 @@ export function SkillsPanel({
                   {creating
                     ? t('Creating…', 'Creando…')
                     : t('Create skill', 'Crear skill')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Import Skill Modal */}
+      {importOpen && (
+        <div className="modal-backdrop" onMouseDown={() => !importing && onCloseImport()}>
+          <div
+            className="move-dialog skill-create-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('Import skill', 'Importar skill')}
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <div className="move-dialog-head">
+              <div className="move-dialog-title">
+                <strong>{t('Import skill', 'Importar skill')}</strong>
+                <span className="muted">
+                  {t(
+                    'Install an existing skill folder with its SKILL.md and extra files.',
+                    'Instala una carpeta de skill existente con su SKILL.md y archivos extra.',
+                  )}
+                </span>
+              </div>
+              <button
+                className="icon-btn"
+                type="button"
+                onClick={onCloseImport}
+                disabled={importing}
+                aria-label={t('Close', 'Cerrar')}
+              >
+                <Icon name="x" width={14} height={14} />
+              </button>
+            </div>
+
+            <form
+              className="move-dialog-body move-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handleImportSubmit();
+              }}
+            >
+              <div className="field">
+                <span>{t('Local folder path', 'Ruta local de la carpeta')}</span>
+                <div className="skill-path-row">
+                  <input
+                    type="text"
+                    className="mono"
+                    value={importPath}
+                    onChange={(event) => setImportPath(event.target.value)}
+                    placeholder="~/Dev/xj/cli/skills/xj-cli"
+                    autoFocus
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={importing}
+                    onClick={() => {
+                      if (browseOpen) setBrowseOpen(false);
+                      else openBrowse();
+                    }}
+                  >
+                    <Icon name="folder" width={12} height={12} />
+                    <span>
+                      {browseOpen
+                        ? t('Hide browser', 'Ocultar explorador')
+                        : t('Browse', 'Explorar')}
+                    </span>
+                  </button>
+                </div>
+                {browseOpen && (
+                  <div className="skill-dir-browser">
+                    <div className="skill-dir-browser-head">
+                      <span
+                        className="skill-dir-current mono"
+                        title={browseData?.path ?? importPath.trim()}
+                      >
+                        {browseData?.displayPath ?? (importPath.trim() || '~')}
+                      </span>
+                      <div className="skill-dir-browser-actions">
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={browseLoading || !browseData?.parent}
+                          onClick={() => browseData?.parent && void loadBrowse(browseData.parent)}
+                          title={t('Parent folder', 'Carpeta superior')}
+                        >
+                          <Icon name="chevron-up" width={11} height={11} />
+                          <span>{t('Up', 'Subir')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={browseLoading}
+                          onClick={() => void loadBrowse('~')}
+                          title="~"
+                        >
+                          <Icon name="home" width={11} height={11} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          disabled={!browseData || browseLoading}
+                          onClick={selectBrowsedFolder}
+                        >
+                          {t('Use this folder', 'Usar esta carpeta')}
+                        </button>
+                      </div>
+                    </div>
+                    {browseData?.hasSkillMd && (
+                      <div className="skill-dir-has-skill">
+                        <Icon name="check-circle" width={11} height={11} />
+                        <span>
+                          {t(
+                            'This folder contains SKILL.md',
+                            'Esta carpeta contiene SKILL.md',
+                          )}
+                        </span>
+                      </div>
+                    )}
+                    {browseError && <div className="alert alert-tight">{browseError}</div>}
+                    {browseLoading ? (
+                      <div className="skill-dir-empty muted">
+                        {t('Loading folders…', 'Cargando carpetas…')}
+                      </div>
+                    ) : browseData && browseData.entries.length === 0 ? (
+                      <div className="skill-dir-empty muted">
+                        {t('No subfolders', 'Sin subcarpetas')}
+                      </div>
+                    ) : browseData ? (
+                      <div className="skill-dir-list">
+                        {browseData.entries.map((entry) => (
+                          <button
+                            key={entry.path}
+                            type="button"
+                            className={`skill-dir-entry${entry.hasSkillMd ? ' has-skill' : ''}`}
+                            onClick={() => void loadBrowse(entry.path)}
+                            title={entry.path}
+                          >
+                            <Icon name="folder" width={13} height={13} />
+                            <span className="skill-dir-name">{entry.name}</span>
+                            {entry.hasSkillMd && (
+                              <span className="skill-dir-badge mono">SKILL.md</span>
+                            )}
+                            <Icon name="chevron-right" width={11} height={11} />
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+
+              <label className="field">
+                <span>{t('Folder slug', 'Carpeta (slug)')}</span>
+                <input
+                  type="text"
+                  className="mono"
+                  value={importSlug}
+                  onChange={(event) => setImportSlug(event.target.value)}
+                  placeholder={t(
+                    'auto (from SKILL.md name or source folder)',
+                    'auto (nombre de SKILL.md o carpeta origen)',
+                  )}
+                />
+              </label>
+
+              <label className="skill-import-link-check">
+                <input
+                  type="checkbox"
+                  checked={importLink}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setImportLink(checked);
+                    setImportError(null);
+                    if (checked) {
+                      setImportSymlinks(roots.map((root) => root.source));
+                    } else {
+                      setImportSymlinks(
+                        roots
+                          .map((root) => root.source)
+                          .filter((source) => source !== importSource),
+                      );
+                    }
+                  }}
+                />
+                <span>
+                  <strong>
+                    {t('Do not move or copy the folder', 'No mover ni copiar la carpeta')}
+                  </strong>
+                  {' — '}
+                  {t(
+                    'create symlinks only (no primary directory).',
+                    'crear solo symlinks (sin directorio principal).',
+                  )}
+                </span>
+              </label>
+
+              {importLink ? (
+                <div className="field skill-location-links">
+                  <span>{t('Install symlinks in', 'Instalar symlinks en')}</span>
+                  <div className="skill-symlink-chips">
+                    {roots.map((root) => {
+                      const active = importSymlinks.includes(root.source);
+                      return (
+                        <button
+                          key={root.source}
+                          type="button"
+                          className={`skill-symlink-chip is-${root.source}${active ? ' is-active' : ''}`}
+                          title={root.displayDir}
+                          onClick={() =>
+                            toggleSymlinkInList(importSymlinks, root.source, setImportSymlinks)
+                          }
+                        >
+                          {active && <Icon name="check" width={10} height={10} />}
+                          <span>{root.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <span className="skill-import-summary muted">
+                    {t(
+                      'The original folder stays where it is; symlinks are created in the selected directories. Deleting the skill only removes the symlinks.',
+                      'La carpeta original queda en su lugar; se crean symlinks en los directorios seleccionados. Eliminar la skill solo quita los symlinks.',
+                    )}
+                  </span>
+                </div>
+              ) : (
+                <div className="skill-location-row">
+                  <label className="field skill-location-primary">
+                    <span>{t('Primary directory', 'Directorio principal')}</span>
+                    <select
+                      value={importSource}
+                      onChange={(event) => {
+                        const next = event.target.value as SkillSource;
+                        setImportSource(next);
+                        setImportSymlinks((prev) => {
+                          const updated = prev.filter((source) => source !== next);
+                          if (next !== importSource && !updated.includes(importSource)) {
+                            updated.push(importSource);
+                          }
+                          return updated;
+                        });
+                      }}
+                    >
+                      {roots.map((root) => (
+                        <option key={root.source} value={root.source}>
+                          {root.label} ({root.displayDir})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <div className="field skill-location-links">
+                    <span>{t('Also symlink into', 'Enlazar también en')}</span>
+                    <div className="skill-symlink-chips">
+                      {roots
+                        .filter((root) => root.source !== importSource)
+                        .map((root) => {
+                          const active = importSymlinks.includes(root.source);
+                          return (
+                            <button
+                              key={root.source}
+                              type="button"
+                              className={`skill-symlink-chip is-${root.source}${active ? ' is-active' : ''}`}
+                              title={root.displayDir}
+                              onClick={() =>
+                                toggleSymlinkInList(importSymlinks, root.source, setImportSymlinks)
+                              }
+                            >
+                              {active && <Icon name="check" width={10} height={10} />}
+                              <span>{root.label}</span>
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {importError && <div className="alert alert-tight">{importError}</div>}
+
+              <div className="move-dialog-actions">
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={onCloseImport}
+                  disabled={importing}
+                >
+                  {t('Cancel', 'Cancelar')}
+                </button>
+                <button
+                  className="btn btn-primary"
+                  type="submit"
+                  disabled={
+                    importing ||
+                    !importPath.trim() ||
+                    (importLink && importSymlinks.length === 0)
+                  }
+                >
+                  {importing
+                    ? t('Importing…', 'Importando…')
+                    : t('Import skill', 'Importar skill')}
                 </button>
               </div>
             </form>

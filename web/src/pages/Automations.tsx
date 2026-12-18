@@ -127,6 +127,7 @@ export default function Automations() {
   const [skillsLoading, setSkillsLoading] = useState(true);
   const [skillsError, setSkillsError] = useState<string | null>(null);
   const [createSkillOpen, setCreateSkillOpen] = useState(false);
+  const [importSkillOpen, setImportSkillOpen] = useState(false);
   const [selectedPromptSkillId, setSelectedPromptSkillId] = useState('');
   const [insertingSkillContent, setInsertingSkillContent] = useState(false);
 
@@ -606,6 +607,14 @@ export default function Automations() {
                 <span>{t('Refresh', 'Actualizar')}</span>
               </button>
               <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setImportSkillOpen(true)}
+              >
+                <Icon name="download" width={12} height={12} />
+                <span>{t('Import skill', 'Importar skill')}</span>
+              </button>
+              <button
                 className="btn btn-sm btn-primary auto-new-btn"
                 type="button"
                 onClick={() => setCreateSkillOpen(true)}
@@ -636,6 +645,8 @@ export default function Automations() {
           createOpen={createSkillOpen}
           onOpenCreate={() => setCreateSkillOpen(true)}
           onCloseCreate={() => setCreateSkillOpen(false)}
+          importOpen={importSkillOpen}
+          onCloseImport={() => setImportSkillOpen(false)}
           onReload={loadSkills}
           onUseInAutomation={openCreateWithSkill}
         />
