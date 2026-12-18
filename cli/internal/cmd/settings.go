@@ -130,6 +130,7 @@ func newSettingsAppGetCmd(app *App) *cobra.Command {
 			fmt.Fprintf(w, "tasksEnabled:       %t\n", s.TasksEnabled)
 			fmt.Fprintf(w, "tableEnabled:       %t\n", s.TableEnabled)
 			fmt.Fprintf(w, "awsRegion:          %s\n", s.AwsRegion)
+			fmt.Fprintf(w, "awsProfileFilters:  %s\n", emptyDash(s.AwsProfileFilters))
 			fmt.Fprintf(w, "k8sConfigPath:      %s\n", emptyDash(s.K8sConfigPath))
 			fmt.Fprintf(w, "k8sContext:         %s\n", emptyDash(s.K8sContext))
 			fmt.Fprintf(w, "opencodePort:       %d\n", s.OpencodePort)
@@ -155,6 +156,7 @@ func newSettingsAppUpdateCmd(app *App) *cobra.Command {
 	var tasksEnabled bool
 	var tableEnabled bool
 	var awsRegion string
+	var awsProfileFilters string
 	var k8sConfigPath string
 	var k8sContext string
 	var opencodePort int
@@ -223,6 +225,11 @@ func newSettingsAppUpdateCmd(app *App) *cobra.Command {
 			if flags.Changed("aws-region") {
 				v := awsRegion
 				patch.AwsRegion = &v
+				changed = true
+			}
+			if flags.Changed("aws-profile-filters") {
+				v := awsProfileFilters
+				patch.AwsProfileFilters = &v
 				changed = true
 			}
 			if flags.Changed("k8s-config-path") {
@@ -333,6 +340,7 @@ func newSettingsAppUpdateCmd(app *App) *cobra.Command {
 	cmd.Flags().BoolVar(&tasksEnabled, "tasks-enabled", true, "Enable or disable Tasks section (use --tasks-enabled=false to disable)")
 	cmd.Flags().BoolVar(&tableEnabled, "table-enabled", true, "Enable or disable Table section (use --table-enabled=false to disable)")
 	cmd.Flags().StringVar(&awsRegion, "aws-region", "", "Default AWS region (e.g. us-east-1)")
+	cmd.Flags().StringVar(&awsProfileFilters, "aws-profile-filters", "", "AWS profile filter patterns (one per line, glob wildcards)")
 	cmd.Flags().StringVar(&k8sConfigPath, "k8s-config-path", "", "Default Kubernetes kubeconfig path")
 	cmd.Flags().StringVar(&k8sContext, "k8s-context", "", "Default Kubernetes context")
 	cmd.Flags().IntVar(&opencodePort, "opencode-port", 0, "OpenCode server port (1-65535)")

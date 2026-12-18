@@ -32,6 +32,7 @@ import { totpKeyLabel } from '../lib/totp';
 import { useSetViewContext } from '../lib/viewContext';
 import { QrImportModal } from '../QrImportModal';
 import {
+  refreshSamlAccounts,
   readSelectedAuthenticator,
   useSamlAccounts,
   writeSelectedAuthenticator,
@@ -57,6 +58,7 @@ type AppFormState = {
   tasksEnabled: boolean;
   tableEnabled: boolean;
   awsRegion: string;
+  awsProfileFilters: string;
   k8sConfigPath: string;
   k8sContext: string;
   opencodePort: string;
@@ -847,6 +849,7 @@ export default function Settings() {
         tasksEnabled: app.tasksEnabled,
         tableEnabled: app.tableEnabled,
         awsRegion: app.awsRegion,
+        awsProfileFilters: app.awsProfileFilters,
         k8sConfigPath: app.k8sConfigPath,
         k8sContext: app.k8sContext,
         opencodePort: String(app.opencodePort),
@@ -1181,10 +1184,18 @@ export default function Settings() {
     try {
       const updated = await api.settings.app.update({
         awsRegion: appForm.awsRegion,
+        awsProfileFilters: appForm.awsProfileFilters,
       } satisfies Partial<AppSettings>);
       setAppForm((current) =>
-        current ? { ...current, awsRegion: updated.awsRegion } : current,
+        current
+          ? {
+              ...current,
+              awsRegion: updated.awsRegion,
+              awsProfileFilters: updated.awsProfileFilters,
+            }
+          : current,
       );
+      refreshSamlAccounts();
       ui.toast(t('AWS settings saved', 'Configuración de AWS guardada'), 'ok');
     } catch (err) {
       setAwsError(
@@ -1487,7 +1498,7 @@ export default function Settings() {
     'application terminal kubernetes kubeconfig context opencode port server model home prompt authenticator totp qr xj-cli xjcli cli install uninstall path binary aplicación perfil región contexto servidor puerto modelo autenticador instalar desinstalar',
   );
   const showAws = matchesText(
-    'aws region región default profile perfil saml login authenticator key clave autenticador sso saml2aws',
+    'aws region región default profile perfil filtro filtros filter filters wildcard comodines saml login authenticator key clave autenticador sso saml2aws',
   );
   const showOrca = matchesText(
     'orca host hosts environment environments project projects filter filters wildcard wildcards tool calls herramientas sesiones agentes',
@@ -2545,8 +2556,8 @@ export default function Settings() {
                 <h2>AWS</h2>
                 <p>
                   {t(
-                    'Default AWS region and the authenticator key SAML login uses for each AWS / SAML account. By default no key is used and the MFA code is requested manually.',
-                    'Región de AWS por defecto y la key del autenticador que usa el login SAML para cada cuenta de AWS / SAML. Por defecto no se usa ninguna key y el código MFA se pide manualmente.',
+                    'Default AWS region, AWS profile filters, and the authenticator key SAML login uses for each AWS / SAML account. By default no key is used and the MFA code is requested manually.',
+                    'Región de AWS por defecto, filtros de perfiles de AWS y la key del autenticador que usa el login SAML para cada cuenta de AWS / SAML. Por defecto no se usa ninguna key y el código MFA se pide manualmente.',
                   )}
                 </p>
               </div>
@@ -2585,6 +2596,32 @@ export default function Settings() {
                       }
                     />
                   </div>
+                </div>
+
+                <div className="sv-row sv-row-stack">
+                  <div className="sv-row-info">
+                    <strong>
+                      {t('AWS profile filters', 'Filtros de perfiles de AWS')}
+                    </strong>
+                    <span>
+                      {t(
+                        'AWS profiles are global on this machine. One pattern per line limits which AWS profiles and SAML accounts this settings profile sees. Use * and ? as wildcards. Leave empty to show all.',
+                        'Los perfiles de AWS son globales en esta máquina. Un patrón por línea limita qué perfiles de AWS y cuentas SAML ve este perfil de configuración. Usá * y ? como comodines. Dejalo vacío para mostrar todos.',
+                      )}
+                    </span>
+                  </div>
+                  <textarea
+                    className="sv-textarea mono"
+                    rows={3}
+                    value={appForm.awsProfileFilters}
+                    placeholder={'saml-ia\nsaml-ia-*'}
+                    onChange={(event) =>
+                      setAppForm({
+                        ...appForm,
+                        awsProfileFilters: event.target.value,
+                      })
+                    }
+                  />
                 </div>
 
                 {!samlAccounts ? (

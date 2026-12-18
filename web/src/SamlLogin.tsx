@@ -157,7 +157,17 @@ export function useSamlLogin(onClosed?: () => void) {
 }
 
 /** SAML accounts from ~/.saml2aws, fetched once and cached for the session. */
+const SAML_ACCOUNTS_UPDATED_EVENT = 'xj-saml-accounts-updated';
 let cache: SamlStatus | null = null;
+
+export function refreshSamlAccounts(): void {
+  cache = null;
+  try {
+    window.dispatchEvent(new Event(SAML_ACCOUNTS_UPDATED_EVENT));
+  } catch {
+    // ignore event failures
+  }
+}
 
 export function useSamlAccounts() {
   const [status, setStatus] = useState<SamlStatus | null>(cache);
@@ -174,6 +184,16 @@ export function useSamlAccounts() {
 
   useEffect(() => {
     if (!cache) void load();
+  }, [load]);
+
+  useEffect(() => {
+    const onUpdated = () => {
+      cache = null;
+      void load();
+    };
+    window.addEventListener(SAML_ACCOUNTS_UPDATED_EVENT, onUpdated);
+    return () =>
+      window.removeEventListener(SAML_ACCOUNTS_UPDATED_EVENT, onUpdated);
   }, [load]);
 
   return status;

@@ -193,6 +193,7 @@ export type AppSettings = {
   tasksEnabled: boolean;
   tableEnabled: boolean;
   awsRegion: string;
+  awsProfileFilters: string;
   k8sConfigPath: string;
   k8sContext: string;
   opencodePort: number;

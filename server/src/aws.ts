@@ -8,6 +8,10 @@ import { S3Client, ListBucketsCommand } from '@aws-sdk/client-s3';
 import { LambdaClient, ListFunctionsCommand } from '@aws-sdk/client-lambda';
 import { STSClient, GetCallerIdentityCommand } from '@aws-sdk/client-sts';
 import { fromIni, fromNodeProviderChain } from '@aws-sdk/credential-providers';
+import {
+  awsProfileMatchesFilters,
+  currentAwsProfileFilters,
+} from './awsProfileFilters.js';
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
@@ -166,25 +170,37 @@ function readProfiles(): ProfileInfo[] {
     if (!profiles.has(name)) profiles.set(name, undefined);
   }
 
+  const filters = currentAwsProfileFilters();
   return [...profiles.entries()]
     .map(([name, region]) => ({ name, region }))
+    .filter((profile) => awsProfileMatchesFilters(profile.name, filters))
     .sort((a, b) => (a.name === 'default' ? -1 : b.name === 'default' ? 1 : a.name.localeCompare(b.name)));
 }
 
 function hasEnvCredentials(): boolean {
-  return Boolean(
+  if (
     process.env.AWS_ACCESS_KEY_ID ||
-      process.env.AWS_PROFILE ||
-      process.env.AWS_ROLE_ARN ||
-      process.env.AWS_WEB_IDENTITY_TOKEN_FILE ||
-      process.env.AWS_CONTAINER_CREDENTIALS_RELATIVE_URI ||
-      process.env.AWS_CONTAINER_CREDENTIALS_FULL_URI,
+    process.env.AWS_ROLE_ARN ||
+    process.env.AWS_WEB_IDENTITY_TOKEN_FILE ||
+    process.env.AWS_CONTAINER_CREDENTIALS_RELATIVE_URI ||
+    process.env.AWS_CONTAINER_CREDENTIALS_FULL_URI
+  ) {
+    return true;
+  }
+  const profile = process.env.AWS_PROFILE?.trim();
+  return Boolean(
+    profile && awsProfileMatchesFilters(profile, currentAwsProfileFilters()),
   );
 }
 
 function resolveProfile(requested: string | undefined, profiles: ProfileInfo[]): string | null {
   const explicit = requested || process.env.AWS_PROFILE;
-  if (explicit) return explicit;
+  if (
+    explicit &&
+    awsProfileMatchesFilters(explicit, currentAwsProfileFilters())
+  ) {
+    return explicit;
+  }
   if (process.env.AWS_ACCESS_KEY_ID) return null;
   if (profiles.some((profile) => profile.name === 'default')) return 'default';
   return profiles[0]?.name ?? null;
@@ -286,7 +302,11 @@ export async function getAwsStatus(
     };
   }
 
-  const explicitProfile = Boolean(requestedProfile || process.env.AWS_PROFILE);
+  const explicit = requestedProfile || process.env.AWS_PROFILE;
+  const explicitProfile = Boolean(
+    explicit &&
+      awsProfileMatchesFilters(explicit, currentAwsProfileFilters()),
+  );
   const autoCandidates =
     !explicitProfile && !process.env.AWS_ACCESS_KEY_ID && profiles.length > 0
       ? [profile, ...profiles.map((item) => item.name).filter((name) => name !== profile)]

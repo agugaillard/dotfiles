@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { filterAwsProfileNames } from './awsProfileFilters.js';
 
 const SAML_CONFIG = path.join(os.homedir(), '.saml2aws');
 const BINARY_CANDIDATES = ['/opt/homebrew/bin/saml2aws', '/usr/local/bin/saml2aws', '/usr/bin/saml2aws'];
@@ -58,7 +59,10 @@ export function listSamlAccounts(): string[] {
 }
 
 export function samlStatus(): SamlStatus {
-  return { available: samlBinary() !== null, accounts: listSamlAccounts() };
+  return {
+    available: samlBinary() !== null,
+    accounts: filterAwsProfileNames(listSamlAccounts()),
+  };
 }
 
 export function isKnownSamlAccount(name: string): boolean {

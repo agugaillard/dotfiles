@@ -32,6 +32,7 @@ type AppSettings struct {
 	TasksEnabled        bool   `json:"tasksEnabled"`
 	TableEnabled        bool   `json:"tableEnabled"`
 	AwsRegion           string `json:"awsRegion"`
+	AwsProfileFilters   string `json:"awsProfileFilters"`
 	K8sConfigPath       string `json:"k8sConfigPath"`
 	K8sContext          string `json:"k8sContext"`
 	OpencodePort        int    `json:"opencodePort"`
@@ -50,6 +51,7 @@ type AppSettingsPatch struct {
 	TasksEnabled        *bool   `json:"tasksEnabled,omitempty"`
 	TableEnabled        *bool   `json:"tableEnabled,omitempty"`
 	AwsRegion           *string `json:"awsRegion,omitempty"`
+	AwsProfileFilters   *string `json:"awsProfileFilters,omitempty"`
 	K8sConfigPath       *string `json:"k8sConfigPath,omitempty"`
 	K8sContext          *string `json:"k8sContext,omitempty"`
 	OpencodePort        *int    `json:"opencodePort,omitempty"`

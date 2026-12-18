@@ -3705,6 +3705,7 @@ export type AppSettings = {
   tasksEnabled: boolean;
   tableEnabled: boolean;
   awsRegion: string;
+  awsProfileFilters: string;
   k8sConfigPath: string;
   k8sContext: string;
   opencodePort: number;
@@ -3822,6 +3823,7 @@ const APP_SETTING_DEFAULTS: Record<string, string> = {
   tasks_enabled: 'true',
   table_enabled: 'true',
   aws_region: DEFAULT_AWS_REGION,
+  aws_profile_filters: '',
   k8s_config_path: '',
   k8s_context: '',
   opencode_port: String(DEFAULT_OPENCODE_PORT),
@@ -3997,6 +3999,7 @@ export function getAppSettings(): AppSettings {
     tasksEnabled: values.tasks_enabled !== 'false',
     tableEnabled: values.table_enabled !== 'false',
     awsRegion: values.aws_region || DEFAULT_AWS_REGION,
+    awsProfileFilters: values.aws_profile_filters || '',
     k8sConfigPath: values.k8s_config_path || '',
     k8sContext: values.k8s_context || '',
     opencodePort: settingPort(values.opencode_port, DEFAULT_OPENCODE_PORT),
@@ -4050,6 +4053,13 @@ export function updateAppSettings(raw: Record<string, unknown>): AppSettings {
   }
   if (raw.awsRegion !== undefined) {
     updates.aws_region = settingText(raw.awsRegion, 'AWS region', 100);
+  }
+  if (raw.awsProfileFilters !== undefined) {
+    updates.aws_profile_filters = settingText(
+      raw.awsProfileFilters,
+      'AWS profile filters',
+      10_000,
+    );
   }
   if (raw.k8sConfigPath !== undefined) {
     updates.k8s_config_path = settingText(raw.k8sConfigPath, 'Kubeconfig path', 1000);

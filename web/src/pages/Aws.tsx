@@ -1223,8 +1223,7 @@ export default function Aws() {
     }
   }, [loadStatus, profile, region, status, statusLoading]);
 
-  const profileOptions =
-    status && status.profiles.length > 0 ? status.profiles : awsCatalog.profiles;
+  const profileOptions = status ? status.profiles : awsCatalog.profiles;
   const regionOptions =
     status && status.regions.length > 0 ? status.regions : awsCatalog.regions;
   const reachable = status?.reachable ?? false;
