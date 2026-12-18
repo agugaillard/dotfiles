@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Icon } from './icons';
 import { useI18n } from './lib/i18n';
 import { MarkdownPreview } from './lib/markdown';
@@ -24,40 +24,93 @@ const STARTER_PROMPTS: [string, string][] = [
 
 export default function SideChatsPanel({
   sideChats,
+  conversationId,
   onBack,
+  onSelectConversation,
+  onNewChat,
+  onDeleted,
+  floating = false,
+  maximized = false,
+  minimized = false,
+  onMinimize,
+  onToggleMaximize,
+  onClose,
+  onHeaderPointerDown,
 }: {
   sideChats: SideChatsController;
-  onBack: () => void;
+  conversationId?: string | null;
+  onBack?: () => void;
+  onSelectConversation?: (id: string) => void;
+  onNewChat?: () => void;
+  onDeleted?: () => void;
+  floating?: boolean;
+  maximized?: boolean;
+  minimized?: boolean;
+  onMinimize?: () => void;
+  onToggleMaximize?: () => void;
+  onClose?: () => void;
+  onHeaderPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void;
 }) {
   const { t } = useI18n();
   const { context, enabled: contextEnabled, setEnabled } =
     useSideChatContext();
   const {
     conversations,
-    active,
     setActiveId,
     markRead,
-    messages,
-    draft,
-    setDraft,
     sending,
+    sendingConversationId,
     copiedId,
     createConversation,
-    deleteConversation,
+    deleteConversationById,
     discardEmpty,
     sendText,
     copyMessage,
     titleFor,
   } = sideChats;
+  const active = conversationId
+    ? (conversations.find((conversation) => conversation.id === conversationId) ??
+      null)
+    : sideChats.active;
+  const messages = active?.messages ?? [];
+  const isSending = sending && sendingConversationId === active?.id;
+  const [draft, setDraft] = useState('');
   const listRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const switcherRef = useRef<HTMLDivElement | null>(null);
+  const nearBottomRef = useRef(true);
+  const minimizedRef = useRef(minimized);
+  minimizedRef.current = minimized;
   const [switcherOpen, setSwitcherOpen] = useState(false);
 
   useEffect(() => {
+    setDraft('');
+  }, [active?.id]);
+
+  useLayoutEffect(() => {
     const list = listRef.current;
-    if (list) list.scrollTop = list.scrollHeight;
-  }, [messages.length, sending, active?.id]);
+    if (!list || minimized) return;
+    list.scrollTop = list.scrollHeight;
+    nearBottomRef.current = true;
+    if (typeof ResizeObserver === 'undefined') return;
+    const stick = () => {
+      if (minimizedRef.current || !nearBottomRef.current) return;
+      list.scrollTop = list.scrollHeight;
+    };
+    const observer = new ResizeObserver(stick);
+    observer.observe(list);
+    for (const child of Array.from(list.children)) {
+      observer.observe(child);
+    }
+    return () => observer.disconnect();
+  }, [messages.length, isSending, active?.id, minimized]);
+
+  const handleScroll = () => {
+    const list = listRef.current;
+    if (!list || minimizedRef.current || list.clientHeight === 0) return;
+    const distance = list.scrollHeight - list.scrollTop - list.clientHeight;
+    nearBottomRef.current = distance < 80;
+  };
 
   useEffect(() => {
     const timer = window.setTimeout(() => inputRef.current?.focus(), 0);
@@ -95,7 +148,11 @@ export default function SideChatsPanel({
 
   const remove = async () => {
     setSwitcherOpen(false);
-    if (await deleteConversation()) onBack();
+    if (!active) return;
+    if (await deleteConversationById(active.id)) {
+      if (onDeleted) onDeleted();
+      else onBack?.();
+    }
   };
 
   const handleNewChat = () => {
@@ -104,33 +161,50 @@ export default function SideChatsPanel({
       inputRef.current?.focus();
       return;
     }
+    if (onNewChat) {
+      onNewChat();
+      return;
+    }
     createConversation();
   };
 
   const switchConversation = (id: string) => {
     setSwitcherOpen(false);
-    if (active && active.id !== id) {
+    if (!onSelectConversation && active && active.id !== id) {
       discardEmpty(active.id);
     }
     markRead(id);
-    setActiveId(id);
+    if (onSelectConversation) onSelectConversation(id);
+    else setActiveId(id);
+  };
+
+  const submitDraft = () => {
+    const text = draft.trim();
+    if (!text || sending || !active) return;
+    setDraft('');
+    void sendText(text, active.id);
   };
 
   const hasMultiple = conversations.length > 1;
   const contextLabel = viewContextLabel(context);
 
   return (
-    <div className="side-chats-panel">
-      <header className="side-chat-head">
-        <button
-          type="button"
-          className="side-chat-icon-btn side-chat-back"
-          onClick={onBack}
-          title={t('Back to the panel', 'Volver al panel')}
-          aria-label={t('Back to the panel', 'Volver al panel')}
-        >
-          <Icon name="chevron-left" width={14} height={14} />
-        </button>
+    <div className={`side-chats-panel${floating ? ' is-floating' : ''}`}>
+      <header
+        className={`side-chat-head${floating ? ' is-floating' : ''}`}
+        onPointerDown={floating ? onHeaderPointerDown : undefined}
+      >
+        {onBack && !floating && (
+          <button
+            type="button"
+            className="side-chat-icon-btn side-chat-back"
+            onClick={onBack}
+            title={t('Back to the panel', 'Volver al panel')}
+            aria-label={t('Back to the panel', 'Volver al panel')}
+          >
+            <Icon name="chevron-left" width={14} height={14} />
+          </button>
+        )}
 
         <div className="side-chat-head-center" ref={switcherRef}>
           {hasMultiple ? (
@@ -229,10 +303,54 @@ export default function SideChatsPanel({
               <Icon name="trash" width={13} height={13} />
             </button>
           )}
+          {floating && (
+            <>
+              <span className="floating-chat-head-sep" aria-hidden="true" />
+              <button
+                type="button"
+                className="side-chat-icon-btn"
+                onClick={onMinimize}
+                title={t('Minimize', 'Minimizar')}
+                aria-label={t('Minimize', 'Minimizar')}
+              >
+                <Icon name="minus" width={13} height={13} />
+              </button>
+              <button
+                type="button"
+                className="side-chat-icon-btn"
+                onClick={onToggleMaximize}
+                title={
+                  maximized
+                    ? t('Restore window', 'Restaurar ventana')
+                    : t('Maximize', 'Maximizar')
+                }
+                aria-label={
+                  maximized
+                    ? t('Restore window', 'Restaurar ventana')
+                    : t('Maximize', 'Maximizar')
+                }
+              >
+                <Icon
+                  name={maximized ? 'minimize' : 'maximize'}
+                  width={13}
+                  height={13}
+                />
+              </button>
+              <button
+                type="button"
+                className="side-chat-icon-btn side-chat-close"
+                onClick={onClose}
+                title={t('Close window', 'Cerrar ventana')}
+                aria-label={t('Close window', 'Cerrar ventana')}
+              >
+                <Icon name="x" width={13} height={13} />
+              </button>
+            </>
+          )}
         </div>
       </header>
 
-      <div className="opencode-chat-messages" ref={listRef}>
+      <div className="opencode-chat-messages" ref={listRef} onScroll={handleScroll}>
         {!active ? (
           <div className="opencode-chat-empty">
             <span className="opencode-empty-icon">
@@ -266,7 +384,11 @@ export default function SideChatsPanel({
                   key={promptEs}
                   type="button"
                   className="opencode-starter-chip"
-                  onClick={() => void sendText(t(promptEn, promptEs))}
+                  onClick={() => {
+                    if (active) {
+                      void sendText(t(promptEn, promptEs), active.id);
+                    }
+                  }}
                 >
                   <span className="opencode-starter-text">
                     {t(promptEn, promptEs)}
@@ -318,7 +440,7 @@ export default function SideChatsPanel({
             </div>
           ))
         )}
-        {sending && (
+        {isSending && (
           <div
             className="opencode-typing"
             aria-label={t(
@@ -344,7 +466,7 @@ export default function SideChatsPanel({
             className="side-chat-composer"
             onSubmit={(event) => {
               event.preventDefault();
-              void sendText(draft);
+              submitDraft();
             }}
           >
             <textarea
@@ -359,7 +481,7 @@ export default function SideChatsPanel({
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && !event.shiftKey) {
                   event.preventDefault();
-                  void sendText(draft);
+                  submitDraft();
                 }
               }}
             />

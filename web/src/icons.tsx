@@ -48,6 +48,8 @@ export type IconName =
   | 'bot'
   | 'maximize'
   | 'minimize'
+  | 'minus'
+  | 'float'
   | 'trash'
   | 'archive'
   | 'archive-restore'
@@ -409,6 +411,19 @@ export function Icon({ name, ...props }: IconProps) {
       return (
         <svg {...stroke}>
           <path d="M8 3v3a2 2 0 0 1-2 2H3M16 3v3a2 2 0 0 0 2 2h3M8 21v-3a2 2 0 0 0-2-2H3M16 21v-3a2 2 0 0 1 2-2h3" />
+        </svg>
+      );
+    case 'minus':
+      return (
+        <svg {...stroke}>
+          <path d="M5 12h14" />
+        </svg>
+      );
+    case 'float':
+      return (
+        <svg {...stroke}>
+          <rect x="3" y="4" width="18" height="16" rx="2.5" />
+          <rect x="11.5" y="11" width="7" height="5.5" rx="1.2" fill="currentColor" stroke="none" />
         </svg>
       );
     case 'trash':

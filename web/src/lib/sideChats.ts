@@ -132,7 +132,9 @@ function writeActiveConversationId(id: string | null): void {
   }
 }
 
-export function useSideChats(viewing = false) {
+export function useSideChats(
+  isViewing: (conversationId: string) => boolean = () => false,
+) {
   const { t, locale } = useI18n();
   const ui = useUI();
   const { context: viewContext, enabled: contextEnabled } = useSideChatContext();
@@ -142,17 +144,15 @@ export function useSideChats(viewing = false) {
   const [activeId, setActiveId] = useState<string | null>(
     readActiveConversationId,
   );
-  const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [sendingConversationId, setSendingConversationId] = useState<
     string | null
   >(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const nextId = useRef(Date.now());
-  const activeIdRef = useRef(activeId);
-  const viewingRef = useRef(viewing);
-  activeIdRef.current = activeId;
-  viewingRef.current = viewing;
+  const sendingRef = useRef(false);
+  const isViewingRef = useRef(isViewing);
+  isViewingRef.current = isViewing;
 
   const active =
     conversations.find((conversation) => conversation.id === activeId) ??
@@ -173,10 +173,6 @@ export function useSideChats(viewing = false) {
     writeActiveConversationId(activeId);
   }, [activeId]);
 
-  useEffect(() => {
-    setDraft('');
-  }, [activeId]);
-
   const createConversation = () => {
     const now = Date.now();
     const id = `chat-${now}-${Math.random().toString(36).slice(2, 7)}`;
@@ -191,7 +187,6 @@ export function useSideChats(viewing = false) {
     };
     setConversations((current) => [conversation, ...current]);
     setActiveId(id);
-    setDraft('');
     return id;
   };
 
@@ -211,7 +206,6 @@ export function useSideChats(viewing = false) {
       current.filter((item) => item.id !== id),
     );
     if (activeId === id) {
-      setDraft('');
       setActiveId(null);
     }
     if (conversation.sessionId) {
@@ -239,7 +233,6 @@ export function useSideChats(viewing = false) {
       current.filter((item) => item.id !== id),
     );
     if (activeId === id) {
-      setDraft('');
       setActiveId(null);
     }
   };
@@ -261,35 +254,38 @@ export function useSideChats(viewing = false) {
     });
   };
 
-  const sendText = async (rawText: string) => {
+  const sendText = async (rawText: string, targetId?: string | null) => {
     const text = rawText.trim();
-    if (!text || sending || !active) return;
-    const conversationId = active.id;
+    const conversation = targetId
+      ? (conversations.find((item) => item.id === targetId) ?? null)
+      : active;
+    if (!text || sendingRef.current || !conversation) return;
+    const conversationId = conversation.id;
+    sendingRef.current = true;
     const userMessage: SideChatMessage = {
       id: nextId.current++,
       role: 'user',
       text,
     };
     setConversations((current) =>
-      current.map((conversation) =>
-        conversation.id === conversationId
+      current.map((item) =>
+        item.id === conversationId
           ? {
-              ...conversation,
-              title: conversation.title || text.slice(0, 80),
-              messages: [...conversation.messages, userMessage],
+              ...item,
+              title: item.title || text.slice(0, 80),
+              messages: [...item.messages, userMessage],
               updatedAt: Date.now(),
               unread: false,
             }
-          : conversation,
+          : item,
       ),
     );
-    setDraft('');
     setSending(true);
     setSendingConversationId(conversationId);
     try {
       const result = await api.opencode.chat({
         message: text,
-        sessionId: active.sessionId,
+        sessionId: conversation.sessionId,
         ...(contextEnabled
           ? { context: formatViewContext(viewContext) }
           : {}),
@@ -306,20 +302,18 @@ export function useSideChats(viewing = false) {
         text: answer,
         error: Boolean(result.error),
       };
-      const unread = !(
-        viewingRef.current && activeIdRef.current === conversationId
-      );
+      const unread = !isViewingRef.current(conversationId);
       setConversations((current) =>
-        current.map((conversation) =>
-          conversation.id === conversationId
+        current.map((item) =>
+          item.id === conversationId
             ? {
-                ...conversation,
-                sessionId: result.sessionId ?? conversation.sessionId,
-                messages: [...conversation.messages, assistantMessage],
+                ...item,
+                sessionId: result.sessionId ?? item.sessionId,
+                messages: [...item.messages, assistantMessage],
                 updatedAt: Date.now(),
                 unread,
               }
-            : conversation,
+            : item,
         ),
       );
     } catch (err) {
@@ -335,22 +329,21 @@ export function useSideChats(viewing = false) {
               ),
         error: true,
       };
-      const unread = !(
-        viewingRef.current && activeIdRef.current === conversationId
-      );
+      const unread = !isViewingRef.current(conversationId);
       setConversations((current) =>
-        current.map((conversation) =>
-          conversation.id === conversationId
+        current.map((item) =>
+          item.id === conversationId
             ? {
-                ...conversation,
-                messages: [...conversation.messages, errorMessage],
+                ...item,
+                messages: [...item.messages, errorMessage],
                 updatedAt: Date.now(),
                 unread,
               }
-            : conversation,
+            : item,
         ),
       );
     } finally {
+      sendingRef.current = false;
       setSending(false);
       setSendingConversationId(null);
     }
@@ -381,8 +374,6 @@ export function useSideChats(viewing = false) {
     setActiveId,
     active,
     messages,
-    draft,
-    setDraft,
     sending,
     sendingConversationId,
     copiedId,

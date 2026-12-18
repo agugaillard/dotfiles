@@ -13,9 +13,8 @@ import { useAppSettings } from './lib/appSettings';
 import { useI18n } from './lib/i18n';
 import { parseOrcaFilters, projectMatchesFilters } from './lib/orcaFilters';
 import { profileStorageKey } from './lib/profile';
-import { useSideChats } from './lib/sideChats';
 import { useNotifications } from './Notifications';
-import SideChatsPanel from './SideChatsPanel';
+import { useFloatingChats } from './FloatingChats';
 
 const REFRESH_MS = 15_000;
 const RUNTIME_REFRESH_MS = 2_000;
@@ -213,8 +212,15 @@ export default function OrcaAgentsSidebar() {
     markAllRead,
     dismiss,
   } = useNotifications();
-  const [sideChatOpen, setSideChatOpen] = useState(false);
-  const sideChats = useSideChats(sideChatOpen);
+  const {
+    sideChats,
+    openSideChat: openSideChatWindow,
+    newSideChat,
+    sideChatWindowIds,
+    agentWindowIds,
+    visibleAgentWindowIds,
+    openAgentChat,
+  } = useFloatingChats();
   const [showAllNotifications, setShowAllNotifications] = useState(false);
   const [notificationsCollapsed, setNotificationsCollapsed] = useState(
     readNotificationsCollapsed,
@@ -362,6 +368,26 @@ export default function OrcaAgentsSidebar() {
     [],
   );
 
+  useEffect(() => {
+    const onAgentRead = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ id?: string; updatedAt?: string | null }>
+      ).detail;
+      if (!detail?.id) return;
+      markAgentRead(detail.id, detail.updatedAt ?? new Date().toISOString());
+    };
+    window.addEventListener('xj-orca-agent-read', onAgentRead);
+    return () => window.removeEventListener('xj-orca-agent-read', onAgentRead);
+  }, [markAgentRead]);
+
+  useEffect(() => {
+    for (const agent of agents) {
+      if (visibleAgentWindowIds.has(agent.id)) {
+        markAgentRead(agent.id, agent.updatedAt);
+      }
+    }
+  }, [agents, visibleAgentWindowIds, markAgentRead]);
+
   const activeAgentId =
     location.pathname === '/orca'
       ? new URLSearchParams(location.search).get('id')
@@ -436,6 +462,11 @@ export default function OrcaAgentsSidebar() {
 
   const openAgent = (agent: OrcaAgent) => {
     markAgentRead(agent.id, agent.updatedAt);
+    openAgentChat(agent);
+  };
+
+  const openAgentInPage = (agent: OrcaAgent) => {
+    markAgentRead(agent.id, agent.updatedAt);
     navigate(`/orca?id=${encodeURIComponent(agent.id)}`);
   };
 
@@ -488,10 +519,6 @@ export default function OrcaAgentsSidebar() {
 
   const agentsCount = sessions.length;
   const chatsCount = sideChats.conversations.length;
-  const workingCount = useMemo(
-    () => allListItems.filter((item) => item.working).length,
-    [allListItems],
-  );
 
   const filteredItems = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -520,29 +547,8 @@ export default function OrcaAgentsSidebar() {
     });
   }, [allListItems, feedFilter, searchQuery, sideChats]);
 
-  const workingItems = useMemo(
-    () => filteredItems.filter((item) => item.working),
-    [filteredItems],
-  );
-  const idleItems = useMemo(
-    () => filteredItems.filter((item) => !item.working),
-    [filteredItems],
-  );
-
-  const openSideChat = (id: string) => {
-    sideChats.markRead(id);
-    sideChats.setActiveId(id);
-    setSideChatOpen(true);
-  };
-
-  const closeSideChat = () => {
-    sideChats.discardEmpty();
-    setSideChatOpen(false);
-  };
-
   const createSideChat = () => {
-    sideChats.createConversation();
-    setSideChatOpen(true);
+    newSideChat();
   };
 
   const toggleSearch = () => {
@@ -570,9 +576,11 @@ export default function OrcaAgentsSidebar() {
           <button
             type="button"
             className={`agents-sidebar-row agents-sidebar-sidechat-row${
-              item.unread ? ' is-unread' : ''
-            }${item.working ? ' is-working' : ''}`}
-            onClick={() => openSideChat(conversation.id)}
+              sideChatWindowIds.has(conversation.id) ? ' is-active' : ''
+            }${item.unread ? ' is-unread' : ''}${
+              item.working ? ' is-working' : ''
+            }`}
+            onClick={() => openSideChatWindow(conversation.id)}
             title={`${title}${preview ? `\n${preview}` : ''}${
               ageFull ? `\n${ageFull}` : ''
             }`}
@@ -652,20 +660,21 @@ export default function OrcaAgentsSidebar() {
     const preview =
       previewText(agent.lastMessage) ||
       (item.working ? '' : t('No messages yet', 'Sin mensajes todavía'));
-    const active = agent.id === activeAgentId;
+    const active =
+      agent.id === activeAgentId || agentWindowIds.has(agent.id);
 
     return (
-      <button
-        key={item.id}
-        type="button"
-        className={`agents-sidebar-row${active ? ' is-active' : ''}${
-          item.unread ? ' is-unread' : ''
-        }${item.working ? ' is-working' : ''}${
-          tone === 'is-error' ? ' is-error' : ''
-        }`}
-        onClick={() => openAgent(agent)}
-        title={`${agentTitle(agent)}${tooltipMeta ? `\n${tooltipMeta}` : ''}`}
-      >
+      <div className="agents-sidebar-agent-wrap" key={item.id}>
+        <button
+          type="button"
+          className={`agents-sidebar-row${active ? ' is-active' : ''}${
+            item.unread ? ' is-unread' : ''
+          }${item.working ? ' is-working' : ''}${
+            tone === 'is-error' ? ' is-error' : ''
+          }`}
+          onClick={() => openAgent(agent)}
+          title={`${agentTitle(agent)}${tooltipMeta ? `\n${tooltipMeta}` : ''}`}
+        >
         <span className="agents-sidebar-avatar">
           {brand ? (
             <BrandIcon name={brand} width={15} height={15} />
@@ -717,7 +726,23 @@ export default function OrcaAgentsSidebar() {
             </span>
           )}
         </span>
-      </button>
+        </button>
+        <button
+          type="button"
+          className="agents-sidebar-agent-open"
+          onClick={(event) => {
+            event.stopPropagation();
+            openAgentInPage(agent);
+          }}
+          title={t('Open in Agents page', 'Abrir en la página de Agentes')}
+          aria-label={t(
+            'Open in Agents page',
+            'Abrir en la página de Agentes',
+          )}
+        >
+          <Icon name="external" width={12} height={12} />
+        </button>
+      </div>
     );
   };
 
@@ -726,13 +751,12 @@ export default function OrcaAgentsSidebar() {
       className="agents-sidebar"
       aria-label={t('Agents and chats', 'Agentes y chats')}
     >
-      {!sideChatOpen && (
-        <section
-          className={`agents-notifications${
-            notificationsCollapsed ? ' is-collapsed' : ''
-          }`}
-          aria-label={t('Notifications', 'Notificaciones')}
-        >
+      <section
+        className={`agents-notifications${
+          notificationsCollapsed ? ' is-collapsed' : ''
+        }`}
+        aria-label={t('Notifications', 'Notificaciones')}
+      >
           <div className="agents-notifications-head">
             <button
               type="button"
@@ -906,13 +930,9 @@ export default function OrcaAgentsSidebar() {
               )}
             </div>
           )}
-        </section>
-      )}
+      </section>
 
-      {sideChatOpen ? (
-        <SideChatsPanel sideChats={sideChats} onBack={closeSideChat} />
-      ) : (
-        <div className="agents-feed-shell">
+      <div className="agents-feed-shell">
           <div className="agents-feed-toolbar">
             <div
               className="agents-feed-tabs"
@@ -942,9 +962,6 @@ export default function OrcaAgentsSidebar() {
                 }`}
                 onClick={() => setFeedFilter('agents')}
               >
-                {workingCount > 0 && (
-                  <span className="agents-tab-live-dot" aria-hidden="true" />
-                )}
                 <span>{t('Agents', 'Agentes')}</span>
                 <span className="agents-feed-tab-count">{agentsCount}</span>
               </button>
@@ -1078,42 +1095,14 @@ export default function OrcaAgentsSidebar() {
                 </span>
               </div>
             ) : (
-              <>
-                {workingItems.length > 0 && (
-                  <div className="agents-sidebar-group">
-                    <div className="agents-sidebar-group-head">
-                      <span className="agents-group-live-dot" />
-                      <span>{t('In progress', 'En curso')}</span>
-                      <span className="agents-sidebar-group-count">
-                        {workingItems.length}
-                      </span>
-                    </div>
-                    <div className="agents-sidebar-group-list">
-                      {workingItems.map(renderFeedItem)}
-                    </div>
-                  </div>
-                )}
-
-                {idleItems.length > 0 && (
-                  <div className="agents-sidebar-group">
-                    {workingItems.length > 0 && (
-                      <div className="agents-sidebar-group-head">
-                        <span>{t('Recent', 'Recientes')}</span>
-                        <span className="agents-sidebar-group-count">
-                          {idleItems.length}
-                        </span>
-                      </div>
-                    )}
-                    <div className="agents-sidebar-group-list">
-                      {idleItems.map(renderFeedItem)}
-                    </div>
-                  </div>
-                )}
-              </>
+              <div className="agents-sidebar-group">
+                <div className="agents-sidebar-group-list">
+                  {filteredItems.map(renderFeedItem)}
+                </div>
+              </div>
             )}
           </div>
-        </div>
-      )}
+      </div>
     </aside>
   );
 }
