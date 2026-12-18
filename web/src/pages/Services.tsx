@@ -705,7 +705,7 @@ export default function Services() {
                         rel="noreferrer"
                         title={link.url}
                       >
-                        <Icon name={link.icon} width={11} height={11} />
+                        <Icon name={link.icon} width={13} height={13} />
                         <span>{link.label}</span>
                       </a>
                     ))}
@@ -831,7 +831,7 @@ export default function Services() {
                       rel="noreferrer"
                       title={link.url}
                     >
-                      <Icon name={link.icon} width={11} height={11} />
+                      <Icon name={link.icon} width={13} height={13} />
                       <span>{link.label}</span>
                     </a>
                   ))}
