@@ -1,11 +1,13 @@
 import {
   ConfigError,
   claimAutomationSchedule,
+  currentSettingsProfileId,
   finishAutomationRun,
   getAppSettings,
   getAutomation,
   listAutomations,
   listAutomationRuns,
+  listSettingsProfiles,
   startAutomationRun,
   withSettingsProfile,
   type Automation,
@@ -53,6 +55,12 @@ function minuteKey(date: Date): string {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function currentProfileContext(): string {
+  const profileId = currentSettingsProfileId();
+  const profile = listSettingsProfiles().find((item) => item.id === profileId);
+  return JSON.stringify({ profile: profile?.name ?? String(profileId) });
 }
 
 function parseCronResponse(text: string): {
@@ -155,6 +163,7 @@ export async function runAutomation(
       const settings = getAppSettings();
       const result = await runOpenCode({
         prompt: automation.target,
+        context: currentProfileContext(),
         title: `Automation: ${automation.name}`,
         ...(settings.opencodeModel ? { model: settings.opencodeModel } : {}),
       });
