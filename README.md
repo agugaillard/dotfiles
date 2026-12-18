@@ -232,6 +232,18 @@ colour, with lighter/greyer variants for older chats. Harnesses (Claude, Codex,
 Copilot, OpenCode, Antigravity, Hermes) render as their icon, with the name only
 in the tooltip. `/agents` redirects to `/orca`.
 
+Agent sessions and side chats also open as **floating chats** from the right
+**Agents & chats** sidebar, so you can keep navigating the dashboard. A floating
+window is draggable by its header, resizable from the bottom-right handle, and
+can be minimized to the bottom-right dock, restored, maximized, or closed. The
+hover action on an agent row opens the full `/orca?id=...` view instead; the
+chat header has a floating-window button that pops the selected session out and
+returns to the previous page. Floating windows persist per profile in
+`xj-floating-chats-v1`, while side-chat conversations stay in
+`xj-opencode-chat-conversations`. Side chats are rendered with the same panel
+used before (`web/src/SideChatsPanel.tsx`), now hosted by
+`web/src/FloatingChats.tsx`.
+
 Settings → **Orca** controls which hosts and projects appear:
 
 - One `host:path` pattern per line, for example
