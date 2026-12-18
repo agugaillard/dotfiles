@@ -3677,6 +3677,7 @@ export function deleteIntegrationAccount(id: number): void {
 export type AppSettings = {
   terminalEnabled: 'auto' | 'true' | 'false';
   tasksEnabled: boolean;
+  tableEnabled: boolean;
   awsRegion: string;
   k8sConfigPath: string;
   k8sContext: string;
@@ -3793,6 +3794,7 @@ Write 1 to 4 concrete todos, most important first, in Spanish. Do not repeat the
 const APP_SETTING_DEFAULTS: Record<string, string> = {
   terminal_enabled: 'auto',
   tasks_enabled: 'true',
+  table_enabled: 'true',
   aws_region: DEFAULT_AWS_REGION,
   k8s_config_path: '',
   k8s_context: '',
@@ -3953,6 +3955,7 @@ export function getAppSettings(): AppSettings {
         ? values.terminal_enabled
         : 'auto',
     tasksEnabled: values.tasks_enabled !== 'false',
+    tableEnabled: values.table_enabled !== 'false',
     awsRegion: values.aws_region || DEFAULT_AWS_REGION,
     k8sConfigPath: values.k8s_config_path || '',
     k8sContext: values.k8s_context || '',
@@ -3998,6 +4001,12 @@ export function updateAppSettings(raw: Record<string, unknown>): AppSettings {
       throw new ConfigError('Tasks enabled must be true or false.');
     }
     updates.tasks_enabled = raw.tasksEnabled ? 'true' : 'false';
+  }
+  if (raw.tableEnabled !== undefined) {
+    if (typeof raw.tableEnabled !== 'boolean') {
+      throw new ConfigError('Table enabled must be true or false.');
+    }
+    updates.table_enabled = raw.tableEnabled ? 'true' : 'false';
   }
   if (raw.awsRegion !== undefined) {
     updates.aws_region = settingText(raw.awsRegion, 'AWS region', 100);

@@ -772,9 +772,9 @@ The overview queries open issues with `assignee = currentUser()` and
   Kubernetes kubeconfig/context, and the OpenCode server port and model.
   The port field shows the `opencode service set port <port>` command needed to
   pin the OpenCode service; the model selector is filled from `opencode models`.
-- **Experimental**: feature flags for unfinished features. **Enable Tasks**
-  controls the Tasks section; when disabled, Tasks disappears from the sidebar,
-  the command palette, and the `/tasks` route.
+- **Experimental**: feature flags for unfinished features. **Enable Tasks** and
+  **Enable Table** control the Tasks and Table sections; when disabled, they
+  disappear from the sidebar, the command palette, and their routes.
 - **Git**: Basic/Guided/AI review prompts and GitHub accounts.
 - **Integrations**: add, edit, and delete Jira accounts and Kubernetes
   kubeconfigs. GitHub accounts live under Git. Credentials are stored as plain

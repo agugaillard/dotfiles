@@ -113,7 +113,7 @@ export default function CommandPalette({
   const navigate = useNavigate();
   const { mode, setMode } = useTheme();
   const { t } = useI18n();
-  const { tasksEnabled, ready: settingsReady } = useAppSettings();
+  const { tasksEnabled, tableEnabled, ready: settingsReady } = useAppSettings();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [index, setIndex] = useState<GlobalSearchIndex | null>(null);
@@ -269,10 +269,11 @@ export default function CommandPalette({
         'table',
         'table tabla experimental data datos',
       ),
-    ] as Command[]).filter(
-      (command) =>
-        (settingsReady && tasksEnabled) || command.id !== 'nav-/tasks',
-    );
+    ] as Command[]).filter((command) => {
+      if (command.id === 'nav-/tasks') return settingsReady && tasksEnabled;
+      if (command.id === 'nav-/table') return settingsReady && tableEnabled;
+      return true;
+    });
 
     if (onToggleAgentsSidebar) {
       commands.push({
@@ -406,6 +407,7 @@ export default function CommandPalette({
     profiles,
     t,
     tasksEnabled,
+    tableEnabled,
     settingsReady,
   ]);
 

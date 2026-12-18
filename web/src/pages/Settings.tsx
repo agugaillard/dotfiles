@@ -55,6 +55,7 @@ type FormState = {
 type AppFormState = {
   terminalEnabled: 'auto' | 'true' | 'false';
   tasksEnabled: boolean;
+  tableEnabled: boolean;
   awsRegion: string;
   k8sConfigPath: string;
   k8sContext: string;
@@ -754,7 +755,8 @@ function ProfileSection({
 export default function Settings() {
   const ui = useUI();
   const { t } = useI18n();
-  const { setTasksEnabled, setOrcaSettings, setOpencodeModel } = useAppSettings();
+  const { setTasksEnabled, setTableEnabled, setOrcaSettings, setOpencodeModel } =
+    useAppSettings();
   const tRef = useRef(t);
   tRef.current = t;
 
@@ -843,6 +845,7 @@ export default function Settings() {
       setAppForm({
         terminalEnabled: app.terminalEnabled,
         tasksEnabled: app.tasksEnabled,
+        tableEnabled: app.tableEnabled,
         awsRegion: app.awsRegion,
         k8sConfigPath: app.k8sConfigPath,
         k8sContext: app.k8sContext,
@@ -1129,6 +1132,7 @@ export default function Settings() {
       const updated = await api.settings.app.update({
         terminalEnabled: appForm.terminalEnabled,
         tasksEnabled: appForm.tasksEnabled,
+        tableEnabled: appForm.tableEnabled,
         awsRegion: appForm.awsRegion,
         k8sConfigPath: appForm.k8sConfigPath,
         k8sContext: appForm.k8sContext,
@@ -1142,6 +1146,7 @@ export default function Settings() {
               ...current,
               terminalEnabled: updated.terminalEnabled,
               tasksEnabled: updated.tasksEnabled,
+              tableEnabled: updated.tableEnabled,
               awsRegion: updated.awsRegion,
               k8sConfigPath: updated.k8sConfigPath,
               k8sContext: updated.k8sContext,
@@ -1152,6 +1157,7 @@ export default function Settings() {
           : current,
       );
       setTasksEnabled(updated.tasksEnabled);
+      setTableEnabled(updated.tableEnabled);
       setOpencodeModel(updated.opencodeModel);
       ui.toast(t('Application settings saved', 'Configuración de la aplicación guardada'), 'ok');
     } catch (err) {
@@ -1228,22 +1234,30 @@ export default function Settings() {
     }
   };
 
-  const updateTasksEnabled = async (enabled: boolean) => {
+  const updateExperimentalSetting = async (
+    key: 'tasksEnabled' | 'tableEnabled',
+    enabled: boolean,
+  ) => {
     if (!appForm || savingExperimental) return;
-    const previous = appForm.tasksEnabled;
-    setAppForm({ ...appForm, tasksEnabled: enabled });
+    const previous = appForm[key];
+    setAppForm({ ...appForm, [key]: enabled });
     setSavingExperimental(true);
     setExperimentalError(null);
     try {
-      const updated = await api.settings.app.update({ tasksEnabled: enabled });
-      setAppForm((current) =>
-        current ? { ...current, tasksEnabled: updated.tasksEnabled } : current,
+      const updated = await api.settings.app.update(
+        key === 'tasksEnabled'
+          ? { tasksEnabled: enabled }
+          : { tableEnabled: enabled },
       );
-      setTasksEnabled(updated.tasksEnabled);
+      setAppForm((current) =>
+        current ? { ...current, [key]: updated[key] } : current,
+      );
+      if (key === 'tasksEnabled') setTasksEnabled(updated.tasksEnabled);
+      else setTableEnabled(updated.tableEnabled);
       ui.toast(t('Experimental settings saved', 'Configuración experimental guardada'), 'ok');
     } catch (err) {
       setAppForm((current) =>
-        current ? { ...current, tasksEnabled: previous } : current,
+        current ? { ...current, [key]: previous } : current,
       );
       setExperimentalError(
         err instanceof Error
@@ -1479,7 +1493,7 @@ export default function Settings() {
     'orca host hosts environment environments project projects filter filters wildcard wildcards tool calls herramientas sesiones agentes',
   );
   const showExperimental = matchesText(
-    'experimental tasks tareas habilitar enable features experimentales',
+    'experimental tasks tareas table tabla habilitar enable features experimentales',
   );
   const showGitPrompts = matchesText(
     'git prompt prompts opencode review guided ai basic prompts revisión guiado básico ia',
@@ -2803,7 +2817,33 @@ export default function Settings() {
                         checked={appForm.tasksEnabled}
                         disabled={savingExperimental}
                         label=""
-                        onChange={(checked) => void updateTasksEnabled(checked)}
+                        onChange={(checked) =>
+                          void updateExperimentalSetting('tasksEnabled', checked)
+                        }
+                      />
+                    </div>
+                  </div>
+                  <div className="sv-row">
+                    <div className="sv-row-info">
+                      <div className="sv-list-title">
+                        <strong>{t('Enable Table', 'Habilitar Table')}</strong>
+                        <span className="sv-pill is-warn">Beta</span>
+                      </div>
+                      <span>
+                        {t(
+                          'Shows the experimental Table section in the sidebar and command palette.',
+                          'Muestra la sección experimental Table en la barra lateral y la paleta de comandos.',
+                        )}
+                      </span>
+                    </div>
+                    <div className="sv-row-control">
+                      <ToggleButton
+                        checked={appForm.tableEnabled}
+                        disabled={savingExperimental}
+                        label=""
+                        onChange={(checked) =>
+                          void updateExperimentalSetting('tableEnabled', checked)
+                        }
                       />
                     </div>
                   </div>

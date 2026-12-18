@@ -235,7 +235,7 @@ function Shell({
 }) {
   const { t } = useI18n();
   const { pathname } = useLocation();
-  const { tasksEnabled, ready: settingsReady } = useAppSettings();
+  const { tasksEnabled, tableEnabled, ready: settingsReady } = useAppSettings();
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [adminWriteId, setAdminWriteId] = useState(readAdminWriteProfileId);
   const profileWrapRef = useRef<HTMLDivElement>(null);
@@ -289,9 +289,11 @@ function Shell({
       <aside className={`sidebar${collapsed ? ' is-collapsed' : ''}`}>
         <nav className="nav" aria-label={t('Main navigation', 'Navegación principal')}>
           {navGroups.map((group) => {
-            const items = group.items.filter(
-              (item) => (settingsReady && tasksEnabled) || item.to !== '/tasks',
-            );
+            const items = group.items.filter((item) => {
+              if (item.to === '/tasks') return settingsReady && tasksEnabled;
+              if (item.to === '/table') return settingsReady && tableEnabled;
+              return true;
+            });
             return (
             <div key={group.title[0]} className="nav-group">
               {items.map((item) => {
@@ -499,7 +501,7 @@ function Shell({
 
 export default function App() {
   const { t } = useI18n();
-  const { tasksEnabled, ready: settingsReady } = useAppSettings();
+  const { tasksEnabled, tableEnabled, ready: settingsReady } = useAppSettings();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [agentsSidebarOpen, setAgentsSidebarOpen] = useState(() => {
@@ -665,7 +667,18 @@ export default function App() {
             <Route path="/redis" element={<RedisPage />} />
             <Route path="/http" element={<Http />} />
             <Route path="/devutils" element={<DevUtilsPage />} />
-            <Route path="/table" element={<TablePage />} />
+            <Route
+              path="/table"
+              element={
+                !settingsReady ? (
+                  <p className="connection-empty">{t('Loading…', 'Cargando…')}</p>
+                ) : tableEnabled ? (
+                  <TablePage />
+                ) : (
+                  <Navigate to="/" replace />
+                )
+              }
+            />
             <Route path="/services" element={<ServicesPage />} />
             <Route
               path="/tasks"

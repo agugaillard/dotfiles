@@ -30,6 +30,7 @@ type StorageInfo struct {
 type AppSettings struct {
 	TerminalEnabled     string `json:"terminalEnabled"`
 	TasksEnabled        bool   `json:"tasksEnabled"`
+	TableEnabled        bool   `json:"tableEnabled"`
 	AwsRegion           string `json:"awsRegion"`
 	K8sConfigPath       string `json:"k8sConfigPath"`
 	K8sContext          string `json:"k8sContext"`
@@ -47,6 +48,7 @@ type AppSettings struct {
 type AppSettingsPatch struct {
 	TerminalEnabled     *string `json:"terminalEnabled,omitempty"`
 	TasksEnabled        *bool   `json:"tasksEnabled,omitempty"`
+	TableEnabled        *bool   `json:"tableEnabled,omitempty"`
 	AwsRegion           *string `json:"awsRegion,omitempty"`
 	K8sConfigPath       *string `json:"k8sConfigPath,omitempty"`
 	K8sContext          *string `json:"k8sContext,omitempty"`

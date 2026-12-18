@@ -16,11 +16,13 @@ type OrcaSettings = {
 
 type AppSettingsContextValue = {
   tasksEnabled: boolean;
+  tableEnabled: boolean;
   opencodeModel: string;
   orcaProjectFilters: string;
   orcaShowToolCalls: boolean;
   ready: boolean;
   setTasksEnabled: (enabled: boolean) => void;
+  setTableEnabled: (enabled: boolean) => void;
   setOpencodeModel: (model: string) => void;
   setOrcaSettings: (settings: Partial<OrcaSettings>) => void;
 };
@@ -28,9 +30,10 @@ type AppSettingsContextValue = {
 const AppSettingsContext = createContext<AppSettingsContextValue | null>(null);
 
 export function AppSettingsProvider({ children }: { children: ReactNode }) {
-  // Start hidden until the stored setting is known, so a disabled Tasks
-  // section never flashes in the sidebar on load.
+  // Start hidden until the stored setting is known, so disabled experimental
+  // sections never flash in the sidebar on load.
   const [tasksEnabled, setTasksEnabledState] = useState(false);
+  const [tableEnabled, setTableEnabledState] = useState(false);
   const [opencodeModel, setOpencodeModelState] = useState('');
   const [orcaProjectFilters, setOrcaProjectFilters] = useState('');
   const [orcaShowToolCalls, setOrcaShowToolCalls] = useState(false);
@@ -43,6 +46,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
       .then((settings) => {
         if (!alive) return;
         setTasksEnabledState(settings.tasksEnabled);
+        setTableEnabledState(settings.tableEnabled);
         setOpencodeModelState(settings.opencodeModel);
         setOrcaProjectFilters(settings.orcaProjectFilters);
         setOrcaShowToolCalls(settings.orcaShowToolCalls);
@@ -62,6 +66,10 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     setTasksEnabledState(enabled);
   }, []);
 
+  const setTableEnabled = useCallback((enabled: boolean) => {
+    setTableEnabledState(enabled);
+  }, []);
+
   const setOpencodeModel = useCallback((model: string) => {
     setOpencodeModelState(model);
   }, []);
@@ -78,21 +86,25 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       tasksEnabled,
+      tableEnabled,
       opencodeModel,
       orcaProjectFilters,
       orcaShowToolCalls,
       ready,
       setTasksEnabled,
+      setTableEnabled,
       setOpencodeModel,
       setOrcaSettings,
     }),
     [
       tasksEnabled,
+      tableEnabled,
       opencodeModel,
       orcaProjectFilters,
       orcaShowToolCalls,
       ready,
       setTasksEnabled,
+      setTableEnabled,
       setOpencodeModel,
       setOrcaSettings,
     ],

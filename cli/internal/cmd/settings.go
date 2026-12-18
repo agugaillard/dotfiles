@@ -128,6 +128,7 @@ func newSettingsAppGetCmd(app *App) *cobra.Command {
 			w := cmd.OutOrStdout()
 			fmt.Fprintf(w, "terminalEnabled:    %s\n", s.TerminalEnabled)
 			fmt.Fprintf(w, "tasksEnabled:       %t\n", s.TasksEnabled)
+			fmt.Fprintf(w, "tableEnabled:       %t\n", s.TableEnabled)
 			fmt.Fprintf(w, "awsRegion:          %s\n", s.AwsRegion)
 			fmt.Fprintf(w, "k8sConfigPath:      %s\n", emptyDash(s.K8sConfigPath))
 			fmt.Fprintf(w, "k8sContext:         %s\n", emptyDash(s.K8sContext))
@@ -152,6 +153,7 @@ func newSettingsAppGetCmd(app *App) *cobra.Command {
 func newSettingsAppUpdateCmd(app *App) *cobra.Command {
 	var terminalEnabled string
 	var tasksEnabled bool
+	var tableEnabled bool
 	var awsRegion string
 	var k8sConfigPath string
 	var k8sContext string
@@ -211,6 +213,11 @@ func newSettingsAppUpdateCmd(app *App) *cobra.Command {
 			if flags.Changed("tasks-enabled") {
 				v := tasksEnabled
 				patch.TasksEnabled = &v
+				changed = true
+			}
+			if flags.Changed("table-enabled") {
+				v := tableEnabled
+				patch.TableEnabled = &v
 				changed = true
 			}
 			if flags.Changed("aws-region") {
@@ -324,6 +331,7 @@ func newSettingsAppUpdateCmd(app *App) *cobra.Command {
 
 	cmd.Flags().StringVar(&terminalEnabled, "terminal-enabled", "", "Terminal mode: auto, true, or false")
 	cmd.Flags().BoolVar(&tasksEnabled, "tasks-enabled", true, "Enable or disable Tasks section (use --tasks-enabled=false to disable)")
+	cmd.Flags().BoolVar(&tableEnabled, "table-enabled", true, "Enable or disable Table section (use --table-enabled=false to disable)")
 	cmd.Flags().StringVar(&awsRegion, "aws-region", "", "Default AWS region (e.g. us-east-1)")
 	cmd.Flags().StringVar(&k8sConfigPath, "k8s-config-path", "", "Default Kubernetes kubeconfig path")
 	cmd.Flags().StringVar(&k8sContext, "k8s-context", "", "Default Kubernetes context")
