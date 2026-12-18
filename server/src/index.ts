@@ -196,6 +196,7 @@ import {
   resumeOrcaQueue,
   sendOrcaQueuedMessage,
   stopOrcaAgent,
+  updateOrcaQueuedMessage,
   type OrcaPromptAnswer,
 } from './orca-runtime.js';
 import {
@@ -510,6 +511,18 @@ app.post('/api/agents/:id/queue/:messageId/send', (req, res) =>
       optionalEnvironment((req.body ?? {}).environment),
     ),
   ),
+);
+
+app.patch('/api/agents/:id/queue/:messageId', (req, res) =>
+  settingsRoute(res, () => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    return updateOrcaQueuedMessage(
+      String(req.params.id ?? ''),
+      String(req.params.messageId ?? ''),
+      typeof body.text === 'string' ? body.text : '',
+      optionalEnvironment(body.environment),
+    );
+  }),
 );
 
 app.delete('/api/agents/:id/queue/:messageId', (req, res) =>

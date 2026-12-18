@@ -1740,6 +1740,17 @@ export const api = {
         'POST',
         { environment: environment ?? undefined },
       ),
+    updateQueued: (
+      id: string,
+      messageId: string,
+      text: string,
+      environment?: string | null,
+    ) =>
+      sendJson<OrcaQueueActionResult>(
+        `/api/agents/${encodeURIComponent(id)}/queue/${encodeURIComponent(messageId)}`,
+        'PATCH',
+        { text, environment: environment ?? undefined },
+      ),
     deleteQueued: (
       id: string,
       messageId: string,

@@ -369,6 +369,54 @@ function stableJson(value: unknown): string {
     .join(',')}}`;
 }
 
+const QUEUED_MESSAGE_STRIPPED_BODY_KEYS = [
+  'from',
+  'typedBy',
+  'quoted',
+  'origin',
+  'asker',
+  'connectorConversation',
+  'leaveEligible',
+  'connectorDelivery',
+  'connectorClaim',
+  'carriedCards',
+  'carriedAskers',
+  'memorySource',
+  'triggeredBy',
+  'automationRun',
+  'itemOwner',
+] as const;
+
+function queuedMessageFingerprint(
+  sessionId: string,
+  body: RuntimeRecord,
+): string {
+  const normalized: RuntimeRecord = { ...body };
+  if (asText(body.kind) === 'message') {
+    for (const key of QUEUED_MESSAGE_STRIPPED_BODY_KEYS) {
+      delete normalized[key];
+    }
+  }
+  return createHash('sha256')
+    .update(
+      stableJson({
+        method: 'agentSession.send',
+        sessionId,
+        fields: { body: normalized },
+      }),
+    )
+    .digest('hex');
+}
+
+function isEditableQueuedMessage(body: RuntimeRecord): boolean {
+  if (asText(body.kind) !== 'message') return false;
+  if (body.command !== undefined) return false;
+  if (asText(body.origin) === 'automation-run') return false;
+  const blocks = Array.isArray(body.blocks) ? body.blocks : [];
+  if (blocks.length === 0) return false;
+  return blocks.every((raw) => asText(asRecord(raw).type) === 'text');
+}
+
 function operationId(): string {
   return `${Date.now()}-${randomBytes(16).toString('hex')}`;
 }
@@ -538,6 +586,73 @@ export async function sendOrcaQueuedMessage(
         error instanceof Error
           ? error.message
           : 'Could not send the queued message.',
+    };
+  }
+}
+
+export async function updateOrcaQueuedMessage(
+  sessionId: string,
+  messageId: string,
+  text: string,
+  environment?: string | null,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isLocalOrcaEnvironment(environment)) {
+    return {
+      ok: false,
+      error: 'Queue changes are only available for local Orca agents.',
+    };
+  }
+  const nextText = text.trim();
+  if (!nextText) {
+    return { ok: false, error: 'Message text is required.' };
+  }
+  try {
+    const page = await readHistoryPage(sessionId);
+    const queue = Array.isArray(page.queuedMessages) ? page.queuedMessages : [];
+    const record = queue
+      .map(asRecord)
+      .find((item) => asText(item.messageId) === messageId);
+    if (!record) {
+      return { ok: false, error: 'No queued message by that id.' };
+    }
+    const body = asRecord(record.body);
+    if (!isEditableQueuedMessage(body)) {
+      return { ok: false, error: 'This queued message cannot be edited.' };
+    }
+    const fence = Number(page.fence);
+    const value = await runtimeMutation(
+      sessionId,
+      'agentSession.queuedMessageUpdate',
+      {
+        messageId,
+        expectedBodyFingerprint: queuedMessageFingerprint(sessionId, body),
+        text: nextText,
+        ...(Array.isArray(body.skills) && body.skills.length > 0
+          ? { skills: body.skills }
+          : {}),
+      },
+      Number.isFinite(fence) && fence > 0 ? fence : undefined,
+    );
+    const status = asText(value.status);
+    if (status === 'gone' || status === 'changed' || status === 'not-editable') {
+      return {
+        ok: false,
+        error:
+          status === 'gone'
+            ? 'This queued message was already sent.'
+            : status === 'changed'
+              ? 'The queued message changed. Try again.'
+              : 'This queued message cannot be edited.',
+      };
+    }
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Could not edit the queued message.',
     };
   }
 }
