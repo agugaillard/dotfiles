@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type SamlStatus } from './lib/api';
 import { useI18n } from './lib/i18n';
+import { profileStorageKey } from './lib/profile';
 import { generateTotp } from './lib/totp';
 import { useUI } from './ui';
 
 function authenticatorStorageKey(account: string): string {
-  return `xj-aws-authenticator-key:${account}`;
+  return profileStorageKey(`xj-aws-authenticator-key:${account}`);
 }
 
 export function readSelectedAuthenticator(account: string): string {

@@ -1042,8 +1042,8 @@ export default function Settings() {
     const confirmed = await ui.confirm({
       title: t('Delete authenticator key', 'Eliminar key del autenticador'),
       message: t(
-        'Delete the authenticator key "{name}"? This removes it for every profile.',
-        '¿Eliminar la key del autenticador "{name}"? Se elimina para todos los perfiles.',
+        'Delete the authenticator key "{name}" from this profile?',
+        '¿Eliminar la key del autenticador "{name}" de este perfil?',
         { name: label },
       ),
       confirmLabel: t('Delete', 'Eliminar'),
@@ -2480,8 +2480,8 @@ export default function Settings() {
                   <h3>{t('Authenticator keys (2FA)', 'Keys del autenticador (2FA)')}</h3>
                   <p>
                     {t(
-                      'Shared vault across profiles. Live codes are displayed in DevUtils → Authenticator.',
-                      'Vault compartido entre perfiles. Los códigos en vivo se muestran en DevUtils → Autenticador.',
+                      'Keys belong to the active profile. Live codes are displayed in DevUtils → Authenticator.',
+                      'Las keys pertenecen al perfil activo. Los códigos en vivo se muestran en DevUtils → Autenticador.',
                     )}
                   </p>
                 </div>

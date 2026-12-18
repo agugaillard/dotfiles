@@ -328,6 +328,7 @@ const TABLE_DEFINITIONS: Record<string, string> = {
   )`,
   authenticator_keys: `CREATE TABLE IF NOT EXISTS authenticator_keys (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL DEFAULT 1,
     issuer TEXT NOT NULL DEFAULT '' COLLATE NOCASE,
     account TEXT NOT NULL DEFAULT '' COLLATE NOCASE,
     secret TEXT NOT NULL,
@@ -335,7 +336,7 @@ const TABLE_DEFINITIONS: Record<string, string> = {
     digits INTEGER NOT NULL DEFAULT 6,
     period INTEGER NOT NULL DEFAULT 30,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    UNIQUE (issuer, account, secret)
+    UNIQUE (profile_id, issuer, account, secret)
   )`,
   created_skills: `CREATE TABLE IF NOT EXISTS created_skills (
     skill_id TEXT PRIMARY KEY,
@@ -766,7 +767,7 @@ function migrateGithubReviewCommentContext(db: DatabaseSync): void {
 
 function migrateProfileColumns(db: DatabaseSync): void {
   for (const [name, definition] of Object.entries(TABLE_DEFINITIONS)) {
-    if (name === 'authenticator_keys' || name === 'created_skills') continue;
+    if (name === 'created_skills') continue;
     const columns = db.prepare(`PRAGMA table_info(${name})`).all() as unknown as {
       name: string;
     }[];
@@ -791,6 +792,31 @@ function migrateProfileColumns(db: DatabaseSync): void {
     db.exec(`INSERT INTO ${name} (${list}) SELECT ${list} FROM ${legacy}`);
     db.exec(`DROP TABLE ${legacy}`);
   }
+}
+
+function migrateAuthenticatorKeysProfileScope(db: DatabaseSync): void {
+  const table = db
+    .prepare(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'authenticator_keys'",
+    )
+    .get() as { sql?: string } | undefined;
+  if (/UNIQUE\s*\(\s*profile_id\b/i.test(table?.sql ?? '')) return;
+
+  const legacy = 'authenticator_keys_legacy_profile';
+  db.exec(`ALTER TABLE authenticator_keys RENAME TO ${legacy}`);
+  db.exec(
+    TABLE_DEFINITIONS.authenticator_keys.replace(
+      'CREATE TABLE IF NOT EXISTS',
+      'CREATE TABLE',
+    ),
+  );
+  db.exec(
+    `INSERT INTO authenticator_keys
+       (id, profile_id, issuer, account, secret, algorithm, digits, period, created_at)
+     SELECT id, profile_id, issuer, account, secret, algorithm, digits, period, created_at
+     FROM ${legacy}`,
+  );
+  db.exec(`DROP TABLE ${legacy}`);
 }
 
 /** Merges the old per-profile files into the single database, once. */
@@ -936,6 +962,7 @@ function importProfileDatabases(database: DatabaseSync, basePath: string): void 
 function initializeDatabase(db: DatabaseSync, filePath: string): void {
   db.exec(DATABASE_SCHEMA);
   migrateProfileColumns(db);
+  migrateAuthenticatorKeysProfileScope(db);
   migrateGithubReviewSessionKinds(db);
   migrateGithubReviewCommentContext(db);
   // App-created skills in the default agents directory use the agents: prefix.
@@ -1602,7 +1629,6 @@ export function currentDatabase(): DatabaseSync {
 const GLOBAL_TABLES = new Set([
   'automations',
   'automation_runs',
-  'authenticator_keys',
   'created_skills',
 ]);
 const PROFILE_TABLES = Object.keys(TABLE_DEFINITIONS).filter(
@@ -3878,13 +3904,15 @@ function toAuthenticatorKey(row: AuthenticatorKeyRow): AuthenticatorKey {
 }
 
 export function listAuthenticatorKeys(): AuthenticatorKey[] {
+  const profileId = currentSettingsProfileId();
   const rows = db
     .prepare(
       `SELECT id, issuer, account, secret, algorithm, digits, period, created_at
        FROM authenticator_keys
+       WHERE profile_id = ?
        ORDER BY issuer, account, id`,
     )
-    .all() as unknown as AuthenticatorKeyRow[];
+    .all(profileId) as unknown as AuthenticatorKeyRow[];
   return rows.map(toAuthenticatorKey);
 }
 
@@ -3895,15 +3923,16 @@ export function importAuthenticatorKeys(raw: unknown): AuthenticatorKey[] {
   if (raw.length > 1000) {
     throw new ConfigError('Too many authenticator keys.');
   }
+  const profileId = currentSettingsProfileId();
   const insert = db.prepare(
     `INSERT OR IGNORE INTO authenticator_keys
-       (issuer, account, secret, algorithm, digits, period)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+       (profile_id, issuer, account, secret, algorithm, digits, period)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
   );
   const update = db.prepare(
     `UPDATE authenticator_keys
      SET algorithm = ?, digits = ?, period = ?
-     WHERE issuer = ? AND account = ? AND secret = ?`,
+     WHERE profile_id = ? AND issuer = ? AND account = ? AND secret = ?`,
   );
   for (const item of raw) {
     if (!item || typeof item !== 'object') {
@@ -3934,14 +3963,25 @@ export function importAuthenticatorKeys(raw: unknown): AuthenticatorKey[] {
     const period = Number(record.period);
     const safePeriod =
       Number.isFinite(period) && period >= 5 && period <= 300 ? period : 30;
-    insert.run(issuer, account, secret, algorithm, digits, safePeriod);
-    update.run(algorithm, digits, safePeriod, issuer, account, secret);
+    insert.run(profileId, issuer, account, secret, algorithm, digits, safePeriod);
+    update.run(
+      algorithm,
+      digits,
+      safePeriod,
+      profileId,
+      issuer,
+      account,
+      secret,
+    );
   }
   return listAuthenticatorKeys();
 }
 
 export function deleteAuthenticatorKey(id: number): void {
-  const result = db.prepare('DELETE FROM authenticator_keys WHERE id = ?').run(id);
+  const profileId = currentSettingsProfileId();
+  const result = db
+    .prepare('DELETE FROM authenticator_keys WHERE id = ? AND profile_id = ?')
+    .run(id, profileId);
   if (Number(result.changes) === 0) {
     throw new ConfigError('Authenticator key does not exist.', 404);
   }
