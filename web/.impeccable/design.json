@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-18T22:08:00.000Z",
+  "title": "Design System: xj dashboard",
+  "extensions": {
+    "colorMeta": {
+      "canvas-light": { "role": "neutral", "displayName": "Alabaster Canvas", "canonical": "#f6f7f9", "tonalRamp": ["#1e2430", "#333d4f", "#4d5a70", "#6c7a90", "#95a1b3", "#bac3d0", "#dde2e9", "#f6f7f9"] },
+      "panel-light": { "role": "neutral", "displayName": "Paper Panel", "canonical": "#ffffff", "tonalRamp": ["#1a1d24", "#313641", "#4b5260", "#6c7484", "#989fab", "#bec3cc", "#dfe2e7", "#ffffff"] },
+      "canvas-dark": { "role": "neutral", "displayName": "Obsidian Canvas", "canonical": "#0b0b0b", "tonalRamp": ["#0b0b0b", "#171717", "#262626", "#3d3d3d", "#5e5e5e", "#8a8a8a", "#bdbdbd", "#ededed"] },
+      "panel-dark": { "role": "neutral", "displayName": "Graphite Panel", "canonical": "#151515", "tonalRamp": ["#0e0e0e", "#151515", "#242424", "#3a3a3a", "#5c5c5c", "#868686", "#bcbcbc", "#f0f0f0"] },
+      "accent-default": { "role": "primary", "displayName": "Indigo Default", "canonical": "#4f46e5", "tonalRamp": ["#1e1b4b", "#312e81", "#3730a3", "#4338ca", "#4f46e5", "#6366f1", "#a5b4fc", "#eef2ff"] }
+    },
+    "typographyMeta": {
+      "page-title": { "displayName": "Page Title", "purpose": "Top-level view headings." },
+      "section-title": { "displayName": "Section Title", "purpose": "Editorial settings and workspace section headers." },
+      "body": { "displayName": "Body", "purpose": "Default UI text, rows, controls, and descriptions." },
+      "nav-group": { "displayName": "Nav Group", "purpose": "Uppercase section labels inside the left sidebar rail." },
+      "mono": { "displayName": "Mono Data", "purpose": "IDs, code, SQL, diffs, ports, logs, TOTP codes, and shortcuts." }
+    },
+    "shadows": [
+      { "name": "card-light", "value": "0 1px 2px rgba(15, 23, 42, 0.045), 0 0 0 0.5px rgba(15, 23, 42, 0.02)", "purpose": "Resting elevation for buttons, cards, and active nav pills on light canvas." },
+      { "name": "card-dark", "value": "0 1px 2px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.03)", "purpose": "Crisp top-edge highlight and separation on dark neutral surfaces." },
+      { "name": "elevated-light", "value": "0 4px 12px rgba(15, 23, 42, 0.08), 0 18px 44px rgba(15, 23, 42, 0.14)", "purpose": "Modals, command palette, popovers, toasts, and floating chat windows." },
+      { "name": "elevated-dark", "value": "0 14px 36px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.05)", "purpose": "Elevated dark overlays with subtle rim separation." }
+    ],
+    "motion": [
+      { "name": "ui-fast", "value": "120ms ease", "purpose": "Hover, color, border, and active control transitions." },
+      { "name": "shell-ease", "value": "180ms cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Sidebar collapse, mobile drawer slide, and overlay entry." }
+    ],
+    "breakpoints": [
+      { "name": "mobile", "value": "860px" },
+      { "name": "split-rail", "value": "1160px" },
+      { "name": "settings-toc", "value": "1220px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main action trigger tinted with active profile accent.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">+ New profile</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--accent, #4f46e5) 82%, #000); background: var(--accent, #4f46e5); color: var(--accent-contrast, #fff); font: 600 13px/1 Inter, system-ui, sans-serif; cursor: pointer; } .ds-btn-primary:hover { background: color-mix(in srgb, var(--accent, #4f46e5) 90%, #fff); } .ds-btn-primary:focus-visible { outline: 2px solid var(--accent-ink, #4338ca); outline-offset: 2px; }"
+    },
+    {
+      "name": "Default Button",
+      "kind": "button",
+      "refersTo": "button-default",
+      "description": "Secondary action button on elevated panel surface.",
+      "html": "<button class=\"ds-btn\" type=\"button\">Export</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--border, #e1e4ea); background: var(--bg-panel, #fff); color: var(--text, #0f172a); font: 500 13px/1 Inter, system-ui, sans-serif; box-shadow: var(--shadow-card); cursor: pointer; } .ds-btn:hover { background: var(--bg-hover); border-color: var(--border-strong); }"
+    },
+    {
+      "name": "Sidebar Search Trigger",
+      "kind": "input",
+      "description": "Raycast/Linear-style quick search button opening the Command Palette.",
+      "html": "<button class=\"ds-search\" type=\"button\"><span>Search…</span><kbd>⌘K</kbd></button>",
+      "css": ".ds-search { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border, #e1e4ea); background: var(--bg-panel, #fff); color: var(--text-dim, #64748b); font: 400 12.5px/1 Inter, system-ui, sans-serif; cursor: pointer; } .ds-search kbd { font: 500 10px/1.3 'JetBrains Mono', monospace; padding: 1px 4.5px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg-subtle); }"
+    },
+    {
+      "name": "Active Navigation Link",
+      "kind": "nav",
+      "description": "Raised surface pill with subtle hairline ring and accent-tinted icon.",
+      "html": "<a class=\"ds-nav-active\" href=\"#\">Home</a>",
+      "css": ".ds-nav-active { display: flex; align-items: center; gap: 8px; padding: 5.5px 8px; border-radius: 6px; background: var(--bg-panel, #fff); color: var(--text, #0f172a); font: 600 13px/1.35 Inter, system-ui, sans-serif; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), inset 0 0 0 1px var(--border, #e1e4ea); text-decoration: none; }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Compact pill status indicator with soft tint and matching border.",
+      "html": "<span class=\"ds-badge\">Ready</span>",
+      "css": ".ds-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--ok-border); background: var(--ok-soft); color: var(--ok-text); font: 500 11px/1.45 Inter, system-ui, sans-serif; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Cockpit",
+    "overview": "xj dashboard executes the modern developer-tool category standard straight—zero gimmick, zero ornament—at the craft bar of Linear, Vercel, and Raycast. Designed for hours of daily operational use across isolated work and personal profiles, the interface disappears into the task: neutral surfaces hold dense delivery queues, Orca agent streams, and live infrastructure/data workbenches with calm clarity and predictable controls.",
+    "keyCharacteristics": [
+      "Pure neutral dark grays with zero blue tint and crisp cool-alabaster daylight surfaces.",
+      "One workhorse UI typeface (Inter) with tabular numerals and JetBrains Mono reserved strictly for code, IDs, shortcuts, and diffs.",
+      "Hairline-first separation (1px borders) paired with restrained ambient shadows.",
+      "Full-width responsive shell: collapsible left rail, fluid workspace, collapsible right Orca agents rail, slim live status footer, and slide-over mobile navigation drawer.",
+      "Consistent WCAG AA dim/muted text contrast across both themes."
+    ],
+    "rules": [
+      { "name": "The Zero Blue Dark Rule", "body": "Dark surfaces, borders, and muted grays remain strictly achromatic (R = G = B) so evening sessions stay calm and never drift toward navy or slate.", "section": "colors" },
+      { "name": "The Profile Accent Restraint Rule", "body": "--accent applies only to primary buttons, active selections, active nav icons, and focus rings—never decorating inactive chrome or large background regions.", "section": "colors" }
+    ],
+    "dos": [
+      "Do use neutral gray tokens (--bg, --bg-sidebar, --bg-panel, --border) so dark mode stays strictly blue-free and light mode stays crisp alabaster.",
+      "Do reserve JetBrains Mono for code, IDs, diffs, ports, logs, TOTP digits, and keyboard caps, applying font-variant-numeric: tabular-nums on counts and metrics.",
+      "Do maintain ≥4.5:1 contrast for body, muted, and dim text tokens across both themes.",
+      "Do use crisp full hairline rings (inset 0 0 0 1px var(--accent-border)) and soft fills for selected rounded items.",
+      "Do honor prefers-reduced-motion across all animations and transitions."
+    ],
+    "donts": [
+      "Don't introduce decorative gradients, glowing halos, or colored wash backgrounds across inactive navigation or cards.",
+      "Don't add one-sided left/right accent stripe bars onto rounded cards or workbench list buttons.",
+      "Don't leave intermediate non-loaded font weights (550, 650) when 500/600 are loaded.",
+      "Don't wrap mobile navigation links into tall multi-row headers—always keep the 48px mobile top bar + slide-over drawer.",
+      "Don't let bottom status bar items compress and overlap on narrow screens."
+    ]
+  }
+}

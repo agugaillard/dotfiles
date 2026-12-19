@@ -660,7 +660,32 @@ export default function Overview() {
 
       <div className="home-board">
         {loading && !overview ? (
-          <Skeleton lines={8} />
+          <div className="home-skeleton" aria-busy="true" aria-label={t('Loading', 'Cargando')}>
+            <div className="home-skeleton-col">
+              <div className="home-skeleton-pills">
+                <span className="skeleton-bar" style={{ height: 26, width: 54, borderRadius: 999 }} />
+                <span className="skeleton-bar" style={{ height: 26, width: 68, borderRadius: 999 }} />
+                <span className="skeleton-bar" style={{ height: 26, width: 52, borderRadius: 999 }} />
+              </div>
+              <span className="skeleton-bar" style={{ height: 32, width: '100%', borderRadius: 6 }} />
+              <div className="home-skeleton-card"><Skeleton lines={2} height={12} /></div>
+              <div className="home-skeleton-card"><Skeleton lines={2} height={12} /></div>
+              <div className="home-skeleton-card"><Skeleton lines={2} height={12} /></div>
+            </div>
+            <div className="home-skeleton-detail">
+              <Skeleton lines={2} height={18} />
+              <div style={{ marginTop: 18 }}>
+                <Skeleton lines={4} height={12} />
+              </div>
+              <div className="home-skeleton-grid">
+                <div className="home-skeleton-card"><Skeleton lines={2} height={11} /></div>
+                <div className="home-skeleton-card"><Skeleton lines={2} height={11} /></div>
+              </div>
+            </div>
+            <div className="home-skeleton-detail home-skeleton-side">
+              <Skeleton lines={6} height={14} />
+            </div>
+          </div>
         ) : items.length === 0 ? (
           <EmptyState
             icon="check"

@@ -188,7 +188,7 @@ export default function CommandPalette({
       go(
         '/orca',
         t('Agents', 'Agentes'),
-        'orca',
+        'sparkles',
         'orca codex copilot opencode sesiones workspaces proyectos',
       ),
       go(
@@ -206,7 +206,7 @@ export default function CommandPalette({
       go(
         '/github',
         t('Git · PRs & Actions', 'Git · PRs y Actions'),
-        'git',
+        'github',
         'pull requests review ci revisiones',
       ),
       go(

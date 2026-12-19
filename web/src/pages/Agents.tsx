@@ -3402,7 +3402,7 @@ export default function Orca() {
             </div>
 
             <div className="orca-rail-scroll">
-              {loading && projects.length === 0 && agents.length === 0 ? (
+              {loading && (railView === 'sessions' ? agents.length === 0 : projects.length === 0) ? (
                 <div className="orca-rail-skeleton">
                   <Skeleton lines={2} />
                   <Skeleton lines={2} />
