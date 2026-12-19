@@ -1739,27 +1739,29 @@ export default function Table() {
                         </>
                       ) : (
                         <>
-                          <button
-                            type="button"
-                            className="xjt-subject-btn"
-                            title={
-                              row.kind === 'sql'
-                                ? row.detailTokens[0]?.title ?? row.details
-                                : `${row.identifier} · ${row.title}`
-                            }
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              openRow(row);
-                            }}
-                          >
-                            <span
-                              className={`xjt-subject-title${
-                                row.kind === 'sql' ? ' is-mono' : ''
-                              }`}
+                          {subject && (
+                            <button
+                              type="button"
+                              className="xjt-subject-btn"
+                              title={
+                                row.kind === 'sql'
+                                  ? row.detailTokens[0]?.title ?? row.details
+                                  : `${row.identifier} · ${row.title}`
+                              }
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                openRow(row);
+                              }}
                             >
-                              {subject}
-                            </span>
-                          </button>
+                              <span
+                                className={`xjt-subject-title${
+                                  row.kind === 'sql' ? ' is-mono' : ''
+                                }`}
+                              >
+                                {subject}
+                              </span>
+                            </button>
+                          )}
                           {row.kind === 'sql' ? (
                             <button
                               type="button"

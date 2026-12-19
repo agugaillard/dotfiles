@@ -26,6 +26,7 @@ import {
   type XjCliStatus,
 } from '../lib/api';
 import { useAppSettings } from '../lib/appSettings';
+import { AgentsRailPositionPicker } from '../lib/agentsRail';
 import { LanguagePicker, useI18n, type I18nContextValue } from '../lib/i18n';
 import { activateProfile, activeProfileId } from '../lib/profile';
 import { totpKeyLabel } from '../lib/totp';
@@ -1492,7 +1493,7 @@ export default function Settings() {
     matchesText('active profiles switch create new export import color work personal perfiles activo cambiar crear nuevo') ||
     profiles.some((p) => matchesText(p.name));
   const showAppearance = matchesText(
-    'appearance theme light dark browser language apariencia tema idioma interfaz claro oscuro',
+    'appearance theme light dark browser language panel rail agents notifications position left right apariencia tema idioma interfaz claro oscuro panel agentes notificaciones posicion posición izquierda derecha',
   );
   const showApplication = matchesText(
     'application terminal kubernetes kubeconfig context opencode port server model home prompt authenticator totp qr xj-cli xjcli cli install uninstall path binary aplicación perfil región contexto servidor puerto modelo autenticador instalar desinstalar',
@@ -2103,8 +2104,8 @@ export default function Settings() {
                 <h2>{t('Appearance', 'Apariencia')}</h2>
                 <p>
                   {t(
-                    'Customize theme and interface language for this browser.',
-                    'Personaliza el tema y el idioma de la interfaz en este navegador.',
+                    'Customize theme, interface language, and panel position for this browser.',
+                    'Personaliza el tema, el idioma y la posición del panel en este navegador.',
                   )}
                 </p>
               </div>
@@ -2135,6 +2136,19 @@ export default function Settings() {
                   </span>
                 </div>
                 <LanguagePicker />
+              </div>
+
+              <div className="sv-row sv-row-stack">
+                <div className="sv-row-info">
+                  <strong>{t('Agents & Notifications panel', 'Panel de Agentes y Notificaciones')}</strong>
+                  <span>
+                    {t(
+                      'Choose whether the panel sits next to the main sidebar or on the right edge.',
+                      'Elige si el panel va al lado de la sidebar principal o en el borde derecho.',
+                    )}
+                  </span>
+                </div>
+                <AgentsRailPositionPicker />
               </div>
             </div>
           </section>

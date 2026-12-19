@@ -30,17 +30,17 @@ export function AppLogo({
         aria-hidden="true"
         {...props}
       >
-        <rect width="64" height="64" rx="16" fill="var(--text, #181818)" />
-        <rect x="11" y="11" width="29" height="10.5" rx="5.25" fill="var(--bg, #f5f5f1)" />
+        <rect width="64" height="64" rx="16" fill="var(--text, #0f172a)" />
+        <rect x="11" y="11" width="29" height="10.5" rx="5.25" fill="var(--bg, #f7f8fa)" />
         <rect
           x="11"
           y="26.75"
           width="42"
           height="10.5"
           rx="5.25"
-          fill={accentMiddle ? 'var(--accent, #4f46e5)' : 'var(--bg, #f5f5f1)'}
+          fill={accentMiddle ? 'var(--accent, #4f46e5)' : 'var(--bg, #f7f8fa)'}
         />
-        <rect x="24" y="42.5" width="29" height="10.5" rx="5.25" fill="var(--bg, #f5f5f1)" />
+        <rect x="24" y="42.5" width="29" height="10.5" rx="5.25" fill="var(--bg, #f7f8fa)" />
       </svg>
     );
   }

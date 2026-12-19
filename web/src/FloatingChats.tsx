@@ -146,11 +146,11 @@ function createWindowRect(kind: 'sidechat' | 'agent', existingCount: number) {
   const maxHeight = Math.max(320, vh - VIEWPORT_MARGIN * 2);
   const width = Math.min(kind === 'agent' ? 560 : 440, maxWidth);
   const height = Math.min(kind === 'agent' ? 700 : 600, maxHeight);
-  const hasAgentsSidebar = Boolean(
-    document.querySelector('.shell.has-agents-sidebar'),
+  const hasRightAgentsSidebar = Boolean(
+    document.querySelector('.shell.has-agents-sidebar.is-agents-rail-right'),
   );
   const rightInset =
-    hasAgentsSidebar && vw > 1040 ? 372 : VIEWPORT_MARGIN;
+    hasRightAgentsSidebar && vw > 1160 ? 372 : VIEWPORT_MARGIN;
   const baseX = vw - rightInset - width;
   const baseY = vh - height - VIEWPORT_MARGIN;
   const shift = (existingCount % 6) * 26;

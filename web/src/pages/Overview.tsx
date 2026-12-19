@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useIntegrationAccounts } from '../accounts';
-import { CopyLinkButton, EmptyState, Skeleton } from '../components';
+import { CopyLinkButton, Skeleton } from '../components';
 import { Icon, type IconName } from '../icons';
 import {
   api,
@@ -19,14 +19,89 @@ import { IssueDetailPanel } from './Jira';
 
 const HOME_SNAPSHOT_KEY = profileStorageKey('xj-home-snapshot-v2');
 const HOME_DONE_TODOS_KEY = profileStorageKey('xj-home-done-todos');
+const HOME_CUSTOM_ITEMS_KEY = profileStorageKey('xj-home-action-items-v1');
 
-type HomeFilter = 'all' | 'ticket' | 'pr' | 'ready';
+type CustomItemKind = 'action' | 'reminder';
+
+type CustomActionItem = {
+  id: string;
+  title: string;
+  kind: CustomItemKind;
+  groupId: string | null;
+  dueDate: string | null;
+  dueTime: string | null;
+  done: boolean;
+  createdAt: string;
+};
 
 type HomeSnapshot = {
   overview: JiraOverview;
   analysis: HomeAnalysis;
   savedAt: string;
 };
+
+type TicketGroup = {
+  id: string;
+  kind: 'ticket' | 'pr';
+  key: string;
+  title: string;
+  state: HomeTicketState | null;
+  status: string | null;
+  tone: string | null;
+  todos: string[];
+  reason: string | null;
+  issueKey: string | null;
+  url: string | null;
+  dueDate: string | null;
+};
+
+const WEEKDAYS: [string, string][] = [
+  ['Mon', 'Lun'],
+  ['Tue', 'Mar'],
+  ['Wed', 'Mié'],
+  ['Thu', 'Jue'],
+  ['Fri', 'Vie'],
+  ['Sat', 'Sáb'],
+  ['Sun', 'Dom'],
+];
+
+const MONTHS: [string, string][] = [
+  ['January', 'Enero'],
+  ['February', 'Febrero'],
+  ['March', 'Marzo'],
+  ['April', 'Abril'],
+  ['May', 'Mayo'],
+  ['June', 'Junio'],
+  ['July', 'Julio'],
+  ['August', 'Agosto'],
+  ['September', 'Septiembre'],
+  ['October', 'Octubre'],
+  ['November', 'Noviembre'],
+  ['December', 'Diciembre'],
+];
+
+// Lightweight bilingual rule-based classifier so typing feels effortless.
+const REMINDER_PATTERNS =
+  /\b(comprar|compra|llamar|llama|llamada|recordar|recordame|acordarme|pagar|paga|avisar|avisa|escribirle|mandar(?:le)?|turno|médico|medico|dentista|banco|super(?:mercado)?|farmacia|alquiler|expensas|factura|correo|paquete|retirar|buscar|llevar|traer|regalo|cumple|cumpleaños|gym|gimnasio|buy|purchase|call|phone|remind|remember|pay|bill|rent|appointment|doctor|dentist|bank|grocery|groceries|pick\s*up|drop\s*off|text\s|message\s|birthday|gift|package|errand|shopping)\b/i;
+
+const ACTION_PATTERNS =
+  /\b(revisar|review|arreglar|fix|implementar|implement|deploy(?:ar)?|desplegar|merge(?:ar)?|pr\b|ticket|jira|bug|hotfix|refactor|test(?:ear)?|validar|validate|investigar|investigate|migrar|migrate|actualizar|update|subir|push|release|staging|prod(?:ucción|uccion)?|api|sql|query|docker|k8s|kubernetes|aws|branch|commit|docs?|config(?:urar)?|debug)\b/i;
+
+function inferItemKind(
+  title: string,
+  groupId: string,
+  dueTime: string,
+): CustomItemKind {
+  const trimmed = title.trim();
+  if (groupId) return 'action';
+  if (!trimmed) return dueTime ? 'reminder' : 'action';
+  const hasReminderCue = REMINDER_PATTERNS.test(trimmed);
+  const hasActionCue = ACTION_PATTERNS.test(trimmed);
+  if (hasReminderCue && !hasActionCue) return 'reminder';
+  if (hasActionCue && !hasReminderCue) return 'action';
+  if (dueTime && !hasActionCue) return 'reminder';
+  return 'action';
+}
 
 function readHomeSnapshot(): HomeSnapshot | null {
   try {
@@ -77,92 +152,48 @@ function writeDoneTodos(done: Set<string>): void {
   }
 }
 
+function readCustomItems(): CustomActionItem[] {
+  try {
+    const raw = localStorage.getItem(HOME_CUSTOM_ITEMS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is CustomActionItem => {
+      if (!item || typeof item !== 'object') return false;
+      const candidate = item as Record<string, unknown>;
+      return (
+        typeof candidate.id === 'string' &&
+        typeof candidate.title === 'string' &&
+        (candidate.kind === 'action' || candidate.kind === 'reminder') &&
+        typeof candidate.done === 'boolean'
+      );
+    });
+  } catch {
+    return [];
+  }
+}
+
+function writeCustomItems(items: CustomActionItem[]): void {
+  try {
+    localStorage.setItem(HOME_CUSTOM_ITEMS_KEY, JSON.stringify(items));
+  } catch {
+    // ignore storage failures
+  }
+}
+
 function todoStorageId(itemId: string, todoText: string): string {
   return `${itemId}::${todoText}`;
 }
-
-const STATE_META: Record<HomeTicketState, { label: [string, string]; tone: string }> = {
-  in_progress: { label: ['In progress', 'En progreso'], tone: 'warn' },
-  implementation_done: {
-    label: ['Implementation ready', 'Implementación lista'],
-    tone: 'neutral',
-  },
-  pr_draft: { label: ['PR in draft', 'PR en draft'], tone: 'warn' },
-  pr_ready: { label: ['PR ready', 'PR listo'], tone: 'neutral' },
-  merged: { label: ['Merged', 'Mergeado'], tone: 'ok' },
-};
-
-function normalizeHomeTodo(text: string): string {
-  return text.replace(
-    /^Revisar (?:el )?PR(?: de .*?)? y mergearlo$/i,
-    'Pedir review y mergear el PR',
-  );
-}
-
-function todoKind(
-  text: string,
-  t: I18nContextValue['t'],
-): {
-  label: string;
-  icon: IconName;
-  tone: 'warn' | 'ok' | 'info' | 'neutral';
-} {
-  const value = text.toLowerCase();
-  if (/^hacer deploy|^desplegar|^deploy/.test(value)) {
-    return { label: t('Deploy', 'Deploy'), icon: 'terminal', tone: 'ok' };
-  }
-  if (/comentarios|comments/.test(value)) {
-    return { label: t('Comments', 'Comentarios'), icon: 'eye', tone: 'neutral' };
-  }
-  if (/^implementar|^implement/.test(value)) {
-    return { label: t('Implement', 'Implementar'), icon: 'code', tone: 'neutral' };
-  }
-  if (/^validar|^validate/.test(value)) {
-    return { label: t('Validate', 'Validar'), icon: 'check', tone: 'ok' };
-  }
-  if (/^pedir review|^revisar|^ask for review|^review/.test(value)) {
-    return { label: t('Review', 'Revisar'), icon: 'eye', tone: 'neutral' };
-  }
-  if (/^testear|^test/.test(value)) {
-    return { label: t('Test', 'Testear'), icon: 'check', tone: 'neutral' };
-  }
-  if (/^investigar|^investigate/.test(value)) {
-    return { label: t('Investigate', 'Investigar'), icon: 'search', tone: 'warn' };
-  }
-  if (/ticket/.test(value)) {
-    return { label: t('Ticket', 'Ticket'), icon: 'jira', tone: 'warn' };
-  }
-  return { label: t('Task', 'Tarea'), icon: 'check', tone: 'neutral' };
-}
-
-const WEEKDAYS: [string, string][] = [
-  ['Mon', 'Lun'],
-  ['Tue', 'Mar'],
-  ['Wed', 'Mié'],
-  ['Thu', 'Jue'],
-  ['Fri', 'Vie'],
-  ['Sat', 'Sáb'],
-  ['Sun', 'Dom'],
-];
-const MONTHS: [string, string][] = [
-  ['January', 'Enero'],
-  ['February', 'Febrero'],
-  ['March', 'Marzo'],
-  ['April', 'Abril'],
-  ['May', 'Mayo'],
-  ['June', 'Junio'],
-  ['July', 'Julio'],
-  ['August', 'Agosto'],
-  ['September', 'Septiembre'],
-  ['October', 'Octubre'],
-  ['November', 'Noviembre'],
-  ['December', 'Diciembre'],
-];
 
 function dateKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
     date.getDate(),
   ).padStart(2, '0')}`;
+}
+
+function addDaysKey(base: Date, days: number): string {
+  const next = new Date(base.getFullYear(), base.getMonth(), base.getDate() + days);
+  return dateKey(next);
 }
 
 function daysBetween(fromKey: string, toKey: string): number {
@@ -171,19 +202,12 @@ function daysBetween(fromKey: string, toKey: string): number {
   return Math.round((b - a) / 86_400_000);
 }
 
-type HomeItem = {
-  id: string;
-  kind: 'ticket' | 'pr';
-  key: string;
-  title: string;
-  state: HomeTicketState | null;
-  status: string | null;
-  tone: string | null;
-  todos: string[];
-  reason: string | null;
-  issueKey: string | null;
-  url: string | null;
-};
+function normalizeHomeTodo(text: string): string {
+  return text.replace(
+    /^Revisar (?:el )?PR(?: de .*?)? y mergearlo$/i,
+    'Pedir review y mergear el PR',
+  );
+}
 
 function statusTone(issue: JiraIssue): string {
   if (issue.statusCategory === 'done') return 'ok';
@@ -241,12 +265,91 @@ function compareIssues(a: JiraIssue, b: JiraIssue): number {
   );
 }
 
-function isReadyItem(item: HomeItem): boolean {
-  return (
-    item.state === 'pr_ready' ||
-    item.state === 'merged' ||
-    item.state === 'implementation_done'
-  );
+const STATE_META: Record<HomeTicketState, { label: [string, string]; tone: string }> = {
+  in_progress: { label: ['In progress', 'En progreso'], tone: 'warn' },
+  implementation_done: { label: ['Ready', 'Listo'], tone: 'ok' },
+  pr_draft: { label: ['Draft PR', 'PR draft'], tone: 'warn' },
+  pr_ready: { label: ['PR ready', 'PR listo'], tone: 'ok' },
+  merged: { label: ['Merged', 'Mergeado'], tone: 'ok' },
+};
+
+function todoMeta(
+  text: string,
+  t: I18nContextValue['t'],
+): { label: string; icon: IconName; tone: 'warn' | 'ok' | 'neutral' } {
+  const value = text.toLowerCase();
+  if (/^hacer deploy|^desplegar|^deploy/.test(value)) {
+    return { label: t('Deploy', 'Deploy'), icon: 'terminal', tone: 'ok' };
+  }
+  if (/comentarios|comments/.test(value)) {
+    return { label: t('Comments', 'Comentarios'), icon: 'message', tone: 'neutral' };
+  }
+  if (/^pedir review|^revisar|^ask for review|^review/.test(value)) {
+    return { label: t('Review', 'Review'), icon: 'eye', tone: 'neutral' };
+  }
+  if (/^validar|^validate/.test(value)) {
+    return { label: t('Validate', 'Validar'), icon: 'check', tone: 'ok' };
+  }
+  if (/^investigar|^investigate/.test(value)) {
+    return { label: t('Investigate', 'Investigar'), icon: 'search', tone: 'warn' };
+  }
+  if (/^testear|^test/.test(value)) {
+    return { label: t('Test', 'Test'), icon: 'check', tone: 'neutral' };
+  }
+  if (/ticket|jira/.test(value)) {
+    return { label: t('Ticket', 'Ticket'), icon: 'jira', tone: 'warn' };
+  }
+  return { label: t('Action', 'Acción'), icon: 'code', tone: 'neutral' };
+}
+
+function formatDueBadge(
+  dueDate: string | null,
+  dueTime: string | null,
+  todayKey: string,
+  locale: string,
+  t: I18nContextValue['t'],
+): { label: string; tone: 'bad' | 'warn' | 'neutral' } | null {
+  if (!dueDate && !dueTime) return null;
+  if (!dueDate && dueTime) {
+    return { label: dueTime, tone: 'neutral' };
+  }
+  const delta = dueDate ? daysBetween(todayKey, dueDate) : null;
+  let dayLabel = '';
+  let tone: 'bad' | 'warn' | 'neutral' = 'neutral';
+  if (delta !== null) {
+    if (delta < 0) {
+      dayLabel =
+        delta === -1
+          ? t('Yesterday', 'Ayer')
+          : new Date(`${dueDate}T00:00:00`).toLocaleDateString(locale, {
+              day: 'numeric',
+              month: 'short',
+            });
+      tone = 'bad';
+    } else if (delta === 0) {
+      dayLabel = t('Today', 'Hoy');
+      tone = 'warn';
+    } else if (delta === 1) {
+      dayLabel = t('Tomorrow', 'Mañana');
+      tone = 'neutral';
+    } else {
+      dayLabel = new Date(`${dueDate}T00:00:00`).toLocaleDateString(locale, {
+        day: 'numeric',
+        month: 'short',
+      });
+    }
+  }
+  return {
+    label: dueTime ? `${dayLabel} · ${dueTime}` : dayLabel,
+    tone,
+  };
+}
+
+function createId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `item-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 export default function Overview() {
@@ -260,6 +363,7 @@ export default function Overview() {
     'xj-github-account',
   );
   const navigate = useNavigate();
+
   const [initialSnapshot] = useState(() => readHomeSnapshot());
   const [overview, setOverview] = useState<JiraOverview | null>(
     () => initialSnapshot?.overview ?? null,
@@ -271,55 +375,94 @@ export default function Overview() {
     () => initialSnapshot?.savedAt ?? null,
   );
   const [doneTodos, setDoneTodos] = useState<Set<string>>(() => readDoneTodos());
-  const [filter, setFilter] = useState<HomeFilter>('all');
-  const [queueQuery, setQueueQuery] = useState('');
+  const [customItems, setCustomItems] = useState<CustomActionItem[]>(() =>
+    readCustomItems(),
+  );
+
   const [jiraIssueKey, setJiraIssueKey] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [doneOpen, setDoneOpen] = useState(false);
+
   const [loading, setLoading] = useState(() => initialSnapshot === null);
-  const [, setAnalyzing] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setAnalyzing(true);
-    const [jiraResult, analysisResult] = await Promise.allSettled([
-      api.jira.overview(jiraAccountId ?? undefined),
-      api.home.analyze(
-        {},
-        { jira: jiraAccountId ?? undefined, github: githubAccountId ?? undefined },
-      ),
-    ]);
-    if (jiraResult.status === 'fulfilled') {
-      setOverview(jiraResult.value);
-      setError(jiraResult.value.errors.assigned ?? null);
-    } else {
-      setError(
-        jiraResult.reason instanceof Error
-          ? jiraResult.reason.message
-          : t('Could not query Jira', 'No se pudo consultar Jira'),
-      );
-    }
-    if (analysisResult.status === 'fulfilled') {
-      setAnalysis(analysisResult.value);
-      if (
-        analysisResult.value.jiraError &&
-        jiraResult.status === 'fulfilled' &&
-        !jiraResult.value.errors.assigned
-      ) {
-        setError(analysisResult.value.jiraError);
+  // Quick-add state (auto-classifies Action vs Reminder, click pill to override)
+  const [draftTitle, setDraftTitle] = useState('');
+  const [manualKind, setManualKind] = useState<CustomItemKind | null>(null);
+  const [draftGroupId, setDraftGroupId] = useState('');
+  const [draftDueDate, setDraftDueDate] = useState('');
+  const [draftDueTime, setDraftDueTime] = useState('');
+  const [composerExpanded, setComposerExpanded] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Inline edit state
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState('');
+
+  // Calendar state
+  const now = new Date();
+  const todayKey = dateKey(now);
+  const tomorrowKey = addDaysKey(now, 1);
+  const [calendarMonth, setCalendarMonth] = useState(
+    () => new Date(now.getFullYear(), now.getMonth(), 1),
+  );
+  const isCurrentMonth =
+    calendarMonth.getFullYear() === now.getFullYear() &&
+    calendarMonth.getMonth() === now.getMonth();
+
+  const inferredKind = useMemo(
+    () => inferItemKind(draftTitle, draftGroupId, draftDueTime),
+    [draftTitle, draftGroupId, draftDueTime],
+  );
+  const effectiveKind: CustomItemKind = manualKind ?? inferredKind;
+
+  const load = useCallback(
+    async (isManual = false) => {
+      if (isManual) setRefreshing(true);
+      const [jiraResult, analysisResult] = await Promise.allSettled([
+        api.jira.overview(jiraAccountId ?? undefined),
+        api.home.analyze(
+          {},
+          { jira: jiraAccountId ?? undefined, github: githubAccountId ?? undefined },
+        ),
+      ]);
+      if (jiraResult.status === 'fulfilled') {
+        setOverview(jiraResult.value);
+        setError(jiraResult.value.errors.assigned ?? null);
+      } else {
+        setError(
+          jiraResult.reason instanceof Error
+            ? jiraResult.reason.message
+            : t('Could not query Jira', 'No se pudo consultar Jira'),
+        );
       }
-    }
-    if (jiraResult.status === 'fulfilled' && analysisResult.status === 'fulfilled') {
-      const now = new Date().toISOString();
-      setSavedAt(now);
-      writeHomeSnapshot({
-        overview: jiraResult.value,
-        analysis: analysisResult.value,
-        savedAt: now,
-      });
-    }
-    setLoading(false);
-    setAnalyzing(false);
-  }, [jiraAccountId, githubAccountId, t]);
+      if (analysisResult.status === 'fulfilled') {
+        setAnalysis(analysisResult.value);
+        if (
+          analysisResult.value.jiraError &&
+          jiraResult.status === 'fulfilled' &&
+          !jiraResult.value.errors.assigned
+        ) {
+          setError(analysisResult.value.jiraError);
+        }
+      }
+      if (jiraResult.status === 'fulfilled' && analysisResult.status === 'fulfilled') {
+        const stamp = new Date().toISOString();
+        setSavedAt(stamp);
+        writeHomeSnapshot({
+          overview: jiraResult.value,
+          analysis: analysisResult.value,
+          savedAt: stamp,
+        });
+      }
+      setLoading(false);
+      setRefreshing(false);
+    },
+    [jiraAccountId, githubAccountId, t],
+  );
 
   const lastAccountsRef = useRef<string | null>(null);
   const accountsKey = `${jiraAccountId ?? ''}:${githubAccountId ?? ''}`;
@@ -327,26 +470,136 @@ export default function Overview() {
     if (initialSnapshot) return;
     if (lastAccountsRef.current === accountsKey) return;
     lastAccountsRef.current = accountsKey;
-    void load();
+    void load(false);
   }, [accountsKey, load, initialSnapshot]);
 
   useEffect(() => {
     if (!overview || !analysis) return;
-    const stamp = savedAt ?? new Date().toISOString();
     writeHomeSnapshot({
       overview,
       analysis,
-      savedAt: stamp,
+      savedAt: savedAt ?? new Date().toISOString(),
     });
   }, [overview, analysis, savedAt]);
 
-  const toggleTodoDone = (itemId: string, todo: string) => {
-    const key = todoStorageId(itemId, todo);
+  useEffect(() => {
+    writeCustomItems(customItems);
+  }, [customItems]);
+
+  // Shortcut: press 'n' outside inputs to capture immediately
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (
+        document.querySelector('.palette-backdrop') ||
+        document.querySelector('.modal-backdrop')
+      ) {
+        return;
+      }
+      const el = event.target;
+      if (
+        el instanceof HTMLElement &&
+        (el.isContentEditable ||
+          el.tagName === 'INPUT' ||
+          el.tagName === 'TEXTAREA' ||
+          el.tagName === 'SELECT')
+      ) {
+        return;
+      }
+      if (event.key.toLowerCase() === 'n') {
+        event.preventDefault();
+        inputRef.current?.focus();
+        setComposerExpanded(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const toggleTodoDone = (groupId: string, todo: string) => {
+    const key = todoStorageId(groupId, todo);
     setDoneTodos((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
       else next.add(key);
       writeDoneTodos(next);
+      return next;
+    });
+  };
+
+  const toggleCustomDone = (id: string) => {
+    setCustomItems((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, done: !item.done } : item)),
+    );
+  };
+
+  const deleteCustomItem = (id: string) => {
+    setCustomItems((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const toggleCustomKind = (id: string) => {
+    setCustomItems((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? { ...item, kind: item.kind === 'reminder' ? 'action' : 'reminder' }
+          : item,
+      ),
+    );
+  };
+
+  const startEditCustom = (item: CustomActionItem) => {
+    setEditingId(item.id);
+    setEditingTitle(item.title);
+  };
+
+  const commitEditCustom = () => {
+    const trimmed = editingTitle.trim();
+    if (editingId && trimmed) {
+      setCustomItems((prev) =>
+        prev.map((item) =>
+          item.id === editingId ? { ...item, title: trimmed } : item,
+        ),
+      );
+    }
+    setEditingId(null);
+    setEditingTitle('');
+  };
+
+  const addCustomItem = (event?: React.FormEvent) => {
+    if (event) event.preventDefault();
+    const title = draftTitle.trim();
+    if (!title) return;
+    const item: CustomActionItem = {
+      id: createId(),
+      title,
+      kind: effectiveKind,
+      groupId: draftGroupId || null,
+      dueDate: draftDueDate || null,
+      dueTime: draftDueTime || null,
+      done: false,
+      createdAt: new Date().toISOString(),
+    };
+    setCustomItems((prev) => [item, ...prev]);
+    setDraftTitle('');
+    setManualKind(null);
+    setDraftDueDate('');
+    setDraftDueTime('');
+    setDraftGroupId('');
+  };
+
+  const prefillForGroup = (groupId: string) => {
+    setDraftGroupId(groupId);
+    setManualKind('action');
+    setComposerExpanded(true);
+    inputRef.current?.focus();
+    inputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  const toggleGroupCollapsed = (groupId: string) => {
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
       return next;
     });
   };
@@ -366,8 +619,9 @@ export default function Overview() {
     () => analysis?.pullRequests ?? [],
     [analysis],
   );
-  const items = useMemo<HomeItem[]>(() => {
-    const ticketItems: HomeItem[] = issues.map((issue) => {
+
+  const ticketGroups = useMemo<TicketGroup[]>(() => {
+    const fromJira: TicketGroup[] = issues.map((issue) => {
       const ticketAnalysis = analysisByKey.get(issue.key) ?? null;
       const baseTodos =
         ticketAnalysis && ticketAnalysis.todos.length > 0
@@ -393,9 +647,10 @@ export default function Overview() {
         reason: ticketAnalysis?.reason ?? null,
         issueKey: issue.key,
         url: issue.url ?? null,
+        dueDate: issue.due ? issue.due.slice(0, 10) : null,
       };
     });
-    const prItems: HomeItem[] = prAnalyses.map((pr) => ({
+    const fromPrs: TicketGroup[] = prAnalyses.map((pr) => ({
       id: pr.url,
       kind: 'pr',
       key: pullRequestLabel(pr.repo, pr.number),
@@ -414,47 +669,175 @@ export default function Overview() {
       reason: pr.reason,
       issueKey: null,
       url: pr.url,
+      dueDate: null,
     }));
-    return [...ticketItems, ...prItems];
+    return [...fromJira, ...fromPrs];
   }, [issues, analysisByKey, prAnalyses, t]);
 
-  const counts = useMemo(() => {
-    let tickets = 0;
-    let prs = 0;
-    let ready = 0;
-    for (const item of items) {
-      if (item.kind === 'ticket') tickets += 1;
-      else prs += 1;
-      if (isReadyItem(item)) ready += 1;
+  const groupMap = useMemo(
+    () => new Map(ticketGroups.map((group) => [group.id, group] as const)),
+    [ticketGroups],
+  );
+
+  // Organize custom items naturally: Reminders vs Standalone Action Items vs Ticket-linked
+  const { reminders, standaloneActions, customByGroup, doneCustom } = useMemo(() => {
+    const rem: CustomActionItem[] = [];
+    const actions: CustomActionItem[] = [];
+    const byGroup = new Map<string, CustomActionItem[]>();
+    const done: CustomActionItem[] = [];
+
+    for (const item of customItems) {
+      if (item.done) {
+        done.push(item);
+        continue;
+      }
+      if (item.groupId && groupMap.has(item.groupId)) {
+        byGroup.set(item.groupId, [...(byGroup.get(item.groupId) ?? []), item]);
+        continue;
+      }
+      if (item.kind === 'reminder') rem.push(item);
+      else actions.push(item);
     }
-    return { all: items.length, tickets, prs, ready };
-  }, [items]);
 
-  const visibleItems = useMemo(() => {
-    const q = queueQuery.trim().toLowerCase();
-    return items.filter((item) => {
-      if (filter === 'ticket' && item.kind !== 'ticket') return false;
-      if (filter === 'pr' && item.kind !== 'pr') return false;
-      if (filter === 'ready' && !isReadyItem(item)) return false;
-      if (!q) return true;
-      return `${item.key} ${item.title} ${item.status ?? ''}`.toLowerCase().includes(q);
-    });
-  }, [items, filter, queueQuery]);
+    const byDate = (a: CustomActionItem, b: CustomActionItem) => {
+      const aHas = Boolean(a.dueDate || a.dueTime);
+      const bHas = Boolean(b.dueDate || b.dueTime);
+      if (aHas !== bHas) return aHas ? -1 : 1;
+      return (
+        (a.dueDate ?? todayKey).localeCompare(b.dueDate ?? todayKey) ||
+        (a.dueTime ?? '99:99').localeCompare(b.dueTime ?? '99:99')
+      );
+    };
+    rem.sort(byDate);
+    actions.sort(byDate);
 
-  useEffect(() => {
-    setSelectedId((current) =>
-      current && visibleItems.some((item) => item.id === current)
-        ? current
-        : (visibleItems[0]?.id ?? items[0]?.id ?? null),
+    return {
+      reminders: rem,
+      standaloneActions: actions,
+      customByGroup: byGroup,
+      doneCustom: done,
+    };
+  }, [customItems, groupMap, todayKey]);
+
+  const visibleTicketGroups = useMemo(
+    () =>
+      ticketGroups.filter((group) => {
+        const pendingAnalyzed = group.todos.some(
+          (todo) => !doneTodos.has(todoStorageId(group.id, todo)),
+        );
+        const pendingLinked = (customByGroup.get(group.id) ?? []).length > 0;
+        return pendingAnalyzed || pendingLinked;
+      }),
+    [ticketGroups, doneTodos, customByGroup],
+  );
+
+  const doneTicketTodos = useMemo(() => {
+    const list: { group: TicketGroup; todo: string }[] = [];
+    for (const group of ticketGroups) {
+      for (const todo of group.todos) {
+        if (doneTodos.has(todoStorageId(group.id, todo))) {
+          list.push({ group, todo });
+        }
+      }
+    }
+    return list;
+  }, [ticketGroups, doneTodos]);
+
+  const totalPending = useMemo(() => {
+    let ticketCount = 0;
+    for (const group of ticketGroups) {
+      for (const todo of group.todos) {
+        if (!doneTodos.has(todoStorageId(group.id, todo))) ticketCount += 1;
+      }
+      ticketCount += (customByGroup.get(group.id) ?? []).length;
+    }
+    return ticketCount + reminders.length + standaloneActions.length;
+  }, [ticketGroups, doneTodos, customByGroup, reminders.length, standaloneActions.length]);
+
+  const totalDone = doneCustom.length + doneTicketTodos.length;
+
+  // Calendar dates (from BOTH Jira tickets and custom items/reminders that actually have a date)
+  const dueByDate = useMemo(() => {
+    const map = new Map<string, { label: string; kind: 'ticket' | 'reminder' | 'action' }[]>();
+    for (const issue of issues) {
+      if (!issue.due) continue;
+      const key = issue.due.slice(0, 10);
+      map.set(key, [...(map.get(key) ?? []), { label: issue.key, kind: 'ticket' }]);
+    }
+    for (const item of customItems) {
+      if (item.done || !item.dueDate) continue;
+      map.set(item.dueDate, [
+        ...(map.get(item.dueDate) ?? []),
+        { label: item.title, kind: item.kind },
+      ]);
+    }
+    return map;
+  }, [issues, customItems]);
+
+  const calendarDays = useMemo(() => {
+    const first = new Date(
+      calendarMonth.getFullYear(),
+      calendarMonth.getMonth(),
+      1,
     );
-  }, [visibleItems, items]);
+    const offset = (first.getDay() + 6) % 7;
+    const start = new Date(first);
+    start.setDate(first.getDate() - offset);
+    return Array.from({ length: 42 }, (_, index) => {
+      const date = new Date(start);
+      date.setDate(start.getDate() + index);
+      return date;
+    });
+  }, [calendarMonth]);
 
-  const selected =
-    visibleItems.find((item) => item.id === selectedId) ??
-    items.find((item) => item.id === selectedId) ??
-    visibleItems[0] ??
-    items[0] ??
-    null;
+  const yearOptions = useMemo(() => {
+    const current = new Date().getFullYear();
+    const selYear = calendarMonth.getFullYear();
+    const start = Math.min(current - 5, selYear);
+    const end = Math.max(current + 5, selYear);
+    return Array.from({ length: end - start + 1 }, (_, index) => start + index);
+  }, [calendarMonth]);
+
+  const upcomingDated = useMemo(() => {
+    const list: {
+      id: string;
+      title: string;
+      key?: string;
+      dueDate: string;
+      dueTime?: string | null;
+      kind: 'ticket' | 'reminder' | 'action';
+    }[] = [];
+    for (const issue of issues) {
+      const due = issue.due?.slice(0, 10);
+      if (due && due >= todayKey) {
+        list.push({
+          id: `jira:${issue.key}`,
+          key: issue.key,
+          title: issue.summary,
+          dueDate: due,
+          kind: 'ticket',
+        });
+      }
+    }
+    for (const item of customItems) {
+      if (!item.done && item.dueDate && item.dueDate >= todayKey) {
+        list.push({
+          id: `custom:${item.id}`,
+          title: item.title,
+          dueDate: item.dueDate,
+          dueTime: item.dueTime,
+          kind: item.kind,
+        });
+      }
+    }
+    return list
+      .sort(
+        (a, b) =>
+          a.dueDate.localeCompare(b.dueDate) ||
+          (a.dueTime ?? '99:99').localeCompare(b.dueTime ?? '99:99'),
+      )
+      .slice(0, 6);
+  }, [issues, customItems, todayKey]);
 
   const openPr = useCallback(
     (url: string) => {
@@ -485,114 +868,13 @@ export default function Overview() {
     [navigate],
   );
 
-  const openSelectedTarget = useCallback(
-    (target: HomeItem | null) => {
-      if (!target) return;
-      if (target.kind === 'ticket' && target.issueKey) {
-        setJiraIssueKey(target.issueKey);
-      } else if (target.url) {
-        openPr(target.url);
-      }
-    },
-    [openPr],
-  );
-
-  // J/K + Enter keyboard navigation for Home focus queue
-  useEffect(() => {
-    if (jiraIssueKey || visibleItems.length === 0) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (
-        document.querySelector('.palette-backdrop') ||
-        document.querySelector('.modal-backdrop')
-      ) {
-        return;
-      }
-      const el = event.target;
-      if (
-        el instanceof HTMLElement &&
-        (el.isContentEditable ||
-          el.tagName === 'INPUT' ||
-          el.tagName === 'TEXTAREA' ||
-          el.tagName === 'SELECT')
-      ) {
-        return;
-      }
-
-      const key = event.key.toLowerCase();
-      if (key === 'j' || key === 'k') {
-        event.preventDefault();
-        const delta = key === 'j' ? 1 : -1;
-        const currentIndex = visibleItems.findIndex((item) => item.id === selected?.id);
-        const nextIndex =
-          currentIndex < 0
-            ? 0
-            : (currentIndex + delta + visibleItems.length) % visibleItems.length;
-        const nextItem = visibleItems[nextIndex];
-        if (nextItem) setSelectedId(nextItem.id);
-      } else if (event.key === 'Enter' && selected && !(el instanceof HTMLButtonElement)) {
-        event.preventDefault();
-        openSelectedTarget(selected);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [jiraIssueKey, visibleItems, selected, openSelectedTarget]);
-
-  const now = new Date();
-  const [calendarMonth, setCalendarMonth] = useState(
-    () => new Date(now.getFullYear(), now.getMonth(), 1),
-  );
-  const isCurrentMonth =
-    calendarMonth.getFullYear() === now.getFullYear() &&
-    calendarMonth.getMonth() === now.getMonth();
-
-  const dueByDate = useMemo(() => {
-    const map = new Map<string, string[]>();
-    for (const issue of issues) {
-      if (!issue.due) continue;
-      const key = issue.due.slice(0, 10);
-      map.set(key, [...(map.get(key) ?? []), issue.key]);
+  const openGroupTarget = (group: TicketGroup) => {
+    if (group.kind === 'ticket' && group.issueKey) {
+      setJiraIssueKey(group.issueKey);
+    } else if (group.url) {
+      openPr(group.url);
     }
-    return map;
-  }, [issues]);
-
-  const calendarDays = useMemo(() => {
-    const first = new Date(
-      calendarMonth.getFullYear(),
-      calendarMonth.getMonth(),
-      1,
-    );
-    const offset = (first.getDay() + 6) % 7;
-    const start = new Date(first);
-    start.setDate(first.getDate() - offset);
-    return Array.from({ length: 42 }, (_, index) => {
-      const date = new Date(start);
-      date.setDate(start.getDate() + index);
-      return date;
-    });
-  }, [calendarMonth]);
-
-  const yearOptions = useMemo(() => {
-    const current = new Date().getFullYear();
-    const selYear = calendarMonth.getFullYear();
-    const start = Math.min(current - 5, selYear);
-    const end = Math.max(current + 5, selYear);
-    return Array.from({ length: end - start + 1 }, (_, index) => start + index);
-  }, [calendarMonth]);
-
-  const todayKey = dateKey(now);
-  const upcomingEvents = useMemo(
-    () =>
-      issues
-        .filter((issue) => {
-          const due = issue.due?.slice(0, 10);
-          return Boolean(due && due >= todayKey);
-        })
-        .sort((a, b) => (a.due ?? '').localeCompare(b.due ?? ''))
-        .slice(0, 6),
-    [issues, todayKey],
-  );
+  };
 
   const handleIssueUpdated = (detail: JiraIssueDetail) => {
     setOverview((current) =>
@@ -638,527 +920,879 @@ export default function Overview() {
         );
       })
       .catch(() => {
-        // keep the current analysis if the refresh fails
+        // keep current analysis on failure
       });
   };
 
-  const selectedDoneCount = selected
-    ? selected.todos.filter((todo) => doneTodos.has(todoStorageId(selected.id, todo))).length
-    : 0;
+  const rawDate = now.toLocaleDateString(locale, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
+  const formattedDate = rawDate.charAt(0).toUpperCase() + rawDate.slice(1);
+
+  const hasComposerMeta = Boolean(
+    draftGroupId || draftDueDate || draftDueTime || manualKind !== null,
+  );
+
+  const renderReminderCard = (item: CustomActionItem, showGroupChip = false) => {
+    const dueBadge = formatDueBadge(item.dueDate, item.dueTime, todayKey, locale, t);
+    const linkedGroup = item.groupId ? groupMap.get(item.groupId) : null;
+    const isEditing = editingId === item.id;
+
+    return (
+      <li key={item.id} className={`home-reminder-item${item.done ? ' is-done' : ''}`}>
+        <span className="home-reminder-icon" aria-hidden="true">
+          <Icon name="bell" width={13} height={13} />
+        </span>
+
+        <div className="home-item-body">
+          {isEditing ? (
+            <input
+              className="today-inline-edit"
+              value={editingTitle}
+              autoFocus
+              onChange={(event) => setEditingTitle(event.target.value)}
+              onBlur={commitEditCustom}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') commitEditCustom();
+                if (event.key === 'Escape') {
+                  setEditingId(null);
+                  setEditingTitle('');
+                }
+              }}
+            />
+          ) : (
+            <span className="home-item-title" onDoubleClick={() => startEditCustom(item)}>
+              {item.title}
+            </span>
+          )}
+          <div className="home-item-tags">
+            {showGroupChip && linkedGroup && (
+              <span className="today-chip is-mono">{linkedGroup.key}</span>
+            )}
+            {dueBadge && (
+              <span className={`today-chip is-${dueBadge.tone}`}>
+                <Icon name="clock" width={10} height={10} />
+                {dueBadge.label}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="home-item-actions">
+          <button
+            type="button"
+            className="home-item-done-btn"
+            onClick={() => toggleCustomDone(item.id)}
+          >
+            <Icon name="check" width={11} height={11} />
+            {item.done ? t('Undo', 'Deshacer') : t('Done', 'Listo')}
+          </button>
+          <button
+            type="button"
+            className="today-row-icon-btn"
+            onClick={() => toggleCustomKind(item.id)}
+            title={t('Move to action items', 'Mover a pendientes')}
+            aria-label={t('Move to action items', 'Mover a pendientes')}
+          >
+            <Icon name="arrow-right" width={12} height={12} />
+          </button>
+          <button
+            type="button"
+            className="today-row-icon-btn"
+            onClick={() => startEditCustom(item)}
+            title={t('Edit', 'Editar')}
+            aria-label={t('Edit', 'Editar')}
+          >
+            <Icon name="edit" width={12} height={12} />
+          </button>
+          <button
+            type="button"
+            className="today-row-icon-btn is-danger"
+            onClick={() => deleteCustomItem(item.id)}
+            title={t('Delete', 'Eliminar')}
+            aria-label={t('Delete', 'Eliminar')}
+          >
+            <Icon name="trash" width={12} height={12} />
+          </button>
+        </div>
+      </li>
+    );
+  };
+
+  const renderStandaloneAction = (item: CustomActionItem, showGroupChip = false) => {
+    const dueBadge = formatDueBadge(item.dueDate, item.dueTime, todayKey, locale, t);
+    const linkedGroup = item.groupId ? groupMap.get(item.groupId) : null;
+    const isEditing = editingId === item.id;
+
+    return (
+      <li key={item.id} className={`home-action-row${item.done ? ' is-done' : ''}`}>
+        <span className="home-action-type-icon" aria-hidden="true">
+          <Icon name="arrow-right" width={12} height={12} />
+        </span>
+
+        <div className="home-item-body">
+          {isEditing ? (
+            <input
+              className="today-inline-edit"
+              value={editingTitle}
+              autoFocus
+              onChange={(event) => setEditingTitle(event.target.value)}
+              onBlur={commitEditCustom}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') commitEditCustom();
+                if (event.key === 'Escape') {
+                  setEditingId(null);
+                  setEditingTitle('');
+                }
+              }}
+            />
+          ) : (
+            <span className="home-item-title" onDoubleClick={() => startEditCustom(item)}>
+              {item.title}
+            </span>
+          )}
+          <div className="home-item-tags">
+            {showGroupChip && linkedGroup && (
+              <span className="today-chip is-mono">{linkedGroup.key}</span>
+            )}
+            {dueBadge && (
+              <span className={`today-chip is-${dueBadge.tone}`}>
+                <Icon name="clock" width={10} height={10} />
+                {dueBadge.label}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="home-item-actions">
+          <button
+            type="button"
+            className="home-item-done-btn"
+            onClick={() => toggleCustomDone(item.id)}
+          >
+            <Icon name="check" width={11} height={11} />
+            {item.done ? t('Undo', 'Deshacer') : t('Done', 'Listo')}
+          </button>
+          <button
+            type="button"
+            className="today-row-icon-btn"
+            onClick={() => toggleCustomKind(item.id)}
+            title={t('Mark as reminder', 'Marcar como recordatorio')}
+            aria-label={t('Mark as reminder', 'Marcar como recordatorio')}
+          >
+            <Icon name="bell" width={12} height={12} />
+          </button>
+          <button
+            type="button"
+            className="today-row-icon-btn"
+            onClick={() => startEditCustom(item)}
+            title={t('Edit', 'Editar')}
+            aria-label={t('Edit', 'Editar')}
+          >
+            <Icon name="edit" width={12} height={12} />
+          </button>
+          <button
+            type="button"
+            className="today-row-icon-btn is-danger"
+            onClick={() => deleteCustomItem(item.id)}
+            title={t('Delete', 'Eliminar')}
+            aria-label={t('Delete', 'Eliminar')}
+          >
+            <Icon name="trash" width={12} height={12} />
+          </button>
+        </div>
+      </li>
+    );
+  };
 
   return (
-    <>
+    <div className="home-today-grid">
+      <div className="home-today-main">
+        <header className="today-head">
+          <div className="today-head-title">
+            <h1>{t('Today', 'Hoy')}</h1>
+            <span className="today-date">
+              {formattedDate}
+              {' · '}
+              {loading && !overview && totalPending === 0
+                ? t('Syncing tickets & PRs…', 'Cargando tickets y PRs…')
+                : totalPending === 0
+                  ? t('All clear', 'Todo al día')
+                  : totalPending === 1
+                    ? t('1 item', '1 ítem')
+                    : t('{count} items', '{count} ítems', { count: totalPending })}
+            </span>
+          </div>
 
-      {error && (
-        <div className="alert">
-          {error}{' '}
-          <Link className="inline-link" to="/settings">
-            {t('Review the Jira settings', 'Revisar la configuración de Jira')}
-          </Link>
-        </div>
-      )}
+          <div className="today-head-actions">
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => void load(true)}
+              disabled={refreshing}
+              title={
+                savedAt
+                  ? t(
+                      'Refresh tickets & PRs (last sync {time})',
+                      'Actualizar tickets y PRs (última sync {time})',
+                      {
+                        time: new Date(savedAt).toLocaleTimeString(locale, {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        }),
+                      },
+                    )
+                  : t('Refresh tickets & PRs', 'Actualizar tickets y PRs')
+              }
+              aria-label={t('Refresh tickets & PRs', 'Actualizar tickets y PRs')}
+            >
+              <Icon
+                name="refresh"
+                width={14}
+                height={14}
+                className={refreshing ? 'is-spinning' : undefined}
+              />
+            </button>
+          </div>
+        </header>
 
-      <div className="home-board">
-        {loading && !overview ? (
-          <Skeleton lines={8} />
-        ) : items.length === 0 ? (
-          <EmptyState
-            icon="check"
-            title={t('Clear path', 'Camino en cero')}
-            description={t(
-              'You have no open assigned tickets or pending PRs in this profile.',
-              'No tenés tickets asignados abiertos ni PRs pendientes en este perfil.',
-            )}
-          />
-        ) : (
-          <div className="home-focus">
-            <aside className="home-queue-panel">
-              <div className="home-queue-controls">
-                <div
-                  className="home-filter-pills"
-                  role="tablist"
-                  aria-label={t('Filter pending items', 'Filtrar pendientes')}
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={filter === 'all'}
-                    className={`home-filter-pill${filter === 'all' ? ' is-active' : ''}`}
-                    onClick={() => setFilter('all')}
-                  >
-                    {t('All', 'Todos')} <span>{counts.all}</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={filter === 'ticket'}
-                    className={`home-filter-pill${filter === 'ticket' ? ' is-active' : ''}`}
-                    onClick={() => setFilter('ticket')}
-                  >
-                    {t('Tickets', 'Tickets')} <span>{counts.tickets}</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={filter === 'pr'}
-                    className={`home-filter-pill${filter === 'pr' ? ' is-active' : ''}`}
-                    onClick={() => setFilter('pr')}
-                  >
-                    PRs <span>{counts.prs}</span>
-                  </button>
-                  {counts.ready > 0 && (
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={filter === 'ready'}
-                      className={`home-filter-pill${filter === 'ready' ? ' is-active' : ''}`}
-                      onClick={() => setFilter('ready')}
-                    >
-                      {t('Ready', 'Listos')} <span>{counts.ready}</span>
-                    </button>
-                  )}
-                </div>
-
-                {items.length > 3 && (
-                  <div className="home-queue-search">
-                    <Icon name="search" width={13} height={13} />
-                    <input
-                      value={queueQuery}
-                      onChange={(event) => setQueueQuery(event.target.value)}
-                      placeholder={t(
-                        'Filter by key or title…',
-                        'Filtrar por key o título…',
-                      )}
-                      aria-label={t('Filter Home items', 'Filtrar ítems de Inicio')}
-                    />
-                    {queueQuery && (
-                      <button
-                        type="button"
-                        className="home-queue-clear"
-                        onClick={() => setQueueQuery('')}
-                        aria-label={t('Clear filter', 'Limpiar filtro')}
-                      >
-                        <Icon name="x" width={11} height={11} />
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              <div className="home-focus-list">
-                {visibleItems.map((item) => {
-                  const stateMeta = item.state ? STATE_META[item.state] : null;
-                  const itemDone = item.todos.filter((todo) =>
-                    doneTodos.has(todoStorageId(item.id, todo)),
-                  ).length;
-                  const remaining = Math.max(0, item.todos.length - itemDone);
-                  const allDone = item.todos.length > 0 && remaining === 0;
-
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`home-focus-item${
-                        selected?.id === item.id ? ' is-active' : ''
-                      }${allDone ? ' is-complete' : ''}`}
-                      onClick={() => setSelectedId(item.id)}
-                    >
-                      <span className="home-focus-item-top">
-                        <span className="home-focus-key mono">
-                          <Icon
-                            name={item.kind === 'ticket' ? 'jira' : 'git'}
-                            width={11}
-                            height={11}
-                          />
-                          {item.key}
-                        </span>
-                        {stateMeta && (
-                          <span className={`badge badge-${stateMeta.tone}`}>
-                            {t(stateMeta.label[0], stateMeta.label[1])}
-                          </span>
-                        )}
-                      </span>
-                      <span className="home-focus-summary" title={item.title}>
-                        {item.title}
-                      </span>
-                      <span className="home-focus-meta">
-                        {item.kind === 'ticket' && item.status && item.tone && (
-                          <span className={`badge badge-${item.tone}`}>
-                            {item.status}
-                          </span>
-                        )}
-                        {item.kind === 'pr' && (
-                          <span className="badge badge-neutral">PR</span>
-                        )}
-                        <span className={`home-focus-count${allDone ? ' is-done' : ''}`}>
-                          {allDone
-                            ? t('✓ Up to date', '✓ Al día')
-                            : remaining === 1
-                              ? t('{count} pending', '{count} pendiente', { count: remaining })
-                              : t('{count} pending', '{count} pendientes', { count: remaining })}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
-                {visibleItems.length === 0 && (
-                  <p className="home-queue-empty">
-                    {t('No items for this filter.', 'Sin ítems para este filtro.')}
-                  </p>
-                )}
-              </div>
-            </aside>
-
-            <section className="home-focus-detail">
-              {selected && (
-                <>
-                  <div className="home-focus-detail-head">
-                    <div className="home-focus-detail-title-group">
-                      <div className="home-focus-detail-key-row">
-                        <button
-                          className="home-focus-detail-key"
-                          type="button"
-                          onClick={() => openSelectedTarget(selected)}
-                          title={
-                            selected.kind === 'ticket'
-                              ? t('Open Jira issue detail', 'Abrir detalle de Jira')
-                              : t('Open PR review', 'Abrir PR review')
-                          }
-                        >
-                          <Icon
-                            name={selected.kind === 'ticket' ? 'jira' : 'git'}
-                            width={13}
-                            height={13}
-                          />
-                          {selected.key}
-                        </button>
-                        {selected.url && (
-                          <CopyLinkButton
-                            url={selected.url}
-                            label={t('Copy link to {key}', 'Copiar link de {key}', {
-                              key: selected.key,
-                            })}
-                          />
-                        )}
-                      </div>
-                      <h2>{selected.title}</h2>
-                    </div>
-
-                    <div className="home-focus-detail-tags">
-                      {selected.kind === 'ticket' &&
-                        selected.status &&
-                        selected.tone && (
-                          <span className={`badge badge-${selected.tone}`}>
-                            {selected.status}
-                          </span>
-                        )}
-                      {selected.state && (
-                        <span
-                          className={`badge badge-${STATE_META[selected.state].tone}`}
-                        >
-                          {t(
-                            STATE_META[selected.state].label[0],
-                            STATE_META[selected.state].label[1],
-                          )}
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => openSelectedTarget(selected)}
-                      >
-                        {selected.kind === 'ticket'
-                          ? t('View ticket', 'Ver ticket')
-                          : t('Open review', 'Abrir review')}
-                        <Icon name="external" width={12} height={12} />
-                      </button>
-                    </div>
-                  </div>
-
-                  {selected.reason && (
-                    <div className="home-focus-reason">
-                      <Icon name="sparkles" width={13} height={13} />
-                      <span>{selected.reason}</span>
-                    </div>
-                  )}
-
-                  {selected.todos.length > 0 && (
-                    <div className="home-progress-row">
-                      <div className="home-progress-track">
-                        <div
-                          className="home-progress-fill"
-                          style={{
-                            width: `${Math.round(
-                              (selectedDoneCount / selected.todos.length) * 100,
-                            )}%`,
-                          }}
-                        />
-                      </div>
-                      <span className="home-progress-label">
-                        {t('{done}/{total} completed', '{done}/{total} completados', {
-                          done: selectedDoneCount,
-                          total: selected.todos.length,
-                        })}
-                      </span>
-                    </div>
-                  )}
-
-                  {selected.todos.length > 0 ? (
-                    <ol className="home-todo-grid">
-                      {selected.todos.map((todo, index) => {
-                        const kind = todoKind(todo, t);
-                        const isDone = doneTodos.has(todoStorageId(selected.id, todo));
-                        return (
-                          <li
-                            key={`${selected.id}-${index}`}
-                            className={`home-todo-card${isDone ? ' is-done' : ''}`}
-                            onClick={() => toggleTodoDone(selected.id, todo)}
-                          >
-                            <div className="home-todo-card-head">
-                              <span className={`home-todo-icon is-${kind.tone}`}>
-                                <Icon name={kind.icon} width={14} height={14} />
-                              </span>
-                              <span className="home-todo-kind">{kind.label}</span>
-                              <span className="home-todo-step">
-                                {String(index + 1).padStart(2, '0')}
-                              </span>
-                              <button
-                                type="button"
-                                className={`home-todo-check${isDone ? ' is-checked' : ''}`}
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  toggleTodoDone(selected.id, todo);
-                                }}
-                                aria-label={
-                                  isDone
-                                    ? t('Mark as pending', 'Desmarcar pendiente')
-                                    : t('Mark as completed', 'Marcar como completado')
-                                }
-                                title={
-                                  isDone
-                                    ? t('Mark as pending', 'Desmarcar pendiente')
-                                    : t('Mark as completed', 'Marcar como completado')
-                                }
-                              >
-                                {isDone ? '✓' : ''}
-                              </button>
-                            </div>
-                            <p className="home-todo-card-text">{todo}</p>
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  ) : (
-                    <p className="home-focus-empty muted">
-                      {t('Nothing pending.', 'No hay pendientes.')}
-                    </p>
-                  )}
-                </>
-              )}
-            </section>
-
-            <div className="home-focus-right">
-              <section className="home-calendar">
-                <header className="home-calendar-head">
-                  <div className="home-calendar-controls">
-                    <span className="home-calendar-field">
-                      <select
-                        className="home-calendar-select is-month"
-                        value={calendarMonth.getMonth()}
-                        onChange={(event) =>
-                          setCalendarMonth(
-                            new Date(
-                              calendarMonth.getFullYear(),
-                              Number(event.target.value),
-                              1,
-                            ),
-                          )
-                        }
-                        aria-label={t('Month', 'Mes')}
-                      >
-                        {MONTHS.map((month, index) => (
-                          <option key={month[0]} value={index}>
-                            {t(month[0], month[1])}
-                          </option>
-                        ))}
-                      </select>
-                      <Icon name="chevron-down" width={11} height={11} />
-                    </span>
-                    <span className="home-calendar-field">
-                      <select
-                        className="home-calendar-select is-year"
-                        value={calendarMonth.getFullYear()}
-                        onChange={(event) =>
-                          setCalendarMonth(
-                            new Date(
-                              Number(event.target.value),
-                              calendarMonth.getMonth(),
-                              1,
-                            ),
-                          )
-                        }
-                        aria-label={t('Year', 'Año')}
-                      >
-                        {yearOptions.map((year) => (
-                          <option key={year} value={year}>
-                            {year}
-                          </option>
-                        ))}
-                      </select>
-                      <Icon name="chevron-down" width={11} height={11} />
-                    </span>
-                  </div>
-                  <div className="home-calendar-nav">
-                    {!isCurrentMonth && (
-                      <button
-                        type="button"
-                        className="home-calendar-today-btn"
-                        onClick={() =>
-                          setCalendarMonth(new Date(now.getFullYear(), now.getMonth(), 1))
-                        }
-                      >
-                        {t('Today', 'Hoy')}
-                      </button>
-                    )}
-                    <button
-                      className="icon-btn"
-                      type="button"
-                      onClick={() =>
-                        setCalendarMonth(
-                          new Date(
-                            calendarMonth.getFullYear(),
-                            calendarMonth.getMonth() - 1,
-                            1,
-                          ),
-                        )
-                      }
-                      aria-label={t('Previous month', 'Mes anterior')}
-                    >
-                      ‹
-                    </button>
-                    <button
-                      className="icon-btn"
-                      type="button"
-                      onClick={() =>
-                        setCalendarMonth(
-                          new Date(
-                            calendarMonth.getFullYear(),
-                            calendarMonth.getMonth() + 1,
-                            1,
-                          ),
-                        )
-                      }
-                      aria-label={t('Next month', 'Mes siguiente')}
-                    >
-                      ›
-                    </button>
-                  </div>
-                </header>
-                <div className="home-calendar-grid">
-                  {WEEKDAYS.map((day) => (
-                    <span key={day[0]} className="home-calendar-weekday">
-                      {t(day[0], day[1])}
-                    </span>
-                  ))}
-                  {calendarDays.map((date) => {
-                    const key = dateKey(date);
-                    const due = dueByDate.get(key);
-                    const outside = date.getMonth() !== calendarMonth.getMonth();
-                    const firstDueKey = due?.[0];
-                    if (firstDueKey) {
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          className={`home-calendar-day is-due${
-                            outside ? ' is-outside' : ''
-                          }${key === todayKey ? ' is-today' : ''}`}
-                          title={t('{keys} due', '{keys} vence', { keys: due.join(', ') })}
-                          onClick={() => {
-                            if (selected?.id === firstDueKey) {
-                              setJiraIssueKey(firstDueKey);
-                            } else {
-                              setFilter('all');
-                              setSelectedId(firstDueKey);
-                            }
-                          }}
-                        >
-                          {date.getDate()}
-                        </button>
-                      );
-                    }
-                    return (
-                      <span
-                        key={key}
-                        className={`home-calendar-day${
-                          outside ? ' is-outside' : ''
-                        }${key === todayKey ? ' is-today' : ''}`}
-                      >
-                        {date.getDate()}
-                      </span>
-                    );
-                  })}
-                </div>
-                <section className="home-events">
-                  <div className="home-events-head">
-                    <h3>{t('Upcoming events', 'Próximos eventos')}</h3>
-                    {upcomingEvents.length > 0 && (
-                      <span className="tab-count">{upcomingEvents.length}</span>
-                    )}
-                  </div>
-                  {upcomingEvents.length > 0 ? (
-                    <ul className="home-events-list">
-                      {upcomingEvents.map((event) => {
-                        const due = event.due?.slice(0, 10) ?? '';
-                        const date = due ? new Date(`${due}T00:00:00`) : null;
-                        const deltaDays = due ? daysBetween(todayKey, due) : null;
-                        const dateBadge =
-                          deltaDays === 0
-                            ? t('Today', 'Hoy')
-                            : deltaDays === 1
-                              ? t('Tomorrow', 'Mañana')
-                              : date
-                                ? date.toLocaleDateString(locale, {
-                                    day: '2-digit',
-                                    month: 'short',
-                                  })
-                                : '—';
-                        return (
-                          <li key={event.key} className="home-event">
-                            <span
-                              className={`home-event-date${
-                                deltaDays !== null && deltaDays <= 2 ? ' is-soon' : ''
-                              }`}
-                            >
-                              {dateBadge}
-                            </span>
-                            <span className="home-event-body">
-                              <button
-                                className="home-event-key"
-                                type="button"
-                                onClick={() => setJiraIssueKey(event.key)}
-                              >
-                                {event.key}
-                              </button>
-                              <span className="home-event-summary">
-                                {event.summary}
-                              </span>
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : (
-                    <p className="home-events-empty">
-                      {t('No upcoming events.', 'No hay próximos eventos.')}
-                    </p>
-                  )}
-                </section>
-              </section>
-            </div>
+        {error && (
+          <div className="alert today-alert">
+            {error}{' '}
+            <Link className="inline-link" to="/settings">
+              {t('Review Jira settings', 'Revisar configuración de Jira')}
+            </Link>
           </div>
         )}
+
+        {/* Smart Quick-Add with live auto-classification (click badge to override) */}
+        <form
+          className={`today-composer${composerExpanded || hasComposerMeta ? ' is-expanded' : ''}`}
+          onSubmit={addCustomItem}
+        >
+          <div className="today-composer-main">
+            <span
+              className={`today-composer-plus${effectiveKind === 'reminder' ? ' is-reminder' : ''}`}
+              aria-hidden="true"
+            >
+              <Icon
+                name={effectiveKind === 'reminder' ? 'bell' : 'plus'}
+                width={15}
+                height={15}
+              />
+            </span>
+            <input
+              ref={inputRef}
+              value={draftTitle}
+              onFocus={() => setComposerExpanded(true)}
+              onChange={(event) => setDraftTitle(event.target.value)}
+              placeholder={t(
+                'Add an action item or reminder…',
+                'Agregar pendiente o recordatorio…',
+              )}
+              aria-label={t('Add action item or reminder', 'Agregar pendiente o recordatorio')}
+            />
+            {(draftTitle.trim() || manualKind !== null) && (
+              <button
+                type="button"
+                className={`today-auto-badge${
+                  effectiveKind === 'reminder' ? ' is-reminder' : ''
+                }`}
+                onClick={() =>
+                  setManualKind(effectiveKind === 'reminder' ? 'action' : 'reminder')
+                }
+                title={
+                  manualKind
+                    ? t('Click to switch type', 'Click para cambiar tipo')
+                    : t(
+                        'Detected automatically · click to switch',
+                        'Detectado automáticamente · click para cambiar',
+                      )
+                }
+              >
+                <Icon
+                  name={effectiveKind === 'reminder' ? 'bell' : 'arrow-right'}
+                  width={10}
+                  height={10}
+                />
+                <span>
+                  {effectiveKind === 'reminder'
+                    ? t('Reminder', 'Recordatorio')
+                    : t('Action', 'Acción')}
+                </span>
+                {!manualKind && (
+                  <small className="today-auto-tag">{t('auto', 'auto')}</small>
+                )}
+              </button>
+            )}
+            {draftTitle.trim() && (
+              <button type="submit" className="btn btn-primary btn-sm">
+                {t('Add', 'Agregar')}
+              </button>
+            )}
+          </div>
+
+          {(composerExpanded || hasComposerMeta) && (
+            <div className="today-composer-meta">
+              <div className="today-kind-switch" role="group" aria-label={t('Item type', 'Tipo')}>
+                <button
+                  type="button"
+                  className={`today-meta-pill${effectiveKind === 'action' ? ' is-active' : ''}`}
+                  onClick={() => setManualKind('action')}
+                >
+                  <Icon name="arrow-right" width={11} height={11} />
+                  {t('Action', 'Acción')}
+                </button>
+                <button
+                  type="button"
+                  className={`today-meta-pill${effectiveKind === 'reminder' ? ' is-active' : ''}`}
+                  onClick={() => setManualKind('reminder')}
+                >
+                  <Icon name="bell" width={11} height={11} />
+                  {t('Reminder', 'Recordatorio')}
+                </button>
+              </div>
+
+              <select
+                className="today-meta-select"
+                value={draftGroupId}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setDraftGroupId(next);
+                  if (next) setManualKind('action');
+                }}
+                aria-label={t('Group under ticket', 'Agrupar en ticket')}
+              >
+                <option value="">{t('No ticket', 'Sin ticket')}</option>
+                {ticketGroups.map((group) => (
+                  <option key={group.id} value={group.id}>
+                    {group.key} · {group.title.slice(0, 40)}
+                  </option>
+                ))}
+              </select>
+
+              <div className="today-date-chips">
+                <button
+                  type="button"
+                  className={`today-meta-pill${draftDueDate === todayKey ? ' is-active' : ''}`}
+                  onClick={() =>
+                    setDraftDueDate((cur) => (cur === todayKey ? '' : todayKey))
+                  }
+                >
+                  {t('Today', 'Hoy')}
+                </button>
+                <button
+                  type="button"
+                  className={`today-meta-pill${draftDueDate === tomorrowKey ? ' is-active' : ''}`}
+                  onClick={() =>
+                    setDraftDueDate((cur) => (cur === tomorrowKey ? '' : tomorrowKey))
+                  }
+                >
+                  {t('Tomorrow', 'Mañana')}
+                </button>
+                <input
+                  type="date"
+                  className="today-meta-input"
+                  value={draftDueDate}
+                  onChange={(event) => setDraftDueDate(event.target.value)}
+                  aria-label={t('Optional date', 'Fecha opcional')}
+                />
+                <input
+                  type="time"
+                  className="today-meta-input is-time"
+                  value={draftDueTime}
+                  onChange={(event) => setDraftDueTime(event.target.value)}
+                  aria-label={t('Optional time', 'Hora opcional')}
+                />
+              </div>
+
+              <button
+                type="button"
+                className="today-meta-close"
+                onClick={() => {
+                  setComposerExpanded(false);
+                  if (!draftTitle.trim()) {
+                    setManualKind(null);
+                    setDraftGroupId('');
+                    setDraftDueDate('');
+                    setDraftDueTime('');
+                  }
+                }}
+                aria-label={t('Hide options', 'Ocultar opciones')}
+                title={t('Hide options', 'Ocultar opciones')}
+              >
+                <Icon name="x" width={12} height={12} />
+              </button>
+            </div>
+          )}
+        </form>
+
+        {/* Main stream — NO filter tabs, everything naturally differentiated */}
+        <div className="today-stream">
+          {loading && !overview && customItems.length === 0 ? (
+            <div className="today-skeleton" aria-busy="true" aria-label={t('Loading', 'Cargando')}>
+              <div className="today-group"><Skeleton lines={3} height={14} /></div>
+              <div className="today-group"><Skeleton lines={4} height={14} /></div>
+            </div>
+          ) : (
+            <>
+              {/* Reminders — visually distinct bell cards (no checkboxes!) */}
+              {reminders.length > 0 && (
+                <section className="today-section">
+                  <div className="today-section-head">
+                    <h2>{t('Reminders', 'Recordatorios')}</h2>
+                    <span className="today-section-count">{reminders.length}</span>
+                  </div>
+                  <ul className="home-reminder-list">
+                    {reminders.map((item) => renderReminderCard(item))}
+                  </ul>
+                </section>
+              )}
+
+              {/* Unlinked action items */}
+              {standaloneActions.length > 0 && (
+                <section className="today-section">
+                  <div className="today-section-head">
+                    <h2>{t('Action items', 'Acciones sueltas')}</h2>
+                    <span className="today-section-count">{standaloneActions.length}</span>
+                  </div>
+                  <ul className="today-list">
+                    {standaloneActions.map((item) => renderStandaloneAction(item))}
+                  </ul>
+                </section>
+              )}
+
+              {/* Grouped by Ticket / PR — action verb pills + Done on hover (no checkbox wall!) */}
+              {visibleTicketGroups.length > 0 && (
+                <section className="today-section">
+                  <div className="today-section-head">
+                    <h2>{t('By ticket & PR', 'Por ticket y PR')}</h2>
+                    <span className="today-section-count">{visibleTicketGroups.length}</span>
+                  </div>
+                  <div className="today-groups">
+                    {visibleTicketGroups.map((group) => {
+                      const collapsed = collapsedGroups.has(group.id);
+                      const linkedCustom = customByGroup.get(group.id) ?? [];
+                      const pendingAnalyzed = group.todos.filter(
+                        (todo) => !doneTodos.has(todoStorageId(group.id, todo)),
+                      );
+                      const totalGroupItems = group.todos.length + linkedCustom.length;
+                      const doneGroupItems = group.todos.length - pendingAnalyzed.length;
+                      const dueBadge = group.dueDate
+                        ? formatDueBadge(group.dueDate, null, todayKey, locale, t)
+                        : null;
+                      const stateMeta = group.state ? STATE_META[group.state] : null;
+
+                      return (
+                        <div className="today-group" key={group.id}>
+                          <div className="today-group-head">
+                            <button
+                              type="button"
+                              className="today-group-toggle"
+                              onClick={() => toggleGroupCollapsed(group.id)}
+                              aria-expanded={!collapsed}
+                            >
+                              <Icon
+                                name="chevron-down"
+                                width={13}
+                                height={13}
+                                className={`today-group-chevron${collapsed ? ' is-collapsed' : ''}`}
+                              />
+                              <span className="today-group-key">
+                                <Icon
+                                  name={group.kind === 'ticket' ? 'jira' : 'github'}
+                                  width={12}
+                                  height={12}
+                                />
+                                {group.key}
+                              </span>
+                              <span className="today-group-title" title={group.title}>
+                                {group.title}
+                              </span>
+                            </button>
+
+                            <div className="today-group-right">
+                              {dueBadge && (
+                                <span className={`today-chip is-${dueBadge.tone}`}>
+                                  {dueBadge.label}
+                                </span>
+                              )}
+                              {group.status && group.tone && (
+                                <span className={`badge badge-${group.tone}`}>
+                                  {group.status}
+                                </span>
+                              )}
+                              {!group.status && stateMeta && (
+                                <span className={`badge badge-${stateMeta.tone}`}>
+                                  {t(stateMeta.label[0], stateMeta.label[1])}
+                                </span>
+                              )}
+                              <span className="today-group-progress">
+                                {doneGroupItems}/{totalGroupItems}
+                              </span>
+                              <button
+                                type="button"
+                                className="today-row-icon-btn"
+                                onClick={() => prefillForGroup(group.id)}
+                                title={t('Add action item to {key}', 'Agregar acción a {key}', {
+                                  key: group.key,
+                                })}
+                                aria-label={t('Add action item to {key}', 'Agregar acción a {key}', {
+                                  key: group.key,
+                                })}
+                              >
+                                <Icon name="plus" width={12} height={12} />
+                              </button>
+                              {group.url && (
+                                <CopyLinkButton
+                                  url={group.url}
+                                  label={t('Copy link to {key}', 'Copiar link de {key}', {
+                                    key: group.key,
+                                  })}
+                                />
+                              )}
+                              <button
+                                type="button"
+                                className="today-row-icon-btn"
+                                onClick={() => openGroupTarget(group)}
+                                title={
+                                  group.kind === 'ticket'
+                                    ? t('Open Jira ticket', 'Abrir ticket de Jira')
+                                    : t('Open PR review', 'Abrir PR review')
+                                }
+                                aria-label={
+                                  group.kind === 'ticket'
+                                    ? t('Open Jira ticket', 'Abrir ticket de Jira')
+                                    : t('Open PR review', 'Abrir PR review')
+                                }
+                              >
+                                <Icon name="external" width={12} height={12} />
+                              </button>
+                            </div>
+                          </div>
+
+                          {!collapsed && (
+                            <ul className="today-list is-grouped">
+                              {linkedCustom.map((item) => renderStandaloneAction(item))}
+                              {pendingAnalyzed.map((todo, idx) => {
+                                const meta = todoMeta(todo, t);
+                                return (
+                                  <li key={`${group.id}-${idx}`} className="home-action-row">
+                                    <span className={`home-action-badge is-${meta.tone}`}>
+                                      <Icon name={meta.icon} width={11} height={11} />
+                                      <span>{meta.label}</span>
+                                    </span>
+                                    <div className="home-item-body">
+                                      <span className="home-item-title">{todo}</span>
+                                    </div>
+                                    <div className="home-item-actions">
+                                      <button
+                                        type="button"
+                                        className="home-item-done-btn"
+                                        onClick={() => toggleTodoDone(group.id, todo)}
+                                      >
+                                        <Icon name="check" width={11} height={11} />
+                                        {t('Done', 'Listo')}
+                                      </button>
+                                    </div>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {totalPending === 0 && (
+                <div className="today-empty">
+                  <span className="today-empty-icon">
+                    <Icon name="check" width={18} height={18} />
+                  </span>
+                  <strong>{t('Nothing pending today', 'Nada pendiente por hoy')}</strong>
+                  <p>
+                    {t(
+                      'Write anything above — reminders like “buy coffee” or “call Ana” are detected automatically.',
+                      'Escribí arriba: recordatorios como “comprar café” o “llamar a Ana” se detectan solos.',
+                    )}
+                  </p>
+                </div>
+              )}
+
+              {/* Completed disclosure */}
+              {totalDone > 0 && (
+                <section className="today-section is-subtle">
+                  <button
+                    type="button"
+                    className="today-section-toggle"
+                    onClick={() => setDoneOpen((open) => !open)}
+                    aria-expanded={doneOpen}
+                  >
+                    <Icon
+                      name="chevron-down"
+                      width={12}
+                      height={12}
+                      className={`today-group-chevron${doneOpen ? '' : ' is-collapsed'}`}
+                    />
+                    <span>{t('Completed', 'Completados')}</span>
+                    <span className="today-section-count">{totalDone}</span>
+                  </button>
+                  {doneOpen && (
+                    <ul className="today-list">
+                      {doneCustom.map((item) =>
+                        item.kind === 'reminder'
+                          ? renderReminderCard(item, true)
+                          : renderStandaloneAction(item, true),
+                      )}
+                      {doneTicketTodos.map(({ group, todo }) => (
+                        <li key={todoStorageId(group.id, todo)} className="home-action-row is-done">
+                          <span className="home-action-type-icon" aria-hidden="true">
+                            <Icon name="check" width={12} height={12} />
+                          </span>
+                          <div className="home-item-body">
+                            <span className="home-item-title">{todo}</span>
+                            <div className="home-item-tags">
+                              <span className="today-chip is-mono">{group.key}</span>
+                            </div>
+                          </div>
+                          <div className="home-item-actions is-visible">
+                            <button
+                              type="button"
+                              className="home-item-done-btn"
+                              onClick={() => toggleTodoDone(group.id, todo)}
+                            >
+                              {t('Undo', 'Deshacer')}
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )}
+            </>
+          )}
+        </div>
       </div>
+
+      {/* Right column: restored compact calendar + upcoming dated items */}
+      <aside className="home-today-side">
+        <section className="home-calendar">
+          <header className="home-calendar-head">
+            <div className="home-calendar-controls">
+              <span className="home-calendar-field">
+                <select
+                  className="home-calendar-select is-month"
+                  value={calendarMonth.getMonth()}
+                  onChange={(event) =>
+                    setCalendarMonth(
+                      new Date(
+                        calendarMonth.getFullYear(),
+                        Number(event.target.value),
+                        1,
+                      ),
+                    )
+                  }
+                  aria-label={t('Month', 'Mes')}
+                >
+                  {MONTHS.map((month, index) => (
+                    <option key={month[0]} value={index}>
+                      {t(month[0], month[1])}
+                    </option>
+                  ))}
+                </select>
+                <Icon name="chevron-down" width={11} height={11} />
+              </span>
+              <span className="home-calendar-field">
+                <select
+                  className="home-calendar-select is-year"
+                  value={calendarMonth.getFullYear()}
+                  onChange={(event) =>
+                    setCalendarMonth(
+                      new Date(
+                        Number(event.target.value),
+                        calendarMonth.getMonth(),
+                        1,
+                      ),
+                    )
+                  }
+                  aria-label={t('Year', 'Año')}
+                >
+                  {yearOptions.map((year) => (
+                    <option key={year} value={year}>
+                      {year}
+                    </option>
+                  ))}
+                </select>
+                <Icon name="chevron-down" width={11} height={11} />
+              </span>
+            </div>
+            <div className="home-calendar-nav">
+              {!isCurrentMonth && (
+                <button
+                  type="button"
+                  className="home-calendar-today-btn"
+                  onClick={() =>
+                    setCalendarMonth(new Date(now.getFullYear(), now.getMonth(), 1))
+                  }
+                >
+                  {t('Today', 'Hoy')}
+                </button>
+              )}
+              <button
+                className="icon-btn"
+                type="button"
+                onClick={() =>
+                  setCalendarMonth(
+                    new Date(
+                      calendarMonth.getFullYear(),
+                      calendarMonth.getMonth() - 1,
+                      1,
+                    ),
+                  )
+                }
+                aria-label={t('Previous month', 'Mes anterior')}
+              >
+                ‹
+              </button>
+              <button
+                className="icon-btn"
+                type="button"
+                onClick={() =>
+                  setCalendarMonth(
+                    new Date(
+                      calendarMonth.getFullYear(),
+                      calendarMonth.getMonth() + 1,
+                      1,
+                    ),
+                  )
+                }
+                aria-label={t('Next month', 'Mes siguiente')}
+              >
+                ›
+              </button>
+            </div>
+          </header>
+
+          <div className="home-calendar-grid">
+            {WEEKDAYS.map((day) => (
+              <span key={day[0]} className="home-calendar-weekday">
+                {t(day[0], day[1])}
+              </span>
+            ))}
+            {calendarDays.map((date) => {
+              const key = dateKey(date);
+              const due = dueByDate.get(key);
+              const outside = date.getMonth() !== calendarMonth.getMonth();
+              if (due && due.length > 0) {
+                const firstTicket = due.find((entry) => entry.kind === 'ticket');
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`home-calendar-day is-due${
+                      outside ? ' is-outside' : ''
+                    }${key === todayKey ? ' is-today' : ''}`}
+                    title={due.map((entry) => entry.label).join(' · ')}
+                    onClick={() => {
+                      if (firstTicket) setJiraIssueKey(firstTicket.label);
+                      else {
+                        setDraftDueDate(key);
+                        setComposerExpanded(true);
+                        inputRef.current?.focus();
+                      }
+                    }}
+                  >
+                    {date.getDate()}
+                  </button>
+                );
+              }
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className={`home-calendar-day${
+                    outside ? ' is-outside' : ''
+                  }${key === todayKey ? ' is-today' : ''}`}
+                  title={t('Add item for {date}', 'Agregar ítem para {date}', { date: key })}
+                  onClick={() => {
+                    setDraftDueDate(key);
+                    setComposerExpanded(true);
+                    inputRef.current?.focus();
+                  }}
+                >
+                  {date.getDate()}
+                </button>
+              );
+            })}
+          </div>
+
+          <section className="home-events">
+            <div className="home-events-head">
+              <h3>{t('Upcoming dates', 'Próximas fechas')}</h3>
+              {upcomingDated.length > 0 && (
+                <span className="tab-count">{upcomingDated.length}</span>
+              )}
+            </div>
+            {upcomingDated.length > 0 ? (
+              <ul className="home-events-list">
+                {upcomingDated.map((event) => {
+                  const deltaDays = daysBetween(todayKey, event.dueDate);
+                  const dateLabel =
+                    deltaDays === 0
+                      ? t('Today', 'Hoy')
+                      : deltaDays === 1
+                        ? t('Tomorrow', 'Mañana')
+                        : new Date(`${event.dueDate}T00:00:00`).toLocaleDateString(locale, {
+                            day: '2-digit',
+                            month: 'short',
+                          });
+                  return (
+                    <li key={event.id} className="home-event">
+                      <span
+                        className={`home-event-date${deltaDays <= 2 ? ' is-soon' : ''}`}
+                      >
+                        {dateLabel}
+                      </span>
+                      <span className="home-event-body">
+                        {event.key ? (
+                          <button
+                            className="home-event-key"
+                            type="button"
+                            onClick={() => setJiraIssueKey(event.key!)}
+                          >
+                            {event.key}
+                          </button>
+                        ) : (
+                          <span className="home-event-kind">
+                            {event.kind === 'reminder'
+                              ? t('Reminder', 'Recordatorio')
+                              : t('Action', 'Acción')}
+                            {event.dueTime ? ` · ${event.dueTime}` : ''}
+                          </span>
+                        )}
+                        <span className="home-event-summary">{event.title}</span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="home-events-empty">
+                {t(
+                  'No dated items yet. Click any day to add one.',
+                  'Sin fechas próximas. Tocá cualquier día para agregar una.',
+                )}
+              </p>
+            )}
+          </section>
+        </section>
+      </aside>
 
       {jiraIssueKey && (
         <IssueDetailPanel
@@ -1169,6 +1803,6 @@ export default function Overview() {
           onUpdated={handleIssueUpdated}
         />
       )}
-    </>
+    </div>
   );
 }
