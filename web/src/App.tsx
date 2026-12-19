@@ -16,6 +16,7 @@ import StatusBar from './StatusBar';
 import { api, type SettingsProfile } from './lib/api';
 import { applyAccent, cacheAccent, profileColorBackground } from './lib/accent';
 import { useAppSettings } from './lib/appSettings';
+import { useAgentsRailPosition, type AgentsRailPosition } from './lib/agentsRail';
 import { useI18n } from './lib/i18n';
 import { useNotifications } from './Notifications';
 import {
@@ -228,6 +229,7 @@ function Shell({
   collapsed,
   profiles,
   agentsSidebarOpen,
+  agentsRailPosition,
   onToggleSidebar,
   onToggleAgentsSidebar,
   onOpenPalette,
@@ -236,6 +238,7 @@ function Shell({
   collapsed: boolean;
   profiles: SettingsProfile[];
   agentsSidebarOpen: boolean;
+  agentsRailPosition: AgentsRailPosition;
   onToggleSidebar: () => void;
   onToggleAgentsSidebar: () => void;
   onOpenPalette: () => void;
@@ -318,7 +321,7 @@ function Shell({
 
   return (
     <div
-      className={`shell${agentsSidebarOpen ? ' has-agents-sidebar' : ''}${
+      className={`shell${agentsSidebarOpen ? ` has-agents-sidebar is-agents-rail-${agentsRailPosition}` : ''}${
         collapsed ? ' is-sidebar-collapsed' : ''
       }${mobileNavOpen ? ' is-mobile-nav-open' : ''}`}
     >
@@ -599,6 +602,8 @@ function Shell({
         </div>
       </aside>
 
+      {agentsSidebarOpen && <OrcaAgentsSidebar />}
+
       <main className={`content${pathname === '/orca' ? ' is-orca' : ''}`}>
         {adminMode && (
           <div className="admin-mode-bar">
@@ -633,8 +638,6 @@ function Shell({
         )}
         {children}
       </main>
-
-      {agentsSidebarOpen && <OrcaAgentsSidebar />}
     </div>
   );
 }
@@ -642,6 +645,7 @@ function Shell({
 export default function App() {
   const { t } = useI18n();
   const { tasksEnabled, tableEnabled, ready: settingsReady } = useAppSettings();
+  const [agentsRailPosition] = useAgentsRailPosition();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [agentsSidebarOpen, setAgentsSidebarOpen] = useState(() => {
@@ -793,6 +797,7 @@ export default function App() {
         collapsed={sidebarCollapsed}
         profiles={profiles}
         agentsSidebarOpen={agentsSidebarOpen}
+        agentsRailPosition={agentsRailPosition}
         onToggleSidebar={() => setSidebarCollapsed((value) => !value)}
         onToggleAgentsSidebar={() => setAgentsSidebarOpen((open) => !open)}
         onOpenPalette={() => setPaletteOpen(true)}
