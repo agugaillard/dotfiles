@@ -11,6 +11,8 @@ import {
 import { Icon } from '../icons';
 import { api, type SkillSummary } from '../lib/api';
 import { useI18n } from '../lib/i18n';
+import type { SkillComposerHandle } from './SkillComposer';
+import { formatSkillToken, uniqueSkillsBySlug } from './skillTokens';
 
 type SkillSlashToken = {
   start: number;
@@ -65,17 +67,18 @@ function skillScore(
 export function useSkillSlashAutocomplete({
   value,
   setValue,
-  textareaRef,
+  inputRef,
 }: {
   value: string;
   setValue: (value: string) => void;
-  textareaRef: RefObject<HTMLTextAreaElement | null>;
+  inputRef: RefObject<SkillComposerHandle | null>;
 }): {
   menu: ReactNode;
   open: boolean;
+  skills: SkillSummary[];
   handleChange: (value: string, caret: number) => void;
   handleSelect: () => void;
-  handleKeyDown: (event: ReactKeyboardEvent<HTMLTextAreaElement>) => boolean;
+  handleKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => boolean;
   close: () => void;
 } {
   const { t } = useI18n();
@@ -143,15 +146,10 @@ export function useSkillSlashAutocomplete({
     setActiveIndex(0);
   }, [signature, open]);
 
-  const uniqueSkills = useMemo(() => {
-    const seen = new Set<string>();
-    return skills.filter((skill) => {
-      const key = skill.slug.toLowerCase();
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-  }, [skills]);
+  const uniqueSkills = useMemo(
+    () => uniqueSkillsBySlug(skills),
+    [skills],
+  );
 
   const items = useMemo(() => {
     if (!token) return [];
@@ -200,9 +198,9 @@ export function useSkillSlashAutocomplete({
   }, []);
 
   const handleSelect = useCallback(() => {
-    const el = textareaRef.current;
+    const el = inputRef.current;
     if (!el) return;
-    const next = findSlashToken(el.value, el.selectionStart);
+    const next = findSlashToken(el.getValue(), el.getSelection().start);
     setToken(next);
     if (!next) {
       setDismissedSignature(null);
@@ -212,37 +210,34 @@ export function useSkillSlashAutocomplete({
     setDismissedSignature((current) =>
       current === nextSignature ? current : null,
     );
-  }, [textareaRef]);
+  }, [inputRef]);
 
   const chooseSkill = useCallback(
     (skill: SkillSummary) => {
       if (!token) return;
-      const reference = t(
-        'Use the "{name}" skill ({path}) and follow its instructions.',
-        'Usá la skill "{name}" ({path}) y seguí sus instrucciones.',
-        { name: skill.name, path: skill.displayFilePath },
-      );
+      const skillToken = formatSkillToken(skill.slug);
       const before = value.slice(0, token.start);
       const after = value.slice(token.end);
       const separator =
         after.length === 0 || !/^\s/.test(after) ? ' ' : '';
-      const nextValue = `${before}${reference}${separator}${after}`;
+      const nextValue = `${before}${skillToken}${separator}${after}`;
       const cursor =
-        before.length + reference.length + (separator ? 1 : 0);
+        before.length + skillToken.length + (separator ? 1 : 0);
       clear();
       setValue(nextValue);
       window.requestAnimationFrame(() => {
-        const el = textareaRef.current;
+        const el = inputRef.current;
         if (!el) return;
         el.focus();
         el.setSelectionRange(cursor, cursor);
       });
     },
-    [clear, setValue, t, textareaRef, token, value],
+    [clear, inputRef, setValue, token, value],
   );
 
   const handleKeyDown = useCallback(
-    (event: ReactKeyboardEvent<HTMLTextAreaElement>): boolean => {
+    (event: ReactKeyboardEvent<HTMLElement>): boolean => {
+      if (event.nativeEvent.isComposing) return false;
       if (!open || !token) return false;
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -354,6 +349,7 @@ export function useSkillSlashAutocomplete({
   return {
     menu,
     open,
+    skills: uniqueSkills,
     handleChange,
     handleSelect,
     handleKeyDown,

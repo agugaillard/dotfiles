@@ -1520,6 +1520,11 @@ export type OrcaAgentRenameResult = {
   error?: string;
 };
 
+export type OrcaAgentSkillReference = {
+  name: string;
+  path: string;
+};
+
 export type OrcaAgentSendResult = {
   sent: boolean;
   requestId: string | null;
@@ -1745,11 +1750,20 @@ export const api = {
         'POST',
         input,
       ),
-    send: (id: string, text: string, environment?: string | null) =>
+    send: (
+      id: string,
+      text: string,
+      environment?: string | null,
+      skills?: OrcaAgentSkillReference[],
+    ) =>
       sendJson<OrcaAgentSendResult>(
         `/api/agents/${encodeURIComponent(id)}/messages`,
         'POST',
-        { text, ...(environment ? { environment } : {}) },
+        {
+          text,
+          ...(environment ? { environment } : {}),
+          ...(skills && skills.length > 0 ? { skills } : {}),
+        },
       ),
     stop: (id: string, environment?: string | null) =>
       sendJson<OrcaAgentStopResult>(

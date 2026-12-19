@@ -44,7 +44,15 @@ import {
 } from '../lib/profile';
 import { useSetViewContext, type ViewContext } from '../lib/viewContext';
 import { useFloatingChats } from '../FloatingChats';
+import {
+  SkillComposer,
+  type SkillComposerHandle,
+} from '../orca/SkillComposer';
 import { useSkillSlashAutocomplete } from '../orca/SkillSlashMenu';
+import {
+  cleanComposerText,
+  extractSkillReferences,
+} from '../orca/skillTokens';
 import { useTheme } from '../theme';
 import { useUI } from '../ui';
 import { TerminalSession } from './Terminal';
@@ -1812,7 +1820,7 @@ export default function Orca() {
 
   const railSearchRef = useRef<HTMLInputElement>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
-  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const composerRef = useRef<SkillComposerHandle>(null);
   const historyIndexRef = useRef(0);
   const historyStackRef = useRef<string[]>([]);
   const historyDraftRef = useRef('');
@@ -1822,7 +1830,7 @@ export default function Orca() {
   const skillAutocomplete = useSkillSlashAutocomplete({
     value: draft,
     setValue: setDraft,
-    textareaRef: composerRef,
+    inputRef: composerRef,
   });
 
   // Press '/' to jump to rail search quickly
@@ -2437,13 +2445,6 @@ export default function Orca() {
   };
 
   useEffect(() => {
-    const el = composerRef.current;
-    if (!el) return;
-    el.style.height = '0px';
-    el.style.height = `${Math.min(200, Math.max(42, el.scrollHeight))}px`;
-  }, [draft, selectedAgentId]);
-
-  useEffect(() => {
     const el = launchPromptRef.current;
     if (!el) return;
     el.style.height = '0px';
@@ -2848,7 +2849,11 @@ export default function Orca() {
   };
 
   const sendMessage = async (overrideText?: string) => {
-    const text = (overrideText ?? draft).trim();
+    const raw = overrideText ?? draft;
+    const text = cleanComposerText(raw);
+    const skills = overrideText
+      ? []
+      : extractSkillReferences(raw, skillAutocomplete.skills);
     if (!text || !selectedAgent || selectedAgent.kind !== 'chat' || sending) {
       return;
     }
@@ -2858,6 +2863,7 @@ export default function Orca() {
         selectedAgent.id,
         text,
         selectedAgent.environment,
+        skills.length > 0 ? skills : undefined,
       );
       if (!result.sent) {
         throw new Error(
@@ -4823,13 +4829,12 @@ export default function Orca() {
                       }`}
                     >
                       {skillAutocomplete.menu}
-                      <textarea
+                      <SkillComposer
                         ref={composerRef}
-                        rows={1}
                         value={draft}
-                        disabled={sending || selectedAgent.kind !== 'chat'}
-                        aria-autocomplete="list"
-                        aria-expanded={skillAutocomplete.open}
+                        skills={skillAutocomplete.skills}
+                        minHeight={46}
+                        maxHeight={200}
                         placeholder={
                           selectedAgent.kind === 'chat'
                             ? isAgentWorking
@@ -4850,13 +4855,11 @@ export default function Orca() {
                                 'Este agente de terminal no acepta mensajes de chat.',
                               )
                         }
-                        onChange={(event) => {
-                          const next = event.target.value;
+                        disabled={sending || selectedAgent.kind !== 'chat'}
+                        ariaExpanded={skillAutocomplete.open}
+                        onChange={(next, caret) => {
                           setDraft(next);
-                          skillAutocomplete.handleChange(
-                            next,
-                            event.target.selectionStart,
-                          );
+                          skillAutocomplete.handleChange(next, caret);
                           if (historyIndexRef.current !== 0) {
                             historyIndexRef.current = 0;
                             historyStackRef.current = [];
@@ -4883,10 +4886,11 @@ export default function Orca() {
                             event.key === 'ArrowUp' &&
                             historyMessages.length > 0
                           ) {
-                            const textarea = event.currentTarget;
+                            const selection =
+                              composerRef.current?.getSelection();
                             const atStart =
-                              textarea.selectionStart === 0 &&
-                              textarea.selectionEnd === 0;
+                              !selection ||
+                              (selection.start === 0 && selection.end === 0);
                             if (
                               draft.trim() &&
                               !atStart &&
@@ -4913,8 +4917,8 @@ export default function Orca() {
                             window.requestAnimationFrame(() => {
                               const el = composerRef.current;
                               if (!el) return;
-                              el.selectionStart = el.value.length;
-                              el.selectionEnd = el.value.length;
+                              const end = el.getValue().length;
+                              el.setSelectionRange(end, end);
                             });
                             return;
                           }
@@ -4936,8 +4940,8 @@ export default function Orca() {
                             window.requestAnimationFrame(() => {
                               const el = composerRef.current;
                               if (!el) return;
-                              el.selectionStart = el.value.length;
-                              el.selectionEnd = el.value.length;
+                              const end = el.getValue().length;
+                              el.setSelectionRange(end, end);
                             });
                           }
                         }}
@@ -4993,7 +4997,7 @@ export default function Orca() {
                             type="submit"
                             disabled={
                               sending ||
-                              !draft.trim() ||
+                              !cleanComposerText(draft) ||
                               selectedAgent.kind !== 'chat'
                             }
                           >

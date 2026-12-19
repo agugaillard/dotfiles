@@ -34857,3 +34857,73 @@ textarea {
     display: none;
   }
 }
+
+/* Skill composer input & inline chips ----------------------------------- */
+
+.orca-composer-box .orca-composer-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 46px;
+  max-height: 200px;
+  padding: 13px 16px 8px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  overflow-y: auto;
+  cursor: text;
+}
+
+.orca-composer-input[data-empty='true']::before {
+  content: attr(data-placeholder);
+  color: var(--text-dim);
+  pointer-events: none;
+}
+
+.orca-composer-input[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.orca-skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin: 0 2px;
+  padding: 0 8px 0 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 15%, var(--bg-panel));
+  color: var(--accent-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 18px;
+  vertical-align: baseline;
+  white-space: nowrap;
+  user-select: none;
+  cursor: default;
+}
+
+.orca-skill-chip-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  font-size: 9px;
+  line-height: 1;
+  opacity: 0.85;
+}
+
+.orca-skill-chip-label {
+  overflow: hidden;
+  max-width: 240px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -10,7 +10,15 @@ import {
 import { Skeleton } from './components';
 import { Icon } from './icons';
 import { AgentMessageContent } from './AgentMessage';
+import {
+  SkillComposer,
+  type SkillComposerHandle,
+} from './orca/SkillComposer';
 import { useSkillSlashAutocomplete } from './orca/SkillSlashMenu';
+import {
+  cleanComposerText,
+  extractSkillReferences,
+} from './orca/skillTokens';
 import {
   api,
   type OrcaAgent,
@@ -70,7 +78,7 @@ export default function FloatingAgentChat({
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const listRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
-  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const composerRef = useRef<SkillComposerHandle | null>(null);
   const nearBottomRef = useRef(true);
   const lastScrollTopRef = useRef(0);
   const minimizedRef = useRef(minimized);
@@ -80,7 +88,7 @@ export default function FloatingAgentChat({
   const skillAutocomplete = useSkillSlashAutocomplete({
     value: draft,
     setValue: setDraft,
-    textareaRef: composerRef,
+    inputRef: composerRef,
   });
 
   const loadConversation = useCallback(
@@ -157,13 +165,6 @@ export default function FloatingAgentChat({
     if (!minimized) onReadRef.current?.();
   }, [minimized, entryCount]);
 
-  useEffect(() => {
-    const el = composerRef.current;
-    if (!el) return;
-    el.style.height = '0px';
-    el.style.height = `${Math.min(180, Math.max(40, el.scrollHeight))}px`;
-  }, [draft]);
-
   const groupedEntries = useMemo(
     () =>
       groupConversationEntries(
@@ -236,11 +237,17 @@ export default function FloatingAgentChat({
   };
 
   const sendMessage = async () => {
-    const text = draft.trim();
+    const text = cleanComposerText(draft);
+    const skills = extractSkillReferences(draft, skillAutocomplete.skills);
     if (!text || agent.kind !== 'chat' || sending) return;
     setSending(true);
     try {
-      const result = await api.agents.send(agent.id, text, agent.environment);
+      const result = await api.agents.send(
+        agent.id,
+        text,
+        agent.environment,
+        skills.length > 0 ? skills : undefined,
+      );
       if (!result.sent) {
         throw new Error(
           result.error ||
@@ -911,13 +918,12 @@ export default function FloatingAgentChat({
               }${agent.kind !== 'chat' ? ' is-disabled' : ''}`}
             >
               {skillAutocomplete.menu}
-              <textarea
+              <SkillComposer
                 ref={composerRef}
-                rows={1}
                 value={draft}
-                disabled={sending || agent.kind !== 'chat'}
-                aria-autocomplete="list"
-                aria-expanded={skillAutocomplete.open}
+                skills={skillAutocomplete.skills}
+                minHeight={46}
+                maxHeight={180}
                 placeholder={
                   agent.kind === 'chat'
                     ? isAgentWorking
@@ -935,13 +941,11 @@ export default function FloatingAgentChat({
                         'Este agente de terminal no acepta mensajes de chat.',
                       )
                 }
-                onChange={(event) => {
-                  const next = event.target.value;
+                disabled={sending || agent.kind !== 'chat'}
+                ariaExpanded={skillAutocomplete.open}
+                onChange={(next, caret) => {
                   setDraft(next);
-                  skillAutocomplete.handleChange(
-                    next,
-                    event.target.selectionStart,
-                  );
+                  skillAutocomplete.handleChange(next, caret);
                 }}
                 onSelect={skillAutocomplete.handleSelect}
                 onBlur={skillAutocomplete.close}
@@ -993,7 +997,9 @@ export default function FloatingAgentChat({
                     className="btn btn-primary orca-send-btn"
                     type="submit"
                     disabled={
-                      sending || !draft.trim() || agent.kind !== 'chat'
+                      sending ||
+                      !cleanComposerText(draft) ||
+                      agent.kind !== 'chat'
                     }
                   >
                     <Icon name="send" width={13} height={13} />

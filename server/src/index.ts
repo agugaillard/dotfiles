@@ -192,14 +192,17 @@ import {
 import {
   closeOrcaAgent,
   deleteOrcaQueuedMessage,
+  isLocalOrcaEnvironment,
   readOrcaRuntimeStatus,
   renameOrcaAgent,
   respondToOrcaPrompt,
   resumeOrcaQueue,
+  sendOrcaAgentWithSkills,
   sendOrcaQueuedMessage,
   stopOrcaAgent,
   updateOrcaQueuedMessage,
   type OrcaPromptAnswer,
+  type OrcaSkillReference,
 } from './orca-runtime.js';
 import {
   attachTerminal,
@@ -408,16 +411,47 @@ app.get('/api/agents/:id/messages', (req, res) =>
 );
 
 app.post('/api/agents/:id/messages', (req, res) =>
-  settingsRoute(res, () => {
+  settingsRoute(res, async () => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const text = typeof body.text === 'string' ? body.text.trim() : '';
     if (!text) throw new ConfigError('Message is required.');
     if (text.length > 20_000) throw new ConfigError('Message is too long.');
-    return sendOrcaAgent(
-      String(req.params.id ?? ''),
-      text,
-      optionalEnvironment(body.environment),
-    );
+    const rawSkills = Array.isArray(body.skills) ? body.skills : [];
+    if (rawSkills.length > 16) {
+      throw new ConfigError('Too many skills selected.');
+    }
+    const seenSkills = new Set<string>();
+    const skills: OrcaSkillReference[] = [];
+    for (const raw of rawSkills) {
+      const item =
+        raw && typeof raw === 'object'
+          ? (raw as Record<string, unknown>)
+          : {};
+      const name = typeof item.name === 'string' ? item.name.trim() : '';
+      const path = typeof item.path === 'string' ? item.path.trim() : '';
+      if (!name || !path || name.length > 200 || path.length > 4096) {
+        throw new ConfigError('Invalid skill reference.');
+      }
+      const key = `${name}\0${path}`;
+      if (seenSkills.has(key)) continue;
+      seenSkills.add(key);
+      skills.push({ name, path });
+    }
+    const environment = optionalEnvironment(body.environment);
+    const sessionId = String(req.params.id ?? '');
+    if (skills.length > 0 && isLocalOrcaEnvironment(environment)) {
+      return sendOrcaAgentWithSkills(sessionId, text, skills, environment);
+    }
+    if (skills.length > 0) {
+      const instructions = skills
+        .map(
+          (skill) =>
+            `Use the "${skill.name}" skill (${skill.path}) and follow its instructions.`,
+        )
+        .join(' ');
+      return sendOrcaAgent(sessionId, `${instructions}\n\n${text}`, environment);
+    }
+    return sendOrcaAgent(sessionId, text, environment);
   }),
 );
 

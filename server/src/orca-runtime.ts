@@ -563,6 +563,72 @@ export async function deleteOrcaQueuedMessage(
   }
 }
 
+export type OrcaSkillReference = {
+  name: string;
+  path: string;
+};
+
+export async function sendOrcaAgentWithSkills(
+  sessionId: string,
+  text: string,
+  skills: OrcaSkillReference[],
+  environment?: string | null,
+): Promise<{
+  sent: boolean;
+  requestId: string | null;
+  delivery: string | null;
+  error?: string;
+}> {
+  if (!isLocalOrcaEnvironment(environment)) {
+    return {
+      sent: false,
+      requestId: null,
+      delivery: null,
+      error: 'Skill references are only available for local Orca agents.',
+    };
+  }
+  if (skills.length === 0) {
+    return {
+      sent: false,
+      requestId: null,
+      delivery: null,
+      error: 'No skill references were provided.',
+    };
+  }
+  try {
+    const page = await readHistoryPage(sessionId);
+    const fence = Number(page.fence);
+    if (!Number.isFinite(fence) || fence <= 0) {
+      throw new Error('Orca has no writable runtime fence for this chat.');
+    }
+    const body: RuntimeRecord = {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text }],
+      skills: skills.map((skill) => ({ name: skill.name, path: skill.path })),
+    };
+    const value = await runtimeMutation(
+      sessionId,
+      'agentSession.send',
+      { body },
+      fence,
+    );
+    return {
+      sent: true,
+      requestId: asText(value.clientMessageId) || null,
+      delivery: asText(value.delivery) || null,
+    };
+  } catch (error) {
+    return {
+      sent: false,
+      requestId: null,
+      delivery: null,
+      error:
+        error instanceof Error ? error.message : 'Could not send the message.',
+    };
+  }
+}
+
 export async function sendOrcaQueuedMessage(
   sessionId: string,
   messageId: string,
