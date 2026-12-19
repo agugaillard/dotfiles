@@ -44,6 +44,7 @@ import {
 } from '../lib/profile';
 import { useSetViewContext, type ViewContext } from '../lib/viewContext';
 import { useFloatingChats } from '../FloatingChats';
+import { useSkillSlashAutocomplete } from '../orca/SkillSlashMenu';
 import { useTheme } from '../theme';
 import { useUI } from '../ui';
 import { TerminalSession } from './Terminal';
@@ -1818,6 +1819,11 @@ export default function Orca() {
   const launchPromptRef = useRef<HTMLTextAreaElement>(null);
   const chatSearchInputRef = useRef<HTMLInputElement>(null);
   const isNearBottomRef = useRef(true);
+  const skillAutocomplete = useSkillSlashAutocomplete({
+    value: draft,
+    setValue: setDraft,
+    textareaRef: composerRef,
+  });
 
   // Press '/' to jump to rail search quickly
   useEffect(() => {
@@ -4816,11 +4822,14 @@ export default function Orca() {
                           : ''
                       }`}
                     >
+                      {skillAutocomplete.menu}
                       <textarea
                         ref={composerRef}
                         rows={1}
                         value={draft}
                         disabled={sending || selectedAgent.kind !== 'chat'}
+                        aria-autocomplete="list"
+                        aria-expanded={skillAutocomplete.open}
                         placeholder={
                           selectedAgent.kind === 'chat'
                             ? isAgentWorking
@@ -4842,13 +4851,21 @@ export default function Orca() {
                               )
                         }
                         onChange={(event) => {
-                          setDraft(event.target.value);
+                          const next = event.target.value;
+                          setDraft(next);
+                          skillAutocomplete.handleChange(
+                            next,
+                            event.target.selectionStart,
+                          );
                           if (historyIndexRef.current !== 0) {
                             historyIndexRef.current = 0;
                             historyStackRef.current = [];
                           }
                         }}
+                        onSelect={skillAutocomplete.handleSelect}
+                        onBlur={skillAutocomplete.close}
                         onKeyDown={(event) => {
+                          if (skillAutocomplete.handleKeyDown(event)) return;
                           if (event.key === 'Enter' && !event.shiftKey) {
                             event.preventDefault();
                             void sendMessage();

@@ -10,6 +10,7 @@ import {
 import { Skeleton } from './components';
 import { Icon } from './icons';
 import { AgentMessageContent } from './AgentMessage';
+import { useSkillSlashAutocomplete } from './orca/SkillSlashMenu';
 import {
   api,
   type OrcaAgent,
@@ -76,6 +77,11 @@ export default function FloatingAgentChat({
   minimizedRef.current = minimized;
   const onReadRef = useRef(onRead);
   onReadRef.current = onRead;
+  const skillAutocomplete = useSkillSlashAutocomplete({
+    value: draft,
+    setValue: setDraft,
+    textareaRef: composerRef,
+  });
 
   const loadConversation = useCallback(
     async (silent = false) => {
@@ -904,11 +910,14 @@ export default function FloatingAgentChat({
                 isAgentWorking ? ' is-working' : ''
               }${agent.kind !== 'chat' ? ' is-disabled' : ''}`}
             >
+              {skillAutocomplete.menu}
               <textarea
                 ref={composerRef}
                 rows={1}
                 value={draft}
                 disabled={sending || agent.kind !== 'chat'}
+                aria-autocomplete="list"
+                aria-expanded={skillAutocomplete.open}
                 placeholder={
                   agent.kind === 'chat'
                     ? isAgentWorking
@@ -926,8 +935,18 @@ export default function FloatingAgentChat({
                         'Este agente de terminal no acepta mensajes de chat.',
                       )
                 }
-                onChange={(event) => setDraft(event.target.value)}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setDraft(next);
+                  skillAutocomplete.handleChange(
+                    next,
+                    event.target.selectionStart,
+                  );
+                }}
+                onSelect={skillAutocomplete.handleSelect}
+                onBlur={skillAutocomplete.close}
                 onKeyDown={(event) => {
+                  if (skillAutocomplete.handleKeyDown(event)) return;
                   if (event.key === 'Enter' && !event.shiftKey) {
                     event.preventDefault();
                     void sendMessage();
