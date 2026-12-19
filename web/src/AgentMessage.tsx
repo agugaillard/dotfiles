@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './icons';
 import { api } from './lib/api';
 import { useI18n } from './lib/i18n';
@@ -32,9 +32,57 @@ function VisualBlock({
 }) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
+  const [frameHeight, setFrameHeight] = useState<number | null>(null);
+  const frameRef = useRef<HTMLIFrameElement | null>(null);
+  const observerRef = useRef<ResizeObserver | null>(null);
   const url = api.agents.visualUrl(agentId, visual.file, environment);
   const title = visual.title || visual.file;
   const isImage = /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(visual.file);
+
+  useEffect(
+    () => () => {
+      observerRef.current?.disconnect();
+      observerRef.current = null;
+    },
+    [],
+  );
+
+  const measureFrame = () => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    try {
+      const doc = frame.contentDocument;
+      const body = doc?.body;
+      if (!doc || !body) return;
+      const measure = () => {
+        const style = doc.defaultView?.getComputedStyle(body);
+        const marginTop = Number.parseFloat(style?.marginTop ?? '0') || 0;
+        const marginBottom = Number.parseFloat(style?.marginBottom ?? '0') || 0;
+        const height = Math.ceil(
+          Math.max(body.getBoundingClientRect().height, body.scrollHeight) +
+            marginTop +
+            marginBottom,
+        );
+        if (height > 0) setFrameHeight(height);
+      };
+      measure();
+      observerRef.current?.disconnect();
+      if (typeof ResizeObserver !== 'undefined') {
+        const observer = new ResizeObserver(measure);
+        observer.observe(body);
+        if (doc.documentElement) observer.observe(doc.documentElement);
+        observerRef.current = observer;
+      }
+    } catch {
+      // Keep the default fixed height if the frame cannot be measured.
+    }
+  };
+  const canExpand = !isImage && frameHeight !== null && frameHeight > 520;
+  const maxFrameHeight = expanded ? 820 : 520;
+  const frameStyle =
+    !isImage && frameHeight !== null
+      ? { height: `${Math.min(frameHeight, maxFrameHeight)}px` }
+      : undefined;
 
   return (
     <figure className={`agent-visual-block${expanded ? ' is-expanded' : ''}`}>
@@ -46,7 +94,7 @@ function VisualBlock({
           </span>
         </span>
         <span className="agent-visual-actions">
-          {!isImage && (
+          {canExpand && (
             <button
               type="button"
               className="agent-visual-btn"
@@ -93,12 +141,15 @@ function VisualBlock({
         </a>
       ) : (
         <iframe
+          ref={frameRef}
           className="agent-visual-frame"
           src={url}
           title={title}
-          sandbox=""
+          sandbox="allow-same-origin"
           loading="lazy"
           referrerPolicy="no-referrer"
+          style={frameStyle}
+          onLoad={measureFrame}
         />
       )}
     </figure>
