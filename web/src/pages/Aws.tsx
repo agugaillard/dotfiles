@@ -1890,6 +1890,22 @@ export default function Aws() {
                 ))}
               </select>
             )}
+
+            {principalLabel && (
+              <button
+                type="button"
+                className="aws-topline-role mono"
+                title={status?.arn ?? principalLabel}
+                onClick={() =>
+                  void copyWithToast(
+                    status?.arn ?? principalLabel,
+                    t('Caller ARN copied', 'ARN copiado'),
+                  )
+                }
+              >
+                {principalLabel}
+              </button>
+            )}
           </div>
 
           <div className="git-search-wrap jira-search-wrap aws-search-wrap">
@@ -1983,21 +1999,6 @@ export default function Aws() {
                 </button>
               )}
 
-              {principalLabel && (
-                <button
-                  type="button"
-                  className="aws-identity-arn mono"
-                  title={status.arn ?? principalLabel}
-                  onClick={() =>
-                    void copyWithToast(
-                      status.arn ?? principalLabel,
-                      t('Caller ARN copied', 'ARN copiado'),
-                    )
-                  }
-                >
-                  {principalLabel}
-                </button>
-              )}
             </div>
 
             <div className="aws-identity-right">

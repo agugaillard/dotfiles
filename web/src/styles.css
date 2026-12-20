@@ -2058,8 +2058,13 @@ code {
   border-radius: 5px;
   background: var(--bg-panel);
   color: var(--text-muted);
+  line-height: 0;
   text-decoration: none;
   transition: background 110ms ease, border-color 110ms ease, color 110ms ease;
+}
+
+.xjt-service-btn svg {
+  display: block;
 }
 
 .xjt-service-btn:hover {
@@ -2885,16 +2890,17 @@ code {
   flex: none;
 }
 
-.sidebar-util-btn {
+.icon-btn.sidebar-util-btn {
   width: 30px;
   height: 30px;
   border-color: transparent;
   background: transparent;
 }
 
-.sidebar-util-btn:hover {
+.icon-btn.sidebar-util-btn:hover {
   border-color: var(--border-soft);
   background: var(--bg-hover);
+  color: var(--text);
 }
 
 .content {
@@ -31643,6 +31649,30 @@ button.task-assoc-chip {
 
 .aws-region-select {
   max-width: 98px;
+}
+
+.aws-topline-role {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 300px;
+  height: 28px;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 110ms ease, background 110ms ease, color 110ms ease;
+}
+
+.aws-topline-role:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-subtle);
+  color: var(--text);
 }
 
 .aws-search-wrap {

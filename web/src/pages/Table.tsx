@@ -524,7 +524,7 @@ function AuthCountdownSpinner({
           strokeWidth="2"
           strokeLinecap="round"
           strokeDasharray={circumference}
-          strokeDashoffset={circumference * (1 - progress)}
+          strokeDashoffset={-circumference * (1 - progress)}
         />
       </svg>
     </span>
