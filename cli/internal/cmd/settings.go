@@ -138,6 +138,7 @@ func newSettingsAppGetCmd(app *App) *cobra.Command {
 			fmt.Fprintf(w, "orcaProjectFilters:    %s\n", emptyDash(s.OrcaProjectFilters))
 			fmt.Fprintf(w, "orcaShowToolCalls:     %t\n", s.OrcaShowToolCalls)
 			fmt.Fprintf(w, "orcaRecentChatsLimit:  %d\n", s.OrcaRecentChatsLimit)
+			fmt.Fprintf(w, "sidebarHiddenItems:   %s\n", emptyDash(s.SidebarHiddenItems))
 			if showPrompts {
 				fmt.Fprintf(w, "\n--- opencodeBasicPrompt ---\n%s\n", s.OpencodeBasicPrompt)
 				fmt.Fprintf(w, "\n--- opencodeGuidePrompt ---\n%s\n", s.OpencodeGuidePrompt)
@@ -173,6 +174,7 @@ func newSettingsAppUpdateCmd(app *App) *cobra.Command {
 	var orcaProjectFilters string
 	var orcaShowToolCalls bool
 	var orcaRecentChatsLimit int
+	var sidebarHiddenItems string
 	var filePath string
 
 	cmd := &cobra.Command{
@@ -321,6 +323,11 @@ func newSettingsAppUpdateCmd(app *App) *cobra.Command {
 				patch.OrcaRecentChatsLimit = &v
 				changed = true
 			}
+			if flags.Changed("sidebar-hidden-items") {
+				v := sidebarHiddenItems
+				patch.SidebarHiddenItems = &v
+				changed = true
+			}
 
 			if !changed {
 				return errors.New("specify at least one setting flag or --file to update")
@@ -363,6 +370,7 @@ func newSettingsAppUpdateCmd(app *App) *cobra.Command {
 	cmd.Flags().StringVar(&orcaProjectFilters, "orca-project-filters", "", "Orca host/project filters")
 	cmd.Flags().BoolVar(&orcaShowToolCalls, "orca-show-tool-calls", false, "Show Orca tool calls in agent chat view")
 	cmd.Flags().IntVar(&orcaRecentChatsLimit, "orca-recent-chats-limit", 10, "Number of recent chats shown in the Agents & Notifications panel (1-100)")
+	cmd.Flags().StringVar(&sidebarHiddenItems, "sidebar-hidden-items", "", "Comma-separated main sidebar entry IDs to hide (e.g. kubernetes,redis)")
 	cmd.Flags().StringVarP(&filePath, "file", "f", "", "JSON patch file for app settings (or '-' for stdin)")
 	return cmd
 }

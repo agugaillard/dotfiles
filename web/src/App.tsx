@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Link,
   NavLink,
@@ -7,7 +7,7 @@ import {
   Routes,
   useLocation,
 } from 'react-router-dom';
-import { Icon, type IconName } from './icons';
+import { Icon } from './icons';
 import { AppLogo } from './AppLogo';
 import CommandPalette from './CommandPalette';
 import { FloatingChatsProvider } from './FloatingChats';
@@ -18,6 +18,10 @@ import { applyAccent, cacheAccent, profileColorBackground } from './lib/accent';
 import { useAppSettings } from './lib/appSettings';
 import { useAgentsRailPosition, type AgentsRailPosition } from './lib/agentsRail';
 import { useI18n } from './lib/i18n';
+import {
+  SIDEBAR_NAV_GROUPS,
+  parseHiddenSidebarItems,
+} from './lib/sidebarNav';
 import { useNotifications } from './Notifications';
 import {
   ADMIN_PROFILE_ID,
@@ -50,54 +54,6 @@ const AGENTS_SIDEBAR_KEY = 'xj-agents-sidebar-open';
 const IS_MAC =
   typeof navigator !== 'undefined' && /mac|iphone|ipad|ipod/i.test(navigator.platform);
 export const MOD_SYMBOL = IS_MAC ? '⌘' : 'Ctrl+';
-
-type NavItem = {
-  to: string;
-  label: [string, string];
-  icon: IconName;
-  end?: boolean;
-  experimental?: boolean;
-};
-
-type NavGroup = {
-  title: [string, string];
-  items: NavItem[];
-};
-
-const navGroups: NavGroup[] = [
-  {
-    title: ['Workspace', 'Espacio de trabajo'],
-    items: [
-      { to: '/tasks', label: ['Tasks', 'Tareas'], icon: 'check' },
-    ],
-  },
-  {
-    title: ['Delivery', 'Entrega'],
-    items: [
-      { to: '/orca', label: ['Agents', 'Agentes'], icon: 'sparkles' },
-      { to: '/github', label: ['Git', 'Git'], icon: 'github' },
-      { to: '/jira', label: ['Jira', 'Jira'], icon: 'jira' },
-      { to: '/services', label: ['Services', 'Servicios'], icon: 'catalog' },
-    ],
-  },
-  {
-    title: ['Infrastructure & Data', 'Infraestructura y datos'],
-    items: [
-      { to: '/docker', label: ['Docker', 'Docker'], icon: 'docker' },
-      {
-        to: '/kubernetes',
-        label: ['Kubernetes', 'Kubernetes'],
-        icon: 'kubernetes',
-      },
-      { to: '/aws', label: ['AWS', 'AWS'], icon: 'aws' },
-      { to: '/sql', label: ['SQL', 'SQL'], icon: 'database' },
-      { to: '/redis', label: ['Redis', 'Redis'], icon: 'redis' },
-      { to: '/http', label: ['HTTP', 'HTTP'], icon: 'http' },
-      { to: '/devutils', label: ['DevUtils', 'DevUtils'], icon: 'code' },
-      { to: '/table', label: ['Table', 'Table'], icon: 'table', experimental: true },
-    ],
-  },
-];
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -246,7 +202,16 @@ function Shell({
   const { t } = useI18n();
   const { unreadCount } = useNotifications();
   const { pathname } = useLocation();
-  const { tasksEnabled, tableEnabled, ready: settingsReady } = useAppSettings();
+  const {
+    tasksEnabled,
+    tableEnabled,
+    sidebarHiddenItems,
+    ready: settingsReady,
+  } = useAppSettings();
+  const hiddenSidebarItems = useMemo(
+    () => parseHiddenSidebarItems(sidebarHiddenItems),
+    [sidebarHiddenItems],
+  );
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [adminWriteId, setAdminWriteId] = useState(readAdminWriteProfileId);
@@ -276,7 +241,7 @@ function Shell({
 
   const currentRouteLabel = (() => {
     if (pathname === '/') return 'xj';
-    for (const group of navGroups) {
+    for (const group of SIDEBAR_NAV_GROUPS) {
       for (const item of group.items) {
         if (item.end ? pathname === item.to : pathname.startsWith(item.to)) {
           return t(item.label[0], item.label[1]);
@@ -412,8 +377,9 @@ function Shell({
         </div>
 
         <nav className="nav" aria-label={t('Main navigation', 'Navegación principal')}>
-          {navGroups.map((group) => {
+          {SIDEBAR_NAV_GROUPS.map((group) => {
             const items = group.items.filter((item) => {
+              if (hiddenSidebarItems.has(item.id)) return false;
               if (item.to === '/tasks') return settingsReady && tasksEnabled;
               if (item.to === '/table') return settingsReady && tableEnabled;
               return true;
@@ -426,7 +392,7 @@ function Shell({
                   const itemLabel = t(item.label[0], item.label[1]);
                   return (
                     <NavLink
-                      key={item.to}
+                      key={item.id}
                       to={item.to}
                       end={item.end}
                       title={collapsed ? itemLabel : undefined}

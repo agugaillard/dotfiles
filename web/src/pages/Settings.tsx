@@ -27,6 +27,7 @@ import {
 } from '../lib/api';
 import { useAppSettings } from '../lib/appSettings';
 import { AgentsRailPositionPicker } from '../lib/agentsRail';
+import { SidebarEntriesPicker } from '../SidebarEntriesPicker';
 import { LanguagePicker, useI18n, type I18nContextValue } from '../lib/i18n';
 import { activateProfile, activeProfileId } from '../lib/profile';
 import { totpKeyLabel } from '../lib/totp';
@@ -1512,7 +1513,7 @@ export default function Settings() {
     matchesText('active profiles switch create new export import color work personal perfiles activo cambiar crear nuevo') ||
     profiles.some((p) => matchesText(p.name));
   const showAppearance = matchesText(
-    'appearance theme light dark browser language panel rail agents notifications position left right apariencia tema idioma interfaz claro oscuro panel agentes notificaciones posicion posición izquierda derecha',
+    'appearance theme light dark browser language panel rail agents notifications position left right sidebar entries hide kubernetes apariencia tema idioma interfaz claro oscuro panel agentes notificaciones posicion posición izquierda derecha sidebar entradas ocultar kubernetes',
   );
   const showApplication = matchesText(
     'application terminal kubernetes kubeconfig context opencode port server model home prompt authenticator totp qr xj-cli xjcli cli install uninstall path binary aplicación perfil región contexto servidor puerto modelo autenticador instalar desinstalar',
@@ -2123,8 +2124,8 @@ export default function Settings() {
                 <h2>{t('Appearance', 'Apariencia')}</h2>
                 <p>
                   {t(
-                    'Customize theme, interface language, and panel position for this browser.',
-                    'Personaliza el tema, el idioma y la posición del panel en este navegador.',
+                    'Customize theme, interface language, panel position, and main sidebar entries.',
+                    'Personaliza el tema, el idioma, la posición del panel y las entradas del sidebar principal.',
                   )}
                 </p>
               </div>
@@ -2168,6 +2169,19 @@ export default function Settings() {
                   </span>
                 </div>
                 <AgentsRailPositionPicker />
+              </div>
+
+              <div className="sv-row sv-row-stack">
+                <div className="sv-row-info">
+                  <strong>{t('Main sidebar entries', 'Entradas del sidebar principal')}</strong>
+                  <span>
+                    {t(
+                      'Choose which navigation entries appear in the main sidebar. Changes apply immediately.',
+                      'Elegí qué entradas de navegación se muestran en el sidebar principal. Los cambios se aplican al instante.',
+                    )}
+                  </span>
+                </div>
+                <SidebarEntriesPicker />
               </div>
             </div>
           </section>

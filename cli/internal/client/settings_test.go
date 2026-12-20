@@ -46,6 +46,9 @@ func TestSettingsClient(t *testing.T) {
 			if patch.OrcaRecentChatsLimit != nil {
 				appSettings.OrcaRecentChatsLimit = *patch.OrcaRecentChatsLimit
 			}
+			if patch.SidebarHiddenItems != nil {
+				appSettings.SidebarHiddenItems = *patch.SidebarHiddenItems
+			}
 			_ = json.NewEncoder(w).Encode(appSettings)
 		case r.Method == http.MethodPost && r.URL.Path == "/api/settings/accounts":
 			var in IntegrationAccountInput
@@ -121,8 +124,9 @@ func TestSettingsClient(t *testing.T) {
 	region := "eu-west-1"
 	tasksOff := false
 	recentChats := 6
-	updatedApp, err := c.UpdateAppSettings(ctx, AppSettingsPatch{AwsRegion: &region, TasksEnabled: &tasksOff, OrcaRecentChatsLimit: &recentChats})
-	if err != nil || updatedApp.AwsRegion != "eu-west-1" || updatedApp.TasksEnabled || updatedApp.OrcaRecentChatsLimit != 6 {
+	hiddenSidebar := "kubernetes,redis"
+	updatedApp, err := c.UpdateAppSettings(ctx, AppSettingsPatch{AwsRegion: &region, TasksEnabled: &tasksOff, OrcaRecentChatsLimit: &recentChats, SidebarHiddenItems: &hiddenSidebar})
+	if err != nil || updatedApp.AwsRegion != "eu-west-1" || updatedApp.TasksEnabled || updatedApp.OrcaRecentChatsLimit != 6 || updatedApp.SidebarHiddenItems != "kubernetes,redis" {
 		t.Fatalf("UpdateAppSettings() = (%+v, %v)", updatedApp, err)
 	}
 

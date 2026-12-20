@@ -22,11 +22,13 @@ type AppSettingsContextValue = {
   orcaProjectFilters: string;
   orcaShowToolCalls: boolean;
   orcaRecentChatsLimit: number;
+  sidebarHiddenItems: string;
   ready: boolean;
   setTasksEnabled: (enabled: boolean) => void;
   setTableEnabled: (enabled: boolean) => void;
   setOpencodeModel: (model: string) => void;
   setOrcaSettings: (settings: Partial<OrcaSettings>) => void;
+  setSidebarHiddenItems: (items: string) => void;
 };
 
 const AppSettingsContext = createContext<AppSettingsContextValue | null>(null);
@@ -40,6 +42,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
   const [orcaProjectFilters, setOrcaProjectFilters] = useState('');
   const [orcaShowToolCalls, setOrcaShowToolCalls] = useState(false);
   const [orcaRecentChatsLimit, setOrcaRecentChatsLimit] = useState(10);
+  const [sidebarHiddenItems, setSidebarHiddenItemsState] = useState('');
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -54,6 +57,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
         setOrcaProjectFilters(settings.orcaProjectFilters);
         setOrcaShowToolCalls(settings.orcaShowToolCalls);
         setOrcaRecentChatsLimit(settings.orcaRecentChatsLimit);
+        setSidebarHiddenItemsState(settings.sidebarHiddenItems);
       })
       .catch(() => {
         // Keep Tasks hidden when the backend is unreachable.
@@ -90,6 +94,10 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const setSidebarHiddenItems = useCallback((items: string) => {
+    setSidebarHiddenItemsState(items);
+  }, []);
+
   const value = useMemo(
     () => ({
       tasksEnabled,
@@ -98,11 +106,13 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
       orcaProjectFilters,
       orcaShowToolCalls,
       orcaRecentChatsLimit,
+      sidebarHiddenItems,
       ready,
       setTasksEnabled,
       setTableEnabled,
       setOpencodeModel,
       setOrcaSettings,
+      setSidebarHiddenItems,
     }),
     [
       tasksEnabled,
@@ -111,11 +121,13 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
       orcaProjectFilters,
       orcaShowToolCalls,
       orcaRecentChatsLimit,
+      sidebarHiddenItems,
       ready,
       setTasksEnabled,
       setTableEnabled,
       setOpencodeModel,
       setOrcaSettings,
+      setSidebarHiddenItems,
     ],
   );
 

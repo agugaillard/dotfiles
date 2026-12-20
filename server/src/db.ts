@@ -3717,6 +3717,7 @@ export type AppSettings = {
   orcaProjectFilters: string;
   orcaShowToolCalls: boolean;
   orcaRecentChatsLimit: number;
+  sidebarHiddenItems: string;
 };
 
 const DEFAULT_OPENCODE_PORT = process.platform === 'win32' ? 28894 : 49374;
@@ -3838,6 +3839,7 @@ const APP_SETTING_DEFAULTS: Record<string, string> = {
   orca_project_filters: '',
   orca_show_tool_calls: 'false',
   orca_recent_chats_limit: String(DEFAULT_ORCA_RECENT_CHATS_LIMIT),
+  sidebar_hidden_items: '',
 };
 
 function readSettingRows(): Record<string, string> {
@@ -4023,6 +4025,7 @@ export function getAppSettings(): AppSettings {
       1,
       MAX_ORCA_RECENT_CHATS_LIMIT,
     ),
+    sidebarHiddenItems: values.sidebar_hidden_items || '',
   };
 }
 
@@ -4157,6 +4160,13 @@ export function updateAppSettings(raw: Record<string, unknown>): AppSettings {
       );
     }
     updates.orca_recent_chats_limit = String(limit);
+  }
+  if (raw.sidebarHiddenItems !== undefined) {
+    updates.sidebar_hidden_items = settingText(
+      raw.sidebarHiddenItems,
+      'Sidebar hidden entries',
+      1000,
+    );
   }
 
   const statement = db.prepare(

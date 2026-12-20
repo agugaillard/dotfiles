@@ -81,6 +81,9 @@ func newStatefulSettingsServer(t *testing.T) *httptest.Server {
 			if patch.OrcaRecentChatsLimit != nil {
 				appSettings.OrcaRecentChatsLimit = *patch.OrcaRecentChatsLimit
 			}
+			if patch.SidebarHiddenItems != nil {
+				appSettings.SidebarHiddenItems = *patch.SidebarHiddenItems
+			}
 			_ = json.NewEncoder(w).Encode(appSettings)
 
 		case r.Method == http.MethodGet && r.URL.Path == "/api/settings/accounts":
@@ -284,6 +287,7 @@ func TestSettingsCLILifecycle(t *testing.T) {
 		"--home-prompt-file", promptFile,
 		"--orca-show-tool-calls=true",
 		"--orca-recent-chats-limit", "7",
+		"--sidebar-hidden-items", "kubernetes,redis",
 	)
 	if code != 0 || errOut != "" {
 		t.Fatalf("settings app update failed: %d %q %q", code, out, errOut)
@@ -292,7 +296,7 @@ func TestSettingsCLILifecycle(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &updatedApp); err != nil {
 		t.Fatalf("parse app settings: %v", err)
 	}
-	if updatedApp.AwsRegion != "sa-east-1" || updatedApp.TasksEnabled || updatedApp.OpencodePort != 40100 || updatedApp.OpencodeHomePrompt != "Focus on urgent blockers." || !updatedApp.OrcaShowToolCalls || updatedApp.OrcaRecentChatsLimit != 7 {
+	if updatedApp.AwsRegion != "sa-east-1" || updatedApp.TasksEnabled || updatedApp.OpencodePort != 40100 || updatedApp.OpencodeHomePrompt != "Focus on urgent blockers." || !updatedApp.OrcaShowToolCalls || updatedApp.OrcaRecentChatsLimit != 7 || updatedApp.SidebarHiddenItems != "kubernetes,redis" {
 		t.Fatalf("unexpected app settings: %+v", updatedApp)
 	}
 

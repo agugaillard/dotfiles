@@ -205,6 +205,7 @@ export type AppSettings = {
   orcaProjectFilters: string;
   orcaShowToolCalls: boolean;
   orcaRecentChatsLimit: number;
+  sidebarHiddenItems: string;
 };
 
 export type OpenCodeModels = {

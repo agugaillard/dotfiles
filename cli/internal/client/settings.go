@@ -44,6 +44,7 @@ type AppSettings struct {
 	OrcaProjectFilters   string `json:"orcaProjectFilters"`
 	OrcaShowToolCalls    bool   `json:"orcaShowToolCalls"`
 	OrcaRecentChatsLimit int    `json:"orcaRecentChatsLimit"`
+	SidebarHiddenItems   string `json:"sidebarHiddenItems"`
 }
 
 // AppSettingsPatch is the payload for PATCH /api/settings/app.
@@ -64,6 +65,7 @@ type AppSettingsPatch struct {
 	OrcaProjectFilters   *string `json:"orcaProjectFilters,omitempty"`
 	OrcaShowToolCalls    *bool   `json:"orcaShowToolCalls,omitempty"`
 	OrcaRecentChatsLimit *int    `json:"orcaRecentChatsLimit,omitempty"`
+	SidebarHiddenItems   *string `json:"sidebarHiddenItems,omitempty"`
 }
 
 // IntegrationAccount matches entries returned by /api/settings/accounts.
