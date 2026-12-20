@@ -948,6 +948,33 @@ export default function Github() {
           </button>
         </div>
 
+        <div className="git-search-wrap">
+          <Icon name="search" width={14} height={14} />
+          <input
+            ref={searchRef}
+            type="search"
+            placeholder={
+              tab === 'pulls'
+                ? t('Filter PRs by title, #number, repo, author…', 'Filtrar PRs por título, #número, repo, autor…')
+                : t('Filter workflows, branches, events…', 'Filtrar workflows, ramas, eventos…')
+            }
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          {search ? (
+            <button
+              type="button"
+              className="git-search-clear"
+              onClick={() => setSearch('')}
+              aria-label={t('Clear search', 'Limpiar búsqueda')}
+            >
+              <Icon name="x" width={12} height={12} />
+            </button>
+          ) : (
+            <kbd className="git-search-kbd">/</kbd>
+          )}
+        </div>
+
         <div className="git-topbar-right">
           {lastUpdated && (
             <span className="git-updated-at mono">
@@ -991,36 +1018,29 @@ export default function Github() {
 
       {fatalError && <div className="alert">{fatalError}</div>}
 
-      <div className="git-filter-bar">
-        <div className="git-filter-row-main">
-          <div className="git-search-wrap">
-            <Icon name="search" width={14} height={14} />
-            <input
-              ref={searchRef}
-              type="search"
-              placeholder={
-                tab === 'pulls'
-                  ? t('Filter PRs by title, #number, repo, author…', 'Filtrar PRs por título, #número, repo, autor…')
-                  : t('Filter workflows, branches, events…', 'Filtrar workflows, ramas, eventos…')
-              }
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-            {search ? (
-              <button
-                type="button"
-                className="git-search-clear"
-                onClick={() => setSearch('')}
-                aria-label={t('Clear search', 'Limpiar búsqueda')}
-              >
-                <Icon name="x" width={12} height={12} />
-              </button>
-            ) : (
-              <kbd className="git-search-kbd">/</kbd>
-            )}
-          </div>
+      {tab === 'actions' && (
+        <div className="git-filter-bar">
+          <div className="git-filter-row-main">
+            <div className="git-filter-pills" role="group" aria-label={t('Run filters', 'Filtros de ejecuciones')}>
+              {(
+                [
+                  { id: 'all', label: t('All', 'Todos') },
+                  { id: 'failing', label: t('Failing', 'Fallidos') },
+                  { id: 'active', label: t('In progress', 'En curso') },
+                  { id: 'success', label: t('Succeeded', 'Exitosos') },
+                ] as { id: RunFilter; label: string }[]
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`git-pill-btn${runFilter === item.id ? ' is-active' : ''}`}
+                  onClick={() => setRunFilter(item.id)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
 
-          {tab === 'actions' && (
             <div className="git-filter-controls">
               {repos.length > 0 && (
                 <select
@@ -1038,31 +1058,9 @@ export default function Github() {
                 </select>
               )}
             </div>
-          )}
-        </div>
-
-        {tab === 'actions' && (
-          <div className="git-filter-pills" role="group" aria-label={t('Run filters', 'Filtros de ejecuciones')}>
-            {(
-              [
-                { id: 'all', label: t('All', 'Todos') },
-                { id: 'failing', label: t('Failing', 'Fallidos') },
-                { id: 'active', label: t('In progress', 'En curso') },
-                { id: 'success', label: t('Succeeded', 'Exitosos') },
-              ] as { id: RunFilter; label: string }[]
-            ).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={`git-pill-btn${runFilter === item.id ? ' is-active' : ''}`}
-                onClick={() => setRunFilter(item.id)}
-              >
-                {item.label}
-              </button>
-            ))}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {tab === 'pulls' && (
         <div className="git-content-area">
