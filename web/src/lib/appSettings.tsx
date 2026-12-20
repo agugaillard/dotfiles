@@ -12,6 +12,7 @@ import { api } from './api';
 type OrcaSettings = {
   projectFilters: string;
   showToolCalls: boolean;
+  recentChatsLimit: number;
 };
 
 type AppSettingsContextValue = {
@@ -20,6 +21,7 @@ type AppSettingsContextValue = {
   opencodeModel: string;
   orcaProjectFilters: string;
   orcaShowToolCalls: boolean;
+  orcaRecentChatsLimit: number;
   ready: boolean;
   setTasksEnabled: (enabled: boolean) => void;
   setTableEnabled: (enabled: boolean) => void;
@@ -37,6 +39,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
   const [opencodeModel, setOpencodeModelState] = useState('');
   const [orcaProjectFilters, setOrcaProjectFilters] = useState('');
   const [orcaShowToolCalls, setOrcaShowToolCalls] = useState(false);
+  const [orcaRecentChatsLimit, setOrcaRecentChatsLimit] = useState(10);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -50,6 +53,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
         setOpencodeModelState(settings.opencodeModel);
         setOrcaProjectFilters(settings.orcaProjectFilters);
         setOrcaShowToolCalls(settings.orcaShowToolCalls);
+        setOrcaRecentChatsLimit(settings.orcaRecentChatsLimit);
       })
       .catch(() => {
         // Keep Tasks hidden when the backend is unreachable.
@@ -81,6 +85,9 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     if (settings.showToolCalls !== undefined) {
       setOrcaShowToolCalls(settings.showToolCalls);
     }
+    if (settings.recentChatsLimit !== undefined) {
+      setOrcaRecentChatsLimit(settings.recentChatsLimit);
+    }
   }, []);
 
   const value = useMemo(
@@ -90,6 +97,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
       opencodeModel,
       orcaProjectFilters,
       orcaShowToolCalls,
+      orcaRecentChatsLimit,
       ready,
       setTasksEnabled,
       setTableEnabled,
@@ -102,6 +110,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
       opencodeModel,
       orcaProjectFilters,
       orcaShowToolCalls,
+      orcaRecentChatsLimit,
       ready,
       setTasksEnabled,
       setTableEnabled,

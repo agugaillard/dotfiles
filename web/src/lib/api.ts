@@ -204,6 +204,7 @@ export type AppSettings = {
   opencodeHomePrompt: string;
   orcaProjectFilters: string;
   orcaShowToolCalls: boolean;
+  orcaRecentChatsLimit: number;
 };
 
 export type OpenCodeModels = {

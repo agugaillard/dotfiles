@@ -34927,3 +34927,13 @@ textarea {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Recent chats limit note ------------------------------------------------ */
+
+.agents-sidebar-limit-note {
+  padding: 8px 10px 12px;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: center;
+}

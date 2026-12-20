@@ -70,6 +70,7 @@ type AppFormState = {
   opencodeHomePrompt: string;
   orcaProjectFilters: string;
   orcaShowToolCalls: boolean;
+  orcaRecentChatsLimit: string;
 };
 
 type AccountFormState = {
@@ -861,6 +862,7 @@ export default function Settings() {
         opencodeHomePrompt: app.opencodeHomePrompt,
         orcaProjectFilters: app.orcaProjectFilters,
         orcaShowToolCalls: app.orcaShowToolCalls,
+        orcaRecentChatsLimit: String(app.orcaRecentChatsLimit),
       });
       setError(null);
     } catch (err) {
@@ -1211,12 +1213,27 @@ export default function Settings() {
 
   const saveOrcaSettings = async () => {
     if (!appForm) return;
+    const recentChatsLimit = Number(appForm.orcaRecentChatsLimit);
+    if (
+      !Number.isInteger(recentChatsLimit) ||
+      recentChatsLimit < 1 ||
+      recentChatsLimit > 100
+    ) {
+      setOrcaError(
+        t(
+          'Recent chats limit must be an integer between 1 and 100.',
+          'El límite de chats recientes debe ser un entero entre 1 y 100.',
+        ),
+      );
+      return;
+    }
     setSavingOrca(true);
     setOrcaError(null);
     try {
       const updated = await api.settings.app.update({
         orcaProjectFilters: appForm.orcaProjectFilters,
         orcaShowToolCalls: appForm.orcaShowToolCalls,
+        orcaRecentChatsLimit: recentChatsLimit,
       } satisfies Partial<AppSettings>);
       setAppForm((current) =>
         current
@@ -1224,12 +1241,14 @@ export default function Settings() {
               ...current,
               orcaProjectFilters: updated.orcaProjectFilters,
               orcaShowToolCalls: updated.orcaShowToolCalls,
+              orcaRecentChatsLimit: String(updated.orcaRecentChatsLimit),
             }
           : current,
       );
       setOrcaSettings({
         projectFilters: updated.orcaProjectFilters,
         showToolCalls: updated.orcaShowToolCalls,
+        recentChatsLimit: updated.orcaRecentChatsLimit,
       });
       ui.toast(t('Agents settings saved', 'Configuración de agentes guardada'), 'ok');
     } catch (err) {
@@ -2747,8 +2766,8 @@ export default function Settings() {
                 <h2>{t('Agents', 'Agentes')}</h2>
                 <p>
                   {t(
-                    'Choose which Orca hosts and projects to show, and whether agent chats include tool calls.',
-                    'Elige qué hosts y proyectos de Orca mostrar, y si los chats de agentes incluyen las llamadas a herramientas.',
+                    'Choose which Orca hosts and projects to show, how many recent chats the panel lists, and whether agent chats include tool calls.',
+                    'Elige qué hosts y proyectos de Orca mostrar, cuántos chats recientes lista el panel y si los chats de agentes incluyen las llamadas a herramientas.',
                   )}
                 </p>
               </div>
@@ -2786,6 +2805,33 @@ export default function Settings() {
                       setAppForm({ ...appForm, orcaProjectFilters: event.target.value })
                     }
                   />
+                </div>
+
+                <div className="sv-row">
+                  <div className="sv-row-info">
+                    <strong>{t('Recent chats in the panel', 'Chats recientes en el panel')}</strong>
+                    <span>
+                      {t(
+                        'Maximum number of recent agent sessions and side chats shown in the Agents & Notifications panel. Search still checks all chats.',
+                        'Cantidad máxima de sesiones de agentes y side chats recientes que se muestran en el panel de Agentes y Notificaciones. La búsqueda sigue revisando todos los chats.',
+                      )}
+                    </span>
+                  </div>
+                  <div className="sv-row-control sv-inline-input">
+                    <input
+                      className="mono sv-port-input"
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={appForm.orcaRecentChatsLimit}
+                      onChange={(event) =>
+                        setAppForm({
+                          ...appForm,
+                          orcaRecentChatsLimit: event.target.value,
+                        })
+                      }
+                    />
+                  </div>
                 </div>
 
                 <div className="sv-row">

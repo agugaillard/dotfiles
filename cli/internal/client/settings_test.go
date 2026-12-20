@@ -43,6 +43,9 @@ func TestSettingsClient(t *testing.T) {
 			if patch.TasksEnabled != nil {
 				appSettings.TasksEnabled = *patch.TasksEnabled
 			}
+			if patch.OrcaRecentChatsLimit != nil {
+				appSettings.OrcaRecentChatsLimit = *patch.OrcaRecentChatsLimit
+			}
 			_ = json.NewEncoder(w).Encode(appSettings)
 		case r.Method == http.MethodPost && r.URL.Path == "/api/settings/accounts":
 			var in IntegrationAccountInput
@@ -117,8 +120,9 @@ func TestSettingsClient(t *testing.T) {
 
 	region := "eu-west-1"
 	tasksOff := false
-	updatedApp, err := c.UpdateAppSettings(ctx, AppSettingsPatch{AwsRegion: &region, TasksEnabled: &tasksOff})
-	if err != nil || updatedApp.AwsRegion != "eu-west-1" || updatedApp.TasksEnabled {
+	recentChats := 6
+	updatedApp, err := c.UpdateAppSettings(ctx, AppSettingsPatch{AwsRegion: &region, TasksEnabled: &tasksOff, OrcaRecentChatsLimit: &recentChats})
+	if err != nil || updatedApp.AwsRegion != "eu-west-1" || updatedApp.TasksEnabled || updatedApp.OrcaRecentChatsLimit != 6 {
 		t.Fatalf("UpdateAppSettings() = (%+v, %v)", updatedApp, err)
 	}
 

@@ -19,6 +19,8 @@ import { useFloatingChats } from './FloatingChats';
 const REFRESH_MS = 15_000;
 const RUNTIME_REFRESH_MS = 2_000;
 const DEFAULT_NOTIFICATIONS_LIMIT = 4;
+const DEFAULT_RECENT_CHATS_LIMIT = 10;
+const MAX_RECENT_CHATS_LIMIT = 100;
 const AGENT_READS_KEY = profileStorageKey('xj-orca-agent-reads-v2');
 const AGENTS_CACHE_KEY = profileStorageKey('xj-orca-agents-cache-v1');
 const VISIBLE_SCOPE_KEY = profileStorageKey('xj-orca-visible-scope-v1');
@@ -195,7 +197,13 @@ function fullAge(
 
 export default function OrcaAgentsSidebar() {
   const { t } = useI18n();
-  const { orcaProjectFilters } = useAppSettings();
+  const { orcaProjectFilters, orcaRecentChatsLimit } = useAppSettings();
+  const recentChatsLimit = Number.isFinite(orcaRecentChatsLimit)
+    ? Math.min(
+        MAX_RECENT_CHATS_LIMIT,
+        Math.max(1, Math.trunc(orcaRecentChatsLimit)),
+      )
+    : DEFAULT_RECENT_CHATS_LIMIT;
   const projectFilters = useMemo(
     () => parseOrcaFilters(orcaProjectFilters),
     [orcaProjectFilters],
@@ -546,6 +554,13 @@ export default function OrcaAgentsSidebar() {
       return haystack.includes(query);
     });
   }, [allListItems, feedFilter, searchQuery, sideChats]);
+
+  const searching = Boolean(searchQuery.trim());
+  const visibleFeedItems = useMemo(
+    () =>
+      searching ? filteredItems : filteredItems.slice(0, recentChatsLimit),
+    [filteredItems, recentChatsLimit, searching],
+  );
 
   const createSideChat = () => {
     newSideChat();
@@ -1097,8 +1112,20 @@ export default function OrcaAgentsSidebar() {
             ) : (
               <div className="agents-sidebar-group">
                 <div className="agents-sidebar-group-list">
-                  {filteredItems.map(renderFeedItem)}
+                  {visibleFeedItems.map(renderFeedItem)}
                 </div>
+                {!searching && filteredItems.length > recentChatsLimit && (
+                  <div className="agents-sidebar-limit-note">
+                    {t(
+                      'Showing the last {shown} of {total}',
+                      'Mostrando los últimos {shown} de {total}',
+                      {
+                        shown: recentChatsLimit,
+                        total: filteredItems.length,
+                      },
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>

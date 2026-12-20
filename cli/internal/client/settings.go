@@ -28,40 +28,42 @@ type StorageInfo struct {
 
 // AppSettings matches GET /api/settings/app.
 type AppSettings struct {
-	TerminalEnabled     string `json:"terminalEnabled"`
-	TasksEnabled        bool   `json:"tasksEnabled"`
-	TableEnabled        bool   `json:"tableEnabled"`
-	AwsRegion           string `json:"awsRegion"`
-	AwsProfileFilters   string `json:"awsProfileFilters"`
-	K8sConfigPath       string `json:"k8sConfigPath"`
-	K8sContext          string `json:"k8sContext"`
-	OpencodePort        int    `json:"opencodePort"`
-	OpencodeModel       string `json:"opencodeModel"`
-	OpencodeGuidePrompt string `json:"opencodeGuidePrompt"`
-	OpencodeAiPrompt    string `json:"opencodeAiPrompt"`
-	OpencodeBasicPrompt string `json:"opencodeBasicPrompt"`
-	OpencodeHomePrompt  string `json:"opencodeHomePrompt"`
-	OrcaProjectFilters  string `json:"orcaProjectFilters"`
-	OrcaShowToolCalls   bool   `json:"orcaShowToolCalls"`
+	TerminalEnabled      string `json:"terminalEnabled"`
+	TasksEnabled         bool   `json:"tasksEnabled"`
+	TableEnabled         bool   `json:"tableEnabled"`
+	AwsRegion            string `json:"awsRegion"`
+	AwsProfileFilters    string `json:"awsProfileFilters"`
+	K8sConfigPath        string `json:"k8sConfigPath"`
+	K8sContext           string `json:"k8sContext"`
+	OpencodePort         int    `json:"opencodePort"`
+	OpencodeModel        string `json:"opencodeModel"`
+	OpencodeGuidePrompt  string `json:"opencodeGuidePrompt"`
+	OpencodeAiPrompt     string `json:"opencodeAiPrompt"`
+	OpencodeBasicPrompt  string `json:"opencodeBasicPrompt"`
+	OpencodeHomePrompt   string `json:"opencodeHomePrompt"`
+	OrcaProjectFilters   string `json:"orcaProjectFilters"`
+	OrcaShowToolCalls    bool   `json:"orcaShowToolCalls"`
+	OrcaRecentChatsLimit int    `json:"orcaRecentChatsLimit"`
 }
 
 // AppSettingsPatch is the payload for PATCH /api/settings/app.
 type AppSettingsPatch struct {
-	TerminalEnabled     *string `json:"terminalEnabled,omitempty"`
-	TasksEnabled        *bool   `json:"tasksEnabled,omitempty"`
-	TableEnabled        *bool   `json:"tableEnabled,omitempty"`
-	AwsRegion           *string `json:"awsRegion,omitempty"`
-	AwsProfileFilters   *string `json:"awsProfileFilters,omitempty"`
-	K8sConfigPath       *string `json:"k8sConfigPath,omitempty"`
-	K8sContext          *string `json:"k8sContext,omitempty"`
-	OpencodePort        *int    `json:"opencodePort,omitempty"`
-	OpencodeModel       *string `json:"opencodeModel,omitempty"`
-	OpencodeGuidePrompt *string `json:"opencodeGuidePrompt,omitempty"`
-	OpencodeAiPrompt    *string `json:"opencodeAiPrompt,omitempty"`
-	OpencodeBasicPrompt *string `json:"opencodeBasicPrompt,omitempty"`
-	OpencodeHomePrompt  *string `json:"opencodeHomePrompt,omitempty"`
-	OrcaProjectFilters  *string `json:"orcaProjectFilters,omitempty"`
-	OrcaShowToolCalls   *bool   `json:"orcaShowToolCalls,omitempty"`
+	TerminalEnabled      *string `json:"terminalEnabled,omitempty"`
+	TasksEnabled         *bool   `json:"tasksEnabled,omitempty"`
+	TableEnabled         *bool   `json:"tableEnabled,omitempty"`
+	AwsRegion            *string `json:"awsRegion,omitempty"`
+	AwsProfileFilters    *string `json:"awsProfileFilters,omitempty"`
+	K8sConfigPath        *string `json:"k8sConfigPath,omitempty"`
+	K8sContext           *string `json:"k8sContext,omitempty"`
+	OpencodePort         *int    `json:"opencodePort,omitempty"`
+	OpencodeModel        *string `json:"opencodeModel,omitempty"`
+	OpencodeGuidePrompt  *string `json:"opencodeGuidePrompt,omitempty"`
+	OpencodeAiPrompt     *string `json:"opencodeAiPrompt,omitempty"`
+	OpencodeBasicPrompt  *string `json:"opencodeBasicPrompt,omitempty"`
+	OpencodeHomePrompt   *string `json:"opencodeHomePrompt,omitempty"`
+	OrcaProjectFilters   *string `json:"orcaProjectFilters,omitempty"`
+	OrcaShowToolCalls    *bool   `json:"orcaShowToolCalls,omitempty"`
+	OrcaRecentChatsLimit *int    `json:"orcaRecentChatsLimit,omitempty"`
 }
 
 // IntegrationAccount matches entries returned by /api/settings/accounts.
@@ -212,6 +214,9 @@ func (c *Client) UpdateAppSettings(ctx context.Context, patch AppSettingsPatch) 
 	}
 	if patch.OpencodePort != nil && (*patch.OpencodePort < 1 || *patch.OpencodePort > 65535) {
 		return AppSettings{}, errors.New("opencode port must be between 1 and 65535")
+	}
+	if patch.OrcaRecentChatsLimit != nil && (*patch.OrcaRecentChatsLimit < 1 || *patch.OrcaRecentChatsLimit > 100) {
+		return AppSettings{}, errors.New("recent chats limit must be between 1 and 100")
 	}
 	var updated AppSettings
 	if err := c.DoJSON(ctx, http.MethodPatch, "/api/settings/app", patch, &updated); err != nil {

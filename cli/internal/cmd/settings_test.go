@@ -78,6 +78,9 @@ func newStatefulSettingsServer(t *testing.T) *httptest.Server {
 			if patch.OrcaShowToolCalls != nil {
 				appSettings.OrcaShowToolCalls = *patch.OrcaShowToolCalls
 			}
+			if patch.OrcaRecentChatsLimit != nil {
+				appSettings.OrcaRecentChatsLimit = *patch.OrcaRecentChatsLimit
+			}
 			_ = json.NewEncoder(w).Encode(appSettings)
 
 		case r.Method == http.MethodGet && r.URL.Path == "/api/settings/accounts":
@@ -280,6 +283,7 @@ func TestSettingsCLILifecycle(t *testing.T) {
 		"--opencode-model", "anthropic/claude-sonnet",
 		"--home-prompt-file", promptFile,
 		"--orca-show-tool-calls=true",
+		"--orca-recent-chats-limit", "7",
 	)
 	if code != 0 || errOut != "" {
 		t.Fatalf("settings app update failed: %d %q %q", code, out, errOut)
@@ -288,7 +292,7 @@ func TestSettingsCLILifecycle(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &updatedApp); err != nil {
 		t.Fatalf("parse app settings: %v", err)
 	}
-	if updatedApp.AwsRegion != "sa-east-1" || updatedApp.TasksEnabled || updatedApp.OpencodePort != 40100 || updatedApp.OpencodeHomePrompt != "Focus on urgent blockers." || !updatedApp.OrcaShowToolCalls {
+	if updatedApp.AwsRegion != "sa-east-1" || updatedApp.TasksEnabled || updatedApp.OpencodePort != 40100 || updatedApp.OpencodeHomePrompt != "Focus on urgent blockers." || !updatedApp.OrcaShowToolCalls || updatedApp.OrcaRecentChatsLimit != 7 {
 		t.Fatalf("unexpected app settings: %+v", updatedApp)
 	}
 

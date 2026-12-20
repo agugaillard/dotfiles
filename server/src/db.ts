@@ -3716,10 +3716,13 @@ export type AppSettings = {
   opencodeHomePrompt: string;
   orcaProjectFilters: string;
   orcaShowToolCalls: boolean;
+  orcaRecentChatsLimit: number;
 };
 
 const DEFAULT_OPENCODE_PORT = process.platform === 'win32' ? 28894 : 49374;
 const DEFAULT_AWS_REGION = 'us-east-1';
+const DEFAULT_ORCA_RECENT_CHATS_LIMIT = 10;
+const MAX_ORCA_RECENT_CHATS_LIMIT = 100;
 
 const DEFAULT_OPENCODE_GUIDE_PROMPT = `You explain a pull request to a staff engineer. Be short, dense, and specific.
 
@@ -3834,6 +3837,7 @@ const APP_SETTING_DEFAULTS: Record<string, string> = {
   opencode_home_prompt: DEFAULT_OPENCODE_HOME_PROMPT,
   orca_project_filters: '',
   orca_show_tool_calls: 'false',
+  orca_recent_chats_limit: String(DEFAULT_ORCA_RECENT_CHATS_LIMIT),
 };
 
 function readSettingRows(): Record<string, string> {
@@ -4013,6 +4017,12 @@ export function getAppSettings(): AppSettings {
       values.opencode_home_prompt || DEFAULT_OPENCODE_HOME_PROMPT,
     orcaProjectFilters: values.orca_project_filters || '',
     orcaShowToolCalls: values.orca_show_tool_calls === 'true',
+    orcaRecentChatsLimit: settingInteger(
+      values.orca_recent_chats_limit,
+      DEFAULT_ORCA_RECENT_CHATS_LIMIT,
+      1,
+      MAX_ORCA_RECENT_CHATS_LIMIT,
+    ),
   };
 }
 
@@ -4020,6 +4030,19 @@ function settingPort(value: string | undefined, fallback: number): number {
   if (value === undefined || value === '') return fallback;
   const port = Number(value);
   return Number.isInteger(port) && port >= 1 && port <= 65535 ? port : fallback;
+}
+
+function settingInteger(
+  value: string | undefined,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  if (value === undefined || value === '') return fallback;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= min && parsed <= max
+    ? parsed
+    : fallback;
 }
 
 function settingText(value: unknown, label: string, max = 1000): string {
@@ -4118,6 +4141,22 @@ export function updateAppSettings(raw: Record<string, unknown>): AppSettings {
       throw new ConfigError('Orca tool calls must be true or false.');
     }
     updates.orca_show_tool_calls = raw.orcaShowToolCalls ? 'true' : 'false';
+  }
+  if (raw.orcaRecentChatsLimit !== undefined) {
+    const limit =
+      typeof raw.orcaRecentChatsLimit === 'number'
+        ? raw.orcaRecentChatsLimit
+        : Number(raw.orcaRecentChatsLimit);
+    if (
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > MAX_ORCA_RECENT_CHATS_LIMIT
+    ) {
+      throw new ConfigError(
+        `Recent chats limit must be an integer between 1 and ${MAX_ORCA_RECENT_CHATS_LIMIT}.`,
+      );
+    }
+    updates.orca_recent_chats_limit = String(limit);
   }
 
   const statement = db.prepare(
