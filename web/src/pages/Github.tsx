@@ -676,15 +676,27 @@ export default function Github() {
     return sorted;
   }, [pullRequests]);
 
+  const filteredPulls = useMemo(() => {
+    if (!term) return sortedPulls;
+    return sortedPulls.filter(
+      (pr) =>
+        pr.title.toLowerCase().includes(term) ||
+        pr.repo.toLowerCase().includes(term) ||
+        pr.author.toLowerCase().includes(term) ||
+        `#${pr.number}`.includes(term) ||
+        pullRequestLabel(pr.repo, pr.number).toLowerCase().includes(term),
+    );
+  }, [sortedPulls, term]);
+
   const groupedPulls = useMemo(() => {
-    if (!login) return null;
-    const toReview = sortedPulls.filter(
+    if (!login || term) return null;
+    const toReview = filteredPulls.filter(
       (pr) => !isInactive(pr) && !isMyPr(pr, login),
     );
-    const mine = sortedPulls.filter(
+    const mine = filteredPulls.filter(
       (pr) => !isInactive(pr) && isMyPr(pr, login),
     );
-    const archived = sortedPulls.filter(isInactive);
+    const archived = filteredPulls.filter(isInactive);
     const sections: {
       id: string;
       title: string;
@@ -715,12 +727,12 @@ export default function Github() {
       });
     }
     return sections;
-  }, [sortedPulls, login, t]);
+  }, [filteredPulls, login, t, term]);
 
   const orderedVisiblePulls = useMemo(() => {
-    if (!groupedPulls) return sortedPulls;
+    if (!groupedPulls) return filteredPulls;
     return groupedPulls.flatMap((section) => section.items);
-  }, [groupedPulls, sortedPulls]);
+  }, [groupedPulls, filteredPulls]);
 
   const filteredRuns = useMemo(
     () =>
@@ -781,7 +793,7 @@ export default function Github() {
         return;
       }
 
-      if (event.key === '/' && tab === 'actions') {
+      if (event.key === '/') {
         event.preventDefault();
         searchRef.current?.focus();
         return;
@@ -979,32 +991,36 @@ export default function Github() {
 
       {fatalError && <div className="alert">{fatalError}</div>}
 
-      {tab === 'actions' && (
-        <div className="git-filter-bar">
-          <div className="git-filter-row-main">
-            <div className="git-search-wrap">
-              <Icon name="search" width={14} height={14} />
-              <input
-                ref={searchRef}
-                type="search"
-                placeholder={t('Filter workflows, branches, events…', 'Filtrar workflows, ramas, eventos…')}
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-              {search ? (
-                <button
-                  type="button"
-                  className="git-search-clear"
-                  onClick={() => setSearch('')}
-                  aria-label={t('Clear search', 'Limpiar búsqueda')}
-                >
-                  <Icon name="x" width={12} height={12} />
-                </button>
-              ) : (
-                <kbd className="git-search-kbd">/</kbd>
-              )}
-            </div>
+      <div className="git-filter-bar">
+        <div className="git-filter-row-main">
+          <div className="git-search-wrap">
+            <Icon name="search" width={14} height={14} />
+            <input
+              ref={searchRef}
+              type="search"
+              placeholder={
+                tab === 'pulls'
+                  ? t('Filter PRs by title, #number, repo, author…', 'Filtrar PRs por título, #número, repo, autor…')
+                  : t('Filter workflows, branches, events…', 'Filtrar workflows, ramas, eventos…')
+              }
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            {search ? (
+              <button
+                type="button"
+                className="git-search-clear"
+                onClick={() => setSearch('')}
+                aria-label={t('Clear search', 'Limpiar búsqueda')}
+              >
+                <Icon name="x" width={12} height={12} />
+              </button>
+            ) : (
+              <kbd className="git-search-kbd">/</kbd>
+            )}
+          </div>
 
+          {tab === 'actions' && (
             <div className="git-filter-controls">
               {repos.length > 0 && (
                 <select
@@ -1022,8 +1038,10 @@ export default function Github() {
                 </select>
               )}
             </div>
-          </div>
+          )}
+        </div>
 
+        {tab === 'actions' && (
           <div className="git-filter-pills" role="group" aria-label={t('Run filters', 'Filtros de ejecuciones')}>
             {(
               [
@@ -1043,8 +1061,8 @@ export default function Github() {
               </button>
             ))}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {tab === 'pulls' && (
         <div className="git-content-area">
@@ -1059,11 +1077,26 @@ export default function Github() {
           ) : orderedVisiblePulls.length === 0 ? (
             <EmptyState
               icon="pull-request"
-              title={t('All caught up', 'Todo al día')}
-              description={t(
-                'No open pull requests waiting for review or authored by you right now.',
-                'No hay pull requests abiertos esperando revisión o creados por ti en este momento.',
-              )}
+              title={
+                term
+                  ? t('No matching pull requests', 'No hay pull requests coincidentes')
+                  : t('All caught up', 'Todo al día')
+              }
+              description={
+                term
+                  ? t('Try clearing your search.', 'Prueba limpiando la búsqueda.')
+                  : t(
+                      'No open pull requests waiting for review or authored by you right now.',
+                      'No hay pull requests abiertos esperando revisión o creados por ti en este momento.',
+                    )
+              }
+              action={
+                term ? (
+                  <button type="button" className="btn" onClick={() => setSearch('')}>
+                    {t('Clear search', 'Limpiar búsqueda')}
+                  </button>
+                ) : undefined
+              }
             />
           ) : groupedPulls ? (
             <div className="git-pr-sections">
@@ -1118,6 +1151,9 @@ export default function Github() {
               </span>
               <span>
                 <kbd className="kbd">Enter</kbd> {t('open review', 'abrir revisión')}
+              </span>
+              <span>
+                <kbd className="kbd">/</kbd> {t('search', 'buscar')}
               </span>
               <span>
                 <kbd className="kbd">R</kbd> {t('refresh', 'actualizar')}
