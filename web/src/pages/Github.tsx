@@ -666,15 +666,15 @@ export default function Github() {
   const term = search.trim().toLowerCase();
 
   const sortedPulls = useMemo(() => {
+    const rank = (pr: GithubPullRequest) =>
+      isInactive(pr) ? 2 : isMyPr(pr, login) ? 0 : 1;
     const sorted = [...pullRequests];
-    sorted.sort((a, b) => {
-      const inactiveDiff = Number(isInactive(a)) - Number(isInactive(b));
-      return inactiveDiff !== 0
-        ? inactiveDiff
-        : b.updatedAt.localeCompare(a.updatedAt);
-    });
+    sorted.sort(
+      (a, b) =>
+        rank(a) - rank(b) || b.updatedAt.localeCompare(a.updatedAt),
+    );
     return sorted;
-  }, [pullRequests]);
+  }, [pullRequests, login]);
 
   const filteredPulls = useMemo(() => {
     if (!term) return sortedPulls;
@@ -703,19 +703,19 @@ export default function Github() {
       tone?: 'accent' | 'muted';
       items: GithubPullRequest[];
     }[] = [];
+    if (mine.length > 0) {
+      sections.push({
+        id: 'mine',
+        title: t('Your pull requests', 'Tus pull requests'),
+        items: mine,
+      });
+    }
     if (toReview.length > 0) {
       sections.push({
         id: 'review',
         title: t('Needs your review', 'Pendientes de tu revisión'),
         tone: 'accent',
         items: toReview,
-      });
-    }
-    if (mine.length > 0) {
-      sections.push({
-        id: 'mine',
-        title: t('Your pull requests', 'Tus pull requests'),
-        items: mine,
       });
     }
     if (archived.length > 0) {
