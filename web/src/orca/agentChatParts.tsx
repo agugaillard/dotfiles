@@ -330,6 +330,11 @@ export function AgentPromptCard({
   const resolution = entry.question?.resolution ?? entry.approval?.resolution;
   const pending = !resolution || resolution.state === 'pending';
   const labels = promptResolutionLabels(entry);
+  const skippedPrompt =
+    entry.kind === 'question' &&
+    !pending &&
+    resolution?.state !== 'cancelled' &&
+    labels.length === 0;
   const title =
     entry.kind === 'approval'
       ? entry.approval?.title ?? entry.text
@@ -342,11 +347,17 @@ export function AgentPromptCard({
           .filter(Boolean)
           .join(' · ')
       : '';
-  const answered = questions.every(
-    (question) =>
-      (selected[question.id]?.length ?? 0) > 0 ||
-      (other[question.id]?.trim().length ?? 0) > 0,
+  const hasAnswer = (question: OrcaAgentQuestionPrompt) =>
+    (selected[question.id]?.length ?? 0) > 0 ||
+    (other[question.id]?.trim().length ?? 0) > 0;
+  const hasSkippableQuestion = questions.some(
+    (question) => question.skippable === true,
   );
+  const requiredAnswered = questions.every(
+    (question) => question.skippable === true || hasAnswer(question),
+  );
+  const answered = requiredAnswered && questions.some(hasAnswer);
+  const canSkip = hasSkippableQuestion && requiredAnswered;
 
   const toggleOption = (question: OrcaAgentQuestionPrompt, optionId: string) => {
     setSelected((current) => {
@@ -408,12 +419,16 @@ export function AgentPromptCard({
     }
   };
 
-  const submitQuestion = () => {
-    if (!answered || busy) return;
+  const submitQuestion = (skipOptional = false) => {
+    if (busy) return;
+    if (skipOptional ? !canSkip : !answered) return;
     void write({
       answers: questions.map((question) => {
         const optionIds = selected[question.id] ?? [];
         const text = (other[question.id] ?? '').trim();
+        if (optionIds.length === 0 && !text) {
+          return { questionId: question.id, optionIds: [] };
+        }
         return {
           questionId: question.id,
           optionIds,
@@ -453,7 +468,9 @@ export function AgentPromptCard({
             ? t('Needs you', 'Te necesita')
             : resolution?.state === 'cancelled'
               ? t('Cancelled', 'Cancelada')
-              : t('Answered', 'Respondida')}
+              : skippedPrompt
+                ? t('Skipped', 'Saltada')
+                : t('Answered', 'Respondida')}
         </span>
       </header>
 
@@ -569,26 +586,43 @@ export function AgentPromptCard({
                       'Your answer continues the agent’s turn.',
                       'Tu respuesta continúa el turno del agente.',
                     )
-                  : t(
-                      'Pick an option or write an answer.',
-                      'Elegí una opción o escribí una respuesta.',
-                    )}
+                  : canSkip
+                    ? t(
+                        'Pick an option, write an answer, or skip.',
+                        'Elegí una opción, escribí una respuesta o saltá.',
+                      )
+                    : t(
+                        'Pick an option or write an answer.',
+                        'Elegí una opción o escribí una respuesta.',
+                      )}
               </span>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={busy || !answered}
-                onClick={submitQuestion}
-              >
-                {busy ? t('Sending…', 'Enviando…') : t('Answer', 'Responder')}
-              </button>
+              <div className="orca-prompt-action-buttons">
+                {hasSkippableQuestion && (
+                  <button
+                    type="button"
+                    className="btn orca-prompt-skip-btn"
+                    disabled={busy || !canSkip}
+                    onClick={() => submitQuestion(true)}
+                  >
+                    {t('Skip', 'Saltar')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={busy || !answered}
+                  onClick={() => submitQuestion()}
+                >
+                  {busy ? t('Sending…', 'Enviando…') : t('Answer', 'Responder')}
+                </button>
+              </div>
             </div>
           </div>
         )
       ) : (
         <div className="orca-prompt-resolution">
           <Icon
-            name={resolution?.state === 'cancelled' ? 'x' : 'check'}
+            name={resolution?.state === 'cancelled' || skippedPrompt ? 'x' : 'check'}
             width={12}
             height={12}
           />
@@ -597,7 +631,9 @@ export function AgentPromptCard({
               ? labels.join(' · ')
               : resolution?.state === 'cancelled'
                 ? t('Cancelled', 'Cancelada')
-                : t('Answered', 'Respondida')}
+                : skippedPrompt
+                  ? t('Skipped', 'Saltada')
+                  : t('Answered', 'Respondida')}
           </span>
         </div>
       )}

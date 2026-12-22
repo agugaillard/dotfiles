@@ -35063,3 +35063,10 @@ textarea {
   text-transform: uppercase;
   opacity: 0.75;
 }
+
+.orca-prompt-action-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
