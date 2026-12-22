@@ -85,6 +85,10 @@ export default function FloatingAgentChat({
   minimizedRef.current = minimized;
   const onReadRef = useRef(onRead);
   onReadRef.current = onRead;
+  const activeAgentIdRef = useRef(agent.id);
+  activeAgentIdRef.current = agent.id;
+  const conversationRequestSeqRef = useRef(0);
+  const lastAppliedConversationSeqRef = useRef(0);
   const skillAutocomplete = useSkillSlashAutocomplete({
     value: draft,
     setValue: setDraft,
@@ -93,6 +97,11 @@ export default function FloatingAgentChat({
 
   const loadConversation = useCallback(
     async (silent = false) => {
+      if (activeAgentIdRef.current !== agent.id) return;
+      const requestSeq = ++conversationRequestSeqRef.current;
+      const isStale = () =>
+        activeAgentIdRef.current !== agent.id ||
+        requestSeq < lastAppliedConversationSeqRef.current;
       if (!silent) setLoading(true);
       try {
         const result = await api.agents.messages(
@@ -100,9 +109,12 @@ export default function FloatingAgentChat({
           100,
           agent.environment,
         );
+        if (isStale()) return;
+        lastAppliedConversationSeqRef.current = requestSeq;
         setConversation(result.conversation);
         setError(result.error ?? null);
       } catch (err) {
+        if (isStale()) return;
         setError(
           err instanceof Error
             ? err.message
@@ -112,7 +124,13 @@ export default function FloatingAgentChat({
               ),
         );
       } finally {
-        if (!silent) setLoading(false);
+        if (
+          !silent &&
+          activeAgentIdRef.current === agent.id &&
+          requestSeq === conversationRequestSeqRef.current
+        ) {
+          setLoading(false);
+        }
       }
     },
     [agent.id, agent.environment, t],
@@ -281,14 +299,16 @@ export default function FloatingAgentChat({
         );
         return;
       }
-      setConversation((current) =>
-        current?.runtime
-          ? {
-              ...current,
-              runtime: { ...current.runtime, working: false },
-            }
-          : current,
-      );
+      if (activeAgentIdRef.current === agent.id) {
+        setConversation((current) =>
+          current?.runtime
+            ? {
+                ...current,
+                runtime: { ...current.runtime, working: false },
+              }
+            : current,
+        );
+      }
       await loadConversation(true);
     } catch (err) {
       ui.toast(

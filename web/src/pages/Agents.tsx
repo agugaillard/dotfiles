@@ -1863,6 +1863,9 @@ export default function Orca() {
   const launchPromptRef = useRef<HTMLTextAreaElement>(null);
   const chatSearchInputRef = useRef<HTMLInputElement>(null);
   const isNearBottomRef = useRef(true);
+  const activeConversationIdRef = useRef<string | null>(null);
+  const conversationRequestSeqRef = useRef(0);
+  const lastAppliedConversationSeqRef = useRef(0);
   const skillAutocomplete = useSkillSlashAutocomplete({
     value: draft,
     setValue: setDraft,
@@ -2386,6 +2389,7 @@ export default function Orca() {
   ]);
 
   const selectedAgentId = selectedAgent?.id ?? null;
+  activeConversationIdRef.current = selectedAgentId;
 
   useEffect(() => {
     historyIndexRef.current = 0;
@@ -2395,12 +2399,20 @@ export default function Orca() {
 
   const loadConversation = useCallback(
     async (id: string, environment: string | null, silent = false) => {
+      if (activeConversationIdRef.current !== id) return;
+      const requestSeq = ++conversationRequestSeqRef.current;
+      const isStale = () =>
+        activeConversationIdRef.current !== id ||
+        requestSeq < lastAppliedConversationSeqRef.current;
       if (!silent) setConversationLoading(true);
       try {
         const result = await api.agents.messages(id, 100, environment);
+        if (isStale()) return;
+        lastAppliedConversationSeqRef.current = requestSeq;
         setConversation(result.conversation);
         setConversationError(result.error ?? null);
       } catch (err) {
+        if (isStale()) return;
         setConversationError(
           err instanceof Error
             ? err.message
@@ -2410,7 +2422,13 @@ export default function Orca() {
               ),
         );
       } finally {
-        if (!silent) setConversationLoading(false);
+        if (
+          !silent &&
+          activeConversationIdRef.current === id &&
+          requestSeq === conversationRequestSeqRef.current
+        ) {
+          setConversationLoading(false);
+        }
       }
     },
     [t],
@@ -2952,14 +2970,16 @@ export default function Orca() {
           item.id === selectedAgent.id ? { ...item, state: 'done' } : item,
         ),
       );
-      setConversation((current) =>
-        current?.runtime
-          ? {
-              ...current,
-              runtime: { ...current.runtime, working: false },
-            }
-          : current,
-      );
+      if (activeConversationIdRef.current === selectedAgent.id) {
+        setConversation((current) =>
+          current?.runtime
+            ? {
+                ...current,
+                runtime: { ...current.runtime, working: false },
+              }
+            : current,
+        );
+      }
       await loadConversation(
         selectedAgent.id,
         selectedAgent.environment,
